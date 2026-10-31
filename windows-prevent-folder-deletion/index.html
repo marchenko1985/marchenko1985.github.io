@@ -9,15 +9,15 @@
 <li>Allow any modifications in Media subfolders</li>
 </ul>
 <p>First of all we need to Disable inheritance on Media folder</p>
-<p><img src="http://mac-blog.org.ua/images/win-acl/1.png" alt="Disabling inheritance"></p>
+<p><img src="http://marchenko1985.github.io/images/win-acl/1.png" alt="Disabling inheritance"></p>
 <p>While disabling inheritance you will be asked what you like to do with the current inherited permissions, choose <strong>Convert inherited permissions into explicit permissions on this object</strong></p>
-<p><img src="http://mac-blog.org.ua/images/win-acl/2.png" alt="Disabling inheritance"></p>
+<p><img src="http://marchenko1985.github.io/images/win-acl/2.png" alt="Disabling inheritance"></p>
 <p>Now remove Users Special permissions (they allowing Users group create files and folders)</p>
-<p><img src="http://mac-blog.org.ua/images/win-acl/3.png" alt="Users special permissions"></p>
+<p><img src="http://marchenko1985.github.io/images/win-acl/3.png" alt="Users special permissions"></p>
 <p>At this moment users group will be able to access all items but will not be allowed to modify anything</p>
 <p>Now you need <strong>Disable Inheritance</strong> on Music and Video folders as described above.</p>
 <p>And add new special permissions for Music and Video folders:</p>
-<p><img src="http://mac-blog.org.ua/images/win-acl/4.png" alt="Special permissions"></p>
+<p><img src="http://marchenko1985.github.io/images/win-acl/4.png" alt="Special permissions"></p>
 <p>At this moment users are not allowed to modify Media folder but allowed to modify Music and Video folders content.</p>
 <p>If for some reason you want also to make the same for your own user you should repeat all steps above but for Administrators group, also you should remove CREATOR_OWNER permissions.</p></div></main><footer><a href="#top">top</a><a href="/">home</a><a href="/search">search</a></footer></div></div><div id="gatsby-announcer" style="position:absolute;top:0;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0" aria-live="assertive" aria-atomic="true"></div></div><script id="gatsby-script-loader">/*<![CDATA[*/window.pagePath="/windows-prevent-folder-deletion/";/*]]>*/</script><!-- slice-start id="_gatsby-scripts-1" -->
           <script

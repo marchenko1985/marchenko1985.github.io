@@ -28,7 +28,7 @@
   <span class="token property">"latestSupportedTlsVersion"</span><span class="token operator">:</span> <span class="token string">"v1_2"</span><span class="token punctuation">,</span>
   <span class="token property">"encryptionCertificate"</span><span class="token operator">:</span> <span class="token null keyword">null</span><span class="token punctuation">,</span>
   <span class="token property">"encryptionCertificateId"</span><span class="token operator">:</span> <span class="token null keyword">null</span><span class="token punctuation">,</span>
-  <span class="token property">"notificationUrlAppId"</span><span class="token operator">:</span> <span class="token null keyword">null</span><span class="token punctuation">,</span>
+  <span class="token property">"notificationUrlAppId"</span><span class="token operator">:</span> <span class="token null keyword">null</span>
 <span class="token punctuation">}</span></code></pre></div>
 <p>Notes:</p>
 <ul>
@@ -42,43 +42,44 @@
 <p>Delete subscription:</p>
 <div class="gatsby-highlight" data-language="bash"><pre class="language-bash"><code class="language-bash"><span class="token function">curl</span> <span class="token parameter variable">-s</span> <span class="token parameter variable">-X</span> DELETE <span class="token string">"https://graph.microsoft.com/v1.0/subscriptions/6b8d8da9-a1d7-4f1b-a333-6563521acc00"</span> <span class="token parameter variable">-H</span> <span class="token string">"Authorization: Bearer <span class="token variable">$token</span>"</span></code></pre></div>
 <p>Here is an simples possible listener:</p>
-<div class="gatsby-highlight" data-language="js"><pre class="language-js"><code class="language-js"><span class="token keyword">const</span> express <span class="token operator">=</span> <span class="token function">require</span><span class="token punctuation">(</span><span class="token string">'express'</span><span class="token punctuation">)</span>
+<div class="gatsby-highlight" data-language="js"><pre class="language-js"><code class="language-js"><span class="token keyword">const</span> express <span class="token operator">=</span> <span class="token function">require</span><span class="token punctuation">(</span><span class="token string">"express"</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
 
-<span class="token keyword">const</span> app <span class="token operator">=</span> <span class="token function">express</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+<span class="token keyword">const</span> app <span class="token operator">=</span> <span class="token function">express</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
 
-app<span class="token punctuation">.</span><span class="token function">use</span><span class="token punctuation">(</span>express<span class="token punctuation">.</span><span class="token function">json</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
-app<span class="token punctuation">.</span><span class="token function">use</span><span class="token punctuation">(</span>express<span class="token punctuation">.</span><span class="token function">urlencoded</span><span class="token punctuation">(</span><span class="token punctuation">{</span> <span class="token literal-property property">extended</span><span class="token operator">:</span> <span class="token boolean">true</span> <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+app<span class="token punctuation">.</span><span class="token function">use</span><span class="token punctuation">(</span>express<span class="token punctuation">.</span><span class="token function">json</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+app<span class="token punctuation">.</span><span class="token function">use</span><span class="token punctuation">(</span>express<span class="token punctuation">.</span><span class="token function">urlencoded</span><span class="token punctuation">(</span><span class="token punctuation">{</span> <span class="token literal-property property">extended</span><span class="token operator">:</span> <span class="token boolean">true</span> <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
 
-app<span class="token punctuation">.</span><span class="token function">all</span><span class="token punctuation">(</span><span class="token string">'/'</span><span class="token punctuation">,</span> <span class="token punctuation">(</span><span class="token parameter">req<span class="token punctuation">,</span> res</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token punctuation">{</span>
-  <span class="token keyword">if</span> <span class="token punctuation">(</span>req<span class="token punctuation">.</span>query<span class="token punctuation">.</span>validationToken<span class="token punctuation">)</span> <span class="token punctuation">{</span> <span class="token comment">// required for subscription creation</span>
-    res<span class="token punctuation">.</span><span class="token function">send</span><span class="token punctuation">(</span>req<span class="token punctuation">.</span>query<span class="token punctuation">.</span>validationToken<span class="token punctuation">)</span>
+app<span class="token punctuation">.</span><span class="token function">all</span><span class="token punctuation">(</span><span class="token string">"/"</span><span class="token punctuation">,</span> <span class="token punctuation">(</span><span class="token parameter">req<span class="token punctuation">,</span> res</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token punctuation">{</span>
+  <span class="token keyword">if</span> <span class="token punctuation">(</span>req<span class="token punctuation">.</span>query<span class="token punctuation">.</span>validationToken<span class="token punctuation">)</span> <span class="token punctuation">{</span>
+    <span class="token comment">// required for subscription creation</span>
+    res<span class="token punctuation">.</span><span class="token function">send</span><span class="token punctuation">(</span>req<span class="token punctuation">.</span>query<span class="token punctuation">.</span>validationToken<span class="token punctuation">)</span><span class="token punctuation">;</span>
   <span class="token punctuation">}</span> <span class="token keyword">else</span> <span class="token punctuation">{</span>
-    console<span class="token punctuation">.</span><span class="token function">dir</span><span class="token punctuation">(</span>req<span class="token punctuation">.</span>body<span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token literal-property property">depth</span><span class="token operator">:</span> <span class="token keyword">null</span><span class="token punctuation">,</span> <span class="token literal-property property">colors</span><span class="token operator">:</span> <span class="token boolean">true</span><span class="token punctuation">}</span><span class="token punctuation">)</span>
-    res<span class="token punctuation">.</span><span class="token function">send</span><span class="token punctuation">(</span><span class="token string">'OK'</span><span class="token punctuation">)</span>
+    console<span class="token punctuation">.</span><span class="token function">dir</span><span class="token punctuation">(</span>req<span class="token punctuation">.</span>body<span class="token punctuation">,</span> <span class="token punctuation">{</span> <span class="token literal-property property">depth</span><span class="token operator">:</span> <span class="token keyword">null</span><span class="token punctuation">,</span> <span class="token literal-property property">colors</span><span class="token operator">:</span> <span class="token boolean">true</span> <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+    res<span class="token punctuation">.</span><span class="token function">send</span><span class="token punctuation">(</span><span class="token string">"OK"</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
   <span class="token punctuation">}</span>
-<span class="token punctuation">}</span><span class="token punctuation">)</span>
+<span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
 
-app<span class="token punctuation">.</span><span class="token function">listen</span><span class="token punctuation">(</span><span class="token number">3000</span><span class="token punctuation">)</span></code></pre></div>
+app<span class="token punctuation">.</span><span class="token function">listen</span><span class="token punctuation">(</span><span class="token number">3000</span><span class="token punctuation">)</span><span class="token punctuation">;</span></code></pre></div>
 <p>From what I have checked notifications are received with some delay, not immediatelly, also the payload is always the same with only change type changing between created, updated and deleted</p>
 <p>Also you should note that deleting user from portal - will trigger update notification, and if you go to deleted users in portal and permanently delete it from there - only then you will receive deleted notification</p>
 <p>Here is an example of payload</p>
 <div class="gatsby-highlight" data-language="json"><pre class="language-json"><code class="language-json"><span class="token punctuation">{</span>
-    <span class="token property">"value"</span><span class="token operator">:</span> <span class="token punctuation">[</span>
-        <span class="token punctuation">{</span>
-            <span class="token property">"changeType"</span><span class="token operator">:</span> <span class="token string">"updated"</span><span class="token punctuation">,</span>
-            <span class="token property">"clientState"</span><span class="token operator">:</span> <span class="token string">"optional, mac was here"</span><span class="token punctuation">,</span>
-            <span class="token property">"resource"</span><span class="token operator">:</span> <span class="token string">"Users/e6421e53..."</span><span class="token punctuation">,</span>
-            <span class="token property">"resourceData"</span><span class="token operator">:</span> <span class="token punctuation">{</span>
-                <span class="token property">"@odata.type"</span><span class="token operator">:</span> <span class="token string">"#Microsoft.Graph.User"</span><span class="token punctuation">,</span>
-                <span class="token property">"@odata.id"</span><span class="token operator">:</span> <span class="token string">"Users/e6421e53..."</span><span class="token punctuation">,</span>
-                <span class="token property">"id"</span><span class="token operator">:</span> <span class="token string">"e6421e53..."</span><span class="token punctuation">,</span>
-                <span class="token property">"organizationId"</span><span class="token operator">:</span> <span class="token string">"695e64b5..."</span>
-            <span class="token punctuation">}</span><span class="token punctuation">,</span>
-            <span class="token property">"subscriptionExpirationDateTime"</span><span class="token operator">:</span> <span class="token string">"2023-08-20T10:37:51-07:00"</span><span class="token punctuation">,</span>
-            <span class="token property">"subscriptionId"</span><span class="token operator">:</span> <span class="token string">"7b573f64-f3d7-4daf-9dd3-f35aa06d186e"</span><span class="token punctuation">,</span>
-            <span class="token property">"tenantId"</span><span class="token operator">:</span> <span class="token string">"695e64b5..."</span>
-        <span class="token punctuation">}</span>
-    <span class="token punctuation">]</span>
+  <span class="token property">"value"</span><span class="token operator">:</span> <span class="token punctuation">[</span>
+    <span class="token punctuation">{</span>
+      <span class="token property">"changeType"</span><span class="token operator">:</span> <span class="token string">"updated"</span><span class="token punctuation">,</span>
+      <span class="token property">"clientState"</span><span class="token operator">:</span> <span class="token string">"optional, mac was here"</span><span class="token punctuation">,</span>
+      <span class="token property">"resource"</span><span class="token operator">:</span> <span class="token string">"Users/e6421e53..."</span><span class="token punctuation">,</span>
+      <span class="token property">"resourceData"</span><span class="token operator">:</span> <span class="token punctuation">{</span>
+        <span class="token property">"@odata.type"</span><span class="token operator">:</span> <span class="token string">"#Microsoft.Graph.User"</span><span class="token punctuation">,</span>
+        <span class="token property">"@odata.id"</span><span class="token operator">:</span> <span class="token string">"Users/e6421e53..."</span><span class="token punctuation">,</span>
+        <span class="token property">"id"</span><span class="token operator">:</span> <span class="token string">"e6421e53..."</span><span class="token punctuation">,</span>
+        <span class="token property">"organizationId"</span><span class="token operator">:</span> <span class="token string">"695e64b5..."</span>
+      <span class="token punctuation">}</span><span class="token punctuation">,</span>
+      <span class="token property">"subscriptionExpirationDateTime"</span><span class="token operator">:</span> <span class="token string">"2023-08-20T10:37:51-07:00"</span><span class="token punctuation">,</span>
+      <span class="token property">"subscriptionId"</span><span class="token operator">:</span> <span class="token string">"7b573f64-f3d7-4daf-9dd3-f35aa06d186e"</span><span class="token punctuation">,</span>
+      <span class="token property">"tenantId"</span><span class="token operator">:</span> <span class="token string">"695e64b5..."</span>
+    <span class="token punctuation">}</span>
+  <span class="token punctuation">]</span>
 <span class="token punctuation">}</span></code></pre></div>
 <p>Whenever we receive an notification we may want to receive user details, we can do it like so</p>
 <div class="gatsby-highlight" data-language="bash"><pre class="language-bash"><code class="language-bash"><span class="token function">curl</span> <span class="token parameter variable">-s</span> <span class="token parameter variable">-X</span> GET <span class="token string">"https://graph.microsoft.com/v1.0/users/e6421e53..."</span> <span class="token parameter variable">-H</span> <span class="token string">"Authorization: Bearer <span class="token variable">$token</span>"</span></code></pre></div>
@@ -93,7 +94,7 @@ app<span class="token punctuation">.</span><span class="token function">listen</
   <span class="token property">"officeLocation"</span><span class="token operator">:</span> <span class="token null keyword">null</span><span class="token punctuation">,</span>
   <span class="token property">"preferredLanguage"</span><span class="token operator">:</span> <span class="token null keyword">null</span><span class="token punctuation">,</span>
   <span class="token property">"surname"</span><span class="token operator">:</span> <span class="token string">"temp"</span><span class="token punctuation">,</span>
-  <span class="token property">"userPrincipalName"</span><span class="token operator">:</span> <span class="token string">"mactemp@mac-blog.org.ua"</span><span class="token punctuation">,</span>
+  <span class="token property">"userPrincipalName"</span><span class="token operator">:</span> <span class="token string">"mactemp@marchenko1985.github.io"</span><span class="token punctuation">,</span>
   <span class="token property">"id"</span><span class="token operator">:</span> <span class="token string">"e6421e53..."</span>
 <span class="token punctuation">}</span></code></pre></div>
 <p>And to see what other fields we have you may want to look at <a href="https://graph.microsoft.com/v1.0/$metadata#users/$entity">@odata.context</a></p>
@@ -102,14 +103,14 @@ app<span class="token punctuation">.</span><span class="token function">listen</
 <div class="gatsby-highlight" data-language="json"><pre class="language-json"><code class="language-json"><span class="token punctuation">{</span>
   <span class="token property">"@odata.context"</span><span class="token operator">:</span> <span class="token string">"https://graph.microsoft.com/v1.0/$metadata#users(displayName,mail,lastPasswordChangeDateTime,accountEnabled,signInActivity,usageLocation)/$entity"</span><span class="token punctuation">,</span>
   <span class="token property">"displayName"</span><span class="token operator">:</span> <span class="token string">"Alexandr Marchenko"</span><span class="token punctuation">,</span>
-  <span class="token property">"mail"</span><span class="token operator">:</span> <span class="token string">"AlexandrM@mac-blog.org.ua"</span><span class="token punctuation">,</span>
+  <span class="token property">"mail"</span><span class="token operator">:</span> <span class="token string">"AlexandrM@marchenko1985.github.io"</span><span class="token punctuation">,</span>
   <span class="token property">"lastPasswordChangeDateTime"</span><span class="token operator">:</span> <span class="token string">"2023-05-25T13:05:25Z"</span><span class="token punctuation">,</span>
   <span class="token property">"accountEnabled"</span><span class="token operator">:</span> <span class="token boolean">true</span><span class="token punctuation">,</span>
   <span class="token property">"usageLocation"</span><span class="token operator">:</span> <span class="token string">"UA"</span><span class="token punctuation">,</span>
   <span class="token property">"id"</span><span class="token operator">:</span> <span class="token string">"57434352"</span><span class="token punctuation">,</span>
   <span class="token property">"signInActivity"</span><span class="token operator">:</span> <span class="token punctuation">{</span>
     <span class="token property">"lastSignInDateTime"</span><span class="token operator">:</span> <span class="token string">"2023-08-19T16:09:19Z"</span><span class="token punctuation">,</span>
-    <span class="token property">"lastNonInteractiveSignInDateTime"</span><span class="token operator">:</span> <span class="token string">"2023-08-20T02:33:04Z"</span><span class="token punctuation">,</span>
+    <span class="token property">"lastNonInteractiveSignInDateTime"</span><span class="token operator">:</span> <span class="token string">"2023-08-20T02:33:04Z"</span>
   <span class="token punctuation">}</span>
 <span class="token punctuation">}</span></code></pre></div>
 <p>As you can guess this data may be used for many other things, also do not forget that you can store additional data for user, that also may be used</p></div></main><footer><a href="#top">top</a><a href="/">home</a><a href="/search">search</a></footer></div></div><div id="gatsby-announcer" style="position:absolute;top:0;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0" aria-live="assertive" aria-atomic="true"></div></div><script id="gatsby-script-loader">/*<![CDATA[*/window.pagePath="/msgraph-subscribe-users/";/*]]>*/</script><!-- slice-start id="_gatsby-scripts-1" -->

@@ -259,14 +259,14 @@ Location: https://httpbin.org/html?rd<span class="token operator">=</span>http:/
 <span class="token comment"># HTTP/1.1 200 OK</span>
 
 <span class="token comment"># Check login, should return 302</span>
-<span class="token function">curl</span> <span class="token parameter variable">-s</span> <span class="token parameter variable">-i</span> auth.cub.marchenko.net.ua/login?rd<span class="token operator">=</span>https://mac-blog.org.ua/ <span class="token operator">|</span> <span class="token function">grep</span> <span class="token parameter variable">-E</span> <span class="token string">"Location|HTTP"</span>
+<span class="token function">curl</span> <span class="token parameter variable">-s</span> <span class="token parameter variable">-i</span> auth.cub.marchenko.net.ua/login?rd<span class="token operator">=</span>https://marchenko1985.github.io/ <span class="token operator">|</span> <span class="token function">grep</span> <span class="token parameter variable">-E</span> <span class="token string">"Location|HTTP"</span>
 <span class="token comment"># HTTP/1.1 302 Moved Temporarily</span>
-<span class="token comment"># Location: https://github.com/login/oauth/authorize?client_id=********************&amp;redirect_uri=https://auth.cub.marchenko.net.ua/callback&amp;state=https://mac-blog.org.ua/</span>
+<span class="token comment"># Location: https://github.com/login/oauth/authorize?client_id=********************&amp;redirect_uri=https://auth.cub.marchenko.net.ua/callback&amp;state=https://marchenko1985.github.io/</span>
 
 <span class="token comment"># Check callback, should return 302</span>
-<span class="token function">curl</span> <span class="token parameter variable">-s</span> <span class="token parameter variable">-i</span> <span class="token string">'http://auth.cub.marchenko.net.ua/callback?code=1234567890&amp;state=https://mac-blog.org.ua/'</span> <span class="token operator">|</span> <span class="token function">grep</span> <span class="token parameter variable">-E</span> <span class="token string">"Location|HTTP"</span>
+<span class="token function">curl</span> <span class="token parameter variable">-s</span> <span class="token parameter variable">-i</span> <span class="token string">'http://auth.cub.marchenko.net.ua/callback?code=1234567890&amp;state=https://marchenko1985.github.io/'</span> <span class="token operator">|</span> <span class="token function">grep</span> <span class="token parameter variable">-E</span> <span class="token string">"Location|HTTP"</span>
 <span class="token comment"># HTTP/1.1 302 Moved Temporarily</span>
-<span class="token comment"># Location: https://mac-blog.org.ua/</span>
+<span class="token comment"># Location: https://marchenko1985.github.io/</span>
 
 <span class="token comment"># Check logout, should return 302</span>
 <span class="token function">curl</span> <span class="token parameter variable">-s</span> <span class="token parameter variable">-i</span>  <span class="token parameter variable">-H</span> <span class="token string">"Cookie: authorization=123"</span> auth.cub.marchenko.net.ua/logout <span class="token operator">|</span> <span class="token function">grep</span> <span class="token parameter variable">-E</span> <span class="token string">"Location|HTTP"</span>
@@ -1223,8 +1223,9 @@ curl -s -i -X POST -H 'Accept: application/json' -H 'Content-Type: application/j
 <span class="token key atrule">metadata</span><span class="token punctuation">:</span>
   <span class="token key atrule">name</span><span class="token punctuation">:</span> mac
 
+
 <span class="token comment"># aad-proxy deployment, service and ingress</span>
-<span class="token comment"># availables at: https://mac-temp-2021-11-21-auth.mac-blog.org.ua/</span>
+<span class="token comment"># availables at: https://mac-temp-2021-11-21-auth.marchenko1985.github.io/</span>
 <span class="token comment"># endpoints: /         - home page will show if you are logged in or not</span>
 <span class="token comment">#            /login    - will redirect to azure login</span>
 <span class="token comment">#            /callback - handle login, verify tokens, extract claims, save cookie, redirect to app</span>
@@ -1233,8 +1234,8 @@ curl -s -i -X POST -H 'Accept: application/json' -H 'Content-Type: application/j
 <span class="token comment"># usage:</span>
 <span class="token comment"># after applying aad-proxy just add following annotations to any ingress you wish to protect:</span>
 <span class="token comment">#</span>
-<span class="token comment">#   nginx.ingress.kubernetes.io/auth-url: "https://mac-temp-2021-11-21-auth.mac-blog.org.ua/check"</span>
-<span class="token comment">#   nginx.ingress.kubernetes.io/auth-signin: "https://mac-temp-2021-11-21-auth.mac-blog.org.ua/login"</span>
+<span class="token comment">#   nginx.ingress.kubernetes.io/auth-url: "https://mac-temp-2021-11-21-auth.marchenko1985.github.io/check"</span>
+<span class="token comment">#   nginx.ingress.kubernetes.io/auth-signin: "https://mac-temp-2021-11-21-auth.marchenko1985.github.io/login"</span>
 <span class="token comment">#   nginx.ingress.kubernetes.io/auth-cache-key: $cookie_id_token</span>
 <span class="token punctuation">---</span>
 <span class="token key atrule">apiVersion</span><span class="token punctuation">:</span> apps/v1
@@ -1265,9 +1266,9 @@ curl -s -i -X POST -H 'Accept: application/json' -H 'Content-Type: application/j
             <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> AAD_TENANT_ID
               <span class="token key atrule">value</span><span class="token punctuation">:</span> xxxxxxxx<span class="token punctuation">-</span>xxxx<span class="token punctuation">-</span>xxxx<span class="token punctuation">-</span>xxxx<span class="token punctuation">-</span>xxxxxxxxxxxx
             <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> AAD_CALLBACK_URL
-              <span class="token key atrule">value</span><span class="token punctuation">:</span> https<span class="token punctuation">:</span>//mac<span class="token punctuation">-</span>temp<span class="token punctuation">-</span>2021<span class="token punctuation">-</span>11<span class="token punctuation">-</span>21<span class="token punctuation">-</span>auth.mac<span class="token punctuation">-</span>blog.org.ua/callback
+              <span class="token key atrule">value</span><span class="token punctuation">:</span> https<span class="token punctuation">:</span>//mac<span class="token punctuation">-</span>temp<span class="token punctuation">-</span>2021<span class="token punctuation">-</span>11<span class="token punctuation">-</span>21<span class="token punctuation">-</span>auth.marchenko1985.github.io/callback
             <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> AAD_COOKIE_DOMAIN
-              <span class="token key atrule">value</span><span class="token punctuation">:</span> .mac<span class="token punctuation">-</span>blog.org.ua
+              <span class="token key atrule">value</span><span class="token punctuation">:</span> .marchenko1985.github.io
           <span class="token key atrule">ports</span><span class="token punctuation">:</span>
             <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> aad<span class="token punctuation">-</span>proxy
               <span class="token key atrule">containerPort</span><span class="token punctuation">:</span> <span class="token number">8080</span>
@@ -1301,7 +1302,7 @@ curl -s -i -X POST -H 'Accept: application/json' -H 'Content-Type: application/j
     <span class="token key atrule">nginx.ingress.kubernetes.io/proxy-buffers-number</span><span class="token punctuation">:</span> <span class="token string">"4"</span>
 <span class="token key atrule">spec</span><span class="token punctuation">:</span>
   <span class="token key atrule">rules</span><span class="token punctuation">:</span>
-    <span class="token punctuation">-</span> <span class="token key atrule">host</span><span class="token punctuation">:</span> mac<span class="token punctuation">-</span>temp<span class="token punctuation">-</span>2021<span class="token punctuation">-</span>11<span class="token punctuation">-</span>21<span class="token punctuation">-</span>auth.mac<span class="token punctuation">-</span>blog.org.ua
+    <span class="token punctuation">-</span> <span class="token key atrule">host</span><span class="token punctuation">:</span> mac<span class="token punctuation">-</span>temp<span class="token punctuation">-</span>2021<span class="token punctuation">-</span>11<span class="token punctuation">-</span>21<span class="token punctuation">-</span>auth.marchenko1985.github.io
       <span class="token key atrule">http</span><span class="token punctuation">:</span>
         <span class="token key atrule">paths</span><span class="token punctuation">:</span>
           <span class="token punctuation">-</span> <span class="token key atrule">pathType</span><span class="token punctuation">:</span> ImplementationSpecific
@@ -1312,7 +1313,6 @@ curl -s -i -X POST -H 'Accept: application/json' -H 'Content-Type: application/j
                 <span class="token key atrule">port</span><span class="token punctuation">:</span>
                   <span class="token key atrule">number</span><span class="token punctuation">:</span> <span class="token number">80</span>
 <span class="token punctuation">---</span>
-
 <span class="token comment"># Usage demo, sample app</span>
 <span class="token key atrule">apiVersion</span><span class="token punctuation">:</span> apps/v1
 <span class="token key atrule">kind</span><span class="token punctuation">:</span> Deployment
@@ -1360,12 +1360,12 @@ curl -s -i -X POST -H 'Accept: application/json' -H 'Content-Type: application/j
   <span class="token key atrule">namespace</span><span class="token punctuation">:</span> mac
   <span class="token key atrule">annotations</span><span class="token punctuation">:</span>
     <span class="token comment"># POI: all we need to do to protect any app</span>
-    <span class="token key atrule">nginx.ingress.kubernetes.io/auth-url</span><span class="token punctuation">:</span> <span class="token string">"https://mac-temp-2021-11-21-auth.mac-blog.org.ua/check"</span>
-    <span class="token key atrule">nginx.ingress.kubernetes.io/auth-signin</span><span class="token punctuation">:</span> <span class="token string">"https://mac-temp-2021-11-21-auth.mac-blog.org.ua/login"</span>
+    <span class="token key atrule">nginx.ingress.kubernetes.io/auth-url</span><span class="token punctuation">:</span> <span class="token string">"https://mac-temp-2021-11-21-auth.marchenko1985.github.io/check"</span>
+    <span class="token key atrule">nginx.ingress.kubernetes.io/auth-signin</span><span class="token punctuation">:</span> <span class="token string">"https://mac-temp-2021-11-21-auth.marchenko1985.github.io/login"</span>
     <span class="token key atrule">nginx.ingress.kubernetes.io/auth-cache-key</span><span class="token punctuation">:</span> $cookie_id_token
 <span class="token key atrule">spec</span><span class="token punctuation">:</span>
   <span class="token key atrule">rules</span><span class="token punctuation">:</span>
-    <span class="token punctuation">-</span> <span class="token key atrule">host</span><span class="token punctuation">:</span> mac<span class="token punctuation">-</span>temp<span class="token punctuation">-</span>2021<span class="token punctuation">-</span>11<span class="token punctuation">-</span>21<span class="token punctuation">-</span>app.mac<span class="token punctuation">-</span>blog.org.ua
+    <span class="token punctuation">-</span> <span class="token key atrule">host</span><span class="token punctuation">:</span> mac<span class="token punctuation">-</span>temp<span class="token punctuation">-</span>2021<span class="token punctuation">-</span>11<span class="token punctuation">-</span>21<span class="token punctuation">-</span>app.marchenko1985.github.io
       <span class="token key atrule">http</span><span class="token punctuation">:</span>
         <span class="token key atrule">paths</span><span class="token punctuation">:</span>
           <span class="token punctuation">-</span> <span class="token key atrule">pathType</span><span class="token punctuation">:</span> ImplementationSpecific

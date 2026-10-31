@@ -10,7 +10,7 @@
 <p>For experiments we have dedicated VM with a public network and subdomain</p>
 <ul>
 <li>IP: <code class="language-text">161.35.222.169</code></li>
-<li>DNS: <code class="language-text">cf.mac-blog.org.ua</code></li>
+<li>DNS: <code class="language-text">cf.marchenko1985.github.io</code></li>
 </ul>
 <p>On server all we did is:</p>
 <div class="gatsby-highlight" data-language="bash"><pre class="language-bash"><code class="language-bash"><span class="token function">apt</span> update
@@ -89,7 +89,7 @@ deny all<span class="token punctuation">;</span></code></pre></div>
 <p>And inside our site config add somewhere this line:</p>
 <div class="gatsby-highlight" data-language="nginx"><pre class="language-nginx"><code class="language-nginx"><span class="token directive"><span class="token keyword">include</span> /etc/nginx/cloudflare.conf</span><span class="token punctuation">;</span></code></pre></div>
 <p>Reload nginx: <code class="language-text">systemctl reload nginx</code></p>
-<p>And test it from outside: <code class="language-text">curl --resolve cf.mac-blog.org.ua:80:161.35.222.169 http://cf.mac-blog.org.ua/</code></p>
+<p>And test it from outside: <code class="language-text">curl --resolve cf.marchenko1985.github.io:80:161.35.222.169 http://cf.marchenko1985.github.io/</code></p>
 <p>If everything ok you should receive forbidden response, but if you open it in browser, everything will work fine</p>
 <p><span
       class="gatsby-resp-image-wrapper"
@@ -162,7 +162,7 @@ deny all<span class="token punctuation">;</span></code></pre></div>
 </g>
 </svg>
 <p>First of all we need self signed certificate:</p>
-<div class="gatsby-highlight" data-language="bash"><pre class="language-bash"><code class="language-bash">openssl req <span class="token parameter variable">-subj</span> <span class="token string">"/CN=cf.mac-blog.org.ua/"</span> <span class="token parameter variable">-newkey</span> rsa:2048 <span class="token parameter variable">-nodes</span> <span class="token parameter variable">-keyout</span> tls.key <span class="token parameter variable">-x509</span> <span class="token parameter variable">-days</span> <span class="token number">365</span> <span class="token parameter variable">-out</span> tls.pem</code></pre></div>
+<div class="gatsby-highlight" data-language="bash"><pre class="language-bash"><code class="language-bash">openssl req <span class="token parameter variable">-subj</span> <span class="token string">"/CN=cf.marchenko1985.github.io/"</span> <span class="token parameter variable">-newkey</span> rsa:2048 <span class="token parameter variable">-nodes</span> <span class="token parameter variable">-keyout</span> tls.key <span class="token parameter variable">-x509</span> <span class="token parameter variable">-days</span> <span class="token number">365</span> <span class="token parameter variable">-out</span> tls.pem</code></pre></div>
 <p>Notes:</p>
 <ul>
 <li>this cert without <code class="language-text">SAN</code> so can be used only for a given <code class="language-text">CN</code></li>
@@ -193,18 +193,18 @@ deny all<span class="token punctuation">;</span></code></pre></div>
         <span class="token punctuation">}</span>
 <span class="token punctuation">}</span></code></pre></div>
 <p>Now your server should listen only 433 but not 80, e.g:</p>
-<div class="gatsby-highlight" data-language="bash"><pre class="language-bash"><code class="language-bash"><span class="token function">curl</span> https://cf.mac-blog.org.ua/</code></pre></div>
+<div class="gatsby-highlight" data-language="bash"><pre class="language-bash"><code class="language-bash"><span class="token function">curl</span> https://cf.marchenko1985.github.io/</code></pre></div>
 <p>Also you can watch for logs:</p>
 <div class="gatsby-highlight" data-language="bash"><pre class="language-bash"><code class="language-bash"><span class="token function">tail</span> /var/log/nginx/access.log <span class="token parameter variable">-f</span></code></pre></div>
 <p>You will see your requests, comming from cloudflare ip addresses</p>
 <p>Lets try to bypass cloudflare</p>
-<div class="gatsby-highlight" data-language="bash"><pre class="language-bash"><code class="language-bash"><span class="token function">curl</span> <span class="token parameter variable">--resolve</span> cf.mac-blog.org.ua:80:161.35.222.169 http://cf.mac-blog.org.ua/
-<span class="token comment"># curl: (7) Failed to connect to cf.mac-blog.org.ua port 80: Connection refused</span>
+<div class="gatsby-highlight" data-language="bash"><pre class="language-bash"><code class="language-bash"><span class="token function">curl</span> <span class="token parameter variable">--resolve</span> cf.marchenko1985.github.io:80:161.35.222.169 http://cf.marchenko1985.github.io/
+<span class="token comment"># curl: (7) Failed to connect to cf.marchenko1985.github.io port 80: Connection refused</span>
 
-<span class="token function">curl</span> <span class="token parameter variable">--resolve</span> cf.mac-blog.org.ua:443:161.35.222.169 https://cf.mac-blog.org.ua/
+<span class="token function">curl</span> <span class="token parameter variable">--resolve</span> cf.marchenko1985.github.io:443:161.35.222.169 https://cf.marchenko1985.github.io/
 <span class="token comment"># curl: (77) schannel: next InitializeSecurityContext failed: SEC_E_UNTRUSTED_ROOT (0x80090325) - The certificate chain was issued by an authority that is not trusted.</span>
 
-<span class="token function">curl</span> <span class="token parameter variable">-k</span> <span class="token parameter variable">--resolve</span> cf.mac-blog.org.ua:443:161.35.222.169 https://cf.mac-blog.org.ua/
+<span class="token function">curl</span> <span class="token parameter variable">-k</span> <span class="token parameter variable">--resolve</span> cf.marchenko1985.github.io:443:161.35.222.169 https://cf.marchenko1985.github.io/
 <span class="token comment"># works - but only because we commented out cloudflare ip rules</span></code></pre></div>
 <h1>Strict</h1>
 <p>Is same as Full, the only difference now that CloudFlare wont believe self signed requests and will require valid certificates, or certificates signed by CloudFlare</p>
@@ -322,9 +322,9 @@ openssl req <span class="token parameter variable">-new</span> <span class="toke
 <span class="token comment"># Country Name (2 letter code) [AU]:UA</span>
 <span class="token comment"># State or Province Name (full name) [Some-State]:Kiev</span>
 <span class="token comment"># Locality Name (eg, city) []:Kiev</span>
-<span class="token comment"># Organization Name (eg, company) [Internet Widgits Pty Ltd]:mac-blog.org.ua</span>
+<span class="token comment"># Organization Name (eg, company) [Internet Widgits Pty Ltd]:marchenko1985.github.io</span>
 <span class="token comment"># Organizational Unit Name (eg, section) []:cf</span>
-<span class="token comment"># Common Name (e.g. server FQDN or YOUR name) []:cf.mac-blog.org.ua</span>
+<span class="token comment"># Common Name (e.g. server FQDN or YOUR name) []:cf.marchenko1985.github.io</span>
 <span class="token comment"># Email Address []:marchenko.alexandr@gmail.com</span>
 
 <span class="token comment"># Please enter the following 'extra' attributes</span>

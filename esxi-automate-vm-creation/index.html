@@ -129,7 +129,7 @@ vim-cmd vmsvc/destroy <span class="token number">78</span></code></pre></div>
 <span class="token key attr-name">ide0:0.fileName</span> <span class="token punctuation">=</span> <span class="token value attr-value">"<span class="token inner-value">system.vmdk</span>"</span>
 <span class="token key attr-name">ide0:0.present</span> <span class="token punctuation">=</span> <span class="token value attr-value">"<span class="token inner-value">TRUE</span>"</span></code></pre></div>
 <p>And everything worked out!</p>
-<p>Having this and <a href="https://mac-blog.org.ua/esxi-cloud-init-ubuntu">cloud init</a> now it is possible to spin up bazillion of virtual machines in a seconds</p>
+<p>Having this and <a href="https://marchenko1985.github.io/esxi-cloud-init-ubuntu">cloud init</a> now it is possible to spin up bazillion of virtual machines in a seconds</p>
 <p>Here is an example of docker host with two networks:</p>
 <div class="gatsby-highlight" data-language="bash"><pre class="language-bash"><code class="language-bash"><span class="token function">mkdir</span> /vmfs/volumes/storage/test
 vmkfstools <span class="token parameter variable">--clonevirtualdisk</span> /vmfs/volumes/storage/iso/system.vmdk <span class="token parameter variable">--diskformat</span> thin /vmfs/volumes/storage/test/test.vmdk
@@ -237,7 +237,7 @@ guestinfo.userdata = "<span class="token variable"><span class="token variable">
 
 # hostname
 preserve_hostname: false
-hostname: test.mac-blog.org.ua
+hostname: test.marchenko1985.github.io
 manage_etc_hosts: true
 
 # enable ntp
@@ -311,7 +311,7 @@ vim-cmd vmsvc/power.on <span class="token number">44</span>
 <span class="token comment"># vim-cmd vmsvc/destroy 44</span></code></pre></div>
 <p>Notes:</p>
 <ul>
-<li><a href="https://mac-blog.org.ua/esxi-cloud-init-ubuntu">cloud init or how to bootstrap ubuntu vm</a></li>
+<li><a href="https://marchenko1985.github.io/esxi-cloud-init-ubuntu">cloud init or how to bootstrap ubuntu vm</a></li>
 <li>be very carefull with yaml whitespace hell, got everything working after bazillion of attempts just to realize that I have wrong spaces in network configuration</li>
 <li>if second interface not needed just remove <code class="language-text">ethernet1.*</code> from vmx</li>
 <li>options to change <code class="language-text">nvram</code>, <code class="language-text">displayName</code>, <code class="language-text">scsi0:0.fileName</code> also <code class="language-text">hostname</code> in <code class="language-text">guestinfo.userdata</code></li>

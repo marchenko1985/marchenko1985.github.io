@@ -39,7 +39,7 @@ nginx will load all files in <span class="token file-path string">/opt/homebrew/
   ssl_certificate cloudflare.pem;
   ssl_certificate_key cloudflare.key;
 
-  server_name nginx.mac-blog.org.ua;                                                                                                                                #    ssl_certificate      cert.pem;
+  server_name nginx.marchenko1985.github.io;                                                                                                                                #    ssl_certificate      cert.pem;
 
   location / {
     root html;
@@ -50,7 +50,7 @@ nginx will load all files in <span class="token file-path string">/opt/homebrew/
 <p>it did failed with an error:</p>
 <div class="gatsby-highlight" data-language="log"><pre class="language-log"><code class="language-log"><span class="token property">nginx:</span> <span class="token punctuation">[</span>emerg<span class="token punctuation">]</span> no <span class="token string">"ssl_certificate"</span> is defined for the <span class="token string">"listen ... ssl"</span> directive in <span class="token file-path string">/opt/homebrew/etc/nginx/nginx.conf</span><span class="token operator">:</span><span class="token number">35</span></code></pre></div>
 <p>so i have just removed <code class="language-text">server { ... }</code> from it, we won't need it anyway</p>
-<p>and finally <code class="language-text">nginx.mac-blog.org.ua</code> start working</p>
+<p>and finally <code class="language-text">nginx.marchenko1985.github.io</code> start working</p>
 <p>which technically means we almost done and can just add more and more services</p>
 <p>and make a note - no need to bother with certs at all</p>
 <h2>mTLS</h2>
@@ -60,7 +60,7 @@ nginx will load all files in <span class="token file-path string">/opt/homebrew/
 <div class="gatsby-highlight" data-language="bash"><pre class="language-bash"><code class="language-bash"><span class="token function">wget</span> https://developers.cloudflare.com/ssl/static/authenticated_origin_pull_ca.pem</code></pre></div>
 <div class="gatsby-highlight" data-language="conf"><pre class="language-conf"><code class="language-conf">server {
   listen 8080 ssl;
-  server_name nginx.mac-blog.org.ua;
+  server_name nginx.marchenko1985.github.io;
 
   # https
   ssl_certificate /opt/homebrew/etc/nginx/cloudflare.pem;
@@ -91,7 +91,7 @@ nginx will load all files in <span class="token file-path string">/opt/homebrew/
 }
 
 server {
-  server_name grafana.mac-blog.org.ua;
+  server_name grafana.marchenko1985.github.io;
 
   listen 8080 ssl;
   ssl_certificate /opt/homebrew/etc/nginx/cloudflare.pem;
@@ -123,7 +123,7 @@ server {
 <div class="gatsby-highlight" data-language="bash"><pre class="language-bash"><code class="language-bash">htpasswd <span class="token parameter variable">-nb</span> alice mypass <span class="token operator">></span> /opt/homebrew/etc/nginx/prometheus.htpasswd</code></pre></div>
 <p>and our conf file</p>
 <div class="gatsby-highlight" data-language="conf"><pre class="language-conf"><code class="language-conf">server {
-  server_name prometheus.mac-blog.org.ua;
+  server_name prometheus.marchenko1985.github.io;
 
   listen 8080 ssl;
   ssl_certificate /opt/homebrew/etc/nginx/cloudflare.pem;
@@ -154,7 +154,7 @@ ssl_verify_client on;
 ssl_client_certificate /opt/homebrew/etc/nginx/authenticated_origin_pull_ca.pem;</code></pre></div>
 <p>and now our service files becomes something like</p>
 <div class="gatsby-highlight" data-language="conf"><pre class="language-conf"><code class="language-conf">server {
-  server_name prometheus.mac-blog.org.ua;
+  server_name prometheus.marchenko1985.github.io;
 
   include cloudflare.conf;
 
@@ -176,7 +176,7 @@ proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 proxy_set_header X-Forwarded-Proto $scheme;</code></pre></div>
 <p>makes our site config something like</p>
 <div class="gatsby-highlight" data-language="conf"><pre class="language-conf"><code class="language-conf">server {
-  server_name prometheus.mac-blog.org.ua;
+  server_name prometheus.marchenko1985.github.io;
   include cloudflare.conf;
   location / {
     proxy_pass http://localhost:9090;
@@ -252,7 +252,7 @@ brew services start php</code></pre></div>
 <p>and now we can do something like</p>
 <p><strong>/opt/homebrew/etc/nginx/servers/phpnifo.conf</strong></p>
 <div class="gatsby-highlight" data-language="conf"><pre class="language-conf"><code class="language-conf">server {
-  server_name phpinfo.mac-blog.org.ua;
+  server_name phpinfo.marchenko1985.github.io;
 
   include cloudflare.conf;
   include common.conf;
@@ -277,7 +277,7 @@ brew services start php</code></pre></div>
 <p>whenever changes are made just use</p>
 <div class="gatsby-highlight" data-language="bash"><pre class="language-bash"><code class="language-bash">nginx <span class="token parameter variable">-s</span> reload</code></pre></div>
 <h3>fallback</h3>
-<p>whenever i try to open whatever.mac-blog.org.ua nginx just points me to first configured server instead of showing 404</p>
+<p>whenever i try to open whatever.marchenko1985.github.io nginx just points me to first configured server instead of showing 404</p>
 <p>to fix that we need</p>
 <p><strong>/opt/homebrew/etc/nginx/servers/default.conf</strong></p>
 <div class="gatsby-highlight" data-language="conf"><pre class="language-conf"><code class="language-conf">server {
@@ -294,7 +294,7 @@ brew services start php</code></pre></div>
 <p>ngrok is not needed anymore, aka</p>
 <p><strong>/opt/homebrew/etc/nginx/servers/5000.conf</strong></p>
 <div class="gatsby-highlight" data-language="conf"><pre class="language-conf"><code class="language-conf">server {
-  server_name 5000.mac-blog.org.ua;
+  server_name 5000.marchenko1985.github.io;
 
   include cloudflare.conf;
   include common.conf;

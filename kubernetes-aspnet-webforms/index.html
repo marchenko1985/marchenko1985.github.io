@@ -137,52 +137,52 @@ ENTRYPOINT ["/LogMonitor/LogMonitor.exe", "powershell.exe", "-f", "/entrypoint.p
         <span class="token key atrule">app</span><span class="token punctuation">:</span> demo
     <span class="token key atrule">spec</span><span class="token punctuation">:</span>
       <span class="token key atrule">containers</span><span class="token punctuation">:</span>
-      <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> demo
-        <span class="token key atrule">image</span><span class="token punctuation">:</span> gcr.io/my/app<span class="token punctuation">:</span>latest
-        <span class="token key atrule">imagePullPolicy</span><span class="token punctuation">:</span> Always
-        <span class="token key atrule">ports</span><span class="token punctuation">:</span>
-        <span class="token punctuation">-</span> <span class="token key atrule">containerPort</span><span class="token punctuation">:</span> <span class="token number">80</span>
-        <span class="token key atrule">env</span><span class="token punctuation">:</span>
-        <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> AUTHENTICATION_FORMS_DOMAIN
-          <span class="token key atrule">value</span><span class="token punctuation">:</span> <span class="token string">".mac-blog.org.ua"</span>
-        <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> AUTHENTICATION_FORMS_NAME
-          <span class="token key atrule">value</span><span class="token punctuation">:</span> <span class="token string">"FOO"</span>
-        <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> DATABASE
-          <span class="token key atrule">value</span><span class="token punctuation">:</span> <span class="token string">"Server=localhost;Initial Catalog=Demo;User ID=foo"</span>
-        <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> ReleaseVersion
-          <span class="token key atrule">value</span><span class="token punctuation">:</span> <span class="token string">"123"</span>
-        <span class="token key atrule">resources</span><span class="token punctuation">:</span>
-          <span class="token key atrule">limits</span><span class="token punctuation">:</span>
-            <span class="token key atrule">cpu</span><span class="token punctuation">:</span> 500m
-            <span class="token key atrule">memory</span><span class="token punctuation">:</span> 500Mi
-          <span class="token key atrule">requests</span><span class="token punctuation">:</span>
-            <span class="token key atrule">cpu</span><span class="token punctuation">:</span> 50m
-            <span class="token key atrule">memory</span><span class="token punctuation">:</span> 100Mi
-        <span class="token key atrule">readinessProbe</span><span class="token punctuation">:</span>
-          <span class="token key atrule">failureThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
-          <span class="token key atrule">periodSeconds</span><span class="token punctuation">:</span> <span class="token number">5</span>
-          <span class="token key atrule">timeoutSeconds</span><span class="token punctuation">:</span> <span class="token number">1</span>
-          <span class="token key atrule">successThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
-          <span class="token key atrule">tcpSocket</span><span class="token punctuation">:</span>
-            <span class="token key atrule">port</span><span class="token punctuation">:</span> <span class="token number">80</span>
-        <span class="token key atrule">livenessProbe</span><span class="token punctuation">:</span>
-          <span class="token key atrule">failureThreshold</span><span class="token punctuation">:</span> <span class="token number">3</span>
-          <span class="token key atrule">httpGet</span><span class="token punctuation">:</span>
-            <span class="token key atrule">path</span><span class="token punctuation">:</span> /login.aspx
-            <span class="token key atrule">port</span><span class="token punctuation">:</span> <span class="token number">80</span>
-            <span class="token key atrule">scheme</span><span class="token punctuation">:</span> HTTP
-          <span class="token key atrule">periodSeconds</span><span class="token punctuation">:</span> <span class="token number">10</span>
-          <span class="token key atrule">successThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
-          <span class="token key atrule">timeoutSeconds</span><span class="token punctuation">:</span> <span class="token number">5</span>
-        <span class="token key atrule">startupProbe</span><span class="token punctuation">:</span>
-          <span class="token key atrule">failureThreshold</span><span class="token punctuation">:</span> <span class="token number">10</span>
-          <span class="token key atrule">httpGet</span><span class="token punctuation">:</span>
-            <span class="token key atrule">path</span><span class="token punctuation">:</span> /login.ashx
-            <span class="token key atrule">port</span><span class="token punctuation">:</span> <span class="token number">80</span>
-            <span class="token key atrule">scheme</span><span class="token punctuation">:</span> HTTP
-          <span class="token key atrule">periodSeconds</span><span class="token punctuation">:</span> <span class="token number">10</span>
-          <span class="token key atrule">successThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
-          <span class="token key atrule">timeoutSeconds</span><span class="token punctuation">:</span> <span class="token number">5</span>
+        <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> demo
+          <span class="token key atrule">image</span><span class="token punctuation">:</span> gcr.io/my/app<span class="token punctuation">:</span>latest
+          <span class="token key atrule">imagePullPolicy</span><span class="token punctuation">:</span> Always
+          <span class="token key atrule">ports</span><span class="token punctuation">:</span>
+            <span class="token punctuation">-</span> <span class="token key atrule">containerPort</span><span class="token punctuation">:</span> <span class="token number">80</span>
+          <span class="token key atrule">env</span><span class="token punctuation">:</span>
+            <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> AUTHENTICATION_FORMS_DOMAIN
+              <span class="token key atrule">value</span><span class="token punctuation">:</span> <span class="token string">".marchenko1985.github.io"</span>
+            <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> AUTHENTICATION_FORMS_NAME
+              <span class="token key atrule">value</span><span class="token punctuation">:</span> <span class="token string">"FOO"</span>
+            <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> DATABASE
+              <span class="token key atrule">value</span><span class="token punctuation">:</span> <span class="token string">"Server=localhost;Initial Catalog=Demo;User ID=foo"</span>
+            <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> ReleaseVersion
+              <span class="token key atrule">value</span><span class="token punctuation">:</span> <span class="token string">"123"</span>
+          <span class="token key atrule">resources</span><span class="token punctuation">:</span>
+            <span class="token key atrule">limits</span><span class="token punctuation">:</span>
+              <span class="token key atrule">cpu</span><span class="token punctuation">:</span> 500m
+              <span class="token key atrule">memory</span><span class="token punctuation">:</span> 500Mi
+            <span class="token key atrule">requests</span><span class="token punctuation">:</span>
+              <span class="token key atrule">cpu</span><span class="token punctuation">:</span> 50m
+              <span class="token key atrule">memory</span><span class="token punctuation">:</span> 100Mi
+          <span class="token key atrule">readinessProbe</span><span class="token punctuation">:</span>
+            <span class="token key atrule">failureThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
+            <span class="token key atrule">periodSeconds</span><span class="token punctuation">:</span> <span class="token number">5</span>
+            <span class="token key atrule">timeoutSeconds</span><span class="token punctuation">:</span> <span class="token number">1</span>
+            <span class="token key atrule">successThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
+            <span class="token key atrule">tcpSocket</span><span class="token punctuation">:</span>
+              <span class="token key atrule">port</span><span class="token punctuation">:</span> <span class="token number">80</span>
+          <span class="token key atrule">livenessProbe</span><span class="token punctuation">:</span>
+            <span class="token key atrule">failureThreshold</span><span class="token punctuation">:</span> <span class="token number">3</span>
+            <span class="token key atrule">httpGet</span><span class="token punctuation">:</span>
+              <span class="token key atrule">path</span><span class="token punctuation">:</span> /login.aspx
+              <span class="token key atrule">port</span><span class="token punctuation">:</span> <span class="token number">80</span>
+              <span class="token key atrule">scheme</span><span class="token punctuation">:</span> HTTP
+            <span class="token key atrule">periodSeconds</span><span class="token punctuation">:</span> <span class="token number">10</span>
+            <span class="token key atrule">successThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
+            <span class="token key atrule">timeoutSeconds</span><span class="token punctuation">:</span> <span class="token number">5</span>
+          <span class="token key atrule">startupProbe</span><span class="token punctuation">:</span>
+            <span class="token key atrule">failureThreshold</span><span class="token punctuation">:</span> <span class="token number">10</span>
+            <span class="token key atrule">httpGet</span><span class="token punctuation">:</span>
+              <span class="token key atrule">path</span><span class="token punctuation">:</span> /login.ashx
+              <span class="token key atrule">port</span><span class="token punctuation">:</span> <span class="token number">80</span>
+              <span class="token key atrule">scheme</span><span class="token punctuation">:</span> HTTP
+            <span class="token key atrule">periodSeconds</span><span class="token punctuation">:</span> <span class="token number">10</span>
+            <span class="token key atrule">successThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
+            <span class="token key atrule">timeoutSeconds</span><span class="token punctuation">:</span> <span class="token number">5</span>
       <span class="token key atrule">affinity</span><span class="token punctuation">:</span>
         <span class="token key atrule">nodeAffinity</span><span class="token punctuation">:</span>
           <span class="token key atrule">requiredDuringSchedulingIgnoredDuringExecution</span><span class="token punctuation">:</span>
@@ -217,16 +217,16 @@ ENTRYPOINT ["/LogMonitor/LogMonitor.exe", "powershell.exe", "-f", "/entrypoint.p
 <span class="token key atrule">spec</span><span class="token punctuation">:</span>
   <span class="token key atrule">ingressClassName</span><span class="token punctuation">:</span> external
   <span class="token key atrule">rules</span><span class="token punctuation">:</span>
-  <span class="token punctuation">-</span> <span class="token key atrule">host</span><span class="token punctuation">:</span> demo.mac<span class="token punctuation">-</span>blog.org.ua
-    <span class="token key atrule">http</span><span class="token punctuation">:</span>
-      <span class="token key atrule">paths</span><span class="token punctuation">:</span>
-      <span class="token punctuation">-</span> <span class="token key atrule">backend</span><span class="token punctuation">:</span>
-          <span class="token key atrule">service</span><span class="token punctuation">:</span>
-            <span class="token key atrule">name</span><span class="token punctuation">:</span> demo
-            <span class="token key atrule">port</span><span class="token punctuation">:</span>
-              <span class="token key atrule">number</span><span class="token punctuation">:</span> <span class="token number">80</span>
-        <span class="token key atrule">path</span><span class="token punctuation">:</span> /
-        <span class="token key atrule">pathType</span><span class="token punctuation">:</span> ImplementationSpecific</code></pre></div></p>
+    <span class="token punctuation">-</span> <span class="token key atrule">host</span><span class="token punctuation">:</span> demo.marchenko1985.github.io
+      <span class="token key atrule">http</span><span class="token punctuation">:</span>
+        <span class="token key atrule">paths</span><span class="token punctuation">:</span>
+          <span class="token punctuation">-</span> <span class="token key atrule">backend</span><span class="token punctuation">:</span>
+              <span class="token key atrule">service</span><span class="token punctuation">:</span>
+                <span class="token key atrule">name</span><span class="token punctuation">:</span> demo
+                <span class="token key atrule">port</span><span class="token punctuation">:</span>
+                  <span class="token key atrule">number</span><span class="token punctuation">:</span> <span class="token number">80</span>
+            <span class="token key atrule">path</span><span class="token punctuation">:</span> /
+            <span class="token key atrule">pathType</span><span class="token punctuation">:</span> ImplementationSpecific</code></pre></div></p>
 <p>It was running in production more than month at moment of writing this, and the only one complain was when app was OOM killed so just added more resources, in all other aspects its seems to be working solution</p>
 <h2>Notes</h2>
 <ul>

@@ -3,7 +3,7 @@
 <p>It is possible to <a href="https://github.com/actions-runner-controller/actions-runner-controller/blob/master/docs/detailed-docs.md#using-without-cert-manager">run it without Cert-manager</a></p>
 <p>The drawback is possible slower registration of runners, but we have no dependency on Cert-manager which might be important in some scenarious when you not fully control cluster or want everything to be losely coupled.</p>
 <h2>Certificates</h2>
-<p>From previous notes about <a href="https://mac-blog.org.ua/openssl-ca-key-csr-crt-san">creating self signed cert</a> I ended up with following script:</p>
+<p>From previous notes about <a href="https://marchenko1985.github.io/openssl-ca-key-csr-crt-san">creating self signed cert</a> I ended up with following script:</p>
 <p><div class="gatsby-highlight" data-language="bash"><pre class="language-bash"><code class="language-bash"><span class="token function">rm</span> <span class="token parameter variable">-rf</span> *.pem *.csr *.srl <span class="token operator">||</span> <span class="token boolean">true</span>
 
 <span class="token comment"># Step 1: CA</span>

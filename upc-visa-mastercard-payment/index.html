@@ -25,11 +25,11 @@
 <p>В архиве image.rar логотипы.</p>
 <p>(See attached file: image.rar)</p>
 <p>Переходим на страницу <a href="https://secure.upc.ua/ecgtest/merchant/">https://secure.upc.ua/ecgtest/merchant/</a> и меняем пароль на странице профиля.</p>
-<p><img src="http://mac-blog.org.ua/images/wp/image3.png" alt="screenshot"></p>
+<p><img src="http://marchenko1985.github.io/images/wp/image3.png" alt="screenshot"></p>
 <p>На странице "Терминалы" выбираем наш сайт и указываем URL, для страниц успешной и неудачных транзакций.</p>
-<p><img src="http://mac-blog.org.ua/images/wp/image2.png" alt="screenshot"></p>
+<p><img src="http://marchenko1985.github.io/images/wp/image2.png" alt="screenshot"></p>
 <p>Так же необходимо сгенерировать и выслать им сертификат, для этого качаем openssl <a href="http://www.slproweb.com/products/Win32OpenSSL.html">http://www.slproweb.com/products/Win32OpenSSL.html</a> и прописываем путь к папке bin в PATH, далее в консоли переходим к папке batch (приатаченой к письму) и запускаем run.bat <code class="language-text">#MERCHANT_ID#</code> (с правами администратора)</p>
-<p><img src="http://mac-blog.org.ua/images/wp/image0.png" alt="screenshot"></p>
+<p><img src="http://marchenko1985.github.io/images/wp/image0.png" alt="screenshot"></p>
 <p>Теперь необходимо выслать файл 1753019.crt на <a href="mailto:ec@upc.ua">ec@upc.ua</a> и дождаться ответа от них (пока не будет ответа, ничего работать не будет).</p>
 <p>В ответ они присылают простой ответ, типа "Сертификат подгружен" и все.</p>
 <p>На сервере нам понадобятся как минимум:</p>
@@ -150,7 +150,7 @@ MerchantId;TerminalId;PurchaseTime;OrderId;CurrencyId;Amount;;</code></pre></div
 <div class="gatsby-highlight" data-language="text"><pre class="language-text"><code class="language-text">MerchantId;TerminalId;PurchaseTime;OrderId,Delay;Xid;CurrencyId,AltCurrencyId;Amount,AltAmount;SessionData;TranCode;ApprovalCode;</code></pre></div>
 <p>Правила те же самые если полей типа <code class="language-text">Delay</code>, <code class="language-text">AltCurrencyId</code>, <code class="language-text">AltAmount</code> нет - запятая перед ними удаляется</p>
 <p>В идеале на странице <code class="language-text">success.php</code> должна будет выглядеть так:</p>
-<p><img src="http://mac-blog.org.ua/images/wp/image1.png" alt="screenshot"></p>
+<p><img src="http://marchenko1985.github.io/images/wp/image1.png" alt="screenshot"></p>
 <h2>Шаг 4. Страница ошибки</h2>
 <p>Собственно здесь и делать нечего, из полученных данных отменяем заказ по <code class="language-text">OrderID</code> и в зависимости от кода ответа показываем соотв. сообщение.</p>
 <h2>Тестовые карточки</h2>

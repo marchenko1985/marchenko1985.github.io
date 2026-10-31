@@ -107,20 +107,20 @@
 <span class="token key atrule">spec</span><span class="token punctuation">:</span>
   <span class="token key atrule">ingressClassName</span><span class="token punctuation">:</span> external
   <span class="token key atrule">rules</span><span class="token punctuation">:</span>
-  <span class="token punctuation">-</span> <span class="token key atrule">host</span><span class="token punctuation">:</span> my<span class="token punctuation">-</span>awesome<span class="token punctuation">-</span>app.mac<span class="token punctuation">-</span>blog.org.ua
-    <span class="token key atrule">http</span><span class="token punctuation">:</span>
-      <span class="token key atrule">paths</span><span class="token punctuation">:</span>
-      <span class="token punctuation">-</span> <span class="token key atrule">backend</span><span class="token punctuation">:</span>
-          <span class="token key atrule">service</span><span class="token punctuation">:</span>
-            <span class="token key atrule">name</span><span class="token punctuation">:</span> my<span class="token punctuation">-</span>awesome<span class="token punctuation">-</span>app
-            <span class="token key atrule">port</span><span class="token punctuation">:</span>
-              <span class="token key atrule">number</span><span class="token punctuation">:</span> <span class="token number">80</span>
-        <span class="token key atrule">path</span><span class="token punctuation">:</span> /
-        <span class="token key atrule">pathType</span><span class="token punctuation">:</span> ImplementationSpecific</code></pre></div></p>
+    <span class="token punctuation">-</span> <span class="token key atrule">host</span><span class="token punctuation">:</span> my<span class="token punctuation">-</span>awesome<span class="token punctuation">-</span>app.marchenko1985.github.io
+      <span class="token key atrule">http</span><span class="token punctuation">:</span>
+        <span class="token key atrule">paths</span><span class="token punctuation">:</span>
+          <span class="token punctuation">-</span> <span class="token key atrule">backend</span><span class="token punctuation">:</span>
+              <span class="token key atrule">service</span><span class="token punctuation">:</span>
+                <span class="token key atrule">name</span><span class="token punctuation">:</span> my<span class="token punctuation">-</span>awesome<span class="token punctuation">-</span>app
+                <span class="token key atrule">port</span><span class="token punctuation">:</span>
+                  <span class="token key atrule">number</span><span class="token punctuation">:</span> <span class="token number">80</span>
+            <span class="token key atrule">path</span><span class="token punctuation">:</span> /
+            <span class="token key atrule">pathType</span><span class="token punctuation">:</span> ImplementationSpecific</code></pre></div></p>
 <p>note that we can have two options - by defining ip addresses or dns names</p>
 <p>and to check if thats working we may do something like</p>
-<div class="gatsby-highlight" data-language="bash"><pre class="language-bash"><code class="language-bash">kubectl <span class="token builtin class-name">exec</span> some-pod-in-kube-xxxx -- <span class="token function">curl</span> <span class="token parameter variable">-s</span> <span class="token parameter variable">--resolve</span> my-awesome-app.mac-blog.org.ua:80:20.12.178.67 http://my-awesome-app.mac-blog.org.ua/login.aspx
-<span class="token function">curl</span> <span class="token parameter variable">-s</span> <span class="token parameter variable">--resolve</span> my-awesome-app.mac-blog.org.ua:80:20.12.178.67 http://my-awesome-app.mac-blog.org.ua/login.aspx</code></pre></div></div></main><footer><a href="#top">top</a><a href="/">home</a><a href="/search">search</a></footer></div></div><div id="gatsby-announcer" style="position:absolute;top:0;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0" aria-live="assertive" aria-atomic="true"></div></div><script id="gatsby-script-loader">/*<![CDATA[*/window.pagePath="/ingress-external-ip/";/*]]>*/</script><!-- slice-start id="_gatsby-scripts-1" -->
+<div class="gatsby-highlight" data-language="bash"><pre class="language-bash"><code class="language-bash">kubectl <span class="token builtin class-name">exec</span> some-pod-in-kube-xxxx -- <span class="token function">curl</span> <span class="token parameter variable">-s</span> <span class="token parameter variable">--resolve</span> my-awesome-app.marchenko1985.github.io:80:20.12.178.67 http://my-awesome-app.marchenko1985.github.io/login.aspx
+<span class="token function">curl</span> <span class="token parameter variable">-s</span> <span class="token parameter variable">--resolve</span> my-awesome-app.marchenko1985.github.io:80:20.12.178.67 http://my-awesome-app.marchenko1985.github.io/login.aspx</code></pre></div></div></main><footer><a href="#top">top</a><a href="/">home</a><a href="/search">search</a></footer></div></div><div id="gatsby-announcer" style="position:absolute;top:0;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0" aria-live="assertive" aria-atomic="true"></div></div><script id="gatsby-script-loader">/*<![CDATA[*/window.pagePath="/ingress-external-ip/";/*]]>*/</script><!-- slice-start id="_gatsby-scripts-1" -->
           <script
             id="gatsby-chunk-mapping"
           >

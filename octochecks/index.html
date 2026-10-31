@@ -241,7 +241,7 @@ Write-Host $project.Name</code></pre></div>
 <p>But there is an better way, we are going to subscribe to deployments events, so whenever something is deployed our webhook will be called</p>
 <p>It's job is to ensure that checks script in place, if not make - fix it and notify via Slack</p>
 <p>From Octopus subscriptions there is nothing interesting just select "Deployment queued" from "Select event categories" menu, give it some name and webhook URL</p>
-<p>For webhook itself we are going to cheat little bit and also will use powershell like in <a href="https://mac-blog.org.ua/nginx-powershell/">previous note</a></p>
+<p>For webhook itself we are going to cheat little bit and also will use powershell like in <a href="https://marchenko1985.github.io/nginx-powershell/">previous note</a></p>
 <p>So here are files</p>
 <p><strong>default.conf</strong></p>
 <p><div class="gatsby-highlight" data-language="conf"><pre class="language-conf"><code class="language-conf">server {

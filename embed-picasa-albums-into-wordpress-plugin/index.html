@@ -97,7 +97,7 @@ Plugin URI: http://wordpress.org/
 Description: Embed picasa album into post or page.
 Author: Marchenko Alexandr
 Version: 1.1
-Author URI: http://mac-blog.org.ua/
+Author URI: http://marchenko1985.github.io/
 */</span>
 
 <span class="token comment">//http://www.presscoders.com/wordpress-settings-api-explained/</span>
@@ -484,34 +484,34 @@ Author URI: http://mac-blog.org.ua/
 <p>Then how to make shortcodes. In shortcode u may see how to retrive picasa album photos.</p>
 <p>And last bit of code makes jquery ui dialog and adds tinymce button.</p>
 <p>Here is tinymce plugin code:</p>
-<div class="gatsby-highlight" data-language="js"><pre class="language-js"><code class="language-js"><span class="token punctuation">;</span><span class="token punctuation">(</span><span class="token keyword">function</span> <span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token punctuation">{</span>
-  tinymce<span class="token punctuation">.</span><span class="token function">create</span><span class="token punctuation">(</span><span class="token string">'tinymce.plugins.embpicasa'</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+<div class="gatsby-highlight" data-language="js"><pre class="language-js"><code class="language-js"><span class="token punctuation">(</span><span class="token keyword">function</span> <span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token punctuation">{</span>
+  tinymce<span class="token punctuation">.</span><span class="token function">create</span><span class="token punctuation">(</span><span class="token string">"tinymce.plugins.embpicasa"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
     <span class="token function-variable function">init</span><span class="token operator">:</span> <span class="token keyword">function</span> <span class="token punctuation">(</span><span class="token parameter">ed<span class="token punctuation">,</span> url</span><span class="token punctuation">)</span> <span class="token punctuation">{</span>
-      <span class="token keyword">if</span> <span class="token punctuation">(</span><span class="token keyword">typeof</span> embpicasa_dlg_open <span class="token operator">==</span> <span class="token string">'undefined'</span><span class="token punctuation">)</span> <span class="token keyword">return</span>
+      <span class="token keyword">if</span> <span class="token punctuation">(</span><span class="token keyword">typeof</span> embpicasa_dlg_open <span class="token operator">==</span> <span class="token string">"undefined"</span><span class="token punctuation">)</span> <span class="token keyword">return</span><span class="token punctuation">;</span>
 
-      ed<span class="token punctuation">.</span><span class="token function">addButton</span><span class="token punctuation">(</span><span class="token string">'embpicasa'</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
-        <span class="token literal-property property">title</span><span class="token operator">:</span> <span class="token string">'Picasa'</span><span class="token punctuation">,</span>
-        <span class="token literal-property property">image</span><span class="token operator">:</span> url <span class="token operator">+</span> <span class="token string">'/embpicasa.gif'</span><span class="token punctuation">,</span>
+      ed<span class="token punctuation">.</span><span class="token function">addButton</span><span class="token punctuation">(</span><span class="token string">"embpicasa"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+        <span class="token literal-property property">title</span><span class="token operator">:</span> <span class="token string">"Picasa"</span><span class="token punctuation">,</span>
+        <span class="token literal-property property">image</span><span class="token operator">:</span> url <span class="token operator">+</span> <span class="token string">"/embpicasa.gif"</span><span class="token punctuation">,</span>
         <span class="token function-variable function">onclick</span><span class="token operator">:</span> <span class="token keyword">function</span> <span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token punctuation">{</span>
-          <span class="token function">embpicasa_dlg_open</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
-        <span class="token punctuation">}</span>
-      <span class="token punctuation">}</span><span class="token punctuation">)</span>
+          <span class="token function">embpicasa_dlg_open</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+        <span class="token punctuation">}</span><span class="token punctuation">,</span>
+      <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
     <span class="token punctuation">}</span><span class="token punctuation">,</span>
     <span class="token function-variable function">createControl</span><span class="token operator">:</span> <span class="token keyword">function</span> <span class="token punctuation">(</span><span class="token parameter">n<span class="token punctuation">,</span> cm</span><span class="token punctuation">)</span> <span class="token punctuation">{</span>
-      <span class="token keyword">return</span> <span class="token keyword">null</span>
+      <span class="token keyword">return</span> <span class="token keyword">null</span><span class="token punctuation">;</span>
     <span class="token punctuation">}</span><span class="token punctuation">,</span>
     <span class="token function-variable function">getInfo</span><span class="token operator">:</span> <span class="token keyword">function</span> <span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token punctuation">{</span>
       <span class="token keyword">return</span> <span class="token punctuation">{</span>
-        <span class="token literal-property property">longname</span><span class="token operator">:</span> <span class="token string">'Embed picasa album'</span><span class="token punctuation">,</span>
-        <span class="token literal-property property">author</span><span class="token operator">:</span> <span class="token string">'Marchenko Alexandr'</span><span class="token punctuation">,</span>
-        <span class="token literal-property property">authorurl</span><span class="token operator">:</span> <span class="token string">'http://mac-blog.org.ua/'</span><span class="token punctuation">,</span>
-        <span class="token literal-property property">infourl</span><span class="token operator">:</span> <span class="token string">'http://mac-blog.org.ua/'</span><span class="token punctuation">,</span>
-        <span class="token literal-property property">version</span><span class="token operator">:</span> <span class="token string">'1.0'</span>
-      <span class="token punctuation">}</span>
-    <span class="token punctuation">}</span>
-  <span class="token punctuation">}</span><span class="token punctuation">)</span>
-  tinymce<span class="token punctuation">.</span>PluginManager<span class="token punctuation">.</span><span class="token function">add</span><span class="token punctuation">(</span><span class="token string">'embpicasa'</span><span class="token punctuation">,</span> tinymce<span class="token punctuation">.</span>plugins<span class="token punctuation">.</span>embpicasa<span class="token punctuation">)</span>
-<span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">(</span><span class="token punctuation">)</span></code></pre></div>
+        <span class="token literal-property property">longname</span><span class="token operator">:</span> <span class="token string">"Embed picasa album"</span><span class="token punctuation">,</span>
+        <span class="token literal-property property">author</span><span class="token operator">:</span> <span class="token string">"Marchenko Alexandr"</span><span class="token punctuation">,</span>
+        <span class="token literal-property property">authorurl</span><span class="token operator">:</span> <span class="token string">"http://marchenko1985.github.io/"</span><span class="token punctuation">,</span>
+        <span class="token literal-property property">infourl</span><span class="token operator">:</span> <span class="token string">"http://marchenko1985.github.io/"</span><span class="token punctuation">,</span>
+        <span class="token literal-property property">version</span><span class="token operator">:</span> <span class="token string">"1.0"</span><span class="token punctuation">,</span>
+      <span class="token punctuation">}</span><span class="token punctuation">;</span>
+    <span class="token punctuation">}</span><span class="token punctuation">,</span>
+  <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+  tinymce<span class="token punctuation">.</span>PluginManager<span class="token punctuation">.</span><span class="token function">add</span><span class="token punctuation">(</span><span class="token string">"embpicasa"</span><span class="token punctuation">,</span> tinymce<span class="token punctuation">.</span>plugins<span class="token punctuation">.</span>embpicasa<span class="token punctuation">)</span><span class="token punctuation">;</span>
+<span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">;</span></code></pre></div>
 <p><a href="http://code.google.com/p/embpicasa/">http://code.google.com/p/embpicasa/</a></p></div></main><footer><a href="#top">top</a><a href="/">home</a><a href="/search">search</a></footer></div></div><div id="gatsby-announcer" style="position:absolute;top:0;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0" aria-live="assertive" aria-atomic="true"></div></div><script id="gatsby-script-loader">/*<![CDATA[*/window.pagePath="/embed-picasa-albums-into-wordpress-plugin/";/*]]>*/</script><!-- slice-start id="_gatsby-scripts-1" -->
           <script
             id="gatsby-chunk-mapping"

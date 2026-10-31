@@ -55,7 +55,7 @@ http {
 <p>also, you may notice this <code class="language-text">include servers/*;</code> that's where all service definitions leave, here are few examples of how it looks like</p>
 <p><strong>3000.conf</strong></p>
 <div class="gatsby-highlight" data-language="conf"><pre class="language-conf"><code class="language-conf">server {
-  server_name 3000.mac-blog.org.ua;
+  server_name 3000.marchenko1985.github.io;
 
   include cloudflare.conf;
   include common.conf;
@@ -67,7 +67,7 @@ http {
 }</code></pre></div>
 <p><strong>calendar.conf</strong></p>
 <div class="gatsby-highlight" data-language="conf"><pre class="language-conf"><code class="language-conf">server {
-  server_name calendar.mac-blog.org.ua;
+  server_name calendar.marchenko1985.github.io;
 
   include cloudflare.conf;
   include common.conf;
@@ -112,7 +112,7 @@ location = /robots.txt {
 <p>and after starting it, cleanup nginx from all previous cloudflare additions, aka, now configs are as simple as:</p>
 <div class="gatsby-highlight" data-language="conf"><pre class="language-conf"><code class="language-conf">server {
   listen 80;
-  server_name prometheus.mac-blog.org.ua;
+  server_name prometheus.marchenko1985.github.io;
 
   # include cloudflare.conf;
   # include common.conf;

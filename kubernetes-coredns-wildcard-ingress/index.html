@@ -177,8 +177,8 @@ kubectl <span class="token parameter variable">-n</span> kube-system logs <span 
   <span class="token key atrule">namespace</span><span class="token punctuation">:</span> kube<span class="token punctuation">-</span>system
 <span class="token key atrule">data</span><span class="token punctuation">:</span>
   <span class="token key atrule">rewrite.override</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
-    rewrite name foo.mac-blog.org.ua ingress.ingress.svc.cluster.local</span></code></pre></div>
-<p>Suddenly inside your cluster all requests to <code class="language-text">foo.mac-blog.org.ua</code> will be resolved to <code class="language-text">10.0.125.37</code> internall ingress service ip</p>
+    rewrite name foo.marchenko1985.github.io ingress.ingress.svc.cluster.local</span></code></pre></div>
+<p>Suddenly inside your cluster all requests to <code class="language-text">foo.marchenko1985.github.io</code> will be resolved to <code class="language-text">10.0.125.37</code> internall ingress service ip</p>
 <p>Also note that it does not matter in which namespaces services are, everything just works</p>
 <p>Rewrite has option to use regex, and to backport some outside services we always may use hosts plugin, so I ended up with something like:</p>
 <p><div class="gatsby-highlight" data-language="yml"><pre class="language-yml"><code class="language-yml"><span class="token key atrule">apiVersion</span><span class="token punctuation">:</span> v1
@@ -189,7 +189,7 @@ kubectl <span class="token parameter variable">-n</span> kube-system logs <span 
 <span class="token key atrule">data</span><span class="token punctuation">:</span>
   <span class="token key atrule">hosts.override</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
     hosts {
-      10.50.10.4 another-service.mac-blog.org.ua
+      10.50.10.4 another-service.marchenko1985.github.io
       fallthrough
     }</span>
   <span class="token key atrule">rewrite.override</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">

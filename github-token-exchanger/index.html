@@ -9,9 +9,9 @@
 
 <span class="token key atrule">on</span><span class="token punctuation">:</span>
   <span class="token key atrule">push</span><span class="token punctuation">:</span>
-    <span class="token key atrule">branches</span><span class="token punctuation">:</span> <span class="token punctuation">[</span> <span class="token string">"main"</span> <span class="token punctuation">]</span>
+    <span class="token key atrule">branches</span><span class="token punctuation">:</span> <span class="token punctuation">[</span><span class="token string">"main"</span><span class="token punctuation">]</span>
   <span class="token key atrule">pull_request</span><span class="token punctuation">:</span>
-    <span class="token key atrule">branches</span><span class="token punctuation">:</span> <span class="token punctuation">[</span> <span class="token string">"main"</span> <span class="token punctuation">]</span>
+    <span class="token key atrule">branches</span><span class="token punctuation">:</span> <span class="token punctuation">[</span><span class="token string">"main"</span><span class="token punctuation">]</span>
   <span class="token key atrule">workflow_dispatch</span><span class="token punctuation">:</span>
 
 <span class="token key atrule">permissions</span><span class="token punctuation">:</span>
@@ -32,9 +32,9 @@
               console.log(Buffer.from(token, 'utf8').toString('hex'))
             })</span></code></pre></div>
 <p>Such github actions will print token in hex representation, we may decode it like so:</p>
-<div class="gatsby-highlight" data-language="js"><pre class="language-js"><code class="language-js"><span class="token keyword">const</span> hex <span class="token operator">=</span> <span class="token string">'65794a30655841694f694...'</span>
-<span class="token keyword">const</span> token <span class="token operator">=</span> Buffer<span class="token punctuation">.</span><span class="token function">from</span><span class="token punctuation">(</span>hex<span class="token punctuation">,</span> <span class="token string">'hex'</span><span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">toString</span><span class="token punctuation">(</span><span class="token string">'utf8'</span><span class="token punctuation">)</span>
-console<span class="token punctuation">.</span><span class="token function">log</span><span class="token punctuation">(</span>token<span class="token punctuation">)</span></code></pre></div>
+<div class="gatsby-highlight" data-language="js"><pre class="language-js"><code class="language-js"><span class="token keyword">const</span> hex <span class="token operator">=</span> <span class="token string">"65794a30655841694f694..."</span><span class="token punctuation">;</span>
+<span class="token keyword">const</span> token <span class="token operator">=</span> Buffer<span class="token punctuation">.</span><span class="token function">from</span><span class="token punctuation">(</span>hex<span class="token punctuation">,</span> <span class="token string">"hex"</span><span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">toString</span><span class="token punctuation">(</span><span class="token string">"utf8"</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+console<span class="token punctuation">.</span><span class="token function">log</span><span class="token punctuation">(</span>token<span class="token punctuation">)</span><span class="token punctuation">;</span></code></pre></div>
 <p>and decoded token will look something like this</p>
 <div class="gatsby-highlight" data-language="json"><pre class="language-json"><code class="language-json"><span class="token punctuation">{</span>
   <span class="token property">"jti"</span><span class="token operator">:</span> <span class="token string">"c142c404-07e7-45df-9a76-0567bcd861ab"</span><span class="token punctuation">,</span>
@@ -121,7 +121,7 @@ app<span class="token punctuation">.</span><span class="token function">Run</spa
   <span class="token key atrule">with</span><span class="token punctuation">:</span>
     <span class="token key atrule">script</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
       core.getIDToken('acr')
-        .then(token => fetch('https://acr.mac-blog.org.ua', {headers: {Authorization: `Bearer ${token}`}}))
+        .then(token => fetch('https://acr.marchenko1985.github.io', {headers: {Authorization: `Bearer ${token}`}}))
         .then(res => res.text())
         .then(password => {
           core.setSecret(password)
@@ -134,7 +134,6 @@ app<span class="token punctuation">.</span><span class="token function">Run</spa
     <span class="token key atrule">registry</span><span class="token punctuation">:</span> mac.azurecr.io
     <span class="token key atrule">username</span><span class="token punctuation">:</span> mac
     <span class="token key atrule">password</span><span class="token punctuation">:</span> $<span class="token punctuation">{</span><span class="token punctuation">{</span> steps.acr.outputs.password <span class="token punctuation">}</span><span class="token punctuation">}</span>
-
 <span class="token comment"># now you can push images like mac.azurecr.io/whatever:1.2</span></code></pre></div>
 <p>And here is actual deployment (note: it is terraform but should be straight forward)</p>
 <div class="gatsby-highlight" data-language="tf"><pre class="language-tf"><code class="language-tf">resource &quot;kubernetes_deployment_v1&quot; &quot;acr&quot; {
@@ -212,14 +211,16 @@ app<span class="token punctuation">.</span><span class="token function">Run</spa
 <p>And rest of settings are pretty usual and stratight forward for configuring proxy</p>
 <p>Also we can add little bit more of restrictions by passign <code class="language-text">oidc-groups-claim</code> and <code class="language-text">allowed-group</code></p>
 <p>So from github side we are doing:</p>
-<div class="gatsby-highlight" data-language="js"><pre class="language-js"><code class="language-js">core<span class="token punctuation">.</span><span class="token function">getIDToken</span><span class="token punctuation">(</span><span class="token string">'acr'</span><span class="token punctuation">)</span>
+<div class="gatsby-highlight" data-language="js"><pre class="language-js"><code class="language-js">core
+  <span class="token punctuation">.</span><span class="token function">getIDToken</span><span class="token punctuation">(</span><span class="token string">"acr"</span><span class="token punctuation">)</span>
   <span class="token comment">// at this point "token" will be github token</span>
-  <span class="token punctuation">.</span><span class="token function">then</span><span class="token punctuation">(</span><span class="token parameter">token</span> <span class="token operator">=></span> <span class="token function">fetch</span><span class="token punctuation">(</span><span class="token string">'https://acr.mac-blog.org.ua'</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token literal-property property">headers</span><span class="token operator">:</span> <span class="token punctuation">{</span><span class="token literal-property property">Authorization</span><span class="token operator">:</span> <span class="token template-string"><span class="token template-punctuation string">`</span><span class="token string">Bearer </span><span class="token interpolation"><span class="token interpolation-punctuation punctuation">${</span>token<span class="token interpolation-punctuation punctuation">}</span></span><span class="token template-punctuation string">`</span></span><span class="token punctuation">}</span><span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">then</span><span class="token punctuation">(</span><span class="token parameter">res</span> <span class="token operator">=></span> res<span class="token punctuation">.</span><span class="token function">text</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+  <span class="token punctuation">.</span><span class="token function">then</span><span class="token punctuation">(</span><span class="token punctuation">(</span><span class="token parameter">token</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token function">fetch</span><span class="token punctuation">(</span><span class="token string">"https://acr.marchenko1985.github.io"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span> <span class="token literal-property property">headers</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token literal-property property">Authorization</span><span class="token operator">:</span> <span class="token template-string"><span class="token template-punctuation string">`</span><span class="token string">Bearer </span><span class="token interpolation"><span class="token interpolation-punctuation punctuation">${</span>token<span class="token interpolation-punctuation punctuation">}</span></span><span class="token template-punctuation string">`</span></span> <span class="token punctuation">}</span> <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+  <span class="token punctuation">.</span><span class="token function">then</span><span class="token punctuation">(</span><span class="token punctuation">(</span><span class="token parameter">res</span><span class="token punctuation">)</span> <span class="token operator">=></span> res<span class="token punctuation">.</span><span class="token function">text</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
   <span class="token comment">// at this point we have sent request to our exchanger, it validated it, and if everything fine, responded with index.html that contains password for our container registry</span>
-  <span class="token punctuation">.</span><span class="token function">then</span><span class="token punctuation">(</span><span class="token parameter">password</span> <span class="token operator">=></span> <span class="token punctuation">{</span>
-    core<span class="token punctuation">.</span><span class="token function">setSecret</span><span class="token punctuation">(</span>password<span class="token punctuation">)</span>
-    core<span class="token punctuation">.</span><span class="token function">setOutput</span><span class="token punctuation">(</span><span class="token string">'password'</span><span class="token punctuation">,</span> password<span class="token punctuation">)</span>
-  <span class="token punctuation">}</span><span class="token punctuation">)</span></code></pre></div>
+  <span class="token punctuation">.</span><span class="token function">then</span><span class="token punctuation">(</span><span class="token punctuation">(</span><span class="token parameter">password</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token punctuation">{</span>
+    core<span class="token punctuation">.</span><span class="token function">setSecret</span><span class="token punctuation">(</span>password<span class="token punctuation">)</span><span class="token punctuation">;</span>
+    core<span class="token punctuation">.</span><span class="token function">setOutput</span><span class="token punctuation">(</span><span class="token string">"password"</span><span class="token punctuation">,</span> password<span class="token punctuation">)</span><span class="token punctuation">;</span>
+  <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span></code></pre></div>
 <p>The beauty of this approach is that it can be used for anything else, not only github, also we do not need to build any custom apps, just configuring the thing from building pieces</p></div></main><footer><a href="#top">top</a><a href="/">home</a><a href="/search">search</a></footer></div></div><div id="gatsby-announcer" style="position:absolute;top:0;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0" aria-live="assertive" aria-atomic="true"></div></div><script id="gatsby-script-loader">/*<![CDATA[*/window.pagePath="/github-token-exchanger/";/*]]>*/</script><!-- slice-start id="_gatsby-scripts-1" -->
           <script
             id="gatsby-chunk-mapping"

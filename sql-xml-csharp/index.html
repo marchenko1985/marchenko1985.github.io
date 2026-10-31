@@ -534,7 +534,7 @@ Accounting</code></pre></div>
 <p>This can be used to update multiple entites in database in one call.</p>
 <h2>SQL validate XML with XSD</h2>
 <p>Found at <a href="http://blog.sqlauthority.com/2009/12/02/sql-server-validate-an-xml-document-in-tsql-using-xsd-by-jacob-sebastian/">http://blog.sqlauthority.com/2009/12/02/sql-server-validate-an-xml-document-in-tsql-using-xsd-by-jacob-sebastian/</a></p>
-<p><a href="http://mac-blog.org.ua/xsd-example/">xsd example</a> describes what it is and provides sample of xsd</p>
+<p><a href="http://marchenko1985.github.io/xsd-example/">xsd example</a> describes what it is and provides sample of xsd</p>
 <p>Here is SQL to drop create XML schema collection:</p>
 <div class="gatsby-highlight" data-language="sql"><pre class="language-sql"><code class="language-sql"><span class="token keyword">IF</span> <span class="token keyword">EXISTS</span> <span class="token punctuation">(</span><span class="token keyword">SELECT</span> <span class="token operator">*</span> <span class="token keyword">FROM</span> sys<span class="token punctuation">.</span>xml_schema_collections <span class="token keyword">WHERE</span> name <span class="token operator">=</span> <span class="token string">'ItemsSchema'</span><span class="token punctuation">)</span> <span class="token keyword">DROP</span> XML <span class="token keyword">SCHEMA</span> COLLECTION ItemsSchema
 GO

@@ -43,8 +43,7 @@
           <span class="token punctuation">-</span> 1.0.0.1<span class="token punctuation">:</span><span class="token number">53</span>
 
 <span class="token key atrule">metrics</span><span class="token punctuation">:</span>
-  <span class="token key atrule">prometheus</span><span class="token punctuation">:</span>
-    <span class="token punctuation">{</span><span class="token punctuation">}</span>
+  <span class="token key atrule">prometheus</span><span class="token punctuation">:</span> <span class="token punctuation">{</span><span class="token punctuation">}</span>
     <span class="token comment">#addEntryPointsLabels: true</span>
     <span class="token comment">#addRoutersLabels: true</span>
     <span class="token comment">#addServicesLabels: true</span>
@@ -61,9 +60,9 @@
       <span class="token key atrule">tls</span><span class="token punctuation">:</span>
         <span class="token key atrule">certResolver</span><span class="token punctuation">:</span> cloudflare
         <span class="token key atrule">domains</span><span class="token punctuation">:</span>
-          <span class="token punctuation">-</span> <span class="token key atrule">main</span><span class="token punctuation">:</span> mac<span class="token punctuation">-</span>blog.org.ua
+          <span class="token punctuation">-</span> <span class="token key atrule">main</span><span class="token punctuation">:</span> marchenko1985.github.io
             <span class="token key atrule">sans</span><span class="token punctuation">:</span>
-              <span class="token punctuation">-</span> <span class="token string">"*.mac-blog.org.ua"</span>
+              <span class="token punctuation">-</span> <span class="token string">"*.marchenko1985.github.io"</span>
     <span class="token comment"># we need this one for traefik to log client ip</span>
     <span class="token key atrule">forwardedHeaders</span><span class="token punctuation">:</span>
       <span class="token key atrule">trustedIPs</span><span class="token punctuation">:</span>
@@ -103,10 +102,10 @@
   <span class="token key atrule">routers</span><span class="token punctuation">:</span>
     <span class="token comment"># note how simple routers are - just define host and service and you are ready to go</span>
     <span class="token key atrule">foo</span><span class="token punctuation">:</span>
-      <span class="token key atrule">rule</span><span class="token punctuation">:</span> Host(`foo.mac<span class="token punctuation">-</span>blog.org.ua`)
+      <span class="token key atrule">rule</span><span class="token punctuation">:</span> Host(`foo.marchenko1985.github.io`)
       <span class="token key atrule">service</span><span class="token punctuation">:</span> foo
     <span class="token key atrule">bar</span><span class="token punctuation">:</span>
-      <span class="token key atrule">rule</span><span class="token punctuation">:</span> Host(`bar.mac<span class="token punctuation">-</span>blog.org.ua`)
+      <span class="token key atrule">rule</span><span class="token punctuation">:</span> Host(`bar.marchenko1985.github.io`)
       <span class="token key atrule">service</span><span class="token punctuation">:</span> bar
       <span class="token key atrule">middlewares</span><span class="token punctuation">:</span>
         <span class="token punctuation">-</span> auth

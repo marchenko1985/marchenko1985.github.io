@@ -134,46 +134,46 @@
           <span class="token key atrule">configMap</span><span class="token punctuation">:</span>
             <span class="token key atrule">name</span><span class="token punctuation">:</span> nginx<span class="token punctuation">-</span>a
       <span class="token key atrule">containers</span><span class="token punctuation">:</span>
-      <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> nginx<span class="token punctuation">-</span>a
-        <span class="token key atrule">image</span><span class="token punctuation">:</span> nginx
-        <span class="token key atrule">imagePullPolicy</span><span class="token punctuation">:</span> IfNotPresent
-        <span class="token key atrule">ports</span><span class="token punctuation">:</span>
-        <span class="token punctuation">-</span> <span class="token key atrule">containerPort</span><span class="token punctuation">:</span> <span class="token number">80</span>
-        <span class="token key atrule">resources</span><span class="token punctuation">:</span>
-          <span class="token key atrule">limits</span><span class="token punctuation">:</span>
-            <span class="token key atrule">cpu</span><span class="token punctuation">:</span> 500m
-            <span class="token key atrule">memory</span><span class="token punctuation">:</span> 500Mi
-          <span class="token key atrule">requests</span><span class="token punctuation">:</span>
-            <span class="token key atrule">cpu</span><span class="token punctuation">:</span> 50m
-            <span class="token key atrule">memory</span><span class="token punctuation">:</span> 100Mi
-        <span class="token key atrule">readinessProbe</span><span class="token punctuation">:</span>
-          <span class="token key atrule">failureThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
-          <span class="token key atrule">periodSeconds</span><span class="token punctuation">:</span> <span class="token number">5</span>
-          <span class="token key atrule">timeoutSeconds</span><span class="token punctuation">:</span> <span class="token number">1</span>
-          <span class="token key atrule">successThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
-          <span class="token key atrule">tcpSocket</span><span class="token punctuation">:</span>
-            <span class="token key atrule">port</span><span class="token punctuation">:</span> <span class="token number">80</span>
-        <span class="token key atrule">livenessProbe</span><span class="token punctuation">:</span>
-          <span class="token key atrule">failureThreshold</span><span class="token punctuation">:</span> <span class="token number">3</span>
-          <span class="token key atrule">httpGet</span><span class="token punctuation">:</span>
-            <span class="token key atrule">path</span><span class="token punctuation">:</span> /
-            <span class="token key atrule">port</span><span class="token punctuation">:</span> <span class="token number">80</span>
-            <span class="token key atrule">scheme</span><span class="token punctuation">:</span> HTTP
-          <span class="token key atrule">periodSeconds</span><span class="token punctuation">:</span> <span class="token number">10</span>
-          <span class="token key atrule">successThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
-          <span class="token key atrule">timeoutSeconds</span><span class="token punctuation">:</span> <span class="token number">5</span>
-        <span class="token key atrule">startupProbe</span><span class="token punctuation">:</span>
-          <span class="token key atrule">failureThreshold</span><span class="token punctuation">:</span> <span class="token number">10</span>
-          <span class="token key atrule">httpGet</span><span class="token punctuation">:</span>
-            <span class="token key atrule">path</span><span class="token punctuation">:</span> /
-            <span class="token key atrule">port</span><span class="token punctuation">:</span> <span class="token number">80</span>
-            <span class="token key atrule">scheme</span><span class="token punctuation">:</span> HTTP
-          <span class="token key atrule">periodSeconds</span><span class="token punctuation">:</span> <span class="token number">10</span>
-          <span class="token key atrule">successThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
-          <span class="token key atrule">timeoutSeconds</span><span class="token punctuation">:</span> <span class="token number">5</span>
-        <span class="token key atrule">volumeMounts</span><span class="token punctuation">:</span>
-          <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> nginx<span class="token punctuation">-</span>a
-            <span class="token key atrule">mountPath</span><span class="token punctuation">:</span> /usr/share/nginx/html
+        <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> nginx<span class="token punctuation">-</span>a
+          <span class="token key atrule">image</span><span class="token punctuation">:</span> nginx
+          <span class="token key atrule">imagePullPolicy</span><span class="token punctuation">:</span> IfNotPresent
+          <span class="token key atrule">ports</span><span class="token punctuation">:</span>
+            <span class="token punctuation">-</span> <span class="token key atrule">containerPort</span><span class="token punctuation">:</span> <span class="token number">80</span>
+          <span class="token key atrule">resources</span><span class="token punctuation">:</span>
+            <span class="token key atrule">limits</span><span class="token punctuation">:</span>
+              <span class="token key atrule">cpu</span><span class="token punctuation">:</span> 500m
+              <span class="token key atrule">memory</span><span class="token punctuation">:</span> 500Mi
+            <span class="token key atrule">requests</span><span class="token punctuation">:</span>
+              <span class="token key atrule">cpu</span><span class="token punctuation">:</span> 50m
+              <span class="token key atrule">memory</span><span class="token punctuation">:</span> 100Mi
+          <span class="token key atrule">readinessProbe</span><span class="token punctuation">:</span>
+            <span class="token key atrule">failureThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
+            <span class="token key atrule">periodSeconds</span><span class="token punctuation">:</span> <span class="token number">5</span>
+            <span class="token key atrule">timeoutSeconds</span><span class="token punctuation">:</span> <span class="token number">1</span>
+            <span class="token key atrule">successThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
+            <span class="token key atrule">tcpSocket</span><span class="token punctuation">:</span>
+              <span class="token key atrule">port</span><span class="token punctuation">:</span> <span class="token number">80</span>
+          <span class="token key atrule">livenessProbe</span><span class="token punctuation">:</span>
+            <span class="token key atrule">failureThreshold</span><span class="token punctuation">:</span> <span class="token number">3</span>
+            <span class="token key atrule">httpGet</span><span class="token punctuation">:</span>
+              <span class="token key atrule">path</span><span class="token punctuation">:</span> /
+              <span class="token key atrule">port</span><span class="token punctuation">:</span> <span class="token number">80</span>
+              <span class="token key atrule">scheme</span><span class="token punctuation">:</span> HTTP
+            <span class="token key atrule">periodSeconds</span><span class="token punctuation">:</span> <span class="token number">10</span>
+            <span class="token key atrule">successThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
+            <span class="token key atrule">timeoutSeconds</span><span class="token punctuation">:</span> <span class="token number">5</span>
+          <span class="token key atrule">startupProbe</span><span class="token punctuation">:</span>
+            <span class="token key atrule">failureThreshold</span><span class="token punctuation">:</span> <span class="token number">10</span>
+            <span class="token key atrule">httpGet</span><span class="token punctuation">:</span>
+              <span class="token key atrule">path</span><span class="token punctuation">:</span> /
+              <span class="token key atrule">port</span><span class="token punctuation">:</span> <span class="token number">80</span>
+              <span class="token key atrule">scheme</span><span class="token punctuation">:</span> HTTP
+            <span class="token key atrule">periodSeconds</span><span class="token punctuation">:</span> <span class="token number">10</span>
+            <span class="token key atrule">successThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
+            <span class="token key atrule">timeoutSeconds</span><span class="token punctuation">:</span> <span class="token number">5</span>
+          <span class="token key atrule">volumeMounts</span><span class="token punctuation">:</span>
+            <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> nginx<span class="token punctuation">-</span>a
+              <span class="token key atrule">mountPath</span><span class="token punctuation">:</span> /usr/share/nginx/html
       <span class="token key atrule">affinity</span><span class="token punctuation">:</span>
         <span class="token key atrule">nodeAffinity</span><span class="token punctuation">:</span>
           <span class="token key atrule">requiredDuringSchedulingIgnoredDuringExecution</span><span class="token punctuation">:</span>
@@ -228,46 +228,46 @@
           <span class="token key atrule">configMap</span><span class="token punctuation">:</span>
             <span class="token key atrule">name</span><span class="token punctuation">:</span> nginx<span class="token punctuation">-</span>b
       <span class="token key atrule">containers</span><span class="token punctuation">:</span>
-      <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> nginx<span class="token punctuation">-</span>b
-        <span class="token key atrule">image</span><span class="token punctuation">:</span> nginx
-        <span class="token key atrule">imagePullPolicy</span><span class="token punctuation">:</span> IfNotPresent
-        <span class="token key atrule">ports</span><span class="token punctuation">:</span>
-        <span class="token punctuation">-</span> <span class="token key atrule">containerPort</span><span class="token punctuation">:</span> <span class="token number">80</span>
-        <span class="token key atrule">resources</span><span class="token punctuation">:</span>
-          <span class="token key atrule">limits</span><span class="token punctuation">:</span>
-            <span class="token key atrule">cpu</span><span class="token punctuation">:</span> 500m
-            <span class="token key atrule">memory</span><span class="token punctuation">:</span> 500Mi
-          <span class="token key atrule">requests</span><span class="token punctuation">:</span>
-            <span class="token key atrule">cpu</span><span class="token punctuation">:</span> 50m
-            <span class="token key atrule">memory</span><span class="token punctuation">:</span> 100Mi
-        <span class="token key atrule">readinessProbe</span><span class="token punctuation">:</span>
-          <span class="token key atrule">failureThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
-          <span class="token key atrule">periodSeconds</span><span class="token punctuation">:</span> <span class="token number">5</span>
-          <span class="token key atrule">timeoutSeconds</span><span class="token punctuation">:</span> <span class="token number">1</span>
-          <span class="token key atrule">successThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
-          <span class="token key atrule">tcpSocket</span><span class="token punctuation">:</span>
-            <span class="token key atrule">port</span><span class="token punctuation">:</span> <span class="token number">80</span>
-        <span class="token key atrule">livenessProbe</span><span class="token punctuation">:</span>
-          <span class="token key atrule">failureThreshold</span><span class="token punctuation">:</span> <span class="token number">3</span>
-          <span class="token key atrule">httpGet</span><span class="token punctuation">:</span>
-            <span class="token key atrule">path</span><span class="token punctuation">:</span> /
-            <span class="token key atrule">port</span><span class="token punctuation">:</span> <span class="token number">80</span>
-            <span class="token key atrule">scheme</span><span class="token punctuation">:</span> HTTP
-          <span class="token key atrule">periodSeconds</span><span class="token punctuation">:</span> <span class="token number">10</span>
-          <span class="token key atrule">successThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
-          <span class="token key atrule">timeoutSeconds</span><span class="token punctuation">:</span> <span class="token number">5</span>
-        <span class="token key atrule">startupProbe</span><span class="token punctuation">:</span>
-          <span class="token key atrule">failureThreshold</span><span class="token punctuation">:</span> <span class="token number">10</span>
-          <span class="token key atrule">httpGet</span><span class="token punctuation">:</span>
-            <span class="token key atrule">path</span><span class="token punctuation">:</span> /
-            <span class="token key atrule">port</span><span class="token punctuation">:</span> <span class="token number">80</span>
-            <span class="token key atrule">scheme</span><span class="token punctuation">:</span> HTTP
-          <span class="token key atrule">periodSeconds</span><span class="token punctuation">:</span> <span class="token number">10</span>
-          <span class="token key atrule">successThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
-          <span class="token key atrule">timeoutSeconds</span><span class="token punctuation">:</span> <span class="token number">5</span>
-        <span class="token key atrule">volumeMounts</span><span class="token punctuation">:</span>
-          <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> nginx<span class="token punctuation">-</span>b
-            <span class="token key atrule">mountPath</span><span class="token punctuation">:</span> /usr/share/nginx/html
+        <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> nginx<span class="token punctuation">-</span>b
+          <span class="token key atrule">image</span><span class="token punctuation">:</span> nginx
+          <span class="token key atrule">imagePullPolicy</span><span class="token punctuation">:</span> IfNotPresent
+          <span class="token key atrule">ports</span><span class="token punctuation">:</span>
+            <span class="token punctuation">-</span> <span class="token key atrule">containerPort</span><span class="token punctuation">:</span> <span class="token number">80</span>
+          <span class="token key atrule">resources</span><span class="token punctuation">:</span>
+            <span class="token key atrule">limits</span><span class="token punctuation">:</span>
+              <span class="token key atrule">cpu</span><span class="token punctuation">:</span> 500m
+              <span class="token key atrule">memory</span><span class="token punctuation">:</span> 500Mi
+            <span class="token key atrule">requests</span><span class="token punctuation">:</span>
+              <span class="token key atrule">cpu</span><span class="token punctuation">:</span> 50m
+              <span class="token key atrule">memory</span><span class="token punctuation">:</span> 100Mi
+          <span class="token key atrule">readinessProbe</span><span class="token punctuation">:</span>
+            <span class="token key atrule">failureThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
+            <span class="token key atrule">periodSeconds</span><span class="token punctuation">:</span> <span class="token number">5</span>
+            <span class="token key atrule">timeoutSeconds</span><span class="token punctuation">:</span> <span class="token number">1</span>
+            <span class="token key atrule">successThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
+            <span class="token key atrule">tcpSocket</span><span class="token punctuation">:</span>
+              <span class="token key atrule">port</span><span class="token punctuation">:</span> <span class="token number">80</span>
+          <span class="token key atrule">livenessProbe</span><span class="token punctuation">:</span>
+            <span class="token key atrule">failureThreshold</span><span class="token punctuation">:</span> <span class="token number">3</span>
+            <span class="token key atrule">httpGet</span><span class="token punctuation">:</span>
+              <span class="token key atrule">path</span><span class="token punctuation">:</span> /
+              <span class="token key atrule">port</span><span class="token punctuation">:</span> <span class="token number">80</span>
+              <span class="token key atrule">scheme</span><span class="token punctuation">:</span> HTTP
+            <span class="token key atrule">periodSeconds</span><span class="token punctuation">:</span> <span class="token number">10</span>
+            <span class="token key atrule">successThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
+            <span class="token key atrule">timeoutSeconds</span><span class="token punctuation">:</span> <span class="token number">5</span>
+          <span class="token key atrule">startupProbe</span><span class="token punctuation">:</span>
+            <span class="token key atrule">failureThreshold</span><span class="token punctuation">:</span> <span class="token number">10</span>
+            <span class="token key atrule">httpGet</span><span class="token punctuation">:</span>
+              <span class="token key atrule">path</span><span class="token punctuation">:</span> /
+              <span class="token key atrule">port</span><span class="token punctuation">:</span> <span class="token number">80</span>
+              <span class="token key atrule">scheme</span><span class="token punctuation">:</span> HTTP
+            <span class="token key atrule">periodSeconds</span><span class="token punctuation">:</span> <span class="token number">10</span>
+            <span class="token key atrule">successThreshold</span><span class="token punctuation">:</span> <span class="token number">1</span>
+            <span class="token key atrule">timeoutSeconds</span><span class="token punctuation">:</span> <span class="token number">5</span>
+          <span class="token key atrule">volumeMounts</span><span class="token punctuation">:</span>
+            <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> nginx<span class="token punctuation">-</span>b
+              <span class="token key atrule">mountPath</span><span class="token punctuation">:</span> /usr/share/nginx/html
       <span class="token key atrule">affinity</span><span class="token punctuation">:</span>
         <span class="token key atrule">nodeAffinity</span><span class="token punctuation">:</span>
           <span class="token key atrule">requiredDuringSchedulingIgnoredDuringExecution</span><span class="token punctuation">:</span>
@@ -302,16 +302,16 @@
 <span class="token key atrule">spec</span><span class="token punctuation">:</span>
   <span class="token key atrule">ingressClassName</span><span class="token punctuation">:</span> external
   <span class="token key atrule">rules</span><span class="token punctuation">:</span>
-  <span class="token punctuation">-</span> <span class="token key atrule">host</span><span class="token punctuation">:</span> nginx<span class="token punctuation">-</span>ab.mac<span class="token punctuation">-</span>blog.org.ua
-    <span class="token key atrule">http</span><span class="token punctuation">:</span>
-      <span class="token key atrule">paths</span><span class="token punctuation">:</span>
-      <span class="token punctuation">-</span> <span class="token key atrule">backend</span><span class="token punctuation">:</span>
-          <span class="token key atrule">service</span><span class="token punctuation">:</span>
-            <span class="token key atrule">name</span><span class="token punctuation">:</span> nginx<span class="token punctuation">-</span>a
-            <span class="token key atrule">port</span><span class="token punctuation">:</span>
-              <span class="token key atrule">number</span><span class="token punctuation">:</span> <span class="token number">80</span>
-        <span class="token key atrule">path</span><span class="token punctuation">:</span> /
-        <span class="token key atrule">pathType</span><span class="token punctuation">:</span> ImplementationSpecific
+    <span class="token punctuation">-</span> <span class="token key atrule">host</span><span class="token punctuation">:</span> nginx<span class="token punctuation">-</span>ab.marchenko1985.github.io
+      <span class="token key atrule">http</span><span class="token punctuation">:</span>
+        <span class="token key atrule">paths</span><span class="token punctuation">:</span>
+          <span class="token punctuation">-</span> <span class="token key atrule">backend</span><span class="token punctuation">:</span>
+              <span class="token key atrule">service</span><span class="token punctuation">:</span>
+                <span class="token key atrule">name</span><span class="token punctuation">:</span> nginx<span class="token punctuation">-</span>a
+                <span class="token key atrule">port</span><span class="token punctuation">:</span>
+                  <span class="token key atrule">number</span><span class="token punctuation">:</span> <span class="token number">80</span>
+            <span class="token key atrule">path</span><span class="token punctuation">:</span> /
+            <span class="token key atrule">pathType</span><span class="token punctuation">:</span> ImplementationSpecific
 <span class="token punctuation">---</span>
 <span class="token key atrule">apiVersion</span><span class="token punctuation">:</span> networking.k8s.io/v1
 <span class="token key atrule">kind</span><span class="token punctuation">:</span> Ingress
@@ -328,17 +328,17 @@
 <span class="token key atrule">spec</span><span class="token punctuation">:</span>
   <span class="token key atrule">ingressClassName</span><span class="token punctuation">:</span> external
   <span class="token key atrule">rules</span><span class="token punctuation">:</span>
-  <span class="token comment"># POI: DNS is same as in previous ingress</span>
-  <span class="token punctuation">-</span> <span class="token key atrule">host</span><span class="token punctuation">:</span> nginx<span class="token punctuation">-</span>ab.mac<span class="token punctuation">-</span>blog.org.ua
-    <span class="token key atrule">http</span><span class="token punctuation">:</span>
-      <span class="token key atrule">paths</span><span class="token punctuation">:</span>
-      <span class="token punctuation">-</span> <span class="token key atrule">backend</span><span class="token punctuation">:</span>
-          <span class="token key atrule">service</span><span class="token punctuation">:</span>
-            <span class="token key atrule">name</span><span class="token punctuation">:</span> nginx<span class="token punctuation">-</span>b
-            <span class="token key atrule">port</span><span class="token punctuation">:</span>
-              <span class="token key atrule">number</span><span class="token punctuation">:</span> <span class="token number">80</span>
-        <span class="token key atrule">path</span><span class="token punctuation">:</span> /
-        <span class="token key atrule">pathType</span><span class="token punctuation">:</span> ImplementationSpecific</code></pre></div></p>
+    <span class="token comment"># POI: DNS is same as in previous ingress</span>
+    <span class="token punctuation">-</span> <span class="token key atrule">host</span><span class="token punctuation">:</span> nginx<span class="token punctuation">-</span>ab.marchenko1985.github.io
+      <span class="token key atrule">http</span><span class="token punctuation">:</span>
+        <span class="token key atrule">paths</span><span class="token punctuation">:</span>
+          <span class="token punctuation">-</span> <span class="token key atrule">backend</span><span class="token punctuation">:</span>
+              <span class="token key atrule">service</span><span class="token punctuation">:</span>
+                <span class="token key atrule">name</span><span class="token punctuation">:</span> nginx<span class="token punctuation">-</span>b
+                <span class="token key atrule">port</span><span class="token punctuation">:</span>
+                  <span class="token key atrule">number</span><span class="token punctuation">:</span> <span class="token number">80</span>
+            <span class="token key atrule">path</span><span class="token punctuation">:</span> /
+            <span class="token key atrule">pathType</span><span class="token punctuation">:</span> ImplementationSpecific</code></pre></div></p>
 <p>the key point here is that we are adding second ingress looking at same domain with following annotations:</p>
 <div class="gatsby-highlight" data-language="yaml"><pre class="language-yaml"><code class="language-yaml"><span class="token key atrule">nginx.ingress.kubernetes.io/canary</span><span class="token punctuation">:</span> <span class="token string">"true"</span>
 <span class="token key atrule">nginx.ingress.kubernetes.io/canary-weight</span><span class="token punctuation">:</span> <span class="token string">"50"</span></code></pre></div>

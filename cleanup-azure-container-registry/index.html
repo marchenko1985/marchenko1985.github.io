@@ -77,7 +77,7 @@ foreach($repository in $repositories) {
 <p>So nothing fancy here, techincally we may even run it as GitHub scheduled action</p>
 <p>But the question is - how can we get list of all used images being outside of clusters?</p>
 <p>There is an opportunity to make yet another trick</p>
-<p>We are going to deploy small deployment, backed by powershell script (as described in <a href="https://mac-blog.org.ua/docker-nginx-shell-script/">fastcgi</a> notes)</p>
+<p>We are going to deploy small deployment, backed by powershell script (as described in <a href="https://marchenko1985.github.io/docker-nginx-shell-script/">fastcgi</a> notes)</p>
 <p>It will run under elevated service account so will be able to list all images in cluster</p>
 <p>And for authentication purposes we will allow tokens signed by either Azure or GitHub</p>
 <p>Which means from GitHub actions we will sign OIDC token and just call our API in all clusters to receive all images from everywhere without the need to be inside the cluster</p>
@@ -206,9 +206,9 @@ Write-Host &quot;Hello, auth: $($env:HTTP_AUTHORIZATION)&quot;</code></pre></div
 <span class="token key atrule">configMapGenerator</span><span class="token punctuation">:</span>
   <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> docker<span class="token punctuation">-</span>images
     <span class="token key atrule">files</span><span class="token punctuation">:</span>
-    <span class="token punctuation">-</span> entrypoint.sh
-    <span class="token punctuation">-</span> default.conf
-    <span class="token punctuation">-</span> index.ps1
+      <span class="token punctuation">-</span> entrypoint.sh
+      <span class="token punctuation">-</span> default.conf
+      <span class="token punctuation">-</span> index.ps1
 <span class="token key atrule">generatorOptions</span><span class="token punctuation">:</span>
   <span class="token key atrule">disableNameSuffixHash</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
   <span class="token key atrule">labels</span><span class="token punctuation">:</span>
@@ -321,7 +321,7 @@ if ($valid) {
   <span class="token key atrule">with</span><span class="token punctuation">:</span>
     <span class="token key atrule">script</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
       core.getIDToken('docker-images')
-        .then(token => fetch('https://docker-images.mac-blog.org.ua', {headers: {Authorization: `Bearer ${token}`}}))
+        .then(token => fetch('https://docker-images.marchenko1985.github.io', {headers: {Authorization: `Bearer ${token}`}}))
         .then(res => res.json())
         .then(images => console.log(images))</span></code></pre></div>
 <p>So we can talk to our cluster without sharing secrets and retrieve images</p>

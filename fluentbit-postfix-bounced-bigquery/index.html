@@ -98,10 +98,10 @@
 /^X-FOO:/        INFO</code></pre></div>
 <p>after that in logs there will be records like:</p>
 <div class="gatsby-highlight" data-language="text"><pre class="language-text"><code class="language-text">Jan 23 16:29:08 demo postfix/smtpd[448165]: 4JflJ44pRZzVg5M: client=unknown[173.110.42.141]
-Jan 23 16:29:08 demo postfix/cleanup[448186]: 4JflJ44pRZzVg5M: info: header X-Foo: hello from unknown[173.110.42.141]; from=&lt;noreply@mac-blog.org.ua> to=&lt;marchenko.alexandr@gmail.com> proto=ESMTP helo=&lt;bsg>
-Jan 23 16:29:08 demo postfix/cleanup[448186]: 4JflJ44pRZzVg5M: info: header Subject: hello from unknown[173.110.42.141]; from=&lt;noreply@mac-blog.org.ua> to=&lt;marchenko.alexandr@gmail.com> proto=ESMTP helo=&lt;bsg>
+Jan 23 16:29:08 demo postfix/cleanup[448186]: 4JflJ44pRZzVg5M: info: header X-Foo: hello from unknown[173.110.42.141]; from=&lt;noreply@marchenko1985.github.io> to=&lt;marchenko.alexandr@gmail.com> proto=ESMTP helo=&lt;bsg>
+Jan 23 16:29:08 demo postfix/cleanup[448186]: 4JflJ44pRZzVg5M: info: header Subject: hello from unknown[173.110.42.141]; from=&lt;noreply@marchenko1985.github.io> to=&lt;marchenko.alexandr@gmail.com> proto=ESMTP helo=&lt;bsg>
 Jan 23 16:29:08 demo postfix/cleanup[448186]: 4JflJ44pRZzVg5M: message-id=&lt;>
-Jan 23 16:29:08 demo postfix/qmgr[448161]: 4JflJ44pRZzVg5M: from=&lt;noreply@mac-blog.org.ua>, size=438, nrcpt=1 (queue active)
+Jan 23 16:29:08 demo postfix/qmgr[448161]: 4JflJ44pRZzVg5M: from=&lt;noreply@marchenko1985.github.io>, size=438, nrcpt=1 (queue active)
 Jan 23 16:29:08 demo postfix/smtpd[448165]: disconnect from unknown[173.110.42.141] ehlo=1 mail=1 rcpt=1 data=1 quit=1 commands=5
 Jan 23 16:29:09 demo postfix/smtp[448187]: 4JflJ44pRZzVg5M: to=&lt;marchenko.alexandr@gmail.com>, relay=gmail-smtp-in.l.google.com[108.177.14.26]:25, delay=0.96, delays=0.13/0.01/0.48/0.35, dsn=2.0.0, status=sent (250 2.0.0 OK  1642688949 g25si2880938lfh.217 - gsmtp)
 Jan 23 16:29:09 demo postfix/qmgr[448161]: 4JflJ44pRZzVg5M: removed</code></pre></div></div></main><footer><a href="#top">top</a><a href="/">home</a><a href="/search">search</a></footer></div></div><div id="gatsby-announcer" style="position:absolute;top:0;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0" aria-live="assertive" aria-atomic="true"></div></div><script id="gatsby-script-loader">/*<![CDATA[*/window.pagePath="/fluentbit-postfix-bounced-bigquery/";/*]]>*/</script><!-- slice-start id="_gatsby-scripts-1" -->

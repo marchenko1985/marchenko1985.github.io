@@ -2,7 +2,7 @@
 <blockquote>
 <p>Have ended up with <a href="https://github.com/mac2000/wireguard">following</a></p>
 </blockquote>
-<p>In previous <a href="https://mac-blog.org.ua/kubernetes-wireguard">note</a> I had real fun with building custom web UI for WireGuard being deployed to Kubernetes with help of FastCGI and plain shell scripts</p>
+<p>In previous <a href="https://marchenko1985.github.io/kubernetes-wireguard">note</a> I had real fun with building custom web UI for WireGuard being deployed to Kubernetes with help of FastCGI and plain shell scripts</p>
 <p>The idea was to protect access to UI with help of OAuth2 proxy configured against GitHub</p>
 <p>But the problem overall is that created keys will be valid forever and need to managed somehow</p>
 <p>Instead of dealing with that we are going to do everything in reverse, so keys will be ephemeral</p>
@@ -19,7 +19,7 @@
 <li>if everything succeed we will configure interface ip address, routing table and dns</li>
 </ul>
 <p><a href="https://moiaune.dev/2021/10/22/azure-device-flow-authentication-in-go/">Azure Device Flow Authentication in Go</a> - really awesome article with details and sample of how can it be done</p>
-<p>Also <a href="https://mac-blog.org.ua/microsoft-graph-aad-users">here</a> at bottom you may found curl examples for device flow which is pretty straight forward</p>
+<p>Also <a href="https://marchenko1985.github.io/microsoft-graph-aad-users">here</a> at bottom you may found curl examples for device flow which is pretty straight forward</p>
 <p>For the console app itself here is an starting point example:</p>
 <p><div class="gatsby-highlight" data-language="go"><pre class="language-go"><code class="language-go"><span class="token keyword">package</span> main
 
