@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Split an MKV recording into silent video, mix, microphone and desktop audio · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/ffmpeg-separate-audio-tracks/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="split-an-mkv-recording-into-silent-video-mix-microphone-and-desktop-audio">Split an MKV recording into silent video, mix, microphone and desktop audio</h1>
+<p>My recording had three audio tracks. I wanted the mix and the two sources separately so I could use the microphone without the desktop sound. Check the track order before assigning filenames.</p>
+<pre><code class="language-bash">ffprobe -v error -show_entries stream=index,codec_type,codec_name:stream_tags=title recording.mkv
+</code></pre>
+<p>For a recording with H.264 video and three AAC streams in mix, mic, desktop order, one FFmpeg process can write all four files.</p>
+<pre><code class="language-bash">ffmpeg -n -i recording.mkv \
+  -map 0:v:0 -c copy video.mp4 \
+  -map 0:a:0 -c copy mix.aac \
+  -map 0:a:1 -c copy mic.aac \
+  -map 0:a:2 -c copy desktop.aac
+</code></pre>
+<p>In <code>0:a:1</code> the first zero selects the input and the final one selects its second <strong>audio</strong> stream. That can be stream number 2 in the full file. Each output gets its own mapping and codec options. The MP4 is silent because only video was mapped. <code>-n</code> prevents overwriting existing files.</p>
+<p>The May 2021 command called the tracks <code>all</code>, <code>mic</code> and <code>desk</code>. Those names describe that recording. FFmpeg cannot separate a single mixed track this way. If the audio is Opus, for example, copy it to a compatible container such as <code>.mka</code> or encode it to AAC.</p>
+<p>I checked the adapted command on a synthetic MKV with three distinct tones. Each extracted file decoded to the same PCM samples as its corresponding input track.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

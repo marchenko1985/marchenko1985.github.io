@@ -12,7 +12,14 @@
   <main>
 <nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="separate-public-and-admin-apis-with-postgrest-and-postgresql-schemas">Separate public and admin APIs with PostgREST and PostgreSQL schemas</h1>
 <p>The blog experiment used PostgreSQL 17 and two PostgREST instances for login, moderation, likes and bans. The useful part was separating the public and admin APIs by schema while keeping the underlying tables together.</p>
-<p>The saved files are excerpts. The original Compose setup also mounted migrations, seeds and tests from <code>db/</code> and <code>tests/</code>. Those directories are missing here, so the commands below document the original setup.</p>
+<h2 id="replay-the-experiment">Replay the experiment</h2>
+<p>The <a href="blog-demo.zip">local demo</a> includes the eight dbmate migrations, seed data, Compose file and eleven Hurl files recovered from the April archive. I compared the archived Compose file and both linked SQL migrations with the original excerpts. All three matched byte for byte.</p>
+<p>Unpack the ZIP into a fresh directory and run this from the directory containing <code>compose.yml</code> with Docker Compose v2.</p>
+<pre><code class="language-bash">docker compose --profile test run --rm tests
+</code></pre>
+<p>This starts PostgreSQL, applies the migrations, seeds the blog, starts both APIs and runs the tests. A clean replay of the ZIP passed <strong>11 files and 52 requests</strong> with PostgreSQL 17.12 and PostgREST 16.8. The images use floating tags, so record their versions if you repeat it.</p>
+<p>Try <code>curl http://localhost:3000/articles</code> while the services are still running. Tests change the data. To repeat from the original seed, discard <strong>only this disposable demo’s</strong> containers and volumes with <code>docker compose --profile test down -v</code> from the same directory.</p>
+<p>Keep this experiment local. The database owner connection, signing keys and user passwords are public demo values. The packaged version binds ports to loopback, runs Hurl serially and disables dbmate’s schema dump so the migrations can be mounted read-only. In my cloud environment Hurl initially got HTTP 403 while the same login worked on localhost. Adding the Compose service names <code>external,internal</code> to the test container’s <code>NO_PROXY</code> and <code>no_proxy</code> fixed it.</p>
 <h2 id="three-schemas-two-postgrest-instances">Three schemas, two PostgREST instances</h2>
 <pre><code>public    → tables, triggers, helpers (no direct API routes)
 external  → views + functions for public-facing API (port 3000)
@@ -83,7 +90,13 @@ $$ LANGUAGE plpgsql STABLE;
 </code></pre>
 <p>Key rotation works via JWKS -- <code>PGRST_JWT_SECRET</code> accepts <code>{&quot;keys&quot;:[...]}</code> with multiple keys. PostgREST tries all keys when JWT has no <code>kid</code> claim. Add new key, update signing secret, remove old after tokens expire.</p>
 <h2 id="testing-with-hurl">Testing with hurl</h2>
-<p>Plain text <code>.hurl</code> files, run in Docker. 11 files, 52 requests, 55ms:</p>
+<p>Three cases explain why I kept the database design alongside the endpoints.</p>
+<ul>
+<li>In <code>tests/external/02-articles.hurl</code> an anonymous reader sees two approved articles. Alice sees a third, her own pending article. When Bob tries to update Alice’s hidden draft, the view filters it out. The test only asserts HTTP 204. To prove the draft stayed unchanged, read it back as Alice and check the title.</li>
+<li>In <code>tests/external/04-permissions.hurl</code> the public API returns 404 for four internal routes. In <code>tests/internal/03-moderation.hurl</code> the route exists but Alice gets 403. These assertions check schema exposure and action permissions separately.</li>
+<li>In <code>tests/internal/04-ban-user.hurl</code> the test records an article’s likes, bans Bob, verifies that his articles disappear and the count drops, then unbans him. To follow the change, read migrations 6 and 7 together. Filtering the article list alone would leave stale counters.</li>
+</ul>
+<p>Here is a shortened example of passing a login result into the next request.</p>
 <pre><code class="language-hurl"># Anonymous: sees only approved articles
 GET {{external_url}}/articles
 HTTP 200
@@ -110,12 +123,8 @@ jsonpath &quot;$[0].author&quot; == &quot;alice&quot;
 </code></pre>
 <pre><code class="language-bash">docker compose --profile test run --rm tests
 </code></pre>
-<h2 id="migrations-with-dbmate">Migrations with dbmate</h2>
-<pre><code class="language-bash">docker run --rm -v ./db:/db amacneil/dbmate new add_comments  # create migration
-docker compose down &amp;&amp; docker compose up -d                     # apply (ephemeral dev)
-dbmate -u &quot;$DATABASE_URL&quot; up                                    # apply to the selected database
-</code></pre>
-<p>Compose chain: db → dbmate migrate → seed → PostgREST → swagger. Seeds are idempotent, not applied in production.</p>
+<h2 id="adding-a-migration">Adding a migration</h2>
+<p>Add the next timestamped SQL file under <code>db/migrations</code> with dbmate’s <code>-- migrate:up</code> and <code>-- migrate:down</code> sections. Put disposable examples in <code>db/seeds/dev.sql</code>. The Hurl command lists filenames explicitly, so add a new test file to <code>compose.yml</code> as well. Rebuild from an empty demo database to check the full sequence.</p>
 <h2 id="notes">Notes</h2>
 <ul>
 <li>PostgREST switches roles per request. By default PostgreSQL checks access to underlying tables using the view owner. A <code>security_invoker</code> view uses the caller instead. Check function execution grants separately and review each <code>SECURITY DEFINER</code> function’s owner and search path.</li>

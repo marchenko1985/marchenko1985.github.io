@@ -2,7 +2,21 @@
 
 The blog experiment used PostgreSQL 17 and two PostgREST instances for login, moderation, likes and bans. The useful part was separating the public and admin APIs by schema while keeping the underlying tables together.
 
-The saved files are excerpts. The original Compose setup also mounted migrations, seeds and tests from `db/` and `tests/`. Those directories are missing here, so the commands below document the original setup.
+## Replay the experiment
+
+The [local demo](blog-demo.zip) includes the eight dbmate migrations, seed data, Compose file and eleven Hurl files recovered from the April archive. I compared the archived Compose file and both linked SQL migrations with the original excerpts. All three matched byte for byte.
+
+Unpack the ZIP into a fresh directory and run this from the directory containing `compose.yml` with Docker Compose v2.
+
+```bash
+docker compose --profile test run --rm tests
+```
+
+This starts PostgreSQL, applies the migrations, seeds the blog, starts both APIs and runs the tests. A clean replay of the ZIP passed **11 files and 52 requests** with PostgreSQL 17.12 and PostgREST 16.8. The images use floating tags, so record their versions if you repeat it.
+
+Try `curl http://localhost:3000/articles` while the services are still running. Tests change the data. To repeat from the original seed, discard **only this disposable demo’s** containers and volumes with `docker compose --profile test down -v` from the same directory.
+
+Keep this experiment local. The database owner connection, signing keys and user passwords are public demo values. The packaged version binds ports to loopback, runs Hurl serially and disables dbmate’s schema dump so the migrations can be mounted read-only. In my cloud environment Hurl initially got HTTP 403 while the same login worked on localhost. Adding the Compose service names `external,internal` to the test container’s `NO_PROXY` and `no_proxy` fixed it.
 
 ## Three schemas, two PostgREST instances
 
@@ -102,7 +116,13 @@ Key rotation works via JWKS -- `PGRST_JWT_SECRET` accepts `{"keys":[...]}` with 
 
 ## Testing with hurl
 
-Plain text `.hurl` files, run in Docker. 11 files, 52 requests, 55ms:
+Three cases explain why I kept the database design alongside the endpoints.
+
+- In `tests/external/02-articles.hurl` an anonymous reader sees two approved articles. Alice sees a third, her own pending article. When Bob tries to update Alice’s hidden draft, the view filters it out. The test only asserts HTTP 204. To prove the draft stayed unchanged, read it back as Alice and check the title.
+- In `tests/external/04-permissions.hurl` the public API returns 404 for four internal routes. In `tests/internal/03-moderation.hurl` the route exists but Alice gets 403. These assertions check schema exposure and action permissions separately.
+- In `tests/internal/04-ban-user.hurl` the test records an article’s likes, bans Bob, verifies that his articles disappear and the count drops, then unbans him. To follow the change, read migrations 6 and 7 together. Filtering the article list alone would leave stale counters.
+
+Here is a shortened example of passing a login result into the next request.
 
 ```hurl
 # Anonymous: sees only approved articles
@@ -134,15 +154,9 @@ jsonpath "$[0].author" == "alice"
 docker compose --profile test run --rm tests
 ```
 
-## Migrations with dbmate
+## Adding a migration
 
-```bash
-docker run --rm -v ./db:/db amacneil/dbmate new add_comments  # create migration
-docker compose down && docker compose up -d                     # apply (ephemeral dev)
-dbmate -u "$DATABASE_URL" up                                    # apply to the selected database
-```
-
-Compose chain: db → dbmate migrate → seed → PostgREST → swagger. Seeds are idempotent, not applied in production.
+Add the next timestamped SQL file under `db/migrations` with dbmate’s `-- migrate:up` and `-- migrate:down` sections. Put disposable examples in `db/seeds/dev.sql`. The Hurl command lists filenames explicitly, so add a new test file to `compose.yml` as well. Rebuild from an empty demo database to check the full sequence.
 
 ## Notes
 

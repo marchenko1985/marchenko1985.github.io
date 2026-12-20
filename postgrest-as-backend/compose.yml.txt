@@ -6,7 +6,7 @@ services:
       - POSTGRES_PASSWORD=demo
       - POSTGRES_DB=demo
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "demo"]
       interval: 2s
@@ -18,8 +18,8 @@ services:
     environment:
       - DATABASE_URL=postgres://demo:demo@db:5432/demo?sslmode=disable
     volumes:
-      - ./db:/db
-    command: ["--wait", "--migrations-dir", "/db/migrations", "up"]
+      - ./db:/db:ro
+    command: ["--wait", "--no-dump-schema", "--migrations-dir", "/db/migrations", "up"]
     depends_on:
       db:
         condition: service_started
@@ -50,7 +50,7 @@ services:
           {"kty":"oct","alg":"HS256","k":"ZXh0ZXJuYWwtb2xkLXNlY3JldC1zdGlsbC12YWxpZC1mb3Itbm93"}
         ]}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       seed:
         condition: service_completed_successfully
@@ -70,7 +70,7 @@ services:
           {"kty":"oct","alg":"HS256","k":"aW50ZXJuYWwtb2xkLXNlY3JldC1zdGlsbC12YWxpZC1mb3Itbm93"}
         ]}
     ports:
-      - "3001:3000"
+      - "127.0.0.1:3001:3000"
     depends_on:
       seed:
         condition: service_completed_successfully
@@ -83,7 +83,7 @@ services:
       - PERSIST_AUTHORIZATION=true
       - TRY_IT_OUT_ENABLED=true
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       external:
         condition: service_started
@@ -96,16 +96,21 @@ services:
       - PERSIST_AUTHORIZATION=true
       - TRY_IT_OUT_ENABLED=true
     ports:
-      - "8081:8080"
+      - "127.0.0.1:8081:8080"
     depends_on:
       internal:
         condition: service_started
 
   tests:
+    environment:
+      NO_PROXY: external,internal
+      no_proxy: external,internal
     image: ghcr.io/orange-opensource/hurl:latest
     entrypoint: ["hurl"]
     command:
       - "--test"
+      - "--jobs"
+      - "1"
       - "--retry"
       - "5"
       - "--retry-interval"

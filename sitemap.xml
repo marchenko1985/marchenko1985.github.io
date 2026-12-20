@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://marchenko1985.github.io/</loc></url>
+  <url><loc>https://marchenko1985.github.io/systemone/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/postgrest-as-backend/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/claude-code-browser-tests/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/apple-intelligence-on-device-llm/</loc><lastmod>2026-12-20</lastmod></url>
@@ -185,6 +186,7 @@
   <url><loc>https://marchenko1985.github.io/dotnet-profile-app-running-in-kubernetes/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/postgres-notes/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/microk8s-readding-node/</loc><lastmod>2026-12-20</lastmod></url>
+  <url><loc>https://marchenko1985.github.io/ffmpeg-separate-audio-tracks/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/dba2/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/dba1/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/microk8s-adding-new-node/</loc><lastmod>2026-12-20</lastmod></url>
