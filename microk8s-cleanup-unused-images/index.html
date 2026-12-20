@@ -3,38 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MicroK8S cleanup unused images · Notes</title>
+  <title>Check which images occupy a MicroK8s node · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/microk8s-cleanup-unused-images/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="microk8s-cleanup-unused-images">MicroK8S cleanup unused images</h1>
-<p>Problem: docker on its own does not clear images that were downloaded, and, as a result, sooner or later you will be out of disk space</p>
-<p>To clean up unused images you may want to run something like this:</p>
-<pre><code class="language-bash">#!/usr/bin/env bash
-
-all_images=$(microk8s ctr images list | awk {'print $1'})
-running_images=$(microk8s ctr containers list | awk {'print $2'} | tail -n +1 | sort | uniq)
-
-for image in $all_images
-do
-        can_be_removed=1
-        for running_image in $running_images
-        do
-                if [ &quot;$image&quot; == &quot;$running_image&quot; ]
-                then
-                        can_be_removed=0
-                        break
-                fi
-        done
-        if [ &quot;$can_be_removed&quot; == &quot;1&quot; ]
-        then
-                microk8s ctr images remove --sync $image
-        fi
-done
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="check-which-images-occupy-a-microk8s-node">Check which images occupy a MicroK8s node</h1>
+<p>My nodes accumulated image layers after deployments. MicroK8s used containerd, so Docker cleanup did not target the relevant image store. Compare the image inventory with the containers known to the runtime on each node.</p>
+<pre><code class="language-bash">microk8s ctr images list
+microk8s ctr containers list
+microk8s kubectl describe node NODE_NAME
 </code></pre>
+<p>The original script removed any image name absent from the second column of the container listing. Tags, digests and shared layers make this an unreliable test. A deployment scaled to zero can still need the image. Check image filesystem pressure and kubelet garbage collection events first. Confirm registry access before evicting any cached image.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

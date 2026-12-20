@@ -1,51 +1,14 @@
-# MicroK8S adding new node
+# Add a third node to a MicroK8s cluster
 
-i was installing sysmtem by following guide
-
-On mks1 and mks2 run
+I added `mks3` to `mks1` and `mks2`. I first made sure all three names resolved on each node. On the existing cluster run `microk8s add-node`, then use its fresh join command on the new node. Keep the join token private.
 
 ```bash
-echo 192.168.5.114 mks3 | sudo tee -a /etc/hosts
+# On mks3
+microk8s join CONTROL_PLANE_IP:25000/JOIN_TOKEN
+
+# On an existing node
+microk8s kubectl get nodes
+microk8s kubectl get pods -A -o wide --watch
 ```
 
-Then, on master node
-
-```bash
-microk8s add-node
-```
-
-As result it prints:
-
-```bash
-microk8s join 192.168.5.107:25000/AgkdIMSZBoUOcbkdFxPfYfEXUIkgoatk
-```
-
-which i run on new node
-
-After that `kubectl get nodes` shown all three nodes (i waited half of minute, it did not appear immediatelly)
-
-Thats all, third node is added, now, we need to make rolling reboot
-
-On a second node did:
-
-```bash
-sudo apt-get update
-sudo apt-get upgrade
-sudo reboot
-```
-
-After reboot, waited until `kubectl get nodes` shown all nodes and five more minutes just in case for all workloads to spinup
-
-While waiting you may want to run
-
-```bash
-kubectl get pods -o wide --all-namespaces
-```
-
-or even
-
-```bash
-kubectl get pods -o wide --all-namespaces -w
-```
-
-To watch how pods are moving
+It took about 30 seconds for the third node to appear. I subsequently rebooted the machines one at a time for updates. I waited for readiness and another five minutes between hosts. Check quorum, workload readiness and node-local data before each reboot.

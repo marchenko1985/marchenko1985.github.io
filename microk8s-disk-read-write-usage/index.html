@@ -3,25 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MicroK8S disk read/write usage · Notes</title>
+  <title>Trace heavy disk reads to InfluxDB on MicroK8s · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/microk8s-disk-read-write-usage/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="microk8s-disk-readwrite-usage">MicroK8S disk read/write usage</h1>
-<p>I was thinking that server is slow because of lack of the disk, from curiosity did install <code>iotop</code>, after starting it, and clicking right arrow fiew times, i was 5-6 influx processes, each reading approx megabyte per second</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="trace-heavy-disk-reads-to-influxdb-on-microk8s">Trace heavy disk reads to InfluxDB on MicroK8s</h1>
+<p>I suspected the server was short of disk capacity. Sorting by reads in <code>sudo iotop</code> showed five or six InfluxDB entries, each reading roughly 1 MB/s. In this cluster InfluxDB provided storage for Grafana.</p>
 <pre><code class="language-bash">microk8s kubectl get po --all-namespaces | grep influx
 </code></pre>
-<p>it was used as a storage for grafana, so decided to revut it</p>
+<p>After checking the deployment I restarted that monitoring workload. These are the names from the old cluster.</p>
 <pre><code class="language-bash">kubectl -n kube-system get deployment monitoring-influxdb-grafana-v4
 kubectl -n kube-system rollout restart deployment monitoring-influxdb-grafana-v4
 </code></pre>
-<p>and just in few minutes everything wnt normal</p>
-<p><img src="image-20210323-120446.png" alt="screen" /></p>
-<p>and, <code>sudo iotop</code></p>
-<p><img src="image-20210323-120539.png" alt="iotop" /></p>
+<p>Disk activity returned to normal within minutes. This narrowed the problem to the workload. I did not establish what triggered the reads.</p>
+<p><img src="image-20210323-120446.png" alt="Monitoring workload and disk activity after restart, step 1" /></p>
+<p><img src="image-20210323-120539.png" alt="Monitoring workload and disk activity after restart, step 2" /></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

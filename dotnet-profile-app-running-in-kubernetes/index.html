@@ -3,51 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dotnet profile app running in kubernetes · Notes</title>
+  <title>Capture a dotTrace snapshot from a .NET process in Kubernetes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dotnet-profile-app-running-in-kubernetes/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dotnet-profile-app-running-in-kubernetes">dotnet profile app running in kubernetes</h1>
-<p>find application</p>
-<pre><code class="language-bash">kubectl top po --sort-by=cpu | grep chatapi
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="capture-a-dottrace-snapshot-from-a.net-process-in-kubernetes">Capture a dotTrace snapshot from a .NET process in Kubernetes</h1>
+<p>I sorted the pods by CPU with <code>kubectl top pods --sort-by=cpu</code>. In the affected Linux x64 container I used <code>ps aux</code> to check that <code>dotnet</code> was PID 1. This image allowed installation of the JetBrains dotTrace Command Line Tools 2020.3.4.</p>
+<pre><code class="language-bash"># Inside the application container, from the unpacked tools directory
+./dotTrace.sh attach 1 --timeout=60s --save-to=/root/snapshot.dtp
 </code></pre>
-<p>connect to it</p>
-<pre><code class="language-bash">kubectl exec -it chatapi-6d57d67769-vvzj2 -- bash
-</code></pre>
-<p>update packages and install required soft</p>
-<pre><code class="language-bash">apt update
-apt install -y wget procps
-</code></pre>
-<p>install profiler</p>
-<pre><code class="language-bash">mkdir -p /root/dotTrace &amp;&amp; cd /root/dotTrace
-wget &quot;https://download.jetbrains.com/resharper/dotUltimate.2020.3.4/JetBrains.dotTrace.CommandLineTools.linux-x64.2020.3.4.tar.gz&quot;
-tar -xzf JetBrains.dotTrace.CommandLineTools.linux-x64.2020.3.4.tar.gz
-chmod +x dotTrace.sh
-</code></pre>
-<p>find our process pid</p>
-<pre><code class="language-bash">ps aux
-</code></pre>
-<p>in my case output was (our app has pid - 1)</p>
-<pre><code>USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
-root           1 24.8  2.4 9623436 397544 ?      Ssl  10:56  12:59 dotnet RUA.ChatAPI.dll
-root         263  0.0  0.0   4148  3404 pts/0    Ss   11:44   0:00 bash
-root         659  0.0  0.0   7652  2692 pts/0    R+   11:48   0:00 ps aux
-</code></pre>
-<p>knowing the pid, run profiler</p>
-<pre><code class="language-bash">./dotTrace.sh attach 1  --timeout=60s --save-to=/root/snapshot.dtp
-</code></pre>
-<p>after profiler done its work, disconnect from pod, and from local machine run</p>
-<pre><code class="language-bash">kubectl cp chatapi-6d57d67769-vvzj2:/root/snapshot.dtp  ~/Downloads/trace/snapshot.dtp
-kubectl cp chatapi-6d57d67769-vvzj2:/root/snapshot.dtp.0000 ~/Downloads/trace/snapshot.dtp.0000
-kubectl cp chatapi-6d57d67769-vvzj2:/root/snapshot.dtp.0001 ~/Downloads/trace/snapshot.dtp.0001
-kubectl cp chatapi-6d57d67769-vvzj2:/root/snapshot.dtp.0002 ~/Downloads/trace/snapshot.dtp.0002
-kubectl cp chatapi-6d57d67769-vvzj2:/root/snapshot.dtp.0003 ~/Downloads/trace/snapshot.dtp.0003
-</code></pre>
-<p>now open project in rider, switch to the same branch as in production (in my case it was simply master)</p>
-<p>next choose dotTrace Profiler menu and lick on icon with folder to open snapshot and open downloaded snapshot.dtp (he will open rest of the files on its own)</p>
+<p>My trace produced <code>snapshot.dtp</code> and four sidecars numbered <code>.0000</code> through <code>.0003</code>. Copy <strong>all</strong> files into the same private directory. For each one use <code>kubectl cp POD:/root/snapshot.dtp ./snapshot.dtp</code> with its actual suffix. Select the right container with <code>-c</code> in a multi-container pod. The copy command needs tar in the image.</p>
+<p>Check out the deployed revision in Rider and open the main file through dotTrace Profiler. Rider picks up the sidecars automatically. Trace files may contain application data and profiling adds overhead.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

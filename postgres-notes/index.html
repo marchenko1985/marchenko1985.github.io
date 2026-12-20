@@ -3,265 +3,139 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PostgreSQL setup, benchmarking, backups and replication · Notes</title>
+  <title>PostgreSQL 12 on Ubuntu: pgbench, backup sizes and a failed switchback · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/postgres-notes/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="postgresql-setup-benchmarking-backups-and-replication">PostgreSQL setup, benchmarking, backups and replication</h1>
-<p>Поставил убунту, next, next, finish</p>
-<p>Добавил себя в sudoers</p>
-<p>echo $USER ALL=NOPASSWD: ALL | sudo tee /etc/sudoers.d/$USER</p>
-<p>Обновил систему</p>
-<p>sudo apt update &amp;&amp; sudo apt upgrade -y &amp;&amp; sudo reboot</p>
-<p>Поставил postgres</p>
-<p>sudo apt install -y postgres postgres-contrib</p>
-<p>Забыл и уже после выставил часовой пояс</p>
-<p>sudo timedatectl set-timezone Europe/Kiev</p>
-<p>Добавил в <code>/etc/postgresql/12/main/pg_hba.conf</code></p>
-<p><img src="image-20210504-072915.png" alt="pg_hba" /></p>
-<p>Из нутри базы</p>
-<p>select line_number, error from pg_hba_file_rules where error is not null; -- не сразу получилось, peer может использоваться только для подключения по сокетам, поменял на trust
-select line_number, type, database, user_name, address, auth_method from pg_hba_file_rules; -- постгрес уже видит мою настройку
-select pg_reload_conf(); -- применяем</p>
-<p>Подключиться все равно не удалось, пришлось таки идти в <code>/etc/postgresql/12/main/postgresql.conf</code> и править <code>listen_addresses = '*'</code> и перезапускать сервер, после чего получилось подключиться</p>
-<h2 id="pgbench">pgbench</h2>
-<p>по мотивам <a href="https://www.youtube.com/watch?v=sE4YDcoONjQ">видео</a> хотел погонять pgbench</p>
-<p>create database sample;</p>
-<p>инициализация базы (х50 раз больше базовой)</p>
-<p>sudo su - postgres
-pgbench -i -s 50 sample</p>
-<p>дальше в отдельном терминале монитор памяти</p>
-<p>watch free -m</p>
-<p>и запуск теста</p>
-<p>pgbench -c 10 -j 2 -t 10000 sample</p>
-<p>где:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="postgresql-12-on-ubuntu-pgbench-backup-sizes-and-a-failed-switchback">PostgreSQL 12 on Ubuntu: pgbench, backup sizes and a failed switchback</h1>
+<p>My two-node replication test worked in one direction. After promotion I tried to reverse it and discovered what my backup left out. Ubuntu stored the database under <code>/var/lib/postgresql/12/main</code> and the server configuration under <code>/etc/postgresql/12/main</code>. Copying the data directory did not make the promoted server accept replication connections.</p>
+<h2 id="getting-a-connection">Getting a connection</h2>
+<p>I installed <code>postgresql</code> and <code>postgresql-contrib</code> on Ubuntu and set the local timezone to Kyiv (then named <code>Europe/Kiev</code>). PostgreSQL rejected my first <code>pg_hba.conf</code> rule because <code>peer</code> works only with local sockets. For TCP use a password method such as SCRAM with a compatible role password and limit the source range.</p>
+<p><img src="image-20210504-072915.png" alt="Host authentication rules in the original lab" /></p>
+<pre><code class="language-sql">SHOW hba_file;
+SHOW listen_addresses;
+SELECT line_number, error FROM pg_hba_file_rules WHERE error IS NOT NULL;
+SELECT line_number, type, database, user_name, address, auth_method
+FROM pg_hba_file_rules ORDER BY line_number;
+SELECT pg_reload_conf();
+</code></pre>
+<p>The view shows the file on disk even before reload. I still could not connect after reloading because the server was listening only on loopback. A change to <code>listen_addresses</code> needs a restart. The broad trust rules from this disposable lab would permit unauthenticated connections.</p>
+<h2 id="pgbench-experiment"><a href="https://www.youtube.com/watch?v=sE4YDcoONjQ">pgbench experiment</a></h2>
+<p>I created a disposable database as the local PostgreSQL administrator. Initialization recreates benchmark tables. In a second terminal I watched <code>free -m</code>.</p>
+<pre><code class="language-bash">createdb sample
+pgbench -i -s 50 sample
+pgbench -c 10 -j 2 -t 10000 sample
+</code></pre>
+<p>The default TPC-B-like workload ran 10,000 transactions per client with ten clients and two threads. All 100,000 completed. The initial average latency was 1.946 ms and throughput excluding connection setup was 5,139.000224 TPS.</p>
+<table>
+<thead>
+<tr>
+<th>Run</th>
+<th style="text-align: right;">TPS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Initial <code>shared_buffers = 128MB</code> including connections</td>
+<td style="text-align: right;">5,138.114222</td>
+</tr>
+<tr>
+<td>After increasing <code>shared_buffers</code> to 512 MB and restarting</td>
+<td style="text-align: right;">5,347.684715</td>
+</tr>
+<tr>
+<td>After also lowering <code>effective_cache_size</code> from 4 GB to 512 MB</td>
+<td style="text-align: right;">5,173.036936</td>
+</tr>
+</tbody>
+</table>
+<p>I noticed more memory in use after the restart. <code>effective_cache_size</code> estimates cache available to the planner. It does not reserve that memory. These were single runs with different cache histories, so I would repeat them before attributing the change to a setting.</p>
+<h2 id="logical-and-physical-backups"><a href="https://www.youtube.com/watch?v=4-6ks0UkMYA">Logical and physical backups</a></h2>
+<p>I ran the dumps under the local <code>postgres</code> account. Each restore below assumes a separate empty target database.</p>
+<table>
+<thead>
+<tr>
+<th>Format</th>
+<th>Dump</th>
+<th>Restore</th>
+<th style="text-align: right;">Size observed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQL</td>
+<td><code>pg_dump -f sample.sql sample</code></td>
+<td><code>psql -X -d restored -f sample.sql</code></td>
+<td style="text-align: right;">472 MB</td>
+</tr>
+<tr>
+<td>Custom</td>
+<td><code>pg_dump -Fc -f sample.dump sample</code></td>
+<td><code>pg_restore -j 2 -d restored sample.dump</code></td>
+<td style="text-align: right;">18 MB</td>
+</tr>
+<tr>
+<td>Directory</td>
+<td><code>pg_dump -Fd -j 2 -f sampledir sample</code></td>
+<td><code>pg_restore -j 2 -d restored sampledir</code></td>
+<td style="text-align: right;">18 MB</td>
+</tr>
+</tbody>
+</table>
+<p>The directory format suited this case because both dump and restore could run in parallel. The tool creates the directory and writes <code>toc.dat</code> and compressed data files. Custom format supports selective parallel restore in a single archive.</p>
+<p><img src="image-20210504-075713.png" alt="Comparison of PostgreSQL dump formats" /></p>
 <ul>
-<li><code>-с 10</code> - 10 клиентов</li>
-<li><code>-j 2</code> - 2 потока</li>
-<li><code>-t 10000</code> - каждый клиент выполнит 10К транзакций</li>
+<li>Save roles and tablespaces separately with <code>pg_dumpall --globals-only &gt; globals.sql</code>. Protect this file because role definitions can include password hashes.</li>
+<li>When restoring with different owners, consider <code>--no-owner</code> and <code>--no-privileges</code>. Check grants afterward.</li>
+<li>Use <code>--schema-only</code> or <code>--data-only</code> for separate phases and <code>-n</code> or <code>-t</code> to select schemas or tables. A partial dump can omit dependencies.</li>
+<li>A physical <code>pg_basebackup</code> covers the cluster. Plain format is convenient for initializing a standby. Tar format is useful for storing the backup. In either case preserve external configuration separately.</li>
 </ul>
-<p>результат</p>
-<p>transaction type: &lt;builtin: TPC-B (sort of)&gt;
-scaling factor: 50
-query mode: simple
-number of clients: 10
-number of threads: 2
-number of transactions per client: 10000
-number of transactions actually processed: 100000/100000
-latency average = 1.946 ms
-tps = 5138.114222 (including connections establishing)
-tps = 5139.000224 (excluding connections establishing)</p>
-<p>память при этом не потреблялась</p>
-<p>тут уже не так важно что менять, менял так же как и он (увеличил в 4 раза)</p>
-<p>shared_buffers = 512MB # 128MB</p>
-<p>после чего рестарт сервера и повторный прогон теста</p>
-<p>на этот раз память начала потребляться, результаты прогона</p>
-<p>tps = 5347.684715</p>
-<p>и еще один тест</p>
-<p>#effective_cache_size = 4GB
-effective_cache_size = 512MB</p>
-<p>и любопытно получилось даже хуже</p>
-<p>tps = 5173.036936</p>
-<p>Нужно дальше смотреть что умеет pgbench - тут прямо непаханное поле</p>
-<h2 id="section">Бекап</h2>
-<p>по мотивам <a href="https://www.youtube.com/watch?v=4-6ks0UkMYA&amp;list=PLaFqU3KCWw6KEakTSrRWrekNI-z9U1ypF&amp;index=3">видео</a></p>
-<h3 id="section-1">Логический бекап</h3>
-<h4 id="plain">Формат plain</h4>
-<p>Аля sql файлики с create table foo, insert into foo</p>
-<p>pg_dump -d sample -f sample.sql</p>
-<p>так не вышло, надо переключаться в пользователя postgres и делать каждый раз западло, по аналогии с прошлым разом поменял peer на trust на локальное подключение</p>
-<p>pg_dump -U postgres -d sample -f sample.sql</p>
-<p>файлик вышел на 472мб</p>
-<p>востановление</p>
-<p>psql -f sample.sql</p>
-<h4 id="custom">Custom формат</h4>
-<p>pg_dump -d sample -F c -f sample
-pg_restore -d sample -j 2 sample</p>
-<p>позволяет ресторить выборочные объекты и в несколько потоков, но при этом одну табличку в несколько потоков загрузить нельзя</p>
-<p>файл получился всего 18мб, внутри бинарь</p>
-<h4 id="directory">Формат directory</h4>
-<p>pg_dump -U postgres -d sample -F d -j 2 -f ./sampledir/
-pg_restore -d sample -j 2 ./sampledir/</p>
-<p>Папку создаст сам</p>
-<p>В папке будет серия файлов 1234.dat.gz и файл toc.dat</p>
-<p>Все те же 18мб</p>
-<p><img src="image-20210504-075713.png" alt="formats" /></p>
-<p>Выглядит так что формат directory в этом случае наиболее предпочтителен, т.к. умеет все, если будет сильно много нагрузки при бекапе, можно будет уменьшать число потоков</p>
-<h4 id="pg_dumpall">pg_dumpall</h4>
-<p>примечание - pg_dump не бекапит пользователей и табличные пространства</p>
-<p>pg_dumpall -U postgres -f db1.sql
-psql -f db1.sql</p>
-<p>эта штука не умеет архивирование, паралельность и т.п.</p>
-<p>обычно используют просто</p>
-<p>pg_dumpall -U postgress - globals only</p>
-<p>тогда оно забекапит только глобавльные объекты, затем средствами pg_dump выгружаем сами данные и накатываем на втором сервере в том же порядке</p>
-<h4 id="section-2">Настройки</h4>
-<ul>
-<li><p>при восстановлении копии на системе с другим набором ролей</p>
-<ul>
-<li><code>-O, --no-owner</code> - не генерировать команды для установки владельца объектов</li>
-<li><code>-X, --no-acl</code> - не генерировать команды для установки привилегий</li>
-</ul>
-</li>
-<li><p>для выгрузки и загрузки данных частями</p>
-<ul>
-<li><code>-s, --schema-only</code> - выгрузить только определения обхектов баз данных</li>
-<li><code>-a, --data-only</code> - выгрузить только данные, без создания объектов</li>
-</ul>
-</li>
-<li><p>если восстанавливать копию на системе, в которой уже есть данные (и наоборот, на чистой системе)</p>
-<ul>
-<li><code>-c, --clean</code> - генерировать команды DROP для создаваемых объектов</li>
-<li><code>-C, --create</code> - генерировать команды создания БД и подключения к ней</li>
-</ul>
-</li>
-<li><p>ключи для выбора объектов которые должны попасть в резервную копию</p>
-<ul>
-<li><code>-n, --schema</code> - шаблон для имен схем</li>
-<li><code>-t, --table</code> - шабло для имен таблиц</li>
-</ul>
-</li>
-<li><p>инверсия, включить в бекап все кроме</p>
-<ul>
-<li><code>-N, --exclude-schema</code> - шаблон для имен схем</li>
-<li><code>-T, --exclude-table</code> - шабло для имен таблиц</li>
-</ul>
-</li>
-</ul>
-<h3 id="section-3">Физический бекап</h3>
-<p>Цели и форматы</p>
-<ul>
-<li><p>Немедленное развертывание нового экземпляра</p>
-<ul>
-<li>--format=plain</li>
-<li>удаленный запуск на сервере, где будет развернут экземпляр</li>
-<li>копирует файлы и каталоги кластера (PGDATA) в указанный каталог</li>
-<li>копирует табличные пространства по тем же абсолютным путям, но можно сопоставить и дргие (--tablespace-mapping)</li>
-</ul>
-</li>
-<li><p>резервная копия для последующего использования</p>
-<ul>
-<li>--format=tar</li>
-<li>--gzip или --compress=0..9 для сжатия</li>
-<li>удаленный или локальный запуск</li>
-<li>помещает PGDATA в base.tar, файлы журнала в pg_wal.tar</li>
-<li>помещает каждое табличное пространство в отдельный файл OID.tar, пути могут быть изменены в файле tablespace_map</li>
-</ul>
-</li>
-</ul>
-<p>pg_basebackup -U postgres --pgdata=./db1bak1/</p>
-<p>для рестора просто перенести db1bak1 на второй сервер</p>
-<h2 id="section-4">Репликация</h2>
-<p>по мотивам <a href="https://www.youtube.com/watch?v=M9GGeLZTNzY&amp;list=PLaFqU3KCWw6KEakTSrRWrekNI-z9U1ypF&amp;index=5">видео</a></p>
-<ul>
-<li><p>synchronous_commit</p>
-<ul>
-<li>off - асинхронная фиксация и репликация</li>
-<li>local - локальная фиксация</li>
-<li>remote_write - дожидаемся сброса на диск на реплике</li>
-<li>remote_apply - дождемся пока реплика применит (это самое жесткое)</li>
-</ul>
-</li>
-<li><p>synchronous_standby_names</p>
-<ul>
-<li>FIRST N</li>
-<li>ANY N</li>
-</ul>
-</li>
-</ul>
-<p><img src="image-20210504-083856.png" alt="monitoring" /></p>
-<h2 id="section-5">Репликация</h2>
-<p>по мотивам <a href="https://www.youtube.com/watch?v=LvDHdgQqaQw">видео</a></p>
-<p>на обоих серверах поставил postgres плюс repmgr</p>
-<p>sudo apt install -y postgresql postgresql-contrib repmgr</p>
-<p>будет запущенно две службы</p>
-<p>systemctl status postgresql
-systemctl status repmgrd</p>
-<p>примечание: данные живут тут <code>/var/lib/postgresql/12/main/</code></p>
-<p>правим <code>/etc/postgresql/12/main/postgresql.conf</code></p>
-<p>listen_addresses = '*'</p>
-<p>для repmgr добавляем</p>
-<p>shared_preload_libraries = 'repmgr'
-max_wal_sender = 10 # 10 default
-max_replication_slots = 15 # 10 default
-wal_level = 'replice' # default
-hot_standby = on # default
-archive_mode = on # off by default
-archive_command = '/bin/true' # empty by default</p>
-<p>создаем <code>/etc/postgresql/12/main/conf.d/repmgr.conf</code></p>
-<p>shared_preload_libraries = 'repmgr'</p>
-<p>правим <code>/etc/postgresql/12/main/pg_hba.conf</code> и по срединке добавляем</p>
-<p>local replication repmgr trust
-host replication repmgr 127.0.0.1/32 trust
-host replication repmgr 192.168.106.0/24 trust
-local repmgr repmgr trust
-host repmgr repmgr 127.0.0.1/32 trust
-host repmgr repmgr 192.168.106.0/24 trust</p>
-<p>Создаем пользователя repmgr</p>
-<p>createuser -U postgres -s repmgr
-createdb -U postgres repmgr -O repmgr
-psql -U postgres
-\c repmgr
-ALTER USER repmgr SET search_path TO repmgr, &quot;$user&quot;, public;</p>
-<h2 id="section-6">Репликация 3</h2>
-<p><a href="https://www.digitalocean.com/community/tutorials/how-to-set-up-physical-streaming-replication-with-postgresql-12-on-ubuntu-20-04">https://www.digitalocean.com/community/tutorials/how-to-set-up-physical-streaming-replication-with-postgresql-12-on-ubuntu-20-04</a></p>
-<p>Поменяли listen_addressess на звездочку</p>
-<p>завели пользователя</p>
-<p>sudo -u postgres psql
-CREATE ROLE test WITH REPLICATION PASSWORD 'testpassword' LOGIN;
-\q</p>
-<p>добавили строку в pg_hba.conf</p>
-<p>host replication test 192.168.106.0/24 md5</p>
-<p>перезапустились</p>
-<p>sudo systemctl restart postgresql</p>
-<p><strong>на второй машине</strong></p>
-<p>смотрим где лежат данные</p>
-<p>sudo -u postgres psql -c 'SHOW data_directory;'</p>
-<p>стопаем базу</p>
-<p>sudo systemctl stop postgresql</p>
-<p>чистим файлы</p>
-<p>sudo su
-rm -rf /var/lib/postgresql/12/main/*
-exit</p>
-<p>ресторимся с мастера</p>
-<p>sudo -u postgres pg_basebackup -h 192.168.106.195 -p 5432 -U test -D /var/lib/postgresql/12/main/ -Fp -Xs -R</p>
-<p>спросит пароль testpassword</p>
-<p>после рестора папка наполниться файлами</p>
-<p>благодаря опции -R добавиться инфа о подключении и необходимые настройки что бы пометить сервер как реплику</p>
-<p>запускаем сервер</p>
-<p>sudo systemctl start postgresql</p>
-<p>проверяем что как <strong>на первой ноде</strong></p>
-<p>sudo -u postgres psql -c 'SELECT client_addr, state FROM pg_stat_replication;'</p>
-<p>-- client_addr | state
--- -----------------+-----------
--- 192.168.106.194 | streaming</p>
-<p>Все заработало, причем благодаря тому что репликация физическая оно синкает всякие DDL</p>
-<p>Пробую файловер из подручных средств <a href="https://www.youtube.com/watch?v=lSuDECXKn2A&amp;list=PLaFqU3KCWw6KEakTSrRWrekNI-z9U1ypF&amp;index=6">видео</a> <a href="https://edu.postgrespro.ru/dba3/dba3_05_replica_switchover.html">демо</a></p>
-<p>проверяем что реплика в режиме востановления</p>
-<p>sudo -u postgres psql -c 'SELECT pg_is_in_recovery();'</p>
-<p>промоутим его как мастер</p>
-<p>sudo pg_ctlcluster 12 main promote</p>
-<p>после этого предыдущая команда вернет false, сервер стал мастером, можно вставлять данные, но предыдущий мастер все еще работает и тоже принимает запись - из-за чего могут быть проблемы</p>
-<p>sudo -u postgres psql -d sample -c &quot;insert into test values ('mac was here');&quot;
-sudo -u postgres psql -d sample -c &quot;select * from test;&quot;</p>
-<p>при этом на первом сервере эти же команды тоже сработают</p>
-<p>на <strong>первом сервере</strong> - стопаем базу</p>
-<p>sudo systemctl stop postgresql</p>
-<p>что бы не ресторить весь сервер, подхачим утилитой pg_rewind</p>
-<p>pg_rewind -D /var/lib/postgresql/12/main --source-server='user=test password=testpassword host=192.168.106.194 port=5432' -P</p>
-<p>якась фигня в системе нет pg_rewind, сделал задом наперед</p>
-<p>чистим файлы</p>
-<p>sudo su
-rm -rf /var/lib/postgresql/12/main/*
-exit</p>
-<p>ресторимся с мастера</p>
-<p>sudo -u postgres pg_basebackup -h 192.168.106.194 -p 5432 -U test -D /var/lib/postgresql/12/main/ -Fp -Xs -R</p>
-<p>спросит пароль testpassword</p>
-<p>понятное дело что нифига не сработало т.к. мы то отресторили базу но не конифиги, поправил на новом мастере pg_hba и сделал поправил listen_addressess из-за чего пришлось ребутать сервер</p>
-</article>
+<h2 id="what-a-commit-waits-for"><a href="https://www.youtube.com/watch?v=M9GGeLZTNzY">What a commit waits for</a></h2>
+<p>With synchronous standbys configured, <code>FIRST n</code> selects by priority and <code>ANY n</code> waits for a quorum. The session’s <code>synchronous_commit</code> determines the acknowledgment it requires.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Wait condition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>off</code></td>
+<td>No wait for local WAL flush</td>
+</tr>
+<tr>
+<td><code>local</code></td>
+<td>Local durable WAL</td>
+</tr>
+<tr>
+<td><code>remote_write</code></td>
+<td>Local flush and remote operating system write, potentially still cached</td>
+</tr>
+<tr>
+<td><code>on</code></td>
+<td>Local and required remote WAL flushes</td>
+</tr>
+<tr>
+<td><code>remote_apply</code></td>
+<td>Required standbys have also replayed the change</td>
+</tr>
+</tbody>
+</table>
+<p><img src="image-20210504-083856.png" alt="PostgreSQL replication monitoring in the lab" /></p>
+<h2 id="two-nodes-and-manual-failover"><a href="https://www.youtube.com/watch?v=LvDHdgQqaQw">Two nodes</a> and <a href="https://www.youtube.com/watch?v=lSuDECXKn2A">manual failover</a></h2>
+<p>I explored repmgr, including its own database, role and <code>shared_preload_libraries</code> setting. The manual test used streaming replication directly. The primary needed <code>wal_level = replica</code>, enough <code>max_wal_senders</code>, an authenticated replication rule and a listener accessible to the standby. A dummy archive command returning success discards WAL and provides no recovery archive.</p>
+<p>I used a replication role to seed a fresh, empty standby data directory. <code>-Xs</code> streams WAL during the copy. <code>-R</code> writes standby connection settings and creates <code>standby.signal</code>.</p>
+<pre><code class="language-bash">pg_basebackup -h primary.example.org -p 5432 -U replicator -D ./standby -Fp -Xs -R
+</code></pre>
+<p>After starting the second cluster, <code>SELECT client_addr, state FROM pg_stat_replication;</code> on the primary showed <code>streaming</code>. On the standby <code>SELECT pg_is_in_recovery();</code> returned true. The whole cluster replicated.</p>
+<p>In the experiment <code>pg_ctlcluster 12 main promote</code> made the second node writable and the recovery check changed to false. <strong>The old primary was still writable too.</strong> Fence it before promotion to prevent divergent writes. Verify replay position and possible data loss before redirecting clients.</p>
+<p>I could not find <code>pg_rewind</code> on the machine, so I used a fresh base backup in the opposite direction. That was when the missing connection settings surfaced. I fixed <code>pg_hba.conf</code> and <code>listen_addresses</code> on the new primary and restarted it. The next time I would check both hosts’ configuration before promotion and verify streaming again after rejoining.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

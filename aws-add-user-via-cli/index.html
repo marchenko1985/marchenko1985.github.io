@@ -3,39 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AWS add user via CLI · Notes</title>
+  <title>Inspect the IAM policies behind an S3 read-only user · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/aws-add-user-via-cli/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="aws-add-user-via-cli">AWS add user via CLI</h1>
-<p>Примеры добавления пользователей в Amazon S3</p>
-<p>Read only AWS S3 user</p>
-<pre><code class="language-bash">aws iam create-user --user-name RomanY
-aws iam attach-user-policy --user-name RomanY --policy-arn arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess
-aws iam create-login-profile --user-name RomanY --password RomanY2021 --password-reset-required
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="inspect-the-iam-policies-behind-an-s3-read-only-user">Inspect the IAM policies behind an S3 read-only user</h1>
+<p>My original AWS CLI example created an IAM user and attached <code>AmazonS3ReadOnlyAccess</code>. That AWS-managed policy can grant reads across many buckets. A second example mixed in Lambda and CloudWatch permissions that were unnecessary for S3 reads. To review an existing user start with direct policy attachments.</p>
+<pre><code class="language-bash">aws iam list-attached-user-policies --user-name example-reader
+aws iam list-user-policies --user-name example-reader
+aws iam list-groups-for-user --user-name example-reader
 </code></pre>
-<p>Более старый и развернутый пример</p>
-<pre><code class="language-bash">aws iam create-user --user-name MaksimSu
-
-aws iam attach-user-policy --user-name MaksimSu --policy-arn arn:aws:iam::aws:policy/AWSLambdaFullAccess
-aws iam attach-user-policy --user-name MaksimSu --policy-arn arn:aws:iam::763258690952:policy/ElasticSearchFullAccess
-aws iam attach-user-policy --user-name MaksimSu --policy-arn arn:aws:iam::aws:policy/CloudWatchFullAccess
-aws iam attach-user-policy --user-name MaksimSu --policy-arn arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess
-
-aws iam create-login-profile --user-name MaksimSu --password MaksimSu2018 --password-reset-required
-
-# create AWS\_ACCESS\_KEY and AWS\_SECRET\_KEY
-# aws iam create-access-key --user-name MaksimSu
-</code></pre>
-<p>Links:</p>
-<ul>
-<li><a href="https://rua.signin.aws.amazon.com/console">homepage</a></li>
-<li><a href="https://console.aws.amazon.com/iam/home?region=eu-central-1#/policies">list of available policies</a></li>
-<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_users_create.html">adding a user documentation</a></li>
-</ul>
+<p>These lists alone do not establish effective access. For a single bucket scope <code>s3:ListBucket</code> to the bucket ARN and <code>s3:GetObject</code> to the required objects. For people prefer federated access with temporary credentials. <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_users_create.html">IAM user documentation</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

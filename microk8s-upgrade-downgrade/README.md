@@ -1,81 +1,17 @@
-# MicroK8S upgrade/downgrade
+# What broke during a MicroK8s upgrade from 1.18 to 1.21
 
-While we had and issue with network, also decided to upgrade the cluster, here what was done
-
-## Обновление ноды mks3
-
-On **mks1** run:
+We updated one node at a time, starting with `mks3`, then `mks2` and `mks1`. The first drain took about five minutes. These were the inspection and scheduling steps on the control plane.
 
 ```bash
-microk8s kubectl drain mks3 --ignore-daemonsets --delete-local-data
-```
-
-Notes:
-
-- this command marks node as unavailable and move everything from it to other nodes
-- took ~ 5min
-- after completion, there should be no pods on mks3, check it by running `microk8s kubectl get po -A -o wide`
-
-On **mks3**:
-
-```bash
-sudo snap refresh microk8s --channel=1.19/stable
-```
-
-Notes:
-
-- **it is note recommended to jump upgrade skipping versions**
-- while upgrading, services will be restarted
-- after completion `microk8s.kubectl get no` should show new version
-
-On **mks1**:
-
-```bash
+microk8s kubectl drain mks3 --ignore-daemonsets
+microk8s kubectl get pods -A -o wide
+# After upgrading the target and confirming readiness
+microk8s kubectl get nodes
 microk8s kubectl uncordon mks3
 ```
 
-Notes:
+The original drain also discarded local temporary data. Check what blocks eviction first. DaemonSet pods may remain. Uncordoning allows scheduling again without forcing workloads to move back.
 
-- command "unfreezes" note
-- after it, deployments will start to move back to mks3
+On the target I used `sudo snap refresh microk8s --channel=1.19/stable`. On mks1 I hit `Can't connect to HTTPS URL because the SSL module is not available` and [found a related change](https://github.com/ubuntu/microk8s/pull/672/files). I skipped releases in that incident and reached 1.21. Follow the [supported upgrade sequence](https://microk8s.io/docs/upgrading) for a new cluster.
 
-Next, do the same on mks2 and mks1
-
-On mks1 got an issue Can't connect to HTTPS URL because the SSL module is not available. Found few articles in internet, especially [this](https://github.com/ubuntu/microk8s/pull/672/files). So did update, skipping all versions.
-
-After that did update mks2 and mks3 to actual at the time 1.21 version.
-
-Original [docs](https://microk8s.io/docs/upgrading).
-
-## Downgrade
-
-Because in prod we had 1.18 and locally 1.21 cronjobs become broken, so were forced to rollback
-
-On **mks1**:
-
-```bash
-microk8s kubectl drain mks3 --ignore-daemonsets --delete-local-data
-```
-
-On **mks3**:
-
-```bash
-sudo snap refresh microk8s --channel=1.18/stable
-```
-
-On **mks1**:
-
-```bash
-microk8s kubectl uncordon mks3
-```
-
-At the end `microk8s kubectl get nodes` should upgrade and show nodes with desired verion
-
-Did that in such order: mks3, mks2, mks1
-
-Also, restart of all deployments were need
-
-```bash
-kubectl -n dev rollout restart deployment
-kubectl -n dev get po | grep -v Running
-```
+Production remained on 1.18. CronJobs broke across the version mismatch, so we returned the local nodes to 1.18 in the same order and restarted the development deployments. I did not record the failing manifest. A snap channel switch alone does not guarantee a safe control-plane downgrade.

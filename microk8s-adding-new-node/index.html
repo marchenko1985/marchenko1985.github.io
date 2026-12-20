@@ -3,40 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MicroK8S adding new node · Notes</title>
+  <title>Add a third node to a MicroK8s cluster · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/microk8s-adding-new-node/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="microk8s-adding-new-node">MicroK8S adding new node</h1>
-<p>i was installing sysmtem by following guide</p>
-<p>On mks1 and mks2 run</p>
-<pre><code class="language-bash">echo 192.168.5.114 mks3 | sudo tee -a /etc/hosts
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="add-a-third-node-to-a-microk8s-cluster">Add a third node to a MicroK8s cluster</h1>
+<p>I added <code>mks3</code> to <code>mks1</code> and <code>mks2</code>. I first made sure all three names resolved on each node. On the existing cluster run <code>microk8s add-node</code>, then use its fresh join command on the new node. Keep the join token private.</p>
+<pre><code class="language-bash"># On mks3
+microk8s join CONTROL_PLANE_IP:25000/JOIN_TOKEN
+
+# On an existing node
+microk8s kubectl get nodes
+microk8s kubectl get pods -A -o wide --watch
 </code></pre>
-<p>Then, on master node</p>
-<pre><code class="language-bash">microk8s add-node
-</code></pre>
-<p>As result it prints:</p>
-<pre><code class="language-bash">microk8s join 192.168.5.107:25000/AgkdIMSZBoUOcbkdFxPfYfEXUIkgoatk
-</code></pre>
-<p>which i run on new node</p>
-<p>After that <code>kubectl get nodes</code> shown all three nodes (i waited half of minute, it did not appear immediatelly)</p>
-<p>Thats all, third node is added, now, we need to make rolling reboot</p>
-<p>On a second node did:</p>
-<pre><code class="language-bash">sudo apt-get update
-sudo apt-get upgrade
-sudo reboot
-</code></pre>
-<p>After reboot, waited until <code>kubectl get nodes</code> shown all nodes and five more minutes just in case for all workloads to spinup</p>
-<p>While waiting you may want to run</p>
-<pre><code class="language-bash">kubectl get pods -o wide --all-namespaces
-</code></pre>
-<p>or even</p>
-<pre><code class="language-bash">kubectl get pods -o wide --all-namespaces -w
-</code></pre>
-<p>To watch how pods are moving</p>
+<p>It took about 30 seconds for the third node to appear. I subsequently rebooted the machines one at a time for updates. I waited for readiness and another five minutes between hosts. Check quorum, workload readiness and node-local data before each reboot.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

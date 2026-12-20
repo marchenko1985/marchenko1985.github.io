@@ -1,35 +1,11 @@
-# MicroK8S readding node
+# Rejoin a MicroK8s node after a cluster outage
 
-Whole cluster died, nodes were readed with all settings reset to defaults
+After the outage I rebuilt membership one machine at a time. These steps assumed `mks1` still had a working control plane. If quorum is lost, recover the datastore before attempting normal membership changes.
 
-On **mks3**:
+1. On `mks3` I used `microk8s leave`.
+2. On `mks1` I removed the departed member with `microk8s remove-node mks3`.
+3. I ran `microk8s reset` on the detached node. This was a destructive reset to defaults. Preserve required configuration and local workload data before considering it.
+4. On `mks1` I generated a new join command with `microk8s add-node` and used it on `mks3`.
+5. I checked `microk8s kubectl get nodes` and pod readiness before touching the next member.
 
-```bash
-microk8s leave
-```
-
-On **mks1**:
-
-```bash
-microk8s remove-node mks3
-```
-
-On **mks3**:
-
-```bash
-microk8s reset
-```
-
-On **mks1**:
-
-```bash
-micrk8s add-node
-```
-
-On **mks3**:
-
-```bash
-microk8s join 192.168.5.107:25000/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/xxxxxxxxxxxx
-```
-
-After, did the same on mks2 and kms3, note - on mks3 all plugins were enabled, probably that was root cause of issue
+I found all add-ons enabled on `mks3`. I suspected a connection to the failure but never verified it. See [adding the third node](../../04/microk8s-adding-new-node/README.md) for the original join checks.

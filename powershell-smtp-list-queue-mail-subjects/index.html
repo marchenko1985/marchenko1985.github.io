@@ -3,135 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Powershell SMT list queue mail subjects · Notes</title>
+  <title>Group queued IIS SMTP messages by subject category · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-smtp-list-queue-mail-subjects/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-smt-list-queue-mail-subjects">Powershell SMT list queue mail subjects</h1>
-<p>Скрпит пробежиться по очередям всех smtp, и повыдерает из всех писем их subject и затем выдаст общую статистику</p>
-<p>Может быть молезным в случае если необходимо ответить на вопрос: какими письмами прямо сейчас забит SMTP</p>
-<pre><code class="language-ps1">$reader = New-Object -ComObject ADODB.Stream
-$mail = New-Object -ComObject CDO.Message
-$reader.Open()
-
-$emls = Get-ChildItem -Path C:\inetpub\*\Queue\*.EML
-
-# $emls = $emls | Select-Object -First 10000
-
-$emls.Count
-
-$items = @()
-foreach($eml in $emls) {
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="group-queued-iis-smtp-messages-by-subject-category">Group queued IIS SMTP messages by subject category</h1>
+<p>Queue length told me how many emails were waiting. To find which kind of notification filled the queue I read the subject headers from the local EML files through Windows CDO. I grouped personalized Russian and Ukrainian subjects by stable phrases so names and vacancy titles stayed out of the report.</p>
+<pre><code class="language-powershell">$categories = foreach ($file in Get-ChildItem 'C:\inetpub\*\Queue\*.EML' -File) {
+    $stream = New-Object -ComObject ADODB.Stream
+    $message = New-Object -ComObject CDO.Message
     try {
-    if (-not (Test-Path $eml.FullName)) {
-        continue
+        $stream.Open()
+        $stream.LoadFromFile($file.FullName)
+        $message.DataSource.OpenObject($stream, '_Stream')
+        switch -Regex ($message.Subject) {
+            'новые вакансии' { 'Job digest'; break }
+            'пригласила вас на собеседование' { 'Interview invitation'; break }
+            'відмовила вам у співбесіді' { 'Interview declined'; break }
+            'нові повідомлення в чаті' { 'Chat notification'; break }
+            default { 'Other' }
+        }
+    } catch {
+        'Unreadable or already sent'
+    } finally {
+        if ($stream.State) { $stream.Close() }
+        [void][Runtime.InteropServices.Marshal]::ReleaseComObject($message)
+        [void][Runtime.InteropServices.Marshal]::ReleaseComObject($stream)
     }
-    $reader.LoadFromFile($eml.FullName)
-    $mail.DataSource.OpenObject($reader,&quot;_Stream&quot;)
-    $subject = $mail.Subject.Trim()
-    if ($subject -like &quot;Ваше резюме «*» получило просмотры в базе резюме&quot;) {
-        $subject = &quot;Ваше резюме «*» получило просмотры в базе резюме&quot;
-    }
-    elseif ($subject -like &quot;Ваше резюме успішно доставлено в компанію «*»&quot;) {
-        $subject = &quot;Ваше резюме успішно доставлено в компанію «*»&quot;
-    }
-    elseif ($subject -like &quot;Найдены подходящие кандидаты на вакансию *&quot;) {
-        $subject = &quot;Найдены подходящие кандидаты на вакансию *&quot;
-    }
-    elseif ($subject -like &quot;Компанія * переглянула ваш відгук на вакансію&quot;) {
-        $subject = &quot;Компанія * переглянула ваш відгук на вакансію&quot;
-    }
-    elseif ($subject -like &quot;Ваше резюме успешно доставлено в компанию «*»&quot;) {
-        $subject = &quot;Ваше резюме успешно доставлено в компанию «*»&quot;
-    }
-    elseif ($subject -like &quot;Ваше резюме успешно доставлено в компанию «*»&quot;) {
-        $subject = &quot;Ваше резюме успешно доставлено в компанию «*»&quot;
-    }
-    elseif ($subject -like &quot;Новые резюме в базе rabota.ua *&quot;) {
-        $subject = &quot;Новые резюме в базе rabota.ua *&quot;
-    }
-    elseif ($subject -like &quot;Компанія * запросила вас на співбесіду на вакансію *&quot;) {
-        $subject = &quot;Компанія * запросила вас на співбесіду на вакансію *&quot;
-    }
-    elseif ($subject -like &quot;Ваше резюме успешно доставлено в компанию *&quot;) {
-        $subject = &quot;Ваше резюме успешно доставлено в компанию * на вакансию *&quot;
-    }
-    elseif ($subject -like &quot;Ваше резюме успішно доставлено в компанію *&quot;) {
-        $subject = &quot;Ваше резюме успішно доставлено в компанію *&quot;
-    }
-    elseif ($subject -like &quot;У вас есть новые сообщения в чате от *&quot;) {
-        $subject = &quot;У вас есть новые сообщения в чате от *&quot;
-    }
-    elseif ($subject -like &quot;* просмотрела ваш отклик на вакансию&quot;) {
-        $subject = &quot;* просмотрела ваш отклик на вакансию&quot;
-    }
-    elseif ($subject -like &quot;Завершена вакансія *, на яку ви відправляли резюме.&quot;) {
-        $subject = &quot;Завершена вакансія *, на яку ви відправляли резюме.&quot;
-    }
-    elseif ($subject -like &quot;*, посмотрите новые вакансии которые могут быть вам интересны за последние 7 дней&quot;) {
-        $subject = &quot;*, посмотрите новые вакансии которые могут быть вам интересны за последние 7 дней&quot;
-    }
-    elseif ($subject -like &quot;* переглянула ваш відгук на вакансію&quot;) {
-        $subject = &quot;* переглянула ваш відгук на вакансію&quot;
-    }
-    elseif ($subject -like &quot;* отримало перегляди в базі резюме&quot;) {
-        $subject = &quot;* отримало перегляди в базі резюме&quot;
-    }
-    elseif ($subject -like &quot;*, посмотрите новые вакансии которые могут быть вам интересны за последние месяц&quot;) {
-        $subject = &quot;*, посмотрите новые вакансии которые могут быть вам интересны за последние месяц&quot;
-    }
-    elseif ($subject -like &quot;*, посмотрите новые вакансии которые могут быть вам интересны за последние 14 дней&quot;) {
-        $subject = &quot;*, посмотрите новые вакансии которые могут быть вам интересны за последние 14 дней&quot;
-    }
-    elseif ($subject -like &quot;* пригласила вас на собеседование на вакансию *&quot;) {
-        $subject = &quot;Компания * пригласила вас на собеседование на вакансию *&quot;
-    }
-    elseif ($subject -like &quot;* відмовила вам у співбесіді на вакансію *&quot;) {
-        $subject = &quot;Компанія * відмовила вам у співбесіді на вакансію *&quot;
-    }
-    elseif ($subject -like &quot;Дополнительные вакансии *&quot;) {
-        $subject = &quot;Дополнительные вакансии *&quot;
-    }
-    elseif ($subject -like &quot;У вас є нові повідомлення в чаті від *&quot;) {
-        $subject = &quot;У вас є нові повідомлення в чаті від *&quot;
-    }
-    elseif ($subject -like &quot;Новий вiдгук на вашу вакансию *&quot;) {
-        $subject = &quot;Новий вiдгук на вашу вакансию *&quot;
-    }
-    elseif ($subject -like &quot;Новый отклик на вашу вакансию *&quot;) {
-        $subject = &quot;Новый отклик на вашу вакансию *&quot;
-    }
-    elseif ($subject -like &quot;* предлагает Вам ознакомиться со своей вакансией&quot;) {
-        $subject = &quot;* предлагает Вам ознакомиться со своей вакансией&quot;
-    }
-    elseif ($subject -like &quot;* просмотрела ваш отклик на вакансию *&quot;) {
-        $subject = &quot;Компания * просмотрела ваш отклик на вакансию *&quot;
-    }
-    elseif ($subject -like &quot;* отказала вам в собеседовании на вакансию *&quot;) {
-        $subject = &quot;Компания * отказала вам в собеседовании на вакансию *&quot;
-    }
-    elseif ($subject -like &quot;* переглянула ваш відгук на вакансію *&quot;) {
-        $subject = &quot;Компанія * переглянула ваш відгук на вакансію *&quot;
-    }
-
-
-
-    #Write-Host &quot;$($eml.Directory.Parent.Name): $($mail.Subject)&quot;
-    $items += New-Object PSObject -Property @{
-        smtp = $eml.Directory.Parent.Name
-        subject = $subject
-    }
-    } catch {}
-
-    Write-Progress -Activity 'Title' -Status $eml.FullName -PercentComplete ( [Array]::IndexOf($emls, $eml) / $emls.Count * 100 )
 }
-
-$items | Group-Object subject | Sort-Object Count -Descending | Select-Object Count, Name | Format-Table -AutoSize
-$emls.Count
+$categories | Group-Object | Sort-Object Count -Descending | Select-Object Count, Name
 </code></pre>
+<p>These are representative patterns from the original classifier. A file can disappear while the SMTP service is delivering it. Sample a subset first on a busy server. This is a moving snapshot, so totals may differ from the queue counter.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

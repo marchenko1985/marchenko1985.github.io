@@ -1,19 +1,17 @@
-# ESXi: move vmware between two servers
+# Move a powered-off GitHub Actions runner VM between ESXi hosts
 
-Необходимо переехать виртуалку c github actions agent с одного сервера на другой, для этого выключаем виртуалку и на обоих серверах включаем ssh
+The runner needed to keep its MAC address and IP assignment. I waited for jobs to finish, powered down the guest and temporarily enabled SSH on both hosts.
 
-![](image-20210714-062436.png)
+![ESXi SSH and datastore settings, step 1](image-20210714-062436.png)
 
-Подключаемся к ssh целевого сервера куда мы переезжаем и выполняем:
+![ESXi SSH and datastore settings, step 2](image-20210714-062608.png)
 
-scp -r root@192.168.5.14:/vmfs/volumes/5ea13c29-dffdd1b7-55bc-2c44fd927f28/github4/ /vmfs/volumes/6115b8ff-1cf9bfee-09dc-2c44fd96349c/github4/
+From the destination host I copied the VM directory. The datastore browser showed the actual paths. Verify that all disks are in that directory and there is no unresolved snapshot chain. The destination below must be fresh.
 
-Примечание: подсмотреть путь к storage можно в соотв разделе esxi
+```bash
+scp -r admin@source.example.org:/vmfs/volumes/SOURCE/github4 /vmfs/volumes/TARGET/
+```
 
-![](image-20210714-062608.png)
+On the destination I chose **Register an existing virtual machine** and selected the copied `.vmx` file. On first boot I chose **I moved it** because only one copy would ever run. Starting both copies would risk duplicate network and runner identities.
 
-После копирования, на целевом сервере идем в визард создавния виртуалки и за вместо создания новой, выбираем пункт Register existing virtual machine и просто подхватываем скопированные файлы
-
-После чего можно включать машинку, выключать ssh, опционально сразу или через время удалить машинку со старого сервера
-
-Примечание: в процессе включения vmware спросит была ли машинка скопирована или перемещнна для перенастройки сети и прочего, поскольку мы не предпологаем что они обе будут работать - выбираем I moved it (это нужно из-за мак адресов и привязок ip)
+I disabled SSH after the transfer. Verify the network and run a test job before retiring the old copy. For disk naming see [ESXi VM files](../../../2020/01/virtual-machine-files-in-esxi/README.md).

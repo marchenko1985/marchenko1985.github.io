@@ -3,59 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Github Actions Agent VM on DigitalOcean · Notes</title>
+  <title>Run a self-hosted GitHub Actions runner on a DigitalOcean droplet · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/github-agent-vm-on-digitalocean/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="github-actions-agent-vm-on-digitalocean">Github Actions Agent VM on DigitalOcean</h1>
-<p>While we are investigating, agreed to spinup VM on DigitalOcean to see how it goes</p>
-<p>In DO create new droplet</p>
-<p><strong>Distribution</strong>: Ubuntu 20.04
-<strong>Plan</strong>: Basic
-<strong>CPU Options</strong>: Regular Intel with SSD
-<strong>VM</strong>: $40/mo 4cpu, 8ram, 160ssd
-<strong>Region</strong>: Frankfurt
-<strong>SSH keys</strong>: check
-<strong>Hostname</strong>: gha-do-1</p>
-<p>Create droplet, wait for it to spin up and connect</p>
-<pre><code class="language-bash">ssh root@167.71.38.43
-</code></pre>
-<p>First of all we need user, because agent can not be run under root</p>
-<pre><code class="language-bash">adduser github
-</code></pre>
-<p>Note: password set to github (we are logging in by ssh keys, and after all that's temporary server), everything else - next, next, finish</p>
-<p>Install software</p>
-<pre><code class="language-bash">apt -qq update &amp;&amp; apt install -y build-essential python
-</code></pre>
-<p>Install docker</p>
-<pre><code class="language-bash">curl -fsSL https://get.docker.com -o get-docker.sh
-sudo sh get-docker.sh
-rm get-docker.sh
-sudo usermod -aG docker $USER
-</code></pre>
-<p>Grant permissions</p>
-<pre><code class="language-bash">echo github ALL=NOPASSWD: ALL | sudo tee /etc/sudoers.d/github
-sudo usermod -aG docker github
-</code></pre>
-<p>Switch to github user</p>
-<pre><code class="language-bash">su - github
-</code></pre>
-<p>Download agent</p>
-<pre><code class="language-bash">mkdir actions-runner &amp;&amp; cd actions-runner
-curl -o actions-runner-linux-x64-2.280.1.tar.gz -L https://github.com/actions/runner/releases/download/v2.280.1/actions-runner-linux-x64-2.280.1.tar.gz
-tar xzf ./actions-runner-linux-x64-2.280.1.tar.gz
-rm actions-runner-linux-x64-2.280.1.tar.gz
-./config.sh --url https://github.com/rabotaua/alliance --token xxxxxxxxx
-</code></pre>
-<p>Note: last string can be found here <a href="https://github.com/rabotaua/alliance/settings/actions/runners/new?arch=x64&amp;os=linu">https://github.com/rabotaua/alliance/settings/actions/runners/new?arch=x64&amp;os=linu</a> open it, then next, next, finish</p>
-<p>Register and start service</p>
-<pre><code class="language-bash">sudo ./svc.sh install
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="run-a-self-hosted-github-actions-runner-on-a-digitalocean-droplet">Run a self-hosted GitHub Actions runner on a DigitalOcean droplet</h1>
+<p>I tried an Ubuntu 20.04 droplet in Frankfurt while investigating build capacity. The 2021 plan cost $40 per month for four vCPUs, 8 GB of memory and 160 GB of SSD storage. I did not record a performance comparison.</p>
+<p>I used an unprivileged <code>github</code> account and the Linux x64 runner (then 2.280.1). Get the current package, checksum and temporary registration command from the repository’s Actions runner settings. Run configuration as that account. From the configured runner directory install the service explicitly for it.</p>
+<pre><code class="language-bash">sudo ./svc.sh install github
 sudo ./svc.sh start
+sudo ./svc.sh status
 </code></pre>
-<p>Add to .path <code>:/home/github/.yarn/bin</code></p>
+<p>Yarn worked interactively but needed <code>/home/github/.yarn/bin</code> in the runner’s <code>.path</code>. Restart the service after changing it. The Docker group effectively grants root access, so isolate this runner from untrusted jobs and use a disposable VM when possible.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

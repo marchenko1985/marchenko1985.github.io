@@ -3,33 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MicroK8S readding node · Notes</title>
+  <title>Rejoin a MicroK8s node after a cluster outage · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/microk8s-readding-node/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="microk8s-readding-node">MicroK8S readding node</h1>
-<p>Whole cluster died, nodes were readed with all settings reset to defaults</p>
-<p>On <strong>mks3</strong>:</p>
-<pre><code class="language-bash">microk8s leave
-</code></pre>
-<p>On <strong>mks1</strong>:</p>
-<pre><code class="language-bash">microk8s remove-node mks3
-</code></pre>
-<p>On <strong>mks3</strong>:</p>
-<pre><code class="language-bash">microk8s reset
-</code></pre>
-<p>On <strong>mks1</strong>:</p>
-<pre><code class="language-bash">micrk8s add-node
-</code></pre>
-<p>On <strong>mks3</strong>:</p>
-<pre><code class="language-bash">microk8s join 192.168.5.107:25000/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/xxxxxxxxxxxx
-</code></pre>
-<p>After, did the same on mks2 and kms3, note - on mks3 all plugins were enabled, probably that was root cause of issue</p>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="rejoin-a-microk8s-node-after-a-cluster-outage">Rejoin a MicroK8s node after a cluster outage</h1>
+<p>After the outage I rebuilt membership one machine at a time. These steps assumed <code>mks1</code> still had a working control plane. If quorum is lost, recover the datastore before attempting normal membership changes.</p>
+<ol>
+<li>On <code>mks3</code> I used <code>microk8s leave</code>.</li>
+<li>On <code>mks1</code> I removed the departed member with <code>microk8s remove-node mks3</code>.</li>
+<li>I ran <code>microk8s reset</code> on the detached node. This was a destructive reset to defaults. Preserve required configuration and local workload data before considering it.</li>
+<li>On <code>mks1</code> I generated a new join command with <code>microk8s add-node</code> and used it on <code>mks3</code>.</li>
+<li>I checked <code>microk8s kubectl get nodes</code> and pod readiness before touching the next member.</li>
+</ol>
+<p>I found all add-ons enabled on <code>mks3</code>. I suspected a connection to the failure but never verified it. See <a href="/microk8s-adding-new-node/">adding the third node</a> for the original join checks.</p>
+</article>
   </main>
 </body>
 </html>

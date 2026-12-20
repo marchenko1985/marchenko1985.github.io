@@ -3,22 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Powershell github branch protection rules · Notes</title>
+  <title>Audit default branch protection across private GitHub repositories · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-github-branch-protection-rules/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-github-branch-protection-rules">Powershell github branch protection rules</h1>
-<p><strong>Goal:</strong> we want to make sure that all repositories has reasonable settings configured (at very minimum we want to protect main branch from deletion)</p>
-<pre><code class="language-ps1">$ErrorActionPreference = &quot;Stop&quot;
-
-$token = '***********' # GitHub App Password
-
-$query = @&quot;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="audit-default-branch-protection-across-private-github-repositories">Audit default branch protection across private GitHub repositories</h1>
+<p>My minimum requirement was to prevent deletion of the default branch. The original PowerShell script also enforced reviews, code owner approval, status checks and a ban on force pushes. Those were team-specific choices. Start by reading the rules.</p>
+<pre><code class="language-powershell">$query = @&quot;
 query GetPrivateRepositoryProtectionRules(`$after: String) {
-  organization(login:&quot;rabotaua&quot;) {
+  organization(login:&quot;example-org&quot;) {
     repositories(first:100, privacy: PRIVATE, after: `$after) {
       pageInfo {
         endCursor
@@ -30,7 +26,8 @@ query GetPrivateRepositoryProtectionRules(`$after: String) {
         defaultBranchRef {
           name
         }
-        branchProtectionRules(first:10) {
+        branchProtectionRules(first:100) {
+          pageInfo { hasNextPage endCursor }
           nodes {
             id
             pattern
@@ -47,154 +44,9 @@ query GetPrivateRepositoryProtectionRules(`$after: String) {
   }
 }
 &quot;@
-
-$createRule = @&quot;
-mutation CreateRule(`$repositoryId: ID!, `$pattern: String!) {
-  createBranchProtectionRule(input:{
-    repositoryId: `$repositoryId
-    pattern: `$pattern
-    allowsDeletions: false
-    allowsForcePushes: false
-    requiredApprovingReviewCount: 1
-    requiresApprovingReviews: true
-    requiresCodeOwnerReviews: true
-    requiresStatusChecks: true
-  }) {
-    branchProtectionRule {
-      id
-      pattern
-      allowsDeletions
-      allowsForcePushes
-      requiredApprovingReviewCount
-      requiresApprovingReviews
-      requiresCodeOwnerReviews
-      requiresStatusChecks
-    }
-  }
-}
-&quot;@
-
-$updateRule = @&quot;
-mutation UpdateRule(`$ruleId: ID!, `$pattern: String!) {
-  updateBranchProtectionRule(input:{
-    branchProtectionRuleId: `$ruleId
-    pattern: `$pattern
-    allowsDeletions: false
-    allowsForcePushes: false
-    requiredApprovingReviewCount: 1
-    requiresApprovingReviews: true
-    requiresCodeOwnerReviews: true
-    requiresStatusChecks: true
-  }) {
-    branchProtectionRule {
-      id
-      pattern
-      allowsDeletions
-      allowsForcePushes
-      requiredApprovingReviewCount
-      requiresApprovingReviews
-      requiresCodeOwnerReviews
-      requiresStatusChecks
-    }
-  }
-}
-&quot;@
-
-$variables = @{
-    after = $null
-}
-
-$repositories = @()
-do {
-    $res = Invoke-RestMethod -Method Post https://api.github.com/graphql -Headers @{Authorization = &quot;Bearer $token&quot;} -ContentType 'application/json' -Body (@{ query = $query; variables = $variables } | ConvertTo-Json)
-    $repositories += $res.data.organization.repositories.nodes
-    $variables.after = $res.data.organization.repositories.pageInfo.endCursor
-} while ($res.data.organization.repositories.pageInfo.hasNextPage)
-
-
-
-$repositoriesToSkip = @(
-    'alliance',
-    'test-owners'
-)
-
-foreach($repository in $repositories) {
-    $name = $repository.name
-    if ($repositoriesToSkip.Contains($name)) {
-        Write-Host $name -ForegroundColor Cyan
-        continue
-    }
-
-    $defaultBranchName = $repository.defaultBranchRef.name
-
-    $rule = $null
-    foreach($node in $repository.branchProtectionRules.nodes) {
-        if ($node.pattern -eq $defaultBranchName) {
-            $rule = $node
-            break
-        }
-    }
-
-    if ($rule) {
-        $shouldUpdate = $false
-
-        if ($rule.allowsDeletions) {
-            $shouldUpdate = $true
-        }
-
-        if ($rule.allowsForcePushes) {
-            $shouldUpdate = $true
-        }
-
-        if ($rule.requiredApprovingReviewCount -lt 1) {
-            $shouldUpdate = $true
-        }
-
-        if (-not ($rule.requiresApprovingReviews)) {
-            $shouldUpdate = $true
-        }
-
-        if (-not ($rule.requiresCodeOwnerReviews)) {
-            $shouldUpdate = $true
-        }
-
-        if (-not ($rule.requiresStatusChecks)) {
-            $shouldUpdate = $true
-        }
-
-        if (-not ($shouldUpdate)) {
-            Write-Host $name -ForegroundColor Cyan
-            continue
-        }
-
-        $variables = @{
-            ruleId = $rule.id
-            pattern = $defaultBranchName
-        }
-        $res = Invoke-RestMethod -Method Post https://api.github.com/graphql -Headers @{Authorization = &quot;Bearer $token&quot;} -ContentType 'application/json' -Body (@{ query = $updateRule; variables = $variables } | ConvertTo-Json)
-        if ($res.errors) {
-            $res.errors | select -ExpandProperty message
-            Write-Host $name -ForegroundColor Red
-        } else {
-            Write-Host $name -ForegroundColor Yellow
-        }
-    } else {
-        $variables = @{
-            repositoryId = $repository.id
-            pattern = $defaultBranchName
-        }
-        $res = Invoke-RestMethod -Method Post https://api.github.com/graphql -Headers @{Authorization = &quot;Bearer $token&quot;} -ContentType 'application/json' -Body (@{ query = $createRule; variables = $variables } | ConvertTo-Json)
-        if ($res.errors) {
-            $res.errors | select -ExpandProperty message
-            Write-Host $name -ForegroundColor Red
-        } else {
-            Write-Host $name -ForegroundColor Green
-        }
-    }
-
-    Start-Sleep -Seconds 1
-}
 </code></pre>
+<p>Send the query to the GitHub GraphQL API with <code>after</code> initially null. Follow <code>repositories.pageInfo.endCursor</code> while <code>hasNextPage</code> is true. The nested rules have their own cursor. My first implementation fetched just ten rules per repository and could miss one.</p>
+<p>Skip repositories without a default branch. Compare exact branch names, wildcard patterns and applicable rulesets before proposing a new rule. A missing exact match does not prove the branch is unprotected. Also avoid replacing a stronger review count with a minimum of one. Check GraphQL <code>errors</code> even on HTTP 200.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

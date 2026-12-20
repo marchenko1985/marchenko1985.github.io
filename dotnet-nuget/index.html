@@ -3,32 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dotnet nuget · Notes</title>
+  <title>Manage NuGet package sources from the .NET CLI · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dotnet-nuget/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dotnet-nuget">dotnet nuget</h1>
-<p>Starting from dotnet 3.1.200 there is build in nuget sources manager in dotnet core.</p>
-<p><a href="https://docs.microsoft.com/en-us/dotnet/core/tools/dotnet-nuget-list-source">List available sources</a></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="manage-nuget-package-sources-from-the.net-cli">Manage NuGet package sources from the .NET CLI</h1>
+<p>The .NET Core SDK added source management in 3.1.200. Here <code>TeamCity</code> is a local source name. Use the actual feed endpoint in place of the example URL.</p>
 <pre><code class="language-bash">dotnet nuget list source
+dotnet nuget add source https://packages.example.org/v3/index.json --name TeamCity
+dotnet nuget update source TeamCity --source https://packages.example.org/new/v3/index.json
+dotnet nuget remove source TeamCity
 </code></pre>
-<p><a href="https://docs.microsoft.com/en-us/dotnet/core/tools/dotnet-nuget-remove-source">Delete source by name</a></p>
-<pre><code class="language-bash">dotnet nuget remove source TeamCity
-</code></pre>
-<p><a href="https://docs.microsoft.com/en-us/dotnet/core/tools/dotnet-nuget-add-source">Add source</a></p>
-<pre><code class="language-bash">dotnet nuget add source https://teamcity.rabota.ua/httpAuth/app/nuget/feed/\_Root/default/v3/index.json --name TeamCity --username AlexandrM --password xxx --store-password-in-clear-text
-</code></pre>
-<p><a href="https://docs.microsoft.com/en-us/dotnet/core/tools/dotnet-nuget-update-source">Update source</a></p>
-<pre><code class="language-bash">dotnet nuget update source TeamCity --source https://teamcity.rabota.ua/httpAuth/app/nuget/feed/\_Root/default/v3/index.json --username AlexandrM --password xxx --store-password-in-clear-text
-</code></pre>
-<p>Update source credentials</p>
-<p>Each time active directory password rotated you will need to run this</p>
-<pre><code class="language-bash">dotnet nuget update source TeamCity --username AlexandrM --password xxx --store-password-in-clear-text
-</code></pre>
-<p>At moment encryption of credentials is available only on windows platform</p>
+<p>Add only if the name is absent. Update an existing source in place, and remove it only when retiring the feed. Supply <code>--configfile</code> to target one configuration. NuGet’s encrypted password storage is Windows-specific and tied to the same user and machine. Use a credential provider for private feeds.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

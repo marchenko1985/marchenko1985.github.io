@@ -1,7 +1,14 @@
-# MicroK8S failed to allocate serviceip range is full
+# Diagnose “failed to allocate a serviceIP: range is full” in MicroK8s
 
-At some point we were not able to deploy services, in Octopus Deploy logs there was error: failed to allocate a serviceIP: range is full
+Octopus could no longer create Services. I initially suspected MetalLB because we had almost 200 LoadBalancer Services. Counting all Service rows gave 254. That included the heading and did not account for headless Services. Count assigned cluster IPs instead.
 
-What is interesting `kubectl get svc -A | grep LoadBalancer | wc -l` shows little bit less than 200 services, so we are technically did not faced limit yet, but `kubectl get svc -A | wc -l` give us 254 which indead upper bound
+```bash
+microk8s kubectl get services -A -o json |
+  jq '[.items[] | (.spec.clusterIPs // [.spec.clusterIP])[] |
+       select(. != null and . != "None")] | unique | length'
+grep -- --service-cluster-ip-range /var/snap/microk8s/current/args/kube-apiserver
+```
 
-After digging in the problem was not in MetalLB as i was thinking initial, but in kubernetes settings, found in this [ticket](https://github.com/ubuntu/microk8s/issues/1917) changed `/var/snap/microk8s/current/args/kube-apiserver` and give him 16 bit mask instead of 24, after which restarted kube `sudo microk8s stop`
+The exhausted pool was the Kubernetes Service CIDR. LoadBalancer Services normally consume a ClusterIP as well as an external address. Adding MetalLB addresses would leave the internal pool unchanged.
+
+Following [MicroK8s issue 1917](https://github.com/ubuntu/microk8s/issues/1917), I changed the API server range from a /24 to a /16 on that installation. This is historical context. A live CIDR change needs a version-specific migration plan, consistent control-plane settings and checks for overlap with the pod and host networks.

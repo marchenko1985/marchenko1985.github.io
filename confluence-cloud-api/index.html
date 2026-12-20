@@ -3,65 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Confluence Cloud API · Notes</title>
+  <title>Update a Confluence Cloud page without losing the version number · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/confluence-cloud-api/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="confluence-cloud-api">Confluence Cloud API</h1>
-<p><a href="https://confluence.atlassian.com/doc/confluence-storage-format-790796544.html">Formatting</a></p>
-<p>Update confluence doc</p>
-<pre><code class="language-ps1">$headers = @{
-    'Accept' = 'application/json'
-    'Content-Type' = 'application/json'
-    'Authorization' = (&quot;Basic {0}&quot; -f ([Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes((&quot;{0}:{1}&quot; -f 'alexandrm@rabota.ua', '**************')))))
-}
-$document = Invoke-RestMethod -Uri 'https://rabota.atlassian.net/wiki/rest/api/content/35291510?expand=body.storage,version.number' -Headers $headers
-$document.version.number = $document.version.number + 1
-$document.body.storage.value = 'Hello World from PowerShell'
-try {
-Invoke-RestMethod -Method Put -Uri 'https://rabota.atlassian.net/wiki/rest/api/content/35291510' -Headers $headers -Body ([System.Text.Encoding]::UTf8.GetBytes(($document | ConvertTo-Json -Depth 100 -Compress)))
-Write-Host &quot;Success&quot; -ForegroundColor Green
-} catch {
-    $result = $_.Exception.Response.GetResponseStream()
-    $reader = New-Object System.IO.StreamReader($result)
-    $reader.BaseStream.Position = 0
-    $reader.DiscardBufferedData()
-    $body = $reader.ReadToEnd()
-    Write-Host $body -ForegroundColor Red
-}
-
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="update-a-confluence-cloud-page-without-losing-the-version-number">Update a Confluence Cloud page without losing the version number</h1>
+<p>My PowerShell and Python examples used the same read, edit and update sequence. Retrieve <code>body.storage</code> and <code>version</code> together. Keep the page title and advance its version exactly once. This example prepares a replacement body for a scratch page with the historical v1 API.</p>
+<pre><code class="language-powershell">$uri = &quot;https://example.atlassian.net/wiki/rest/api/content/$pageId&quot;
+$page = Invoke-RestMethod -Uri &quot;$($uri)?expand=body.storage,version&quot; -Headers $headers
+$payload = @{
+    type = 'page'
+    title = $page.title
+    version = @{ number = $page.version.number + 1 }
+    body = @{ storage = @{
+        representation = 'storage'
+        value = '&lt;p&gt;Hello World from PowerShell&lt;/p&gt;'
+    }}
+} | ConvertTo-Json -Depth 8
 </code></pre>
-<p>Note: confluence will fail with error like <code>Content body cannot be converted to new editor format</code></p>
-<pre><code class="language-py">from http.client import HTTPSConnection
-from base64 import b64encode
-import json
-
-# Step 0 - preparations, instead of password API token should be used, can be retrieved here: https://id.atlassian.com/manage/api-tokens
-con = HTTPSConnection(&quot;rabota.atlassian.net&quot;)
-headers = {
-    'Accept': 'application/json',
-    'Content-Type': 'application/json',
-    'Authorization' : 'Basic %s' %  b64encode(b&quot;alexandrm@rabota.ua:************&quot;).decode(&quot;ascii&quot;)
-}
-
-# Step 1 - retrieve document
-con.request('GET', '/wiki/rest/api/content/35520689?expand=body.storage,version.number', headers=headers)
-data = json.loads(con.getresponse().read())
-print('Current version number:', data['version']['number'])
-print('Current body storage value:', data['body']['storage']['value'])
-
-# Step 2 - change it, note that document should be formatted as described here https://confluence.atlassian.com/doc/confluence-storage-format-790796544.html
-data['version']['number'] = int(data['version']['number']) + 1
-data['body']['storage']['value'] = 'Hello World from Python'
-
-# Step 3 - save it
-con.request('PUT', '/wiki/rest/api/content/35520689', json.dumps(data), headers=headers)
-res = con.getresponse()
-print(res.status, res.reason)
-</code></pre>
+<p>Inspect the payload before sending a PUT to <code>$uri</code> with JSON content type. This replaces the entire body. For a small change, edit <code>$page.body.storage.value</code> while preserving the rest. On a conflict fetch the latest page and reapply the edit. In Python I used <code>json.dumps</code> for the same nested object.</p>
+<p><code>Content body cannot be converted to new editor format</code> is a separate failure. Check the <a href="https://confluence.atlassian.com/doc/confluence-storage-format-790796544.html">storage format</a>, escaping and supported markup before retrying.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
