@@ -3,37 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Asp.Net list storedprocedure params · Notes</title>
+  <title>List SQL Server stored procedure parameters in ASP.NET · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/asp-net-list-storedprocedure-params/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="asp.net-list-storedprocedure-params">Asp.Net list storedprocedure params</h1>
-<pre><code class="language-csharp">System.Data.SqlClient.SqlConnection con = new
-System.Data.SqlClient.SqlConnection(Common.ConnectionString);
-
-System.Data.SqlClient.SqlCommand cmd = new System.Data.SqlClient.SqlCommand(&quot;spResumeBaseUse_GetList&quot;,con);
-cmd.CommandType = System.Data.CommandType.StoredProcedure;
-
-con.Open();
-System.Data.SqlClient.SqlCommandBuilder.DeriveParameters(cmd);
-con.Close();
-
-Response.Write(&quot;&lt;table border=\&quot;1\&quot;&gt;&quot;);
-foreach (System.Data.SqlClient.SqlParameter param in cmd.Parameters)
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="list-sql-server-stored-procedure-parameters-in-asp.net">List SQL Server stored procedure parameters in ASP.NET</h1>
+<p><code>SqlCommandBuilder.DeriveParameters</code> populates the parameter collection from server metadata without running the procedure. Use a fresh command because this extra round trip replaces any parameters already attached to it.</p>
+<pre><code class="language-csharp">using (var connection = new SqlConnection(Common.ConnectionString))
+using (var command = new SqlCommand(&quot;dbo.spResumeBaseUse_GetList&quot;, connection))
 {
-    string name = param.ParameterName.ToString().Substring(1);
-    if (name == &quot;RETURN_VALUE&quot;) continue;
-
-    Response.Write(&quot;&lt;tr&gt;&quot;);
-    Response.Write(string.Format(&quot;&lt;td&gt;{0}&lt;/td&gt;&quot;, name));
-    Response.Write(string.Format(&quot;&lt;td&gt;{0}&lt;/td&gt;&quot;, param.SqlDbType));
-    Response.Write(&quot;&lt;/tr&gt;&quot;);
+    command.CommandType = CommandType.StoredProcedure;
+    connection.Open();
+    SqlCommandBuilder.DeriveParameters(command);
+    Response.Write(&quot;&lt;table&gt;&quot;);
+    foreach (SqlParameter parameter in command.Parameters)
+    {
+        if (parameter.Direction == ParameterDirection.ReturnValue) continue;
+        string name = parameter.ParameterName.TrimStart('@');
+        Response.Write(string.Format(&quot;&lt;tr&gt;&lt;td&gt;{0}&lt;/td&gt;&lt;td&gt;{1}&lt;/td&gt;&lt;/tr&gt;&quot;,
+            Server.HtmlEncode(name), parameter.SqlDbType));
+    }
+    Response.Write(&quot;&lt;/table&gt;&quot;);
 }
-Response.Write(&quot;&lt;/table&gt;&quot;);
 </code></pre>
+<p>The Web Forms example uses <code>System.Data</code> and <code>System.Data.SqlClient</code>. Filtering by direction keeps output parameters while excluding the procedure return code. Replace the schema and connection string with the ones used by the application.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

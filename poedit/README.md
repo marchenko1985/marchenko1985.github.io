@@ -1,209 +1,58 @@
-# Poedit
+# Translate PHP strings with Poedit and gettext
 
-Пример кода, для переключения языка `/home/mac/PhpProject2/index.php`:
+My test was a single `_("Hello world")` in `index.php`. Poedit extracts the source string into an editable `.po` catalog. PHP reads the compiled `.mo` file. Editing the translation alone won’t change the output until that file is rebuilt.
+
+## Match the domain, locale and directory
+
+The original helper mapped `ru` to `ru_RU` and unknown languages to `en_US`. It tried several system-specific UTF-8 spellings. For a standalone test, check the actual return value of `setlocale` before debugging the catalog.
 
 ```php
 <?php
-
-$lang = 'ru';
-$locale = 'ru_RU';
-$domain = 'messages'; // так должны называться файлы *.po и *.mo
-$locale_path = dirname(__FILE__) . '/locale'; // папка с каталогами переводов
-// Set enviroment
-putenv('LC_ALL=' . $locale);
-putenv('LANG=' . $locale);
-putenv('LANGUAGE=' . $locale);
-// Set locale
-if (!setlocale(LC_ALL, $locale . '.utf8', $locale . '.utf-8', $locale . '.UTF8', $locale . '.UTF-8', $lang . '.utf-8', $lang . '.UTF-8', $lang)) {
-    // Set current locale
-    setlocale(LC_ALL, '');
+$locale = ($_GET['lang'] ?? 'en') === 'ru' ? 'ru_RU' : 'en_US';
+if (setlocale(LC_MESSAGES, $locale . '.UTF-8', $locale . '.utf8') === false) {
+    throw new RuntimeException('Locale unavailable: ' . $locale);
 }
-// Bind domain
-bindtextdomain($domain, $locale_path);
-bind_textdomain_codeset($domain, 'UTF-8');
-// Set default domain
-textdomain($domain);
-
-echo _("Hello world");
+bindtextdomain('messages', __DIR__ . '/locale');
+bind_textdomain_codeset('messages', 'UTF-8');
+textdomain('messages');
+echo _('Hello world');
 ```
 
-Теперь идем в **poedit** и выбираем в меню **Файл \ Создать новый каталог...**
+This assumes a Unix installation with PHP gettext and the selected locale installed. `setlocale(LC_MESSAGES, 0)` reports the active message locale. My original test expected the spelling `ru_RU.utf8`. A different system can return another spelling.
 
-![screenshot](16.png)
+In Poedit I created a catalog, selected the source path and configured `_` as a keyword.
 
-![screenshot](21.png)
+![Catalog settings](16.png)
 
-Давим ОК, poedit спросит нас куда сохранить результат своей работы, указываем путь `./locale/ru/LC_MESSAGES/messages.po`
+![Source extraction configuration](21.png)
 
-![screenshot](3.png)
+I saved the catalog as `locale/ru/LC_MESSAGES/messages.po` and scanned the PHP files. The `ru` directory relies on language fallback. Use `locale/ru_RU/LC_MESSAGES/` for a region-specific catalog.
 
-Если все ок, poedit пройдется по файлам исходников в поисках строк для перевода и вывалит сообщение, мол все получилось, нашел несколько строк и т.п.
+![Saving the translation catalog](3.png)
 
-Выглядит примерно вот так:
+![Extracted message in Poedit](4.png)
 
-![screenshot](4.png)
+With the compiled `messages.mo` in place, the Russian test should display `Привет мир`.
 
-После всего этого index.php уже должен выводить строку "Привет мир"
+## WordPress plugin catalogs
 
-Как проверить текущий язык:
+In my plugin project the search path needed to include `.` and the keywords needed to include `__` and `_e`. Check that Poedit retained the path after saving.
 
-```
-setlocale(LC_ALL, '0')
-```
+![Plugin catalog settings](po1.png)
 
-Простенький хелпер для этого дела:
+![Plugin source paths](po2.png)
+
+![WordPress translation keywords](po3.png)
+
+The filename uses the text domain followed by the locale. For `my_plugin`, the original layout placed `my_plugin-ru_RU.mo` alongside the main plugin file. The domain must match in both the loader and every translation call.
 
 ```php
-<?php
-/**
-    * Helper to change current locale in all possible ways on any system
-    *
-    * @author mac
-    */
-class LocaleHelper {
+add_action('init', function () {
+    load_plugin_textdomain('my_plugin', false, dirname(plugin_basename(__FILE__)));
+});
 
-    /**
-        * Get Locale Name by Language Name
-        *
-        * @param string $lang
-        * @return string
-        */
-    public static function getLocaleNameByLangName($lang) {
-        switch ($lang) {
-            case 'ru': return 'ru_RU';
-            default: return 'en_US';
-        }
-    }
-
-    /**
-        * Set Locale to $lang
-        *
-        * @param string $lang
-        */
-    public static function setLocale($lang) {
-        $locale = LocaleHelper::getLocaleNameByLangName($lang);
-        if($locale == 'en_US') $lang = 'en';
-
-        $domain = 'messages'; // так должны называться файлы *.po и *.mo
-        $locale_path = dirname(__FILE__) . '/locale'; // папка с каталогами переводов
-        // Set enviroment
-        putenv('LC_ALL=' . $locale);
-        putenv('LANG=' . $locale);
-        putenv('LANGUAGE=' . $locale);
-        // Set locale
-        if (!setlocale(LC_ALL, $locale . '.utf8', $locale . '.utf-8', $locale . '.UTF8', $locale . '.UTF-8', $lang . '.utf-8', $lang . '.UTF-8', $lang)) {
-            // Set current locale
-            setlocale(LC_ALL, '');
-        }
-        // Bind domain
-        bindtextdomain($domain, $locale_path);
-        bind_textdomain_codeset($domain, 'UTF-8');
-        // Set default domain
-        textdomain($domain);
-    }
-
-}
+// In the plugin view
+_e('Save', 'my_plugin');
 ```
 
-Его тесты:
-
-```php
-<?php
-
-require_once 'PHPUnit/Framework.php';
-
-require_once dirname(__FILE__) . '/../LocaleHelper.php';
-
-/**
-    * Test class for LocaleHelper.
-    * Generated by PHPUnit on 2011-03-05 at 05:28:04.
-    */
-class LocaleHelperTest extends PHPUnit_Framework_TestCase {
-
-    /**
-        * @var LocaleHelper
-        */
-    protected $object;
-
-    /**
-        * Sets up the fixture, for example, opens a network connection.
-        * This method is called before a test is executed.
-        */
-    protected function setUp() {
-        $this->object = new LocaleHelper;
-    }
-
-    /**
-        * Tears down the fixture, for example, closes a network connection.
-        * This method is called after a test is executed.
-        */
-    protected function tearDown() {
-
-    }
-
-    public function testGetLocaleNameByLangNameForDefault() {
-        $this->assertEquals(
-                'en_US',
-                LocaleHelper::getLocaleNameByLangName('not_exists')
-        );
-    }
-
-    public function testGetLocaleNameByLangNameForRussian() {
-        $this->assertEquals(
-                'ru_RU',
-                LocaleHelper::getLocaleNameByLangName('ru')
-        );
-    }
-
-    public function testSetLocaleForRussian() {
-        LocaleHelper::setLocale('ru');
-        $this->assertEquals(
-                'ru_RU.utf8',
-                setlocale(LC_ALL, '0')
-        );
-    }
-
-}
-```
-
-И пример:
-
-```php
-<?php
-require_once 'LocaleHelper.php';
-
-LocaleHelper::setLocale($_REQUEST['lang']);
-echo _("Hello world");
-```
-
-Касательно **Wordpress'а**
-
-Для перевода плагинов, настройки poedit выглядят следующим образом:
-
-![screenshot](po1.png)
-
-![screenshot](po2.png)
-
-![screenshot](po3.png)
-
-Важно, в путях должна быть точка, нужно убедиться что она сохранена. В ключевых словах надо подставить те что пользуются в Wordpress.
-
-В самом плагиное все вызовы `__` и `_e` **должны содержать домен**, например так: `_e('Save', 'my_plugin');`
-
-Имя файла должно быть: `my_plugin-ru_RU.mo`
-
-То есть: `[имя_домена_не_плагина]-[локаль].mo`
-
-Файл должен лежать в папке плагина.
-
-Подключается в плагине вот так:
-
-```php
-function custom_table_example_languages() {
-    load_plugin_textdomain('custom_table_example', false, dirname(plugin_basename(__FILE__)));
-} add_action('init', 'custom_table_example_languages');
-```
-
-Ссылки по теме:
-
-http://codex.wordpress.org/I18n_for_WordPress_Developers
+[WordPress internationalization reference](https://developer.wordpress.org/plugins/internationalization/)

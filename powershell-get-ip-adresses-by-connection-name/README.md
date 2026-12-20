@@ -1,18 +1,23 @@
-# PowerShell get ip adresses by connection name
+# Get IPv4 addresses for a named Windows network adapter
+
+The connection name shown in Windows was `lan`. On Windows 7 I used `Win32_NetworkAdapter.NetConnectionID` to find the adapter index and queried `Win32_NetworkAdapterConfiguration` for its addresses. The array can include IPv6 and multiple IPv4 addresses.
 
 ```powershell
-$connection_name = "lan"
-
-$index = (gwmi -query "SELECT Index FROM Win32_NetworkAdapter WHERE NetConnectionID='$connection_name'").Index
-$ipaddresses = (gwmi -query "SELECT IPAddress FROM Win32_NetworkAdapterConfiguration WHERE Index=$index").IPAddress
-$ipaddresses | foreach { $_ }
+$name = 'lan'
+$adapter = Get-WmiObject Win32_NetworkAdapter | Where-Object NetConnectionID -eq $name
+foreach ($item in $adapter) {
+    $config = Get-WmiObject Win32_NetworkAdapterConfiguration -Filter "Index=$($item.Index)"
+    foreach ($address in $config.IPAddress) {
+        if ($address -and ([ipaddress]$address).AddressFamily -eq 'InterNetwork') {
+            $address
+        }
+    }
+}
 ```
 
-or even better to retrive only ipv4
+That example uses Windows PowerShell. On Windows with the NetTCPIP module, query the interface alias directly.
 
 ```powershell
-$connection_name = "lan"
-$index = (gwmi -query "SELECT Index FROM Win32_NetworkAdapter WHERE NetConnectionID='$connection_name'").Index
-$ip = (gwmi -query "SELECT IPAddress FROM Win32_NetworkAdapterConfiguration WHERE Index=$index").IPAddress | select-string -Pattern '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+'
-$ip
+Get-NetIPAddress -InterfaceAlias 'lan' -AddressFamily IPv4 |
+    Select-Object -ExpandProperty IPAddress
 ```

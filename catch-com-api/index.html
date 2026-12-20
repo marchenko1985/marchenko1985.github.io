@@ -3,25 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Catch.com api · Notes</title>
+  <title>Read Catch.com notes from the old Snaptic API in C# · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/catch-com-api/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="catch.com-api">Catch.com api</h1>
-<p>found at: <a href="http://github.com/catch/docs-api">http://github.com/catch/docs-api</a></p>
-<pre><code class="language-csharp">string api = &quot;https://api.snaptic.com/v1/notes.json&quot;;
-
-WebClient wc = new WebClient();
-wc.Headers.Add(&quot;Authorization&quot;, &quot;Basic &quot; + Convert.ToBase64String(Encoding.ASCII.GetBytes(&quot;LOGIN:PASSWORD&quot;)));
-string json = wc.DownloadString(api);
-
-MessageBox.Show(json);
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="read-catch.com-notes-from-the-old-snaptic-api-in-c">Read Catch.com notes from the old Snaptic API in C#</h1>
+<p>The service was branded Catch, but my client still fetched <code>/v1/notes.json</code> from <code>api.snaptic.com</code>. That naming mismatch is the useful clue when looking through an old project.</p>
+<pre><code class="language-csharp">// Historical WinForms fragment. Authentication omitted.
+using (var client = new WebClient())
+{
+    string json = client.DownloadString(&quot;https://api.snaptic.com/v1/notes.json&quot;);
+    MessageBox.Show(json);
+}
 </code></pre>
-<p><a href="http://github.com/catch/docs-api/wiki/Catch-REST-API-Quickstart-Guide">http://github.com/catch/docs-api/wiki/Catch-REST-API-Quickstart-Guide</a></p>
-<p><a href="http://github.com/catch/docs-api/wiki/Catch-REST-API">http://github.com/catch/docs-api/wiki/Catch-REST-API</a></p>
+<p>Catch shut down in 2013. The original used an Authorization header and displayed the raw response. Don’t send credentials to that old endpoint.</p>
+<p><a href="https://github.com/catch/docs-api">Archived client documentation</a> · <a href="https://github.com/catch/docs-api/wiki/Catch-REST-API-Quickstart-Guide">REST quick start</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

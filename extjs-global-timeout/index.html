@@ -3,14 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ExtJs global timeout · Notes</title>
+  <title>Set the default Ext JS AJAX timeout to two minutes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/extjs-global-timeout/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="extjs-global-timeout">ExtJs global timeout</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="set-the-default-ext-js-ajax-timeout-to-two-minutes">Set the default Ext JS AJAX timeout to two minutes</h1>
+<p>In Ext JS 3, set the timeout on the shared <code>Ext.Ajax</code> connection before starting requests. The unit is milliseconds. A per-request timeout can override this default, and a separately created <code>Ext.data.Connection</code> has its own settings.</p>
 <pre><code class="language-js">Ext.Ajax.timeout = 120000 //2 minutes
 </code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>

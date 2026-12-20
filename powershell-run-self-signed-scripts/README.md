@@ -1,28 +1,14 @@
-# PowerShell run self signed scripts
+# Sign a local PowerShell script with a code-signing certificate
 
-Run console as Administrator and execute following commands:
-
-```powershell
-"C:\Program Files (x86)\Microsoft SDKs\Windows\v7.0A\Bin\x64\makecert.exe" -n "CN=PowerShell Local Certificate Root" -a sha1 -eku 1.3.6.1.5.5.7.3.3 -r -sv root.pvk root.cer -ss Root -sr localMachine
-"C:\Program Files (x86)\Microsoft SDKs\Windows\v7.0A\Bin\x64\makecert.exe" -pe -n "CN=PowerShell User" -ss MY -a sha1 -eku 1.3.6.1.5.5.7.3.3 -iv root.pvk -ic root.cer
-```
-
-Then from powershell with Administrator privilegies allow execute selfsigned scripts
+My original Windows SDK 7.0A setup used MakeCert and selected the first certificate in the personal store. On a newer Windows machine I’d keep the certificate returned by `New-SelfSignedCertificate` so there’s no ambiguity when several are installed.
 
 ```powershell
-set-executionpolicy AllSigned
+$cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Local script signing' -CertStoreLocation Cert:\CurrentUser\My
+$path = '.\ImagesShedule.ps1'
+Set-AuthenticodeSignature -FilePath $path -Certificate $cert -HashAlgorithm SHA256
+Get-AuthenticodeSignature -FilePath $path | Select-Object Status, StatusMessage
 ```
 
-Then
+Signing and trusting the signer are separate steps. A self-signed certificate can produce `NotTrusted`. Verify the signer and the trust chain before relying on the script. Editing the file requires signing it again.
 
-```powershell
-Set-AuthenticodeSignature C:\Users\mac\Scripts\ImagesShedule.ps1 @(Get-ChildItem cert:\CurrentUser\My -codesigning)[0]
-```
-
-makecert.exe ships with Microsoft Windows Software Development Kit, available at http://msdn.microsoft.com/en-us/windowsserver/bb980924.aspx.
-
-Also note that makecert.exe may be located in another folder.
-
-If all ok, running two first commands will display dialogs with promts to enter passwords.
-
-Do not forget to run them from cmd.exe as Administrator.
+The original example set `AllSigned`. That policy requires a trusted signature even on local scripts. Check the effective settings with `Get-ExecutionPolicy -List` before changing anything.

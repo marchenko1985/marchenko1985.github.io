@@ -3,68 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PowerShell IIS mass site bindings change ip · Notes</title>
+  <title>Keep local IIS sites working when DHCP changes the address · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-iis-mass-site-bindings-change-ip/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-iis-mass-site-bindings-change-ip">PowerShell IIS mass site bindings change ip</h1>
-<p>If u do not do so before run:</p>
-<pre><code class="language-powershell">Set-ExecutionPolicy remotesigned
-</code></pre>
-<p>Not right click on PowerShell and choose Import all modules.</p>
-<p>Or in powershell try this:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="keep-local-iis-sites-working-when-dhcp-changes-the-address">Keep local IIS sites working when DHCP changes the address</h1>
+<p>I started by rewriting every website binding in PowerShell after a DHCP change. The useful finding was that my development sites could keep wildcard IP bindings and use distinct hostnames. That removed the need to edit every site.</p>
+<h2 id="check-which-layer-pins-the-ip">Check which layer pins the IP</h2>
+<p>Run this inventory from Windows PowerShell with the IIS management tools installed.</p>
 <pre><code class="language-powershell">Import-Module WebAdministration
-Get-Command WebAdministration\*
-</code></pre>
-<p>Here is some samples that was on my way to dzen</p>
-<p>Setting up bindings examples:</p>
-<pre><code class="language-powershell">Set-WebConfigurationProperty &quot;/system.applicationHost/sites/site[@name='local.rabota.ua']/bindings/binding[@protocol='http']&quot; -name bindingInformation -value '127.0.0.1:80:local.rabota.ua'
-Set-WebConfigurationProperty &quot;/system.applicationHost/sites/site[@name='local.rabota.ua']/bindings/binding[@protocol='http']&quot; -name bindingInformation -value '[::1]:80:local.rabota.ua'
-</code></pre>
-<p>List domain &lt;-&gt; site</p>
-<pre><code class="language-powershell">$sites = @{}
-Get-Website | foreach { $site_name = $_.name; Get-WebBinding -name $site_name | foreach { $sites.Add([regex]::replace($_.bindingInformation, '.*?:80:', ''), $site_name) } }
-$sites
-</code></pre>
-<p>And here it is:</p>
-<pre><code class="language-powershell">Get-WebConfigurationProperty -filter &quot;/system.applicationHost/sites/site/bindings/binding[@protocol='http']&quot; -name bindingInformation | foreach { $site_binding = [regex]::replace($_.itemXPath, &quot;.*?@bindingInformation='.*?:80:(.*?)'.*&quot;, &quot;`$1&quot;); Set-WebConfigurationProperty $_.itemXPath -name bindingInformation -value &quot;[::1]:80:$site_binding&quot; }
-</code></pre>
-<p>We are getting all bindings, then from xpath we getting domain name, and change binding to new ip.</p>
-<p>Now u can make sheduled task on dhcp ip change to change all sites ip</p>
-<p>And here is sample how i change ip</p>
-<pre><code class="language-powershell">net stop w3svc
+foreach ($site in Get-Website) {
+    foreach ($binding in Get-WebBinding -Name $site.Name) {
+        [pscustomobject]@{
+            Site = $site.Name
+            Protocol = $binding.protocol
+            Binding = $binding.bindingInformation
+        }
+    }
+}
 netsh http show iplisten
-netsh http delete iplisten ::1
-netsh http add iplisten ipaddress=&quot;192.168.56.1:80&quot;
-netsh http show iplisten
-Get-WebBinding
-Get-WebConfigurationProperty -filter &quot;/system.applicationHost/sites/site/bindings/binding[@protocol='http']&quot; -name bindingInformation | foreach { $site_binding = [regex]::replace($_.itemXPath, &quot;.*?@bindingInformation='.*?:80:(.*?)'.*&quot;, &quot;`$1&quot;); Set-WebConfigurationProperty $_.itemXPath -name bindingInformation -value &quot;192.168.56.1:80:$site_binding&quot; }
-Get-WebBinding
-net start w3svc
 </code></pre>
-<p>Do not forget to change your hosts file, but better setup DNS</p>
-<p>When run power shell do not forget to run:</p>
-<pre><code class="language-powershell">import-module webadministration
-</code></pre>
-<p>After some research noticed that there is no need to change webbinding, so script going to be more easier:</p>
-<pre><code class="language-powershell">$connection_name = &quot;lan&quot;
-Import-Module WebAdministration
-Get-Website | foreach { Stop-Website $_.name }
-net stop w3svc
-$connection_index = (gwmi -query &quot;SELECT Index FROM Win32_NetworkAdapter WHERE NetConnectionID='$connection_name'&quot;).Index
-$new_ip = (gwmi -query &quot;SELECT IPAddress FROM Win32_NetworkAdapterConfiguration WHERE Index=$connection_index&quot;).IPAddress | select-string -Pattern '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+'
-netsh http show iplisten
-$current_iplisten_ips = netsh http show iplisten | select-string -Pattern '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' -AllMatches | foreach { $_.Matches } | foreach { $_.Value }
-$current_iplisten_ips | foreach { netsh http delete iplisten $_ }
-netsh http add iplisten ipaddress=$new_ip
-netsh http show iplisten
-net start w3svc
-Get-Website | foreach { Start-Website $_.name }
-</code></pre>
-<p>All we do is change iplisten, and in IIS leave all binding listen <code>*</code>.</p>
+<p>For example, <code>*:80:app.test</code> lets IIS select the site by port and hostname across the addresses HTTP.sys listens on. A binding such as <code>192.168.1.20:80:app.test</code> still pins the old address. Use a wildcard only when serving the site on those interfaces is intentional.</p>
+<p>In my final experiment the machine had a restricted <a href="/windows-7-iis-7-5-listen-specific-ip-and-port/">HTTP.sys IP listen list</a>. Updating that list was sufficient once the sites used wildcards. An empty list normally needs no update. My old script stopped every site, replaced every IPv4 listener and restarted sites that might have been intentionally offline. Those side effects are why I’ve kept the diagnostic step here.</p>
+<p>Also check DNS or the hosts file. A wildcard binding can’t fix a hostname that still resolves to the old IP. I used the <a href="/powershell-get-ip-adresses-by-connection-name/">adapter name</a> to find the current address and considered a <a href="/windows-shedule-task-on-dhcp-ip-change/">scheduled event trigger</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

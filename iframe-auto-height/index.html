@@ -3,229 +3,42 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>iframe auto height · Notes</title>
+  <title>Resize a cross-origin iframe when its content changes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/iframe-auto-height/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="iframe-auto-height">iframe auto height</h1>
-<p>Found at: <a href="http://benalman.com/projects/jquery-postmessage-plugin/">http://benalman.com/projects/jquery-postmessage-plugin/</a></p>
-<p>Code for iframe <code>http://site1.com/frame.html</code>:</p>
-<pre><code class="language-html">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
-&lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
-  &lt;head&gt;
-    &lt;meta http-equiv=&quot;Content-Type&quot; content=&quot;text/html; charset=utf-8&quot; /&gt;
-    &lt;title&gt;TEST FRAME&lt;/title&gt;
-    &lt;script type=&quot;text/javascript&quot; src=&quot;http://code.jquery.com/jquery-1.5.min.js&quot;&gt;&lt;/script&gt;
-    &lt;script type=&quot;text/javascript&quot;&gt;
-      ;(function ($) {
-        var g,
-          d,
-          j = 1,
-          a,
-          b = this,
-          f = !1,
-          h = 'postMessage',
-          e = 'addEventListener',
-          c,
-          i = b[h] &amp;&amp; !$.browser.opera
-        $[h] = function (k, l, m) {
-          if (!l) {
-            return
-          }
-          k = typeof k === 'string' ? k : $.param(k)
-          m = m || parent
-          if (i) {
-            m[h](k, l.replace(/([^:]+:\/\/[^\/]+).*/, '$1'))
-          } else {
-            if (l) {
-              m.location = l.replace(/#.*$/, '') + '#' + +new Date() + j++ + '&amp;' + k
-            }
-          }
-        }
-        $.receiveMessage = c = function (l, m, k) {
-          if (i) {
-            if (l) {
-              a &amp;&amp; c()
-              a = function (n) {
-                if ((typeof m === 'string' &amp;&amp; n.origin !== m) || ($.isFunction(m) &amp;&amp; m(n.origin) === f)) {
-                  return f
-                }
-                l(n)
-              }
-            }
-            if (b[e]) {
-              b[l ? e : 'removeEventListener']('message', a, f)
-            } else {
-              b[l ? 'attachEvent' : 'detachEvent']('onmessage', a)
-            }
-          } else {
-            g &amp;&amp; clearInterval(g)
-            g = null
-            if (l) {
-              k = typeof m === 'number' ? m : typeof k === 'number' ? k : 100
-              g = setInterval(function () {
-                var o = document.location.hash,
-                  n = /^#?\d+&amp;/
-                if (o !== d &amp;&amp; n.test(o)) {
-                  d = o
-                  l({ data: o.replace(n, '') })
-                }
-              }, k)
-            }
-          }
-        }
-      })(jQuery)
-    &lt;/script&gt;
-    &lt;style type=&quot;text/css&quot;&gt;
-      html,
-      body {
-        padding: 0;
-        margin: 0;
-      }
-    &lt;/style&gt;
-  &lt;/head&gt;
-  &lt;body&gt;
-    &lt;div style=&quot;padding:5px;&quot;&gt;
-      &lt;h4&gt;TEST FRAME&lt;/h4&gt;
-      &lt;p id=&quot;cnt&quot;&gt;
-        Lorem ipsum dolor sit amet, consectetur adipiscing elit. Cras gravida mattis metus, id ullamcorper urna euismod vitae. Quisque quis
-        felis vulputate mauris malesuada accumsan vel non mi. Ut fermentum tincidunt fermentum. Fusce pulvinar sagittis augue, a molestie
-        nibh tincidunt ut. Vestibulum ante ipsum primis in faucibus orci luctus et ultrices posuere cubilia Curae; Nulla sodales nulla
-        egestas lacus venenatis dictum euismod tellus suscipit. Proin enim justo, ultricies ac venenatis rutrum, lacinia vitae sapien. Duis
-        pharetra viverra tortor, vehicula mollis sapien euismod quis. Mauris non dui tortor. Maecenas vestibulum vulputate metus, id
-        sollicitudin eros malesuada quis. Donec feugiat aliquam dolor at ornare. Duis at magna nibh. Curabitur vestibulum accumsan volutpat.
-        Donec id sem vitae elit ultricies blandit. In porttitor felis eget metus vulputate semper. Pellentesque suscipit erat nec est
-        consequat laoreet vel nec nulla.
-      &lt;/p&gt;
-    &lt;/div&gt;
-
-    &lt;script type=&quot;text/javascript&quot;&gt;
-      jQuery(document).ready(function ($) {
-        var parent_url = decodeURIComponent(document.location.hash.replace(/^#/, ''))
-        setInterval(function () {
-          $.postMessage({ ruacifh: $('body').outerHeight(true) }, parent_url, parent)
-        }, 500)
-
-        setInterval(function () {
-          var rnd = getRandom(5, 20)
-          var cnt = ''
-          for (var i = 0; i &lt; rnd; i++) {
-            cnt += 'Line ' + (i + 1) + '&lt;br /&gt;'
-          }
-          $('#cnt').html(cnt)
-        }, 2000)
-      })
-
-      function getRandom(min, max) {
-        var randomNum = Math.random() * (max - min)
-        return Math.round(randomNum) + min
-      }
-    &lt;/script&gt;
-  &lt;/body&gt;
-&lt;/html&gt;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="resize-a-cross-origin-iframe-when-its-content-changes">Resize a cross-origin iframe when its content changes</h1>
+<p>The parent can’t read the layout of a document from another origin. I had the child measure its content and send the height to the parent. In 2011 I used <a href="http://benalman.com/projects/jquery-postmessage-plugin/">Ben Alman’s jQuery postMessage plugin</a>, polling <code>outerHeight(true)</code> and passing the parent URL in the fragment.</p>
+<p>This version uses a fixed parent origin and a <code>ResizeObserver</code>. Measure a content wrapper so a tall iframe can shrink again. Avoid sizing the wrapper relative to the viewport.</p>
+<h2 id="parent-at-httpsparent.example">Parent at <a href="https://parent.example">https://parent.example</a></h2>
+<pre><code class="language-html">&lt;iframe id=&quot;details&quot; title=&quot;Details&quot; style=&quot;width:100%;border:0&quot;&gt;&lt;/iframe&gt;
+&lt;script&gt;
+  const frame = document.getElementById('details')
+  window.addEventListener('message', event =&gt; {
+    if (event.origin !== 'https://child.example' || event.source !== frame.contentWindow) return
+    const height = event.data?.height
+    if (event.data?.type === 'resize' &amp;&amp; Number.isFinite(height) &amp;&amp; height &gt;= 0) {
+      frame.style.height = Math.ceil(height) + 'px'
+    }
+  })
+  frame.src = 'https://child.example/frame.html'
+&lt;/script&gt;
 </code></pre>
-<p>Code for page <code>example.com</code>:</p>
-<pre><code class="language-html">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
-&lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
-  &lt;head&gt;
-    &lt;meta http-equiv=&quot;Content-Type&quot; content=&quot;text/html; charset=utf-8&quot; /&gt;
-    &lt;title&gt;TEST PAGE&lt;/title&gt;
-    &lt;script type=&quot;text/javascript&quot; src=&quot;http://code.jquery.com/jquery-1.5.min.js&quot;&gt;&lt;/script&gt;
-    &lt;script type=&quot;text/javascript&quot;&gt;
-      ;(function ($) {
-        var g,
-          d,
-          j = 1,
-          a,
-          b = this,
-          f = !1,
-          h = 'postMessage',
-          e = 'addEventListener',
-          c,
-          i = b[h] &amp;&amp; !$.browser.opera
-        $[h] = function (k, l, m) {
-          if (!l) {
-            return
-          }
-          k = typeof k === 'string' ? k : $.param(k)
-          m = m || parent
-          if (i) {
-            m[h](k, l.replace(/([^:]+:\/\/[^\/]+).*/, '$1'))
-          } else {
-            if (l) {
-              m.location = l.replace(/#.*$/, '') + '#' + +new Date() + j++ + '&amp;' + k
-            }
-          }
-        }
-        $.receiveMessage = c = function (l, m, k) {
-          if (i) {
-            if (l) {
-              a &amp;&amp; c()
-              a = function (n) {
-                if ((typeof m === 'string' &amp;&amp; n.origin !== m) || ($.isFunction(m) &amp;&amp; m(n.origin) === f)) {
-                  return f
-                }
-                l(n)
-              }
-            }
-            if (b[e]) {
-              b[l ? e : 'removeEventListener']('message', a, f)
-            } else {
-              b[l ? 'attachEvent' : 'detachEvent']('onmessage', a)
-            }
-          } else {
-            g &amp;&amp; clearInterval(g)
-            g = null
-            if (l) {
-              k = typeof m === 'number' ? m : typeof k === 'number' ? k : 100
-              g = setInterval(function () {
-                var o = document.location.hash,
-                  n = /^#?\d+&amp;/
-                if (o !== d &amp;&amp; n.test(o)) {
-                  d = o
-                  l({ data: o.replace(n, '') })
-                }
-              }, k)
-            }
-          }
-        }
-      })(jQuery)
-    &lt;/script&gt;
-  &lt;/head&gt;
-  &lt;body style=&quot;background:#ccc;&quot;&gt;
-    &lt;h4&gt;TEST PAGE&lt;/h4&gt;
-    &lt;div id=&quot;frm&quot;&gt;&lt;/div&gt;
-    &lt;script type=&quot;text/javascript&quot;&gt;
-      jQuery(document).ready(function ($) {
-        var ruacifh = 30
-        var src = 'http://webdiz.com.ua/ift/frame.html#' + encodeURIComponent(document.location.href)
-
-        $('#frm').html(
-          '&lt;iframe style=&quot;background:#fff&quot; &quot; src=&quot;' +
-            src +
-            '&quot; width=&quot;300&quot; height=&quot;' +
-            ruacifh +
-            '&quot; scrolling=&quot;no&quot; frameborder=&quot;0&quot;&gt;&lt;/iframe&gt;'
-        )
-
-        $.receiveMessage(
-          function (e) {
-            var h = Number(e.data.replace(/.*ruacifh=(\d+)(?:&amp;|$)/, '$1'))
-            if (!isNaN(h) &amp;&amp; h &gt; 0 &amp;&amp; h !== ruacifh) {
-              ruacifh = h
-              $('#frm iframe:first').height(ruacifh + 'px')
-            }
-          },
-          'http://example.com' //!!! Site where frame is, will be http://rabota.ua
-        )
-      })
-    &lt;/script&gt;
-  &lt;/body&gt;
-&lt;/html&gt;
+<h2 id="child-at-httpschild.exampleframe.html">Child at <a href="https://child.example/frame.html">https://child.example/frame.html</a></h2>
+<pre><code class="language-html">&lt;style&gt;body { margin: 0 } main { display: flow-root }&lt;/style&gt;
+&lt;main id=&quot;content&quot;&gt;Content can grow or shrink here.&lt;/main&gt;
+&lt;script&gt;
+  const content = document.getElementById('content')
+  new ResizeObserver(() =&gt; {
+    const height = content.getBoundingClientRect().height
+    parent.postMessage({ type: 'resize', height }, 'https://parent.example')
+  }).observe(content)
+&lt;/script&gt;
 </code></pre>
+<p>Register the listener before loading the frame so the first measurement isn’t lost. Both pages need to cooperate.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -1,17 +1,16 @@
-# Catch.com api
+# Read Catch.com notes from the old Snaptic API in C#
 
-found at: http://github.com/catch/docs-api
+The service was branded Catch, but my client still fetched `/v1/notes.json` from `api.snaptic.com`. That naming mismatch is the useful clue when looking through an old project.
 
 ```csharp
-string api = "https://api.snaptic.com/v1/notes.json";
-
-WebClient wc = new WebClient();
-wc.Headers.Add("Authorization", "Basic " + Convert.ToBase64String(Encoding.ASCII.GetBytes("LOGIN:PASSWORD")));
-string json = wc.DownloadString(api);
-
-MessageBox.Show(json);
+// Historical WinForms fragment. Authentication omitted.
+using (var client = new WebClient())
+{
+    string json = client.DownloadString("https://api.snaptic.com/v1/notes.json");
+    MessageBox.Show(json);
+}
 ```
 
-http://github.com/catch/docs-api/wiki/Catch-REST-API-Quickstart-Guide
+Catch shut down in 2013. The original used an Authorization header and displayed the raw response. Don’t send credentials to that old endpoint.
 
-http://github.com/catch/docs-api/wiki/Catch-REST-API
+[Archived client documentation](https://github.com/catch/docs-api) · [REST quick start](https://github.com/catch/docs-api/wiki/Catch-REST-API-Quickstart-Guide)

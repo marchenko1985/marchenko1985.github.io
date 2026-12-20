@@ -3,109 +3,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PowerShell shedule restore backup on localhost · Notes</title>
+  <title>Stage the newest RAR backup for a local development site · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-shedule-restore-backup-on-localhost/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-shedule-restore-backup-on-localhost">PowerShell shedule restore backup on localhost</h1>
-<p>So I want get fresh images etc from server:</p>
-<pre><code class="language-powershell">Set-Variable -name SBS_ARCH_PATH -value &quot;\\ProductServer\wwwroot&quot; -option constant
-Set-Variable -name SMTP_SERVER -value &quot;192.168.0.1&quot; -option constant
-Set-Variable -name EMAIL_FROM -value &quot;alexandrm@rabota.ua&quot; -option constant
-Set-Variable -name EMAIL_TO -value &quot;alexandrm@rabota.ua&quot; -option constant
-Set-Variable -name SEVEN_ZIP_EXE_PATH -value &quot;C:\Program Files\7-Zip\7z.exe&quot; -option constant
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="stage-the-newest-rar-backup-for-a-local-development-site">Stage the newest RAR backup for a local development site</h1>
+<p>I scheduled a copy of the latest image archive from a server share so I could refresh my local site. My first script sorted by filename, reused one temporary file and reported success when 7-Zip existed. An earlier copy could survive a failed transfer, and extraction itself could fail.</p>
+<p>This revision picks the most recently modified archive. If the backup system preserves older timestamps during a copy, use its completion marker or naming convention instead. Point it at a share of completed, trusted backups.</p>
+<pre><code class="language-powershell">param(
+    [Parameter(Mandatory)] [string] $Source,
+    [string] $SevenZip = 'C:\Program Files\7-Zip\7z.exe'
+)
 
-# check is SBS server is accessible
-function isSbsAccessible()
-{
-    return (Test-Path $SBS_ARCH_PATH)
-}
+$ErrorActionPreference = 'Stop'
+$archive = Get-ChildItem -LiteralPath $Source -Filter '*.rar' -File |
+    Sort-Object LastWriteTimeUtc -Descending |
+    Select-Object -First 1
+if (!$archive) { throw 'No RAR backups found' }
+if (!(Test-Path -LiteralPath $SevenZip -PathType Leaf)) { throw '7-Zip is missing' }
 
-# retrive last archive file name from SBS
-function getLastArchiveName()
-{
-    $path = $SBS_ARCH_PATH + &quot;\*.rar&quot;
-    $path = ls $path | sort-object Name | select-object -last 1 | foreach-object {$_.Name}
-    return $path
-}
-
-# get last archive path on SBS
-function getLastArchivePath($path)
-{
-    return ($SBS_ARCH_PATH + &quot;\&quot; + $path)
-}
-
-# get target archive path
-function getTargetArchPath()
-{
-    $path = $env:Temp
-    $path = $path + &quot;\rabotauabackup.rar&quot;
-    return $path
-}
-
-# send email
-function sendEmail($body)
-{
-    $subject = (&quot;[&quot;+(Get-Date).ToString()+&quot;] files update job report&quot;)
-    $smtp = new-object Net.Mail.SmtpClient($SMTP_SERVER)
-    $mail = new-object Net.Mail.MailMessage($EMAIL_FROM, $EMAIL_TO, $subject, $body)
-    $mail.IsBodyHtml = $True
-    $smtp.Send($mail)
-}
-
-if(isSbsAccessible) { # if SBS is accessible
-    Write-Host &quot;All ok, SBS is accessebile&quot; -foregroundcolor green
-
-    # generate pathes
-    $lastArchName = getLastArchiveName
-    $lastArchPath = getLastArchivePath $lastArchName
-    $targetPath = getTargetArchPath
-
-    Write-Host &quot;Copying backup&quot; -foregroundcolor yellow
-    copy $lastArchPath $targetPath
-
-    if(Test-Path $targetPath) { # check is file was copied
-
-        Write-Host &quot;Extracting files&quot; -foregroundcolor yellow
-
-        if(Test-Path &quot;C:\Program Files\7-Zip\&quot;) { # is there 7z?
-            set-alias sz &quot;C:\Program Files\7-Zip\7z.exe&quot;
-            #$extractPath = $env:Temp
-            #$extractPath = $extractPath + &quot;\rabotauabackup&quot;
-            #sz x -pPASSWORD $targetPath -o$extractPath -r -aou
-            sz x -pPASSWORD $targetPath -oC:\inetpub\wwwroot\rabotauabackup -r -aou
-
-            robocopy C:\inetpub\wwwroot\rabotauabackup\Inetpub\wwwroot\BlogEngine\App_Data\files C:\Users\mac\Rabota.UA\trunk\Version\Rabota2.CMS\BlogEngine.Web\App_Data\files /MIR
-
-            Write-Host &quot;SUCCESS&quot; -foregroundcolor green
-
-            $body = &quot;&lt;h3 style='color:green'&gt;SUCCESS&lt;/h3&gt;&quot;
-            $body += &quot;&lt;p&gt;Files updated from &lt;a href='&quot; + $lastArchPath + &quot;'&gt;&quot; + $lastArchName + &quot;&lt;/a&gt;&lt;/p&gt;&quot;
-            sendEmail $body
-        }
-        else { # if therre is no 7z
-            $body = &quot;&lt;h3 style='color:red'&gt;FAILURE&lt;/h3&gt;&quot;
-            $body += &quot;&lt;p&gt;7Zip was not found&lt;/p&gt;&quot;
-            sendEmail $body
-        }
-
-    } else { # file was not copied
-        $body = &quot;&lt;h3 style='color:red'&gt;FAILURE&lt;/h3&gt;&quot;
-        $body += &quot;&lt;p&gt;Backup file was not copied from&lt;a href='&quot; + $lastArchPath + &quot;'&gt;&quot; + $lastArchName + &quot;&lt;/a&gt;&lt;/p&gt;&quot;
-        sendEmail $body
-    }
-
-} else { # if SBS is NOT accessible
-    Write-Host &quot;SBS is not accessibile&quot; -foregroundcolor red
-    $body = &quot;&lt;h3 style='color:red'&gt;FAILURE&lt;/h3&gt;&quot;
-    $body += &quot;&lt;p&gt;SBS was not accessible&lt;/p&gt;&quot;
-    sendEmail $body
-}
+$stage = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+New-Item -ItemType Directory -Path $stage | Out-Null
+$copy = Join-Path $stage 'backup.rar'
+Copy-Item -LiteralPath $archive.FullName -Destination $copy
+$output = Join-Path $stage 'files'
+&amp; $SevenZip x $copy &quot;-o$output&quot;
+if ($LASTEXITCODE -ne 0) { throw &quot;7-Zip returned $LASTEXITCODE&quot; }
+Write-Output &quot;Extracted $($archive.Name) to $output&quot;
 </code></pre>
-<p>Then all u need to do is register this script in sheduler</p>
+<p>The old Task Scheduler job extracted straight into the web root and emailed a status report. This version stops at a fresh staging folder so I can check the files before replacing anything. A scheduled account needs share access. The example assumes unattended extraction without a password prompt and leaves cleanup to the caller.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

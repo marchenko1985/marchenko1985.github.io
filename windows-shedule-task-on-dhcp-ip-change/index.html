@@ -3,15 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Windows Shedule task on DHCP ip change · Notes</title>
+  <title>Trigger a Windows scheduled task from a DHCPv6 client event · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/windows-shedule-task-on-dhcp-ip-change/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="windows-shedule-task-on-dhcp-ip-change">Windows Shedule task on DHCP ip change</h1>
-<p><img src="17.png" alt="screenshot" /></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="trigger-a-windows-scheduled-task-from-a-dhcpv6-client-event">Trigger a Windows scheduled task from a DHCPv6 client event</h1>
+<p>I wanted to rerun my <a href="/powershell-iis-mass-site-bindings-change-ip/">local IIS setup</a> after a network change. In Task Scheduler I selected <strong>New Trigger → On an event → Basic</strong>. The original screenshot records these settings.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Log</td>
+<td>Microsoft-Windows-DHCPv6 Client Events/Admin</td>
+</tr>
+<tr>
+<td>Source</td>
+<td>DHCPv6-Client</td>
+</tr>
+<tr>
+<td>Event ID</td>
+<td>1006</td>
+</tr>
+</tbody>
+</table>
+<p><img src="17.png" alt="Russian Task Scheduler dialog with DHCPv6-Client event 1006 selected" /></p>
+<p>The screenshot documents the trigger I configured. It doesn’t demonstrate that the event fires on an IPv4 lease change. Check Event Viewer during an actual address change on the target machine and compare the current address with the previous one before running any update.</p>
 </article>
   </main>
 </body>

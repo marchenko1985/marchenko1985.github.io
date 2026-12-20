@@ -1,311 +1,42 @@
-# Ubuntu devenv
+# Create a local PHP project by adding a directory on Ubuntu
 
-Tips for configuring php development enviroment in ubuntu.
+The goal was to start another Drupal, WordPress or Zend project without editing DNS and Apache every time. My first [mass virtual hosting example](../ubuntu-configure-mass-virtual-hosting/README.md) used `%0`, the entire hostname, as a folder name. The more convenient layout used `%1`, the first component. A directory called `test1` was enough.
 
-## Installing apps
+## How the pieces fit
 
-First of all install tasksel:
+1. Install the [LAMP stack](../../01/ubuntu-desktop-easiest-lamp/README.md). My Ubuntu installation used `tasksel --list-tasks` and the `lamp-server`, `dns-server` and `mail-server` tasks. I checked localhost before adding the other layers.
+2. Set up [wildcard DNS](../ubuntu-configure-dns-for-development-enviroment/README.md). I originally used `local.com`, which shadows a real domain. The revised examples use `dev.test`.
+3. Enable `vhost_alias` and, for applications that need rewriting, `rewrite`. Give Apache traversal and read access to the project tree and write access only to the runtime directories that need it.
+4. Add a virtual host per project family. This is the WordPress variant for Apache 2.4.
 
-```bash
-sudo apt-get install tasksel
-```
-
-To list available tasks use:
-
-```bash
-tasksel --list-tasks
-```
-
-We're going to install lamp-server, dns-server, mail-server.
-
-## Installing LAMP
-
-We're going install apache, mysql and php, to do so, type:
-
-```bash
-sudo tasksel install lamp-server
-```
-
-This command will install and configure all this programs automaticaly. While installing you will be promted to enter root password for mysql.
-
-After installing try to open http://localhost if all ok you will see message "It Works".
-
-It is time to setup some packages that not installed by tasksel, like pear, gd, curl etc.
-
-```bash
-sudo apt-get install php-pear php5-xdebug php-apc curl libcurl3 php5-curl php5-gd php5-tidy php5-xmlrpc phpmyadmin cron wget phpunit libzend-framework-php libzend-framework-zendx-php zend-framework zend-framework-bin
-```
-
-While installing you will be promted for phpmyadmin password.
-
-Also here is some examples using pear:
-
-```bash
-sudo pear install --alldeps PhpDocumentor
-pear list
-sudo pear upgrade-all
-```
-
-After all installed, last step to do is enable rewrite module (and some other modules), and you may host almost any site in /var/www, to do so type:
-
-```bash
-sudo a2enmod deflate
-sudo a2enmod expires
-sudo a2enmod rewrite
-sudo /etc/init.d/apache2 restart
-```
-
-Now edit /etc/apache2/sites-available/default and change AllowOverride to All for / and /var/www directories, otherwise clean urls wont work. Do not forget restart apache after doing changes to configs.
-
-Now you will be able to host probably anything in your /var/www. But I always need to host many projects, so i again and again create virtual host for each and record in /ets/hosts file and it makes me crazy. What i going to do is setup DNS server to resole any subdomain to localhost and configure apache mass virtual hosting.
-
-**NOTICE:** to make `mod_rewrite` work u must add `RewriteBase /`
-
-## Installing DNS
-
-To install DNS just type:
-
-```bash
-sudo tasksel install dns-server
-```
-
-I'm going to configure local.com domain, but it may be really anithing u want.
-
-First edit /etc/bind/named.conf.local, and add:
-
-```
-zone "local.com" {
-    type master;
-    file "/etc/bind/db.local.com";
-};
-```
-
-Then:
-
-```bash
-sudo cp /etc/bind/db.local /etc/bind/db.local.com
-```
-
-Then edit /etc/bind/db.local.com, replace all localhost string to local.com and add following line to end of file:
-
-```
-*.local.com. IN A 127.0.0.1
-```
-
-No check your file, restart bind and check is it works:
-
-```bash
-named-checkzone local.com /etc/bind/db.local.com
-sudo /etc/init.d/bind9 restart
-nslookup aa.bb.local.com 127.0.0.1
-```
-
-Now when DNS is working we need to tell dhcp to use it, just uncomment following line in /etc/dhcp3/dhclient.conf:
-
-```
-prepend domain-name-servers 127.0.0.1;
-```
-
-Now after restart you will be able to ping any subdomain for local.com.
-
-## Apache Mass Virtual Hosting
-
-Main idea is that you will have folder projects, and its subfolders will be subdomains to local.com. To configure this you will need `vhost_alias` module, enable it by typing:
-
-```bash
-sudo a2enmod vhost_alias
-sudo /etc/init.d/apache2 restart
-```
-
-Now create folders for your projects:
-
-```bash
-mkdir -p ~/Projects/zf
-mkdir -p ~/Projects/drupal
-mkdir -p ~/Projects/wp
-mkdir -p ~/Projects/script
-```
-
-And create file /etc/apache2/sites-available/local.com and edit it like this:
-
-```
-# AllowOverride for mod_rewrite
-# Do not forget to change directory path
-<Directory /home/mac/Projects>
-    Options All
-    AllowOverride All
-</Directory>
-
-# Replacements for subdomains
-# %0 - test1.drupal.local.com > test1.drupal.local.com
-# %1 - test1.drupal.local.com > test1
-
+```apache
 <VirtualHost *:80>
-        ServerAlias *.drupal.local.com
-        VirtualDocumentRoot /home/mac/Projects/drupal/%1
-</VirtualHost>
-
-# If using netbeans
-# ln -s /home/mac/NetBeansProjects /home/mac/Projects/nb
-# Notice: project names must be in lower case to work
-<VirtualHost *:80>
-        ServerAlias *.nb.local.com
-        VirtualDocumentRoot /home/mac/Projects/nb/%1
-</VirtualHost>
-
-<VirtualHost *:80>
-        ServerAlias *.script.local.com
-        VirtualDocumentRoot /home/mac/Projects/script/%1
-</VirtualHost>
-
-<VirtualHost *:80>
-        ServerAlias *.wp.local.com
-        VirtualDocumentRoot /home/mac/Projects/wp/%1
-</VirtualHost>
-
-<VirtualHost *:80>
-    ServerAlias *.zf.local.com
-    VirtualDocumentRoot /home/mac/Projects/zf/%1/public
+    ServerName wp.dev.test
+    ServerAlias *.wp.dev.test
+    UseCanonicalName Off
+    VirtualDocumentRoot /srv/projects/wp/%1
+    <Directory "/srv/projects/wp">
+        Require local
+        AllowOverride FileInfo
+    </Directory>
 </VirtualHost>
 ```
 
-Now if you create ~/Projects/wp/test1/index.php it will be accessible on http://test1.wp.local.com.
+`http://test1.wp.dev.test/` now maps to `/srv/projects/wp/test1/`. My other roots followed the same pattern.
 
-All left to do is to configure mail.
+| Host suffix | VirtualDocumentRoot |
+| --- | --- |
+| `drupal.dev.test` | `/srv/projects/drupal/%1` |
+| `script.dev.test` | `/srv/projects/script/%1` |
+| `zf.dev.test` | `/srv/projects/zf/%1/public` |
+| `nb.dev.test` | `/srv/projects/nb/%1` |
 
-## Install mail server
+The NetBeans directory was a symlink to the workspace. Lowercase project names avoided case mismatches. With Zend I needed the `public` suffix so the rest of the application stayed outside the document root.
 
-To install mail server just type:
+## What took time to diagnose
 
-```bash
-sudo tasksel install mail-server
-```
+- Some PHP code assumed `$_SERVER['DOCUMENT_ROOT']` tracked the dynamic directory. It didn’t in my setup. I tried an `auto_prepend_file` workaround based on the first hostname component. Deriving paths from `__DIR__` or a configured project root avoids trusting the request host.
+- The CLI and Apache could read different PHP settings. My Apache configuration was `/etc/php5/apache2/php.ini`. I enabled development errors locally and experimented with 128 MB uploads. Allow extra room in `post_max_size` for multipart overhead. My Xdebug 2 listener used loopback port 9000. Xdebug 3 uses different options and defaults to 9003.
+- For mail I used Postfix and read `/var/mail/mac` in Evolution as a local mailbox. The file appeared after the first local delivery. A successful PHP `mail()` call only meant the message was accepted for delivery. Keep test mail local.
 
-While installing mail server choose "Internet site". When you will be asked to enter domain type local.com.
-
-After installing add following lines to end of /etc/postfix/main.cf file:
-
-```ini
-local_recipient_maps =
-# Replace mac to your user name
-luser_relay = mac
-```
-
-This lines tells that all mail will be mailed to specific user.
-
-Now restart postfix:
-
-```bash
-sudo /etc/init.d/postfix restart
-```
-
-And you will be able to send mails to user1@local.com, user2@local.com etc. All mail will be mailed to your local mailbox.
-
-Try this script ~/Projects/script/mail/index.php, accessible via http://mail.script.local.com/, run it at least once when all done, to create local mailbox file:
-
-```php
-<?php
-$r = mail('user1@local.com', 'test', 'test');
-$m = $r ? 'yes' : 'no';
-echo $m;
-```
-
-To retrive local mail, add account to evolution.
-
-When evolution will asks for retriving mail configuration, choose "Local", evolution will asks for file with mails, run previous script and file will be created, and placed at /var/mail/mac
-
-**Uploadprogress**
-
-```bash
-sudo pecl install uploadprogress
-```
-
-After install create file /etc/php5/apache2/conf.d/uploadprogress.ini with following line
-
-```ini
-extension=uploadprogress.so
-```
-
-**ServerName**
-
-Put into /etc/apache2/httpd.conf
-
-```
-ServerName local.com
-```
-
-**PHP**
-
-Edit /etc/php5/apache2/php.ini
-
-```ini
-error_reporting = E_ALL & ~E_NOTICE
-display_errors = On
-display_startup_errors = On
-track_errors = On
-html_errors = On
-memory_limit = 128M
-post_max_size = 128M
-upload_max_filesize = 128M
-max_execution_time = 900
-```
-
-Example of development php.ini can be found here: `/usr/share/doc/php5-common/examples/php.ini-development`
-
-**XDEBUG**
-
-Edit /etc/php5/apache2/conf.d/xdebug.ini
-
-```ini
-xdebug.remote_enable=On
-xdebug.remote_enable=1
-xdebug.remote_handler=dbgp
-xdebug.remote_mode=req
-xdebug.remote_host=127.0.0.1
-xdebug.remote_port=9000
-```
-
-**Permissions**
-
-```bash
-sudo chgrp -R www-data /var/www
-sudo chmod -R 777 /var/www
-sudo chmod -R g+st /var/www
-sudo usermod -a -G www-data mac #YOUR USERNAME HERE
-```
-
-**Sun Java**
-
-```bash
-sudo add-apt-repository ppa:ferramroberto/java
-sudo apt-get update
-sudo apt-get install sun-java6-jdk sun-java6-plugin
-sudo update-alternatives --config java
-```
-
-**Rewrite**
-
-Add to /etc/php5/apache2/php.ini
-
-```ini
-auto_prepend_file = /var/www/vhosts/virtual.prepend.php
-```
-
-with following content:
-
-```php
-<?php
-$http_host = explode('.',$_SERVER['HTTP_HOST']);
-$__mod_vhost_alias_fix_doc_root = dirname(__FILE__) . DIRECTORY_SEPARATOR . $http_host[0];
-
-if (is_dir($__mod_vhost_alias_fix_doc_root))
-{
-$_SERVER['__MOD_VHOST_FIX_OLD_DOCUMENT_ROOT'] = $_SERVER['DOCUMENT_ROOT'];
-$_SERVER['DOCUMENT_ROOT'] = $__mod_vhost_alias_fix_doc_root;
-}
-?>
-```
-
-**Links**
-
-http://www.vmirgorod.name/11/1/20/drupal-development-environment-based-ubuntu-1010
+[Original Ubuntu 10.10 development environment reference](http://www.vmirgorod.name/11/1/20/drupal-development-environment-based-ubuntu-1010)

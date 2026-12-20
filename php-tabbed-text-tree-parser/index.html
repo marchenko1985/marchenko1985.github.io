@@ -3,108 +3,57 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Php tabbed text tree parser · Notes</title>
+  <title>Turn tab-indented lines into an XML tree in PHP · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/php-tabbed-text-tree-parser/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="php-tabbed-text-tree-parser">Php tabbed text tree parser</h1>
-<p>This code parses tabbed text trees into DomDocument xml tree</p>
-<pre><code class="language-php">&lt;?php
-
-/**
-    * Parses tabbed lines to xml tree
-    *
-    * @author mac
-    */
-class TabbedLinesTree {
-    /**
-        * Parses tabbed list to xml tree
-        *
-        * @param string $text
-        * @param string $delimiter
-        * @return DomDocument $dom
-        */
-    public static function parse($text, $delimiter = &quot;\t&quot;) {
-        $delimiterRE = '/' . preg_quote($delimiter, &quot;/&quot;) . '/';
-        $lines = explode(PHP_EOL, trim($text));
-
-        $dom = new DomDocument('1.0', 'utf-8');
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="turn-tab-indented-lines-into-an-xml-tree-in-php">Turn tab-indented lines into an XML tree in PHP</h1>
+<p>I wanted one <code>item</code> per nonblank line with its text in a <code>value</code> attribute. Each leading tab means one level deeper. The original parser kept only the previous parent, which lost the correct ancestor when indentation dropped by several levels.</p>
+<p>Keep the most recent node at each depth. When inserting a sibling, discard the old branch below it. Reject an indentation jump that would leave a node without a parent.</p>
+<pre><code class="language-php">class TabbedLinesTree {
+    public static function parse(string $text, string $delimiter = &quot;\t&quot;): DOMDocument {
+        if ($delimiter === '') throw new InvalidArgumentException('Empty delimiter');
+        $dom = new DOMDocument('1.0', 'UTF-8');
         $dom-&gt;formatOutput = true;
-        $root = $dom-&gt;createElement('items');
-        $dom-&gt;appendChild($root);
+        $parents = [$dom-&gt;appendChild($dom-&gt;createElement('items'))];
 
-        $parent = $root;
-        $prev_depth = 0;
-        $prev_parent = $root;
-        $prev_item = NULL;
-
-        foreach($lines as $line) {
-            $value = trim($line);
-
-            if (!empty($value)) { // escape empty items
-
-                $depth = preg_match_all($delimiterRE, $line, $matches);
-
-                // if depth is bigger that in previous step then it is child
-                if ($depth &gt; $prev_depth) {
-                    $prev_depth = $depth;
-                    $prev_parent = $parent;
-                    $parent = $prev_item;
-                // else it is child of previous parent
-                } else if ($depth &lt; $prev_depth) {
-                    $parent = $prev_parent;
-                    $prev_depth = $depth;
-                }
-                if ($depth == 0) {
-                    $parent = $root;
-                    $prev_depth = 0;
-                    $prev_parent = $root;
-                    $prev_item = NULL;
-                }
-
-                $item = $dom-&gt;createElement('item');
-                $item-&gt;setAttribute('value', $value);
-                $parent-&gt;appendChild($item);
-                $prev_item = $item;
+        foreach (preg_split('/\R/u', $text) as $index =&gt; $line) {
+            if (trim($line) === '') continue;
+            $depth = 0;
+            while (strpos($line, $delimiter) === 0) {
+                $line = substr($line, strlen($delimiter));
+                $depth++;
             }
+            if (!isset($parents[$depth])) {
+                throw new InvalidArgumentException('Missing parent at line ' . ($index + 1));
+            }
+            $node = $dom-&gt;createElement('item');
+            $node-&gt;setAttribute('value', trim($line));
+            $parents[$depth]-&gt;appendChild($node);
+            $parents = array_slice($parents, 0, $depth + 1);
+            $parents[] = $node;
         }
-
         return $dom;
     }
-
 }
+
+$text = &quot;Line 1\nLine 2\n\tLine 2.1\n\tLine 2.2\n\nLine 3&quot;;
+echo TabbedLinesTree::parse($text)-&gt;saveXML();
 </code></pre>
-<p>Here is usage example:</p>
-<pre><code class="language-php">&lt;?php
-require_once 'TabbedLinesTree.php';
-
-$text = &quot;Line 1
-Line 2
-    Line 2.1
-    Line 2.2
-
-Line 3&quot;;
-
-$dom = TabbedLinesTree::parse($text);
-
-echo $dom-&gt;saveXML();
-/* Will output:
-
-&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
+<pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
 &lt;items&gt;
-    &lt;item value=&quot;Line 1&quot;/&gt;
-    &lt;item value=&quot;Line 2&quot;&gt;
+  &lt;item value=&quot;Line 1&quot;/&gt;
+  &lt;item value=&quot;Line 2&quot;&gt;
     &lt;item value=&quot;Line 2.1&quot;/&gt;
     &lt;item value=&quot;Line 2.2&quot;/&gt;
-    &lt;/item&gt;
-    &lt;item value=&quot;Line 3&quot;/&gt;
+  &lt;/item&gt;
+  &lt;item value=&quot;Line 3&quot;/&gt;
 &lt;/items&gt;
-    */
 </code></pre>
-<p>Code with tests <a href="TabbedLinesTree.tar.gz">TabbedLinesTree.tar</a></p>
+<p>The snippet needs PHP’s DOM extension. If the source uses four spaces per level, pass <code>'    '</code> as the delimiter. The <a href="TabbedLinesTree.tar.gz">original project and tests</a> predate the stack fix.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

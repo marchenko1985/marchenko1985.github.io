@@ -1,102 +1,51 @@
-# Php tabbed text tree parser
+# Turn tab-indented lines into an XML tree in PHP
 
-This code parses tabbed text trees into DomDocument xml tree
+I wanted one `item` per nonblank line with its text in a `value` attribute. Each leading tab means one level deeper. The original parser kept only the previous parent, which lost the correct ancestor when indentation dropped by several levels.
+
+Keep the most recent node at each depth. When inserting a sibling, discard the old branch below it. Reject an indentation jump that would leave a node without a parent.
 
 ```php
-<?php
-
-/**
-    * Parses tabbed lines to xml tree
-    *
-    * @author mac
-    */
 class TabbedLinesTree {
-    /**
-        * Parses tabbed list to xml tree
-        *
-        * @param string $text
-        * @param string $delimiter
-        * @return DomDocument $dom
-        */
-    public static function parse($text, $delimiter = "\t") {
-        $delimiterRE = '/' . preg_quote($delimiter, "/") . '/';
-        $lines = explode(PHP_EOL, trim($text));
-
-        $dom = new DomDocument('1.0', 'utf-8');
+    public static function parse(string $text, string $delimiter = "\t"): DOMDocument {
+        if ($delimiter === '') throw new InvalidArgumentException('Empty delimiter');
+        $dom = new DOMDocument('1.0', 'UTF-8');
         $dom->formatOutput = true;
-        $root = $dom->createElement('items');
-        $dom->appendChild($root);
+        $parents = [$dom->appendChild($dom->createElement('items'))];
 
-        $parent = $root;
-        $prev_depth = 0;
-        $prev_parent = $root;
-        $prev_item = NULL;
-
-        foreach($lines as $line) {
-            $value = trim($line);
-
-            if (!empty($value)) { // escape empty items
-
-                $depth = preg_match_all($delimiterRE, $line, $matches);
-
-                // if depth is bigger that in previous step then it is child
-                if ($depth > $prev_depth) {
-                    $prev_depth = $depth;
-                    $prev_parent = $parent;
-                    $parent = $prev_item;
-                // else it is child of previous parent
-                } else if ($depth < $prev_depth) {
-                    $parent = $prev_parent;
-                    $prev_depth = $depth;
-                }
-                if ($depth == 0) {
-                    $parent = $root;
-                    $prev_depth = 0;
-                    $prev_parent = $root;
-                    $prev_item = NULL;
-                }
-
-                $item = $dom->createElement('item');
-                $item->setAttribute('value', $value);
-                $parent->appendChild($item);
-                $prev_item = $item;
+        foreach (preg_split('/\R/u', $text) as $index => $line) {
+            if (trim($line) === '') continue;
+            $depth = 0;
+            while (strpos($line, $delimiter) === 0) {
+                $line = substr($line, strlen($delimiter));
+                $depth++;
             }
+            if (!isset($parents[$depth])) {
+                throw new InvalidArgumentException('Missing parent at line ' . ($index + 1));
+            }
+            $node = $dom->createElement('item');
+            $node->setAttribute('value', trim($line));
+            $parents[$depth]->appendChild($node);
+            $parents = array_slice($parents, 0, $depth + 1);
+            $parents[] = $node;
         }
-
         return $dom;
     }
-
 }
+
+$text = "Line 1\nLine 2\n\tLine 2.1\n\tLine 2.2\n\nLine 3";
+echo TabbedLinesTree::parse($text)->saveXML();
 ```
 
-Here is usage example:
-
-```php
-<?php
-require_once 'TabbedLinesTree.php';
-
-$text = "Line 1
-Line 2
-    Line 2.1
-    Line 2.2
-
-Line 3";
-
-$dom = TabbedLinesTree::parse($text);
-
-echo $dom->saveXML();
-/* Will output:
-
-<?xml version="1.0" encoding="utf-8"?>
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
 <items>
-    <item value="Line 1"/>
-    <item value="Line 2">
+  <item value="Line 1"/>
+  <item value="Line 2">
     <item value="Line 2.1"/>
     <item value="Line 2.2"/>
-    </item>
-    <item value="Line 3"/>
+  </item>
+  <item value="Line 3"/>
 </items>
-    */
 ```
 
-Code with tests [TabbedLinesTree.tar](TabbedLinesTree.tar.gz)
+The snippet needs PHP’s DOM extension. If the source uses four spaces per level, pass `'    '` as the delimiter. The [original project and tests](TabbedLinesTree.tar.gz) predate the stack fix.

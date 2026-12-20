@@ -1,19 +1,27 @@
-# php easiest plural form ever
+# Choose the Russian noun form after an integer in PHP
+
+For “comment”, 1 takes `комментарий`, 2–4 take `комментария` and 5 takes `комментариев`. Check the last two digits first because 11–14 override the last digit. Compare 11 with 21 and 12 with 22.
 
 ```php
-<?php
-
-function plural_form($number, $after) {
-    $cases = array (2, 0, 1, 1, 1, 2);
-    return $number.' '.$after[ ($number%100>4 && $number%100<20)? 2: $cases[min($number%10, 5)] ];
+function plural_form(int $number, array $forms): string {
+    $lastTwo = abs($number % 100);
+    $last = $lastTwo % 10;
+    if ($lastTwo >= 11 && $lastTwo <= 14) {
+        $index = 2;
+    } elseif ($last === 1) {
+        $index = 0;
+    } elseif ($last >= 2 && $last <= 4) {
+        $index = 1;
+    } else {
+        $index = 2;
+    }
+    return $number . ' ' . $forms[$index];
 }
 
-$c = array('комментарий','комментария','комментариев');
-
-echo plural_form(0, $c) . '<br />';
-echo plural_form(1, $c) . '<br />';
-echo plural_form(2, $c) . '<br />';
-echo plural_form(5, $c) . '<br />';
-echo plural_form(7, $c) . '<br />';
-echo plural_form(25, $c) . '<br />';
+$forms = ['комментарий', 'комментария', 'комментариев'];
+foreach ([0, 1, 2, 5, 7, 11, 12, 14, 21, 22, 25] as $n) {
+    echo plural_form($n, $forms), PHP_EOL;
+}
 ```
+
+This helper covers integer counts with those three forms. Fractions need a different rule.

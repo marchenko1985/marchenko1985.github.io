@@ -1,99 +1,37 @@
-# Ubuntu configure DNS for development enviroment
+# Resolve local development subdomains with a wildcard BIND zone
 
-Really hate to add domains to /etc/hosts, then to apache virtual hosts etc only for get enviroment for work.
+I wanted a new project to work without editing `/etc/hosts` each time. My 2011 Ubuntu setup ran BIND on the same machine as the browser and Apache. A wildcard A record sent project names to loopback. The original examples mixed two domain suffixes, so the configuration and tests below consistently use `dev.test`.
 
-My idea is to configure DNS to resolve any subdomains so i will never ever need to edit hosts file.
+Install `bind9` and declare the zone in `/etc/bind/named.conf.local`. Keep this development resolver accessible only to the local machine.
 
-Firs of all dns must be installed, i used
-
-```bash
-sudo tasksel
-```
-
-then choose DNS server and press OK.
-
-It may be installed via:
-
-```bash
-sudo apt-get install bind9
-```
-
-So now we have own local DNS server, and need to add domain
-
-```bash
-sudo nano /etc/bind/named.conf.local
-```
-
-And add to it something like this:
-
-```
-zone "x51rl.example.org.ua" {
-        type master;
-        file "/etc/bind/db.x51rl.example.org.ua";
+```text
+zone "dev.test" {
+    type master;
+    file "/etc/bind/db.dev.test";
 };
 ```
 
-Now we need file to describe this zone
+In `/etc/bind/db.dev.test` the wildcard covers names below the zone. The separate `@` address covers the zone itself. Increment the serial after edits.
+
+```text
+$TTL 300
+@ IN SOA ns.dev.test. hostmaster.dev.test. (
+  1 3600 900 604800 300
+)
+@  IN NS ns.dev.test.
+ns IN A  127.0.0.1
+@  IN A  127.0.0.1
+*  IN A  127.0.0.1
+```
 
 ```bash
-sudo cp /etc/bind/db.local /etc/bind/db.x51rl.example.org.ua
+sudo named-checkconf
+sudo named-checkzone dev.test /etc/bind/db.dev.test
+sudo systemctl reload bind9
+nslookup test1.simple.dev.test 127.0.0.1
+getent hosts test1.simple.dev.test
 ```
 
-Now edit this file, replace localhost to x51rl.example.org.ua, and add wildcard zone
+The first lookup targets BIND directly. If it returns `127.0.0.1` but `getent` fails, check the system resolver. My old DHCP client overwrote `/etc/resolv.conf`, so I used `prepend domain-name-servers 127.0.0.1;` in `/etc/dhcp3/dhclient.conf`. On newer Ubuntu installations configure the active resolver and check for a port 53 conflict first.
 
-```
-mac@x51rl:/$ cat /etc/bind/db.x51rl.example.org.ua
-;
-; BIND data file for local loopback interface
-;
-$TTL    604800
-@   IN  SOA x51rl.example.org.ua. root.x51rl.example.org.ua. (
-                    2     ; Serial
-                604800     ; Refresh
-                86400     ; Retry
-            2419200     ; Expire
-                604800 )   ; Negative Cache TTL
-;
-@   IN  NS  x51rl.example.org.ua.
-@   IN  A   127.0.0.1
-@   IN  AAAA    ::1
-*.x51rl.example.org.ua. IN A 127.0.0.1
-```
-
-Now when all done, u may check that all is working with:
-
-```bash
-named-checkzone x51rl.example.org.ua /etc/bind/db.x51rl.example.org.ua
-```
-
-And if all ok, restart bind:
-
-```bash
-sudo /etc/init.d/bind9 restart
-```
-
-Now this command must work:
-
-```bash
-nslookup aaa.bbb.x51rl.mam.org.ua 127.0.0.1
-```
-
-If u using dhcp in your network, it will owervrite your resolv.conf, so edit:
-
-```bash
-sudo nano /etc/dhcp3/dhclient.conf
-```
-
-and uncomment line
-
-```
-prepend domain-name-servers 127.0.0.1;
-```
-
-now after restarting networking u will be able to ping any subdomain.
-
-All that left is to configure Apache Mass Virtual Hosting
-
-http://serverfault.com/questions/112535/apache2-virtualhost-auto-subdomain
-
-http://httpd.apache.org/docs/2.2/vhosts/mass.html
+Next, [map the hostname to a directory in Apache](../ubuntu-configure-mass-virtual-hosting/README.md).

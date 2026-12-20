@@ -3,16 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ubuntu memory usage by processes · Notes</title>
+  <title>Sort Linux processes by memory usage with ps · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ubuntu-memory-usage-by-processes/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ubuntu-memory-usage-by-processes">Ubuntu memory usage by processes</h1>
-<pre><code class="language-bash">ps aux | awk '{print $4&quot;\t&quot;$11}' | sort | uniq -c | awk '{print $2&quot; &quot;$1&quot; &quot;$3}' | sort -nr
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sort-linux-processes-by-memory-usage-with-ps">Sort Linux processes by memory usage with ps</h1>
+<p>To see individual processes with the largest resident sets first, use the procps version of <code>ps</code> on Ubuntu.</p>
+<pre><code class="language-bash">ps -eo pid,pmem,rss,comm --sort=-rss
 </code></pre>
+<p><code>rss</code> is in KiB and includes shared pages. My original pipeline answered a different question. It counted how many processes with the same command had the same displayed memory percentage.</p>
+<pre><code class="language-bash">ps aux | awk 'NR &gt; 1 {print $4&quot;\t&quot;$11}' | sort | uniq -c | awk '{print $2&quot; &quot;$1&quot; &quot;$3}' | sort -nr
+</code></pre>
+<p>The columns are percentage, count and command. A command can appear on multiple lines because <code>uniq</code> groups by both percentage and command. Adding RSS across processes can count shared memory more than once.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

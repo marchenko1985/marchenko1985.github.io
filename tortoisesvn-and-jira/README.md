@@ -1,74 +1,35 @@
-# TortoiseSvn and Jira
+# Connect TortoiseSVN to Jira and reject empty commit messages
 
-http://plugins.atlassian.com/plugin/details/10017
+I used [JiraSVN](https://github.com/csharptest/JiraSVN) to select an issue from the commit dialog. In **Settings → Issue Tracker Integration**, add a working copy, choose the installed provider and configure its Jira connection. The original provider expected a server URL and credentials. These screenshots describe the old interface.
 
-Инсталлируем: https://github.com/csharptest/JiraSVN/downloads
+![TortoiseSVN integration settings](13.png)
 
-Идем в свойства TortoiseSVN
+![Issue tracker provider and working copy selection](2.png)
 
-![screenshot](13.png)
+## Reject an empty message on the repository server
 
-Далее добавляем Issue Tracker Integration
+The issue picker didn’t enforce a commit policy. For that I put `pre-commit.bat` in the repository’s `hooks` directory. Subversion passes the repository path and transaction ID. The service account needs `svnlook` on its PATH.
 
-![screenshot](2.png)
-
-Где:
-
-- _Working Copy Path_ - путь к снимку репозитория
-- _Provide_ - то что мы установили
-- _Parameters_ - логин, пароль, адресс jira'ы
-
-http://justaddwater.dk/2010/06/10/windows-svn-pre-commit-hook/
-
-Скрипт который запрещает коммиты без комментария
-
-Создаем файл `D:\SVN\Rabota.UA\hooks\pre-commit.bat` с таким содержимым:
-
-```bash
-REM Subversion pre-commit hook for Windows machine
-REM put this in your SVN repository folder /hooks/pre-commit.bat
-REM we use it with svn version
-REM http://stackoverflow.com/questions/869248/windows-pre-commit-hook-for-comment-length-subversion
-
+```bat
 @echo off
-:: Stops commits that have empty log messages.
-@echo off
-
-setlocal
-
-rem Subversion sends through the path to the repository and transaction id
-set REPOS=%1
-set TXN=%2
-
-rem line below ensures at least one character ".", 5 characters require change to "....."
-svnlook log %REPOS% -t %TXN% | findstr . > nul
-if %errorlevel% gtr 0 (goto err) else exit 0
-
-:err
-echo. 1>&2
-echo ADD JIRA TASK NUMBER BEFORE COMMIT 1>&2
-exit 1
+svnlook log "%~1" -t "%~2" | findstr "." >nul
+if not errorlevel 1 exit /b 0
+echo A commit message is required. 1>&2
+exit /b 1
 ```
 
-Если нужно сделать client side pre-commit hook тогда батник будет выглядеть вот так:
+## Check the message in TortoiseSVN
 
-```bash
+Under **Settings → Hook Scripts**, the client pre-commit hook gets the path to the message file as its third argument. Configure it to wait for the script to finish.
+
+```bat
 @echo off
-setlocal
-set REPOS=%1
-set TXN=%2
-set COMMENT=%3
-rem check that logmessage contains at least 1 characters
-type "%COMMENT%" | findstr "." > nul
-if %errorlevel% gtr 0 goto err
-exit 0
-:err
-echo Empty log message not allowed. Commit aborted! 1>&2
-exit 1
+findstr "." "%~3" >nul
+if not errorlevel 1 exit /b 0
+echo A commit message is required. 1>&2
+exit /b 1
 ```
 
-Суть изменений в следующем: третьим параметром идет путь к файлу в котором лежит наш коммент, теперь мы проверяем не svnlook'ом, а обычным type'ом, наличие в этом файле текста
+Both checks accept a line containing only spaces. My first error message asked for a Jira number, but the pattern only checks for a character. Only the server hook applies to commits from other clients.
 
-Добавляется это дело в настройках TortoiseSVN\Hook Scripts (рядом с Issue Tracking Integration)
-
-http://code.google.com/p/tortoisesvn/source/browse/trunk/contrib/hook-scripts/client-side/PreCommit.js.tmpl?r=19213
+[Original Windows hook reference](http://justaddwater.dk/2010/06/10/windows-svn-pre-commit-hook/)

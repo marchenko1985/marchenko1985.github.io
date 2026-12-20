@@ -3,45 +3,58 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ubuntu configure Mass Virtual hosting · Notes</title>
+  <title>Map local subdomains to Apache document roots with mod_vhost_alias · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ubuntu-configure-mass-virtual-hosting/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ubuntu-configure-mass-virtual-hosting">Ubuntu configure Mass Virtual hosting</h1>
-<p>Task is to configure apache to dynamicaly use subdomains of existing folders</p>
-<p>First of all we need to enable <code>vhost_alias module</code></p>
-<pre><code class="language-bash">sudo a2enmod vhost_alias
-</code></pre>
-<p>Then describe our sites</p>
-<pre><code class="language-bash">sudo cp /etc/apache2/sites-available/default /etc/apache2/sites-available/mass
-</code></pre>
-<p>And make it look like this:</p>
-<pre><code>mac@x51rl:/$ cat /etc/apache2/sites-available/mass
-&lt;Directory /home/mac/Sites/&gt;
-    Options Indexes FollowSymLinks
-    AllowOverride All
-    Order allow,deny
-    Allow from all
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="map-local-subdomains-to-apache-document-roots-with-mod_vhost_alias">Map local subdomains to Apache document roots with mod_vhost_alias</h1>
+<p>After <a href="/ubuntu-configure-dns-for-development-enviroment/">wildcard DNS</a> resolves a hostname to this machine, Apache can select the project directory from the host header. I used two layouts, one for plain sites and one for Zend projects with a <code>public</code> directory.</p>
+<p>Enable the module with <code>sudo a2enmod vhost_alias</code>. This Apache 2.4 version of the original setup uses <code>/etc/apache2/sites-available/mass.conf</code> and keeps the projects local.</p>
+<pre><code class="language-apache">&lt;Directory &quot;/srv/sites&quot;&gt;
+    Require local
 &lt;/Directory&gt;
 
 &lt;VirtualHost *:80&gt;
-    ServerName simple.x51rl.mam.org.ua
-    ServerAlias *.simple.x51rl.mam.org.ua
-    VirtualDocumentRoot /home/mac/Sites/simple/%0/
+    ServerName simple.dev.test
+    ServerAlias *.simple.dev.test
+    UseCanonicalName Off
+    VirtualDocumentRoot /srv/sites/simple/%0
 &lt;/VirtualHost&gt;
 
 &lt;VirtualHost *:80&gt;
-        ServerName zf.x51rl.mam.org.ua
-        ServerAlias *.zf.x51rl.mam.org.ua
-        VirtualDocumentRoot /home/mac/Sites/zf/%0/public
+    ServerName zf.dev.test
+    ServerAlias *.zf.dev.test
+    UseCanonicalName Off
+    VirtualDocumentRoot /srv/sites/zf/%0/public
 &lt;/VirtualHost&gt;
 </code></pre>
-<p>Now create <code>/home/mac/Sites/simple/test1.simple.x51rl.mam.org.ua/index.php</code> and it will be accessed on <code>test1.simple.x51rl.mam.org.ua</code></p>
-<p>Or for Zend example</p>
-<p><code>/home/mac/Sites/zf/test1.zf.x51rl.mam.org.ua/public/index.php</code> and it will be accessible on <code>test1.zf.x51rl.mam.org.ua</code></p>
+<p><code>%0</code> expands to the entire hostname. These are the two index paths I would create for the same project name.</p>
+<table>
+<thead>
+<tr>
+<th>Host</th>
+<th>File</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>test1.simple.dev.test</code></td>
+<td><code>/srv/sites/simple/test1.simple.dev.test/index.php</code></td>
+</tr>
+<tr>
+<td><code>test1.zf.dev.test</code></td>
+<td><code>/srv/sites/zf/test1.zf.dev.test/public/index.php</code></td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-bash">sudo a2ensite mass.conf
+sudo apache2ctl configtest &amp;&amp; sudo systemctl reload apache2
+curl --resolve test1.simple.dev.test:80:127.0.0.1 http://test1.simple.dev.test/
+</code></pre>
+<p>The curl command tests Apache without relying on DNS. To name the directory simply <code>test1</code>, use <code>%1</code> as in my <a href="/ubuntu-devenv/">combined development setup</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

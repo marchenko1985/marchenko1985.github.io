@@ -3,211 +3,68 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ubuntu devenv · Notes</title>
+  <title>Create a local PHP project by adding a directory on Ubuntu · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ubuntu-devenv/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ubuntu-devenv">Ubuntu devenv</h1>
-<p>Tips for configuring php development enviroment in ubuntu.</p>
-<h2 id="installing-apps">Installing apps</h2>
-<p>First of all install tasksel:</p>
-<pre><code class="language-bash">sudo apt-get install tasksel
-</code></pre>
-<p>To list available tasks use:</p>
-<pre><code class="language-bash">tasksel --list-tasks
-</code></pre>
-<p>We're going to install lamp-server, dns-server, mail-server.</p>
-<h2 id="installing-lamp">Installing LAMP</h2>
-<p>We're going install apache, mysql and php, to do so, type:</p>
-<pre><code class="language-bash">sudo tasksel install lamp-server
-</code></pre>
-<p>This command will install and configure all this programs automaticaly. While installing you will be promted to enter root password for mysql.</p>
-<p>After installing try to open http://localhost if all ok you will see message &quot;It Works&quot;.</p>
-<p>It is time to setup some packages that not installed by tasksel, like pear, gd, curl etc.</p>
-<pre><code class="language-bash">sudo apt-get install php-pear php5-xdebug php-apc curl libcurl3 php5-curl php5-gd php5-tidy php5-xmlrpc phpmyadmin cron wget phpunit libzend-framework-php libzend-framework-zendx-php zend-framework zend-framework-bin
-</code></pre>
-<p>While installing you will be promted for phpmyadmin password.</p>
-<p>Also here is some examples using pear:</p>
-<pre><code class="language-bash">sudo pear install --alldeps PhpDocumentor
-pear list
-sudo pear upgrade-all
-</code></pre>
-<p>After all installed, last step to do is enable rewrite module (and some other modules), and you may host almost any site in /var/www, to do so type:</p>
-<pre><code class="language-bash">sudo a2enmod deflate
-sudo a2enmod expires
-sudo a2enmod rewrite
-sudo /etc/init.d/apache2 restart
-</code></pre>
-<p>Now edit /etc/apache2/sites-available/default and change AllowOverride to All for / and /var/www directories, otherwise clean urls wont work. Do not forget restart apache after doing changes to configs.</p>
-<p>Now you will be able to host probably anything in your /var/www. But I always need to host many projects, so i again and again create virtual host for each and record in /ets/hosts file and it makes me crazy. What i going to do is setup DNS server to resole any subdomain to localhost and configure apache mass virtual hosting.</p>
-<p><strong>NOTICE:</strong> to make <code>mod_rewrite</code> work u must add <code>RewriteBase /</code></p>
-<h2 id="installing-dns">Installing DNS</h2>
-<p>To install DNS just type:</p>
-<pre><code class="language-bash">sudo tasksel install dns-server
-</code></pre>
-<p>I'm going to configure local.com domain, but it may be really anithing u want.</p>
-<p>First edit /etc/bind/named.conf.local, and add:</p>
-<pre><code>zone &quot;local.com&quot; {
-    type master;
-    file &quot;/etc/bind/db.local.com&quot;;
-};
-</code></pre>
-<p>Then:</p>
-<pre><code class="language-bash">sudo cp /etc/bind/db.local /etc/bind/db.local.com
-</code></pre>
-<p>Then edit /etc/bind/db.local.com, replace all localhost string to local.com and add following line to end of file:</p>
-<pre><code>*.local.com. IN A 127.0.0.1
-</code></pre>
-<p>No check your file, restart bind and check is it works:</p>
-<pre><code class="language-bash">named-checkzone local.com /etc/bind/db.local.com
-sudo /etc/init.d/bind9 restart
-nslookup aa.bb.local.com 127.0.0.1
-</code></pre>
-<p>Now when DNS is working we need to tell dhcp to use it, just uncomment following line in /etc/dhcp3/dhclient.conf:</p>
-<pre><code>prepend domain-name-servers 127.0.0.1;
-</code></pre>
-<p>Now after restart you will be able to ping any subdomain for local.com.</p>
-<h2 id="apache-mass-virtual-hosting">Apache Mass Virtual Hosting</h2>
-<p>Main idea is that you will have folder projects, and its subfolders will be subdomains to local.com. To configure this you will need <code>vhost_alias</code> module, enable it by typing:</p>
-<pre><code class="language-bash">sudo a2enmod vhost_alias
-sudo /etc/init.d/apache2 restart
-</code></pre>
-<p>Now create folders for your projects:</p>
-<pre><code class="language-bash">mkdir -p ~/Projects/zf
-mkdir -p ~/Projects/drupal
-mkdir -p ~/Projects/wp
-mkdir -p ~/Projects/script
-</code></pre>
-<p>And create file /etc/apache2/sites-available/local.com and edit it like this:</p>
-<pre><code># AllowOverride for mod_rewrite
-# Do not forget to change directory path
-&lt;Directory /home/mac/Projects&gt;
-    Options All
-    AllowOverride All
-&lt;/Directory&gt;
-
-# Replacements for subdomains
-# %0 - test1.drupal.local.com &gt; test1.drupal.local.com
-# %1 - test1.drupal.local.com &gt; test1
-
-&lt;VirtualHost *:80&gt;
-        ServerAlias *.drupal.local.com
-        VirtualDocumentRoot /home/mac/Projects/drupal/%1
-&lt;/VirtualHost&gt;
-
-# If using netbeans
-# ln -s /home/mac/NetBeansProjects /home/mac/Projects/nb
-# Notice: project names must be in lower case to work
-&lt;VirtualHost *:80&gt;
-        ServerAlias *.nb.local.com
-        VirtualDocumentRoot /home/mac/Projects/nb/%1
-&lt;/VirtualHost&gt;
-
-&lt;VirtualHost *:80&gt;
-        ServerAlias *.script.local.com
-        VirtualDocumentRoot /home/mac/Projects/script/%1
-&lt;/VirtualHost&gt;
-
-&lt;VirtualHost *:80&gt;
-        ServerAlias *.wp.local.com
-        VirtualDocumentRoot /home/mac/Projects/wp/%1
-&lt;/VirtualHost&gt;
-
-&lt;VirtualHost *:80&gt;
-    ServerAlias *.zf.local.com
-    VirtualDocumentRoot /home/mac/Projects/zf/%1/public
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="create-a-local-php-project-by-adding-a-directory-on-ubuntu">Create a local PHP project by adding a directory on Ubuntu</h1>
+<p>The goal was to start another Drupal, WordPress or Zend project without editing DNS and Apache every time. My first <a href="/ubuntu-configure-mass-virtual-hosting/">mass virtual hosting example</a> used <code>%0</code>, the entire hostname, as a folder name. The more convenient layout used <code>%1</code>, the first component. A directory called <code>test1</code> was enough.</p>
+<h2 id="how-the-pieces-fit">How the pieces fit</h2>
+<ol>
+<li>Install the <a href="/ubuntu-desktop-easiest-lamp/">LAMP stack</a>. My Ubuntu installation used <code>tasksel --list-tasks</code> and the <code>lamp-server</code>, <code>dns-server</code> and <code>mail-server</code> tasks. I checked localhost before adding the other layers.</li>
+<li>Set up <a href="/ubuntu-configure-dns-for-development-enviroment/">wildcard DNS</a>. I originally used <code>local.com</code>, which shadows a real domain. The revised examples use <code>dev.test</code>.</li>
+<li>Enable <code>vhost_alias</code> and, for applications that need rewriting, <code>rewrite</code>. Give Apache traversal and read access to the project tree and write access only to the runtime directories that need it.</li>
+<li>Add a virtual host per project family. This is the WordPress variant for Apache 2.4.</li>
+</ol>
+<pre><code class="language-apache">&lt;VirtualHost *:80&gt;
+    ServerName wp.dev.test
+    ServerAlias *.wp.dev.test
+    UseCanonicalName Off
+    VirtualDocumentRoot /srv/projects/wp/%1
+    &lt;Directory &quot;/srv/projects/wp&quot;&gt;
+        Require local
+        AllowOverride FileInfo
+    &lt;/Directory&gt;
 &lt;/VirtualHost&gt;
 </code></pre>
-<p>Now if you create ~/Projects/wp/test1/index.php it will be accessible on <a href="http://test1.wp.local.com">http://test1.wp.local.com</a>.</p>
-<p>All left to do is to configure mail.</p>
-<h2 id="install-mail-server">Install mail server</h2>
-<p>To install mail server just type:</p>
-<pre><code class="language-bash">sudo tasksel install mail-server
-</code></pre>
-<p>While installing mail server choose &quot;Internet site&quot;. When you will be asked to enter domain type local.com.</p>
-<p>After installing add following lines to end of /etc/postfix/main.cf file:</p>
-<pre><code class="language-ini">local_recipient_maps =
-# Replace mac to your user name
-luser_relay = mac
-</code></pre>
-<p>This lines tells that all mail will be mailed to specific user.</p>
-<p>Now restart postfix:</p>
-<pre><code class="language-bash">sudo /etc/init.d/postfix restart
-</code></pre>
-<p>And you will be able to send mails to user1@local.com, user2@local.com etc. All mail will be mailed to your local mailbox.</p>
-<p>Try this script ~/Projects/script/mail/index.php, accessible via <a href="http://mail.script.local.com/">http://mail.script.local.com/</a>, run it at least once when all done, to create local mailbox file:</p>
-<pre><code class="language-php">&lt;?php
-$r = mail('user1@local.com', 'test', 'test');
-$m = $r ? 'yes' : 'no';
-echo $m;
-</code></pre>
-<p>To retrive local mail, add account to evolution.</p>
-<p>When evolution will asks for retriving mail configuration, choose &quot;Local&quot;, evolution will asks for file with mails, run previous script and file will be created, and placed at /var/mail/mac</p>
-<p><strong>Uploadprogress</strong></p>
-<pre><code class="language-bash">sudo pecl install uploadprogress
-</code></pre>
-<p>After install create file /etc/php5/apache2/conf.d/uploadprogress.ini with following line</p>
-<pre><code class="language-ini">extension=uploadprogress.so
-</code></pre>
-<p><strong>ServerName</strong></p>
-<p>Put into /etc/apache2/httpd.conf</p>
-<pre><code>ServerName local.com
-</code></pre>
-<p><strong>PHP</strong></p>
-<p>Edit /etc/php5/apache2/php.ini</p>
-<pre><code class="language-ini">error_reporting = E_ALL &amp; ~E_NOTICE
-display_errors = On
-display_startup_errors = On
-track_errors = On
-html_errors = On
-memory_limit = 128M
-post_max_size = 128M
-upload_max_filesize = 128M
-max_execution_time = 900
-</code></pre>
-<p>Example of development php.ini can be found here: <code>/usr/share/doc/php5-common/examples/php.ini-development</code></p>
-<p><strong>XDEBUG</strong></p>
-<p>Edit /etc/php5/apache2/conf.d/xdebug.ini</p>
-<pre><code class="language-ini">xdebug.remote_enable=On
-xdebug.remote_enable=1
-xdebug.remote_handler=dbgp
-xdebug.remote_mode=req
-xdebug.remote_host=127.0.0.1
-xdebug.remote_port=9000
-</code></pre>
-<p><strong>Permissions</strong></p>
-<pre><code class="language-bash">sudo chgrp -R www-data /var/www
-sudo chmod -R 777 /var/www
-sudo chmod -R g+st /var/www
-sudo usermod -a -G www-data mac #YOUR USERNAME HERE
-</code></pre>
-<p><strong>Sun Java</strong></p>
-<pre><code class="language-bash">sudo add-apt-repository ppa:ferramroberto/java
-sudo apt-get update
-sudo apt-get install sun-java6-jdk sun-java6-plugin
-sudo update-alternatives --config java
-</code></pre>
-<p><strong>Rewrite</strong></p>
-<p>Add to /etc/php5/apache2/php.ini</p>
-<pre><code class="language-ini">auto_prepend_file = /var/www/vhosts/virtual.prepend.php
-</code></pre>
-<p>with following content:</p>
-<pre><code class="language-php">&lt;?php
-$http_host = explode('.',$_SERVER['HTTP_HOST']);
-$__mod_vhost_alias_fix_doc_root = dirname(__FILE__) . DIRECTORY_SEPARATOR . $http_host[0];
-
-if (is_dir($__mod_vhost_alias_fix_doc_root))
-{
-$_SERVER['__MOD_VHOST_FIX_OLD_DOCUMENT_ROOT'] = $_SERVER['DOCUMENT_ROOT'];
-$_SERVER['DOCUMENT_ROOT'] = $__mod_vhost_alias_fix_doc_root;
-}
-?&gt;
-</code></pre>
-<p><strong>Links</strong></p>
-<p><a href="http://www.vmirgorod.name/11/1/20/drupal-development-environment-based-ubuntu-1010">http://www.vmirgorod.name/11/1/20/drupal-development-environment-based-ubuntu-1010</a></p>
+<p><code>http://test1.wp.dev.test/</code> now maps to <code>/srv/projects/wp/test1/</code>. My other roots followed the same pattern.</p>
+<table>
+<thead>
+<tr>
+<th>Host suffix</th>
+<th>VirtualDocumentRoot</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>drupal.dev.test</code></td>
+<td><code>/srv/projects/drupal/%1</code></td>
+</tr>
+<tr>
+<td><code>script.dev.test</code></td>
+<td><code>/srv/projects/script/%1</code></td>
+</tr>
+<tr>
+<td><code>zf.dev.test</code></td>
+<td><code>/srv/projects/zf/%1/public</code></td>
+</tr>
+<tr>
+<td><code>nb.dev.test</code></td>
+<td><code>/srv/projects/nb/%1</code></td>
+</tr>
+</tbody>
+</table>
+<p>The NetBeans directory was a symlink to the workspace. Lowercase project names avoided case mismatches. With Zend I needed the <code>public</code> suffix so the rest of the application stayed outside the document root.</p>
+<h2 id="what-took-time-to-diagnose">What took time to diagnose</h2>
+<ul>
+<li>Some PHP code assumed <code>$_SERVER['DOCUMENT_ROOT']</code> tracked the dynamic directory. It didn’t in my setup. I tried an <code>auto_prepend_file</code> workaround based on the first hostname component. Deriving paths from <code>__DIR__</code> or a configured project root avoids trusting the request host.</li>
+<li>The CLI and Apache could read different PHP settings. My Apache configuration was <code>/etc/php5/apache2/php.ini</code>. I enabled development errors locally and experimented with 128 MB uploads. Allow extra room in <code>post_max_size</code> for multipart overhead. My Xdebug 2 listener used loopback port 9000. Xdebug 3 uses different options and defaults to 9003.</li>
+<li>For mail I used Postfix and read <code>/var/mail/mac</code> in Evolution as a local mailbox. The file appeared after the first local delivery. A successful PHP <code>mail()</code> call only meant the message was accepted for delivery. Keep test mail local.</li>
+</ul>
+<p><a href="http://www.vmirgorod.name/11/1/20/drupal-development-environment-based-ubuntu-1010">Original Ubuntu 10.10 development environment reference</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

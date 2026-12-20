@@ -1,21 +1,16 @@
-# Drupal theming node teaser
+# Render a teaser differently in a Drupal 6 node template
 
-node-story.tpl.php
-
-node-page.tpl.php
+In PHPTemplate, `node-story.tpl.php` and `node-page.tpl.php` select the content type. Inside either template, `$teaser` tells you which representation Drupal requested. A taxonomy listing can request a teaser. The full branch also runs in other contexts, including previews.
 
 ```php
-<?php
-if ($teaser) {
-    // node is being displayed as a teaser
-    // Anything here will show up when the teaser of the post is viewed in your taxonomies or front page
-} else {
-    //all other cases
-    //Anything here will show up when viewing your post at any other time, e.g. previews
-}
+<?php if ($teaser): ?>
+    <div class="summary"><?php print $content; ?></div>
+<?php else: ?>
+    <div class="full"><?php print $content; ?></div>
+<?php endif; ?>
 ```
 
-template.php
+To suggest a template for a particular node, add its ID in `template.php`. For node 42 this adds `node-42.tpl.php`. Clear the theme registry after adding the file.
 
 ```php
 function phptemplate_preprocess_node(&$vars) {

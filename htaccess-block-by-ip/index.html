@@ -3,20 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Htaccess block by ip · Notes</title>
+  <title>Redirect selected IP addresses once with Apache mod_rewrite · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/htaccess-block-by-ip/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="htaccess-block-by-ip">Htaccess block by ip</h1>
-<pre><code>RewriteEngine On
-
-RewriteCond %{REMOTE_ADDR} ^(81\.95\.184\.80|213\.120\.141\.24)
-RewriteRule ^.*$ special.page.html [R=301,L]
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="redirect-selected-ip-addresses-once-with-apache-mod_rewrite">Redirect selected IP addresses once with Apache mod_rewrite</h1>
+<p>The original <code>.htaccess</code> rule redirected clients to a special page. It didn’t block access. Its pattern also matched longer IP addresses and could redirect the destination back to itself.</p>
+<p>In a document-root <code>.htaccess</code> file, exclude the destination and anchor both ends of the address match. These are example addresses. Use a temporary redirect while testing.</p>
+<pre><code class="language-apache">RewriteEngine On
+RewriteCond %{REMOTE_ADDR} ^(192\.0\.2\.8|198\.51\.100\.24)$
+RewriteRule !^special\.page\.html$ /special.page.html [R=302,L]
 </code></pre>
-</article>
+<p>Behind a reverse proxy, check which address Apache actually sees. For access control, use Apache authorization directives instead of a redirect.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

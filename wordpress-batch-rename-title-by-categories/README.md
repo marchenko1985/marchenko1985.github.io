@@ -1,35 +1,33 @@
-# WordPress batch rename title by categories
+# Prefix WordPress post titles while excluding entire categories
 
-If u need rename many posts by categories, here is sql:
+The first query filtered individual joined rows. A post in both an allowed and an excluded category still matched through its allowed row. To exclude the whole post, group by post ID and reject any group with a forbidden category.
 
-```sql
-UPDATE wp_posts
-LEFT JOIN wp_term_relationships ON wp_posts.ID = wp_term_relationships.object_id
-LEFT JOIN wp_term_taxonomy ON wp_term_relationships.term_taxonomy_id = wp_term_taxonomy.term_taxonomy_id
-LEFT JOIN wp_terms ON wp_terms.term_id = wp_term_taxonomy.term_id
-
-SET wp_posts.post_title = CONCAT('Title prefix ', wp_posts.post_title)
-
-WHERE wp_term_taxonomy.taxonomy = 'category'
-AND wp_terms.name <> 'Uncategorized'
-AND wp_terms.name <> 'My category 1'
-AND wp_terms.name <> 'My category 2'
-AND wp_posts.post_title NOT LIKE 'Exclude%'
-```
-
-First make shure u are going to rename needed scripts with this sql:
+Run this in one MySQL session with the correct WordPress table prefix. The temporary table captures the IDs and original titles for review. Posts without a category stay out of the selection.
 
 ```sql
-SELECT *
+CREATE TEMPORARY TABLE rename_candidates AS
+SELECT p.ID, p.post_title
+FROM wp_posts AS p
+JOIN wp_term_relationships AS r ON r.object_id = p.ID
+JOIN wp_term_taxonomy AS t ON t.term_taxonomy_id = r.term_taxonomy_id
+JOIN wp_terms AS term ON term.term_id = t.term_id
+WHERE p.post_type = 'post' AND t.taxonomy = 'category'
+  AND p.post_title NOT LIKE 'Exclude%'
+  AND p.post_title NOT LIKE 'Title prefix %'
+GROUP BY p.ID, p.post_title
+HAVING SUM(term.name IN ('Uncategorized', 'My category 1', 'My category 2')) = 0;
 
-FROM wp_posts
-LEFT JOIN wp_term_relationships ON wp_posts.ID = wp_term_relationships.object_id
-LEFT JOIN wp_term_taxonomy ON wp_term_relationships.term_taxonomy_id = wp_term_taxonomy.term_taxonomy_id
-LEFT JOIN wp_terms ON wp_terms.term_id = wp_term_taxonomy.term_id
-
-WHERE wp_term_taxonomy.taxonomy = 'category'
-AND wp_terms.name <> 'Uncategorized'
-AND wp_terms.name <> 'My category 1'
-AND wp_terms.name <> 'My category 2'
-AND wp_posts.post_title NOT LIKE 'Exclude%'
+SELECT ID, post_title, CONCAT('Title prefix ', post_title) AS proposed
+FROM rename_candidates ORDER BY ID;
 ```
+
+After checking the preview and taking a backup, update only rows whose titles still match the preview.
+
+```sql
+UPDATE wp_posts AS p
+JOIN rename_candidates AS c ON c.ID = p.ID
+SET p.post_title = CONCAT('Title prefix ', c.post_title)
+WHERE BINARY p.post_title = BINARY c.post_title;
+```
+
+This direct update bypasses WordPress hooks, revisions and cache invalidation. It leaves slugs unchanged and won’t notice a category change since the preview. Use `wp_update_post` when those side effects matter.

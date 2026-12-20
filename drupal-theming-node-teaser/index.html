@@ -3,26 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal theming node teaser · Notes</title>
+  <title>Render a teaser differently in a Drupal 6 node template · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-theming-node-teaser/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-theming-node-teaser">Drupal theming node teaser</h1>
-<p>node-story.tpl.php</p>
-<p>node-page.tpl.php</p>
-<pre><code class="language-php">&lt;?php
-if ($teaser) {
-    // node is being displayed as a teaser
-    // Anything here will show up when the teaser of the post is viewed in your taxonomies or front page
-} else {
-    //all other cases
-    //Anything here will show up when viewing your post at any other time, e.g. previews
-}
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="render-a-teaser-differently-in-a-drupal-6-node-template">Render a teaser differently in a Drupal 6 node template</h1>
+<p>In PHPTemplate, <code>node-story.tpl.php</code> and <code>node-page.tpl.php</code> select the content type. Inside either template, <code>$teaser</code> tells you which representation Drupal requested. A taxonomy listing can request a teaser. The full branch also runs in other contexts, including previews.</p>
+<pre><code class="language-php">&lt;?php if ($teaser): ?&gt;
+    &lt;div class=&quot;summary&quot;&gt;&lt;?php print $content; ?&gt;&lt;/div&gt;
+&lt;?php else: ?&gt;
+    &lt;div class=&quot;full&quot;&gt;&lt;?php print $content; ?&gt;&lt;/div&gt;
+&lt;?php endif; ?&gt;
 </code></pre>
-<p>template.php</p>
+<p>To suggest a template for a particular node, add its ID in <code>template.php</code>. For node 42 this adds <code>node-42.tpl.php</code>. Clear the theme registry after adding the file.</p>
 <pre><code class="language-php">function phptemplate_preprocess_node(&amp;$vars) {
     $vars['template_files'][] = 'node-' . $vars['nid'];
 }

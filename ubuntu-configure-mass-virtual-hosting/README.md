@@ -1,45 +1,40 @@
-# Ubuntu configure Mass Virtual hosting
+# Map local subdomains to Apache document roots with mod_vhost_alias
 
-Task is to configure apache to dynamicaly use subdomains of existing folders
+After [wildcard DNS](../ubuntu-configure-dns-for-development-enviroment/README.md) resolves a hostname to this machine, Apache can select the project directory from the host header. I used two layouts, one for plain sites and one for Zend projects with a `public` directory.
 
-First of all we need to enable `vhost_alias module`
+Enable the module with `sudo a2enmod vhost_alias`. This Apache 2.4 version of the original setup uses `/etc/apache2/sites-available/mass.conf` and keeps the projects local.
 
-```bash
-sudo a2enmod vhost_alias
-```
-
-Then describe our sites
-
-```bash
-sudo cp /etc/apache2/sites-available/default /etc/apache2/sites-available/mass
-```
-
-And make it look like this:
-
-```
-mac@x51rl:/$ cat /etc/apache2/sites-available/mass
-<Directory /home/mac/Sites/>
-    Options Indexes FollowSymLinks
-    AllowOverride All
-    Order allow,deny
-    Allow from all
+```apache
+<Directory "/srv/sites">
+    Require local
 </Directory>
 
 <VirtualHost *:80>
-    ServerName simple.x51rl.mam.org.ua
-    ServerAlias *.simple.x51rl.mam.org.ua
-    VirtualDocumentRoot /home/mac/Sites/simple/%0/
+    ServerName simple.dev.test
+    ServerAlias *.simple.dev.test
+    UseCanonicalName Off
+    VirtualDocumentRoot /srv/sites/simple/%0
 </VirtualHost>
 
 <VirtualHost *:80>
-        ServerName zf.x51rl.mam.org.ua
-        ServerAlias *.zf.x51rl.mam.org.ua
-        VirtualDocumentRoot /home/mac/Sites/zf/%0/public
+    ServerName zf.dev.test
+    ServerAlias *.zf.dev.test
+    UseCanonicalName Off
+    VirtualDocumentRoot /srv/sites/zf/%0/public
 </VirtualHost>
 ```
 
-Now create `/home/mac/Sites/simple/test1.simple.x51rl.mam.org.ua/index.php` and it will be accessed on `test1.simple.x51rl.mam.org.ua`
+`%0` expands to the entire hostname. These are the two index paths I would create for the same project name.
 
-Or for Zend example
+| Host | File |
+| --- | --- |
+| `test1.simple.dev.test` | `/srv/sites/simple/test1.simple.dev.test/index.php` |
+| `test1.zf.dev.test` | `/srv/sites/zf/test1.zf.dev.test/public/index.php` |
 
-`/home/mac/Sites/zf/test1.zf.x51rl.mam.org.ua/public/index.php` and it will be accessible on `test1.zf.x51rl.mam.org.ua`
+```bash
+sudo a2ensite mass.conf
+sudo apache2ctl configtest && sudo systemctl reload apache2
+curl --resolve test1.simple.dev.test:80:127.0.0.1 http://test1.simple.dev.test/
+```
+
+The curl command tests Apache without relying on DNS. To name the directory simply `test1`, use `%1` as in my [combined development setup](../ubuntu-devenv/README.md).

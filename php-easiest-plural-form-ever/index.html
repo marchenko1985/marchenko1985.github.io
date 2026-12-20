@@ -3,30 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>php easiest plural form ever · Notes</title>
+  <title>Choose the Russian noun form after an integer in PHP · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/php-easiest-plural-form-ever/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="php-easiest-plural-form-ever">php easiest plural form ever</h1>
-<pre><code class="language-php">&lt;?php
-
-function plural_form($number, $after) {
-    $cases = array (2, 0, 1, 1, 1, 2);
-    return $number.' '.$after[ ($number%100&gt;4 &amp;&amp; $number%100&lt;20)? 2: $cases[min($number%10, 5)] ];
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="choose-the-russian-noun-form-after-an-integer-in-php">Choose the Russian noun form after an integer in PHP</h1>
+<p>For “comment”, 1 takes <code>комментарий</code>, 2–4 take <code>комментария</code> and 5 takes <code>комментариев</code>. Check the last two digits first because 11–14 override the last digit. Compare 11 with 21 and 12 with 22.</p>
+<pre><code class="language-php">function plural_form(int $number, array $forms): string {
+    $lastTwo = abs($number % 100);
+    $last = $lastTwo % 10;
+    if ($lastTwo &gt;= 11 &amp;&amp; $lastTwo &lt;= 14) {
+        $index = 2;
+    } elseif ($last === 1) {
+        $index = 0;
+    } elseif ($last &gt;= 2 &amp;&amp; $last &lt;= 4) {
+        $index = 1;
+    } else {
+        $index = 2;
+    }
+    return $number . ' ' . $forms[$index];
 }
 
-$c = array('комментарий','комментария','комментариев');
-
-echo plural_form(0, $c) . '&lt;br /&gt;';
-echo plural_form(1, $c) . '&lt;br /&gt;';
-echo plural_form(2, $c) . '&lt;br /&gt;';
-echo plural_form(5, $c) . '&lt;br /&gt;';
-echo plural_form(7, $c) . '&lt;br /&gt;';
-echo plural_form(25, $c) . '&lt;br /&gt;';
+$forms = ['комментарий', 'комментария', 'комментариев'];
+foreach ([0, 1, 2, 5, 7, 11, 12, 14, 21, 22, 25] as $n) {
+    echo plural_form($n, $forms), PHP_EOL;
+}
 </code></pre>
+<p>This helper covers integer counts with those three forms. Fractions need a different rule.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

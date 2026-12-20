@@ -3,28 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PowerShell run self signed scripts · Notes</title>
+  <title>Sign a local PowerShell script with a code-signing certificate · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-run-self-signed-scripts/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-run-self-signed-scripts">PowerShell run self signed scripts</h1>
-<p>Run console as Administrator and execute following commands:</p>
-<pre><code class="language-powershell">&quot;C:\Program Files (x86)\Microsoft SDKs\Windows\v7.0A\Bin\x64\makecert.exe&quot; -n &quot;CN=PowerShell Local Certificate Root&quot; -a sha1 -eku 1.3.6.1.5.5.7.3.3 -r -sv root.pvk root.cer -ss Root -sr localMachine
-&quot;C:\Program Files (x86)\Microsoft SDKs\Windows\v7.0A\Bin\x64\makecert.exe&quot; -pe -n &quot;CN=PowerShell User&quot; -ss MY -a sha1 -eku 1.3.6.1.5.5.7.3.3 -iv root.pvk -ic root.cer
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sign-a-local-powershell-script-with-a-code-signing-certificate">Sign a local PowerShell script with a code-signing certificate</h1>
+<p>My original Windows SDK 7.0A setup used MakeCert and selected the first certificate in the personal store. On a newer Windows machine I’d keep the certificate returned by <code>New-SelfSignedCertificate</code> so there’s no ambiguity when several are installed.</p>
+<pre><code class="language-powershell">$cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Local script signing' -CertStoreLocation Cert:\CurrentUser\My
+$path = '.\ImagesShedule.ps1'
+Set-AuthenticodeSignature -FilePath $path -Certificate $cert -HashAlgorithm SHA256
+Get-AuthenticodeSignature -FilePath $path | Select-Object Status, StatusMessage
 </code></pre>
-<p>Then from powershell with Administrator privilegies allow execute selfsigned scripts</p>
-<pre><code class="language-powershell">set-executionpolicy AllSigned
-</code></pre>
-<p>Then</p>
-<pre><code class="language-powershell">Set-AuthenticodeSignature C:\Users\mac\Scripts\ImagesShedule.ps1 @(Get-ChildItem cert:\CurrentUser\My -codesigning)[0]
-</code></pre>
-<p>makecert.exe ships with Microsoft Windows Software Development Kit, available at <a href="http://msdn.microsoft.com/en-us/windowsserver/bb980924.aspx">http://msdn.microsoft.com/en-us/windowsserver/bb980924.aspx</a>.</p>
-<p>Also note that makecert.exe may be located in another folder.</p>
-<p>If all ok, running two first commands will display dialogs with promts to enter passwords.</p>
-<p>Do not forget to run them from cmd.exe as Administrator.</p>
+<p>Signing and trusting the signer are separate steps. A self-signed certificate can produce <code>NotTrusted</code>. Verify the signer and the trust chain before relying on the script. Editing the file requires signing it again.</p>
+<p>The original example set <code>AllSigned</code>. That policy requires a trusted signature even on local scripts. Check the effective settings with <code>Get-ExecutionPolicy -List</code> before changing anything.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

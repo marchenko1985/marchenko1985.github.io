@@ -3,196 +3,46 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Timer for console batch operations · Notes</title>
+  <title>Estimate time remaining in a PHP console batch · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/timer-for-console-batch-operations/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="timer-for-console-batch-operations">Timer for console batch operations</h1>
-<p>Here is screenshot:</p>
-<p><img src="14.png" alt="screenshot" /></p>
-<p>Here is code for timer:</p>
-<pre><code class="language-php">&lt;?php
-class Timer {
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="estimate-time-remaining-in-a-php-console-batch">Estimate time remaining in a PHP console batch</h1>
+<p>Call <code>tick()</code> after finishing an item. Divide elapsed time by completed items, then multiply by the number left. My original demonstration slept after printing progress, so it counted the first item before doing any work.</p>
+<p><img src="14.png" alt="Original console progress with count, percent and estimated time" /></p>
+<p>This shorter version uses the monotonic timer available since PHP 7.3. It prints average seconds per item and time remaining. Hours can exceed 24.</p>
+<pre><code class="language-php">class Timer {
+    private $total;
+    private $start;
+    private $done = 0;
 
-    /**
-        * @var float
-        */
-    protected $_currentIteration = 0;
-    /**
-        * @var float
-        */
-    protected $_totalIterationsCount = 0;
-    /**
-        * @var int
-        */
-    protected $_strLengthOfTotalIterationsCount = 0;
-    /**
-        * @var float
-        */
-    protected $_microtimeStart = 0;
-    /**
-        * @var float
-        */
-    protected $_microtimePrev = 0;
-    /**
-        * @var int
-        */
-    protected $_percent = 0;
-    /**
-        * @var float
-        */
-    protected $_secondsFromStart = 0;
-    /**
-        * @var float
-        */
-    protected $_secondsFromPrev = 0;
-    /**
-        * @var float
-        */
-    protected $_secondsPerIteration = 0;
-    /**
-        * @var float
-        */
-    protected $_secondsTotal = 0;
-    /**
-        * @var float
-        */
-    protected $_secondsRemain = 0;
-
-    /**
-        * @param float $totalIterationsCount
-        */
-    public function __construct($totalIterationsCount) {
-        $this-&gt;_totalIterationsCount = $totalIterationsCount;
-        $this-&gt;_strLengthOfTotalIterationsCount = strlen($totalIterationsCount);
-        $this-&gt;_microtimeStart = $this-&gt;_getTime();
+    public function __construct(int $total) {
+        if ($total &lt; 1) throw new InvalidArgumentException('Expected at least one item');
+        $this-&gt;total = $total;
+        $this-&gt;start = hrtime(true);
     }
 
-    public function tick() {
-        $now = $this-&gt;_getTime();
-        $this-&gt;_currentIteration++;
-
-        $this-&gt;_secondsFromStart = $now - $this-&gt;_microtimeStart;
-        $this-&gt;_secondsFromPrev = $now - $this-&gt;_microtimePrev;
-        $this-&gt;_secondsPerIteration = $this-&gt;_secondsFromStart / $this-&gt;_currentIteration;
-        $this-&gt;_secondsTotal = round(($this-&gt;_totalIterationsCount / $this-&gt;_currentIteration) * $this-&gt;_secondsFromStart);
-        $this-&gt;_secondsRemain = round($this-&gt;_secondsTotal - $this-&gt;_secondsFromStart);
-        $this-&gt;_percent = round($this-&gt;_currentIteration / ($this-&gt;_totalIterationsCount / 100));
-
-        $this-&gt;_microtimePrev = $now;
-
-        $info = array();
-        //iteration info
-        $info[] = sprintf('[%' . $this-&gt;_strLengthOfTotalIterationsCount . 's/%s]', $this-&gt;_currentIteration, $this-&gt;_totalIterationsCount);
-        //percent info
-        $info[] = sprintf('[%3s', $this-&gt;_percent) . '%]';
-        //time per item
-        $info[] = '[' . $this-&gt;_pretifySeconds($this-&gt;_secondsPerIteration) . '/' . $this-&gt;_pretifySeconds($this-&gt;_secondsRemain) . ']';
-        //time remain
-        //$info[] = '[' . $this-&gt;_pretifySeconds($this-&gt;_secondsRemain) . ']';
-        //time total
-        //$info[] = '[' . $this-&gt;_pretifySeconds($this-&gt;_secondsTotal) . ']';
-
-        return implode(' ', $info);
+    public function tick(): string {
+        if ($this-&gt;done &gt;= $this-&gt;total) throw new LogicException('Batch complete');
+        $this-&gt;done++;
+        $avg = (hrtime(true) - $this-&gt;start) / 1e9 / $this-&gt;done;
+        $left = (int) round($avg * ($this-&gt;total - $this-&gt;done));
+        return sprintf('[%d/%d] [%3d%%] [%.2fs/item, %d:%02d:%02d left]',
+            $this-&gt;done, $this-&gt;total, floor(100 * $this-&gt;done / $this-&gt;total),
+            $avg, intdiv($left, 3600), intdiv($left, 60) % 60, $left % 60);
     }
-
-    private function _pretifySeconds($integer) {
-        $res = &quot;&quot;;
-        $seconds = round(floatval($integer));
-        $minutes = 0;
-        $hours = 0;
-        $days = 0;
-        $weeks = 0;
-
-        if ($seconds / 60 &gt;= 1) {
-            $minutes = floor($seconds / 60);
-
-            if ($minutes / 60 &gt;= 1) { # Hours
-                $hours = floor($minutes / 60);
-
-                if ($hours / 24 &gt;= 1) { #days
-                    $days = floor($hours / 24);
-
-                    if ($days / 7 &gt;= 1) { #weeks
-                        $weeks = floor($days / 7);
-
-                        if ($weeks &gt;= 2)
-                            $res = $weeks . 'w';
-                        else
-                            $res=$weeks . 'w';
-                    } #end of weeks
-
-                    $days = $days - (floor($days / 7)) * 7;
-
-                    if ($weeks &gt;= 1 &amp;&amp; $days &gt;= 1)
-                        $res = &quot;$res, &quot;;
-
-                    if ($days &gt;= 2)
-                        $res = &quot;$res $days&quot; . 'd';
-
-                    if ($days == 1)
-                        $res = &quot;$res $days&quot; . 'd';
-                } #end of days
-
-                $hours = $hours - (floor($hours / 24)) * 24;
-
-                if ($days &gt;= 1 &amp;&amp; $hours &gt;= 1)
-                    $res = &quot;$res, &quot;;
-
-                if ($hours &gt;= 2)
-                    $res = &quot;$res $hours&quot; . &quot;h&quot;;
-
-                if ($hours == 1)
-                    $res = &quot;$res $hours&quot; . &quot;h&quot;;
-            } #end of Hours
-
-            $minutes = $minutes - (floor($minutes / 60)) * 60;
-
-            if ($hours &gt;= 1 &amp;&amp; $minutes &gt;= 1)
-                $res = &quot;$res, &quot;;
-
-            if ($minutes &gt;= 2)
-                $res = &quot;$res $minutes&quot; . &quot;m&quot;;
-
-            if ($minutes == 1)
-                $res = &quot;$res $minutes&quot; . &quot;m&quot;;
-        } #end of minutes
-
-        $seconds = round(floatval($integer)) - (floor(floatval($integer) / 60)) * 60;
-
-        if ($minutes &gt;= 1 &amp;&amp; $seconds &gt;= 1)
-            $res = &quot;$res, &quot;;
-
-        if ($seconds &gt;= 2)
-            $res = &quot;$res $seconds&quot; . &quot;s&quot;;
-
-        if ($seconds == 1)
-            $res = &quot;$res $seconds&quot; . &quot;s&quot;;
-
-        return $res;
-    }
-
-    private function _getTime() {
-        $mtime = microtime();
-        $mtime = explode(&quot; &quot;, $mtime);
-        return $mtime[1] + $mtime[0];
-    }
-
 }
-</code></pre>
-<p>Here is usage example:</p>
-<pre><code class="language-php">&lt;?php
-require_once('Timer.php');
+
 $timer = new Timer(100);
-for ($i = 1; $i &lt;= 100; $i++) {
-    echo $timer-&gt;tick();
-    echo PHP_EOL;
-    sleep(rand(1,2));
+for ($i = 0; $i &lt; 100; $i++) {
+    sleep(rand(1, 2)); // Stand-in for the work
+    echo $timer-&gt;tick(), PHP_EOL;
 }
 </code></pre>
+<p>The estimate assumes the remaining items cost roughly as much as the completed ones. A batch sorted by file size will violate that assumption.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
