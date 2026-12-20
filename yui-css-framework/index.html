@@ -3,14 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>YUI CSS Framework · Notes</title>
+  <title>Apply YUI 3 reset, fonts and base styles in order · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/yui-css-framework/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="yui-css-framework">YUI CSS Framework</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="apply-yui-3-reset-fonts-and-base-styles-in-order">Apply YUI 3 reset, fonts and base styles in order</h1>
+<p>Load <code>reset.css</code>, <code>fonts.css</code> and <code>base.css</code> in that order, then add project overrides. Reset removes browser defaults, fonts establishes the type scale and base restores spacing and list markers. Loading reset last would erase much of that work.</p>
+<p>The combined source below preserves the YUI 3.1.0 license headers. The HTML fixture uses the three separate files. Compare its headings, lists and table with and without the last stylesheet.</p>
 <h2 id="css">CSS</h2>
 <pre><code class="language-css">/*
 Copyright (c) 2010, Yahoo! Inc. All rights reserved.
@@ -379,7 +381,7 @@ FORM&lt;/textarea&gt;
 &lt;/body&gt;
 &lt;/html&gt;
 </code></pre>
-<p>Файлы:</p>
+<h2 id="original-yahoo-references">Original Yahoo references</h2>
 <p><a href="http://developer.yahoo.com/yui/examples/base/base-simple_source.html">http://developer.yahoo.com/yui/examples/base/base-simple_source.html</a></p>
 <p><a href="http://developer.yahoo.com/yui/build/reset/reset.css">http://developer.yahoo.com/yui/build/reset/reset.css</a></p>
 <p><a href="http://developer.yahoo.com/yui/build/fonts/fonts.css">http://developer.yahoo.com/yui/build/fonts/fonts.css</a></p>

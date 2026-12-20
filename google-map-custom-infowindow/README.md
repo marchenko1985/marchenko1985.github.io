@@ -1,10 +1,10 @@
-# Google map custom infoWindow
+# Style a Google Maps v2 marker popup with ExtInfoWindow
 
-![screenshot](gmap_custom_infowindow.png)
+![Custom marker popup on the map](gmap_custom_infowindow.png)
 
-Если есть необходимость создать кастомные infoWindow то очень здорово поможет [gmaps-utility-library-dev](http://code.google.com/p/gmaps-utility-library-dev/). А именно их класс [extinfowindow](http://gmaps-utility-library-dev.googlecode.com/svn/tags/extinfowindow/1.2/examples/).
+The [ExtInfoWindow 1.2 example](http://gmaps-utility-library-dev.googlecode.com/svn/tags/extinfowindow/1.2/examples/) from the [Maps utility library](http://code.google.com/p/gmaps-utility-library-dev/) let me pass a style name, `ym`, and HTML to `marker.openExtInfoWindow`. When the content changed after opening, the popup needed `map.getExtInfoWindow().resize()` to recalculate its size.
 
-Простенький пример:
+Google retired Maps JavaScript API v2. The code preserves the original click handler and stylesheet, which also depended on a separate utility script and image assets.
 
 ```html
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
@@ -17,7 +17,7 @@
 
     <script
       type="text/javascript"
-      src="http://maps.google.com/maps?file=api&amp;v=2&amp;key=ABQIAAAAjU0EJWnWPMv7oQ-jjS7dYxQGj0PqsCtxKvarsoS-iqLdqZSKfxRdmoPmGl7Y9335WLC36wIGYa6o5Q"
+      src="http://maps.google.com/maps?file=api&amp;v=2&amp;key=YOUR_API_KEY"
     ></script>
     <script src="extinfowindow_packed.js" type="text/javascript"></script>
     <script type="text/javascript">
@@ -29,7 +29,7 @@
           map.addControl(new GLargeMapControl())
           map.enableScrollWheelZoom()
 
-          marker = new GMarker(new GLatLng(44, -96))
+          var marker = new GMarker(new GLatLng(44, -96))
 
           GEvent.addListener(marker, 'click', function () {
             marker.openExtInfoWindow(
@@ -53,7 +53,7 @@
 </html>
 ```
 
-И его стили:
+## ym.css
 
 ```css
 #ym {

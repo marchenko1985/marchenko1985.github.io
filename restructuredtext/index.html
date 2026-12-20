@@ -3,18 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>reStructuredText · Notes</title>
+  <title>Convert a reStructuredText grid table to HTML from PHP · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/restructuredtext/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="restructuredtext">reStructuredText</h1>
-<p>Классная штука reStructuredText (reST), очень похоже на Markdown но намного более продвинутей, тут и таблицы и другие полезности.</p>
-<p>Спека по разметке:</p>
-<p><a href="http://docutils.sourceforge.net/docs/user/rst/quickref.html">http://docutils.sourceforge.net/docs/user/rst/quickref.html</a></p>
-<p>Небольшой пример вызова API для преобразования в HTML:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="convert-a-restructuredtext-grid-table-to-html-from-php">Convert a reStructuredText grid table to HTML from PHP</h1>
+<p>I tried <a href="https://docutils.sourceforge.io/docs/user/rst/quickref.html">reStructuredText</a> because I wanted a plain-text table with merged cells and lists. In the grid below, removing part of a vertical border joins columns. Leaving part of a horizontal border open lets a cell continue into the next row.</p>
+<p>My PHP test posted the document as the <code>rst</code> field to a remote converter. The endpoint used plain HTTP. Treat this as a record of the request format and keep private documents local.</p>
 <pre><code class="language-php">&lt;?php
 
 $rst = 'Hello
@@ -57,12 +55,9 @@ $output = curl_exec($ch);
 $info = curl_getinfo($ch);
 curl_close($ch);
 
-echo $output;
+if ($output !== false) echo htmlspecialchars($output, ENT_QUOTES, &quot;UTF-8&quot;);
 </code></pre>
-<p>TODO: проверить наличие php либы, а так же либы для перегона html в reST.</p>
-<p>Тул для перегона html2rst:</p>
-<p><a href="http://svn.berlios.de/svnroot/repos/docutils/trunk/sandbox/xhtml2rest/xhtml2rest.py">http://svn.berlios.de/svnroot/repos/docutils/trunk/sandbox/xhtml2rest/xhtml2rest.py</a></p>
-<p>Вся либа написана на Python.</p>
+<p>The revised example displays the returned HTML as source. I also found a Python <a href="http://svn.berlios.de/svnroot/repos/docutils/trunk/sandbox/xhtml2rest/xhtml2rest.py">XHTML-to-reST experiment</a> for the reverse direction. I didn’t verify round-trip conversion or find a confirmed PHP implementation in these notes.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

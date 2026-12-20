@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Google map custom infoWindow · Notes</title>
+  <title>Style a Google Maps v2 marker popup with ExtInfoWindow · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/google-map-custom-infowindow/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="google-map-custom-infowindow">Google map custom infoWindow</h1>
-<p><img src="gmap_custom_infowindow.png" alt="screenshot" /></p>
-<p>Если есть необходимость создать кастомные infoWindow то очень здорово поможет <a href="http://code.google.com/p/gmaps-utility-library-dev/">gmaps-utility-library-dev</a>. А именно их класс <a href="http://gmaps-utility-library-dev.googlecode.com/svn/tags/extinfowindow/1.2/examples/">extinfowindow</a>.</p>
-<p>Простенький пример:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="style-a-google-maps-v2-marker-popup-with-extinfowindow">Style a Google Maps v2 marker popup with ExtInfoWindow</h1>
+<p><img src="gmap_custom_infowindow.png" alt="Custom marker popup on the map" /></p>
+<p>The <a href="http://gmaps-utility-library-dev.googlecode.com/svn/tags/extinfowindow/1.2/examples/">ExtInfoWindow 1.2 example</a> from the <a href="http://code.google.com/p/gmaps-utility-library-dev/">Maps utility library</a> let me pass a style name, <code>ym</code>, and HTML to <code>marker.openExtInfoWindow</code>. When the content changed after opening, the popup needed <code>map.getExtInfoWindow().resize()</code> to recalculate its size.</p>
+<p>Google retired Maps JavaScript API v2. The code preserves the original click handler and stylesheet, which also depended on a separate utility script and image assets.</p>
 <pre><code class="language-html">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Strict//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd&quot;&gt;
 &lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
   &lt;head&gt;
@@ -24,7 +24,7 @@
 
     &lt;script
       type=&quot;text/javascript&quot;
-      src=&quot;http://maps.google.com/maps?file=api&amp;amp;v=2&amp;amp;key=ABQIAAAAjU0EJWnWPMv7oQ-jjS7dYxQGj0PqsCtxKvarsoS-iqLdqZSKfxRdmoPmGl7Y9335WLC36wIGYa6o5Q&quot;
+      src=&quot;http://maps.google.com/maps?file=api&amp;amp;v=2&amp;amp;key=YOUR_API_KEY&quot;
     &gt;&lt;/script&gt;
     &lt;script src=&quot;extinfowindow_packed.js&quot; type=&quot;text/javascript&quot;&gt;&lt;/script&gt;
     &lt;script type=&quot;text/javascript&quot;&gt;
@@ -36,7 +36,7 @@
           map.addControl(new GLargeMapControl())
           map.enableScrollWheelZoom()
 
-          marker = new GMarker(new GLatLng(44, -96))
+          var marker = new GMarker(new GLatLng(44, -96))
 
           GEvent.addListener(marker, 'click', function () {
             marker.openExtInfoWindow(
@@ -59,7 +59,7 @@
   &lt;/body&gt;
 &lt;/html&gt;
 </code></pre>
-<p>И его стили:</p>
+<h2 id="ym.css">ym.css</h2>
 <pre><code class="language-css">#ym {
   width: 300px;
 }

@@ -1,12 +1,8 @@
-# reStructuredText
+# Convert a reStructuredText grid table to HTML from PHP
 
-Классная штука reStructuredText (reST), очень похоже на Markdown но намного более продвинутей, тут и таблицы и другие полезности.
+I tried [reStructuredText](https://docutils.sourceforge.io/docs/user/rst/quickref.html) because I wanted a plain-text table with merged cells and lists. In the grid below, removing part of a vertical border joins columns. Leaving part of a horizontal border open lets a cell continue into the next row.
 
-Спека по разметке:
-
-http://docutils.sourceforge.net/docs/user/rst/quickref.html
-
-Небольшой пример вызова API для преобразования в HTML:
+My PHP test posted the document as the `rst` field to a remote converter. The endpoint used plain HTTP. Treat this as a record of the request format and keep private documents local.
 
 ```php
 <?php
@@ -51,13 +47,7 @@ $output = curl_exec($ch);
 $info = curl_getinfo($ch);
 curl_close($ch);
 
-echo $output;
+if ($output !== false) echo htmlspecialchars($output, ENT_QUOTES, "UTF-8");
 ```
 
-TODO: проверить наличие php либы, а так же либы для перегона html в reST.
-
-Тул для перегона html2rst:
-
-http://svn.berlios.de/svnroot/repos/docutils/trunk/sandbox/xhtml2rest/xhtml2rest.py
-
-Вся либа написана на Python.
+The revised example displays the returned HTML as source. I also found a Python [XHTML-to-reST experiment](http://svn.berlios.de/svnroot/repos/docutils/trunk/sandbox/xhtml2rest/xhtml2rest.py) for the reverse direction. I didn’t verify round-trip conversion or find a confirmed PHP implementation in these notes.

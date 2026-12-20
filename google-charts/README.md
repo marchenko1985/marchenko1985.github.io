@@ -1,10 +1,8 @@
-# Google charts
+# Plot three time series in Google Charts
 
-http://code.google.com/intl/ru-RU/apis/visualization/documentation/gallery.html
+The [chart gallery](https://developers.google.com/chart/interactive/docs/gallery) made it quick to try different views of the same data. Here each row has one date followed by values for IE, Opera and Chrome. JavaScript numbers months from zero, so the sample starts on February 1, 2008.
 
-Визуализация, данных, очень просто и главное быстро. На странице показаны уже готовые к применению примеры.
-
-Простенький пример:
+The original used the Flash-based `AnnotatedTimeLine`. This version keeps the six data points and uses the HTML-based `AnnotationChart` with the range selector, annotations and zoom buttons hidden.
 
 ```html
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
@@ -21,10 +19,10 @@ http://code.google.com/intl/ru-RU/apis/visualization/documentation/gallery.html
         overflow: hidden;
       }
     </style>
-    <script type="text/javascript" src="https://www.google.com/jsapi"></script>
+    <script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
     <script type="text/javascript">
-      google.load('visualization', '1', { packages: ['annotatedtimeline'] })
-      google.setOnLoadCallback(drawChart)
+      google.charts.load('current', { packages: ['annotationchart'] })
+      google.charts.setOnLoadCallback(drawChart)
       function drawChart() {
         var data = new google.visualization.DataTable()
         data.addColumn('date', 'Date')
@@ -41,7 +39,7 @@ http://code.google.com/intl/ru-RU/apis/visualization/documentation/gallery.html
           [new Date(2008, 1, 6), 1, 1, 1]
         ])
 
-        var chart = new google.visualization.AnnotatedTimeLine(document.getElementById('chart_div'))
+        var chart = new google.visualization.AnnotationChart(document.getElementById('chart_div'))
         chart.draw(data, { displayAnnotations: false, displayRangeSelector: false, displayZoomButtons: false })
       }
     </script>
@@ -52,6 +50,4 @@ http://code.google.com/intl/ru-RU/apis/visualization/documentation/gallery.html
 </html>
 ```
 
-И как оно выглядит:
-
-![screenshot](1.png)
+![Original timeline with IE, Opera and Chrome values over six days](1.png)

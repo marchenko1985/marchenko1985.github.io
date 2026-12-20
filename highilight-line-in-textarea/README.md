@@ -1,65 +1,33 @@
-# Highilight line in textarea
+# Highlight the current line in a textarea
 
-Пример подсветки текущей строки в textarea
+Count newlines before the caret, multiply by the line height and subtract `scrollTop`. This gives the vertical position of a one-line background stripe. Turn off wrapping and padding so each logical line occupies exactly one row.
 
 ```html
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
-<html xmlns="http://www.w3.org/1999/xhtml">
-  <head>
-    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-    <title>Untitled Document</title>
-    <script type="text/javascript" src="http://code.jquery.com/jquery-1.4.2.min.js"></script>
-    <!-- http://code.google.com/p/jcaret/ -->
-    <!--<script type="text/javascript" src="/images/wp/jquery.caret.1.02.min.js"></script>-->
-    <script type="text/javascript">
-      $(function () {
-        $('#data').keyup(highlightTextArea).mouseup(highlightTextArea).scroll(highlightTextArea)
-      })
-
-      function highlightTextArea() {
-        var m = $.browser.msie || $.browser.opera ? 2 : 1
-        var count = $('#data').caret().start
-        var lines = $('#data').val().split('\n')
-        for (var i = 0; i < lines.length; i++) {
-          count = count - lines[i].length - m
-          if (count < 0) break
-        }
-
-        var lineHeight = parseInt($('#data').css('line-height'))
-        if (isNaN(lineHeight)) lineHeight = 16
-        var top = i * lineHeight - $('#data').scrollTop()
-        top = '0 ' + parseInt(top) + 'px'
-        $('#data').css('background-position', top)
-      }
-    </script>
-    <style type="text/css">
-      #data {
-        padding: 0;
-        border: 1px solid #999;
-        font: 14px/16px Arial;
-        background: #fff url(z.png) repeat-x 0 0;
-      }
-    </style>
-  </head>
-
-  <body>
-    <textarea name="data" id="data" rows="10" columns="50" wrap="off">
-1. line
-2. line
-3. line
-4. line
-5. line
-6. line
-7. line
-8. line
-9. line
-10. line
-11. line
-12. line
-13. line
-14. line
-15. line</textarea
-    >
-  </body>
-</html>
+<style>
+  #data {
+    padding: 0;
+    font: 14px/16px monospace;
+    background: linear-gradient(#fff2b3, #fff2b3) no-repeat 0 0 / 100% 16px;
+  }
+</style>
+<textarea id="data" rows="3" cols="50" wrap="off" aria-label="Text">First
+Second
+Third
+Fourth</textarea>
+<script>
+  const area = document.getElementById('data')
+  function highlight() {
+    const caret = area.selectionDirection === 'backward'
+      ? area.selectionStart : area.selectionEnd
+    const row = area.value.slice(0, caret).split('\n').length - 1
+    const top = row * parseFloat(getComputedStyle(area).lineHeight) - area.scrollTop
+    area.style.backgroundPosition = '0 ' + top + 'px'
+  }
+  for (const event of ['input', 'keyup', 'mouseup', 'scroll', 'selectionchange']) {
+    area.addEventListener(event, highlight)
+  }
+  highlight()
+</script>
 ```
+
+The original used jQuery 1.4.2, the jCaret plugin and a repeated `z.png`. The plugin and image were missing from the archive. This version reads the selection directly and draws the stripe with CSS. Both the offsets and the text come from the textarea, so no browser-specific newline adjustment is needed.

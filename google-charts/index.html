@@ -3,17 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Google charts · Notes</title>
+  <title>Plot three time series in Google Charts · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/google-charts/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="google-charts">Google charts</h1>
-<p><a href="http://code.google.com/intl/ru-RU/apis/visualization/documentation/gallery.html">http://code.google.com/intl/ru-RU/apis/visualization/documentation/gallery.html</a></p>
-<p>Визуализация, данных, очень просто и главное быстро. На странице показаны уже готовые к применению примеры.</p>
-<p>Простенький пример:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="plot-three-time-series-in-google-charts">Plot three time series in Google Charts</h1>
+<p>The <a href="https://developers.google.com/chart/interactive/docs/gallery">chart gallery</a> made it quick to try different views of the same data. Here each row has one date followed by values for IE, Opera and Chrome. JavaScript numbers months from zero, so the sample starts on February 1, 2008.</p>
+<p>The original used the Flash-based <code>AnnotatedTimeLine</code>. This version keeps the six data points and uses the HTML-based <code>AnnotationChart</code> with the range selector, annotations and zoom buttons hidden.</p>
 <pre><code class="language-html">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
 &lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
   &lt;head&gt;
@@ -28,10 +27,10 @@
         overflow: hidden;
       }
     &lt;/style&gt;
-    &lt;script type=&quot;text/javascript&quot; src=&quot;https://www.google.com/jsapi&quot;&gt;&lt;/script&gt;
+    &lt;script type=&quot;text/javascript&quot; src=&quot;https://www.gstatic.com/charts/loader.js&quot;&gt;&lt;/script&gt;
     &lt;script type=&quot;text/javascript&quot;&gt;
-      google.load('visualization', '1', { packages: ['annotatedtimeline'] })
-      google.setOnLoadCallback(drawChart)
+      google.charts.load('current', { packages: ['annotationchart'] })
+      google.charts.setOnLoadCallback(drawChart)
       function drawChart() {
         var data = new google.visualization.DataTable()
         data.addColumn('date', 'Date')
@@ -48,7 +47,7 @@
           [new Date(2008, 1, 6), 1, 1, 1]
         ])
 
-        var chart = new google.visualization.AnnotatedTimeLine(document.getElementById('chart_div'))
+        var chart = new google.visualization.AnnotationChart(document.getElementById('chart_div'))
         chart.draw(data, { displayAnnotations: false, displayRangeSelector: false, displayZoomButtons: false })
       }
     &lt;/script&gt;
@@ -58,8 +57,7 @@
   &lt;/body&gt;
 &lt;/html&gt;
 </code></pre>
-<p>И как оно выглядит:</p>
-<p><img src="1.png" alt="screenshot" /></p>
+<p><img src="1.png" alt="Original timeline with IE, Opera and Chrome values over six days" /></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

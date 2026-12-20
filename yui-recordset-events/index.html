@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>YUI RecordSet Events · Notes</title>
+  <title>Track dynamic form rows with YUI 2 RecordSet · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/yui-recordset-events/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="yui-recordset-events">YUI RecordSet Events</h1>
-<p>В библиотеке <a href="http://developer.yahoo.com/yui/">YUI</a> есть отличный класс <a href="http://developer.yahoo.com/yui/docs/YAHOO.widget.RecordSet.html">RecordSet</a> который является эдаким декоратором вокруг массива данных.</p>
-<p>Этот класс может очень сильно пригодиться при создании интерактивных веб приложений, у которых имеются формы с неопределенным количеством элементов.Пример использования:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="track-dynamic-form-rows-with-yui-2-recordset">Track dynamic form rows with YUI 2 RecordSet</h1>
+<p>I used <code>YAHOO.widget.RecordSet</code> to wrap an array when I didn’t know how many rows a form would need. This YUI 2.8.0r4 example explicitly creates each event before subscribing and dumps the callback argument so you can see what changed.</p>
+<p>Try deleting the first record and then changing index zero. The update now applies to <code>keyword2</code>. Keep a separate ID if the server needs to identify the row after a deletion.</p>
 <pre><code class="language-html">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
 &lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
   &lt;head&gt;
@@ -66,14 +66,13 @@
   &lt;/head&gt;
   &lt;body&gt;
     &lt;a href=&quot;javascript:void(0)&quot; onclick=&quot;showRecordsInRecordSet()&quot;&gt;show records&lt;/a&gt;&lt;br /&gt;
-    &lt;a href=&quot;javascript:void(0)&quot; onclick=&quot;deleteRecordByIndex(0)&quot;&gt;delete firs record&lt;/a&gt;&lt;br /&gt;
+    &lt;a href=&quot;javascript:void(0)&quot; onclick=&quot;deleteRecordByIndex(0)&quot;&gt;delete first record&lt;/a&gt;&lt;br /&gt;
     &lt;a href=&quot;javascript:void(0)&quot; onclick=&quot;addRecord()&quot;&gt;add record&lt;/a&gt;&lt;br /&gt;
     &lt;a href=&quot;javascript:void(0)&quot; onclick=&quot;changeRecord()&quot;&gt;change record&lt;/a&gt;
   &lt;/body&gt;
 &lt;/html&gt;
 </code></pre>
-<p>Теперь на странице есть <strong>RecordSet</strong> который генерирует события при изменении данных.</p>
-<p>Примечание: Сам по себе <strong>RecordSet</strong> не генерирет собития, поэтому для их использования необходимо вызывать метод регистрации событий <strong>createEvent</strong>.</p>
+<p>The Yahoo CDN references are historical. The <a href="/yui-recordset-events-2/">event reference</a> lists the three mutations separately.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

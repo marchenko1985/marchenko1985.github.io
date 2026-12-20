@@ -1,6 +1,10 @@
-# Sass, Scss, Less, Haml
+# Compare Less, Sass, SCSS and Haml on Windows
 
-## Refactoring with SASS
+Less and Sass compile to CSS. The indented Sass syntax and brace-based SCSS syntax produce the same `.border` rule below. Haml uses indentation to produce HTML instead.
+
+These are Ruby-era examples from 2010. Ruby Sass has since retired. For current Dart Sass, use `@use "sass:math"` and `math.div($margin, 2)` in place of slash division. The Less output below groups equivalent selectors for readability.
+
+## Refactoring with Sass
 
 http://chriseppstein.github.com/blog/2010/05/25/refactor-my-stylesheets-digg-edition/
 
@@ -14,11 +18,11 @@ http://sass-lang.com/tutorial.html
 
 ## Less
 
-In console:
+Original Ruby toolchain
 
 ```bash
 gem install less
-lessc style.less
+lessc style.less > style.css
 ```
 
 `style.less` file content:
@@ -112,7 +116,7 @@ to `test3.html`:
 </div>
 ```
 
-## Scss
+## SCSS
 
 ```bash
 sass C:\Users\mac\Desktop\test.scss:C:\Users\mac\Desktop\test3.css

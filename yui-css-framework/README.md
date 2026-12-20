@@ -1,4 +1,8 @@
-# YUI CSS Framework
+# Apply YUI 3 reset, fonts and base styles in order
+
+Load `reset.css`, `fonts.css` and `base.css` in that order, then add project overrides. Reset removes browser defaults, fonts establishes the type scale and base restores spacing and list markers. Loading reset last would erase much of that work.
+
+The combined source below preserves the YUI 3.1.0 license headers. The HTML fixture uses the three separate files. Compare its headings, lists and table with and without the last stylesheet.
 
 ## CSS
 
@@ -374,7 +378,7 @@ FORM</textarea>
 </html>
 ```
 
-Файлы:
+## Original Yahoo references
 
 http://developer.yahoo.com/yui/examples/base/base-simple_source.html
 

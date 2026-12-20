@@ -1,8 +1,8 @@
-# YUI RecordSet Events
+# Track dynamic form rows with YUI 2 RecordSet
 
-В библиотеке [YUI](http://developer.yahoo.com/yui/) есть отличный класс [RecordSet](http://developer.yahoo.com/yui/docs/YAHOO.widget.RecordSet.html) который является эдаким декоратором вокруг массива данных.
+I used `YAHOO.widget.RecordSet` to wrap an array when I didn’t know how many rows a form would need. This YUI 2.8.0r4 example explicitly creates each event before subscribing and dumps the callback argument so you can see what changed.
 
-Этот класс может очень сильно пригодиться при создании интерактивных веб приложений, у которых имеются формы с неопределенным количеством элементов.Пример использования:
+Try deleting the first record and then changing index zero. The update now applies to `keyword2`. Keep a separate ID if the server needs to identify the row after a deletion.
 
 ```html
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
@@ -58,13 +58,11 @@
   </head>
   <body>
     <a href="javascript:void(0)" onclick="showRecordsInRecordSet()">show records</a><br />
-    <a href="javascript:void(0)" onclick="deleteRecordByIndex(0)">delete firs record</a><br />
+    <a href="javascript:void(0)" onclick="deleteRecordByIndex(0)">delete first record</a><br />
     <a href="javascript:void(0)" onclick="addRecord()">add record</a><br />
     <a href="javascript:void(0)" onclick="changeRecord()">change record</a>
   </body>
 </html>
 ```
 
-Теперь на странице есть **RecordSet** который генерирует события при изменении данных.
-
-Примечание: Сам по себе **RecordSet** не генерирет собития, поэтому для их использования необходимо вызывать метод регистрации событий **createEvent**.
+The Yahoo CDN references are historical. The [event reference](../yui-recordset-events-2/README.md) lists the three mutations separately.

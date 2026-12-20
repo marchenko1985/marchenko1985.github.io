@@ -3,75 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>YUI recordset events · Notes</title>
+  <title>YUI 2 RecordSet event names for single-row changes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/yui-recordset-events-2/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="yui-recordset-events">YUI recordset events</h1>
-<pre><code class="language-html">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
-&lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
-  &lt;head&gt;
-    &lt;meta http-equiv=&quot;Content-Type&quot; content=&quot;text/html; charset=utf-8&quot; /&gt;
-    &lt;script type=&quot;text/javascript&quot; src=&quot;http://yui.yahooapis.com/2.8.0r4/build/yahoo-dom-event/yahoo-dom-event.js&quot;&gt;&lt;/script&gt;
-    &lt;script type=&quot;text/javascript&quot; src=&quot;http://yui.yahooapis.com/2.8.0r4/build/element/element-min.js&quot;&gt;&lt;/script&gt;
-    &lt;script type=&quot;text/javascript&quot; src=&quot;http://yui.yahooapis.com/2.8.0r4/build/datatable/datatable-min.js&quot;&gt;&lt;/script&gt;
-    &lt;script type=&quot;text/javascript&quot;&gt;
-      YAHOO.namespace('example')
-
-      YAHOO.example.Data = [
-        { id: 1, value: 'keyword1' },
-        { id: 2, value: 'keyword2' },
-        { id: 3, value: 'keyword3' },
-        { id: 4, value: 'keyword4' }
-      ]
-
-      YAHOO.example.myRecordSet = new YAHOO.widget.RecordSet(YAHOO.example.Data)
-
-      YAHOO.example.myRecordSet.createEvent('recordDeleteEvent')
-      YAHOO.example.myRecordSet.subscribe('recordDeleteEvent', function (oArgs) {
-        alert('recordDeleteEvent\r\n' + YAHOO.lang.dump(oArgs))
-      })
-
-      YAHOO.example.myRecordSet.createEvent('recordAddEvent')
-      YAHOO.example.myRecordSet.subscribe('recordAddEvent', function (oArgs) {
-        alert('recordAddEvent\r\n' + YAHOO.lang.dump(oArgs))
-      })
-
-      YAHOO.example.myRecordSet.createEvent('recordValueUpdateEvent')
-      YAHOO.example.myRecordSet.subscribe('recordValueUpdateEvent', function (oArgs) {
-        alert('recordValueUpdateEvent\r\n' + YAHOO.lang.dump(oArgs))
-      })
-
-      function showRecordsInRecordSet() {
-        alert(YAHOO.lang.dump(YAHOO.example.myRecordSet.getRecords()))
-      }
-      function deleteRecordByIndex(index) {
-        YAHOO.example.myRecordSet.deleteRecord(index)
-      }
-      function addRecord() {
-        var r = new YAHOO.widget.Record()
-        r.setData('id', 5)
-        r.setData('value', 'hello')
-        YAHOO.example.myRecordSet.addRecord(r)
-      }
-      function changeRecord() {
-        YAHOO.example.myRecordSet.updateRecordValue(0, 'value', 'hello world')
-      }
-    &lt;/script&gt;
-  &lt;/head&gt;
-  &lt;body&gt;
-    &lt;a href=&quot;javascript:void(0)&quot; onclick=&quot;showRecordsInRecordSet()&quot;&gt;show records&lt;/a&gt;&lt;br /&gt;
-    &lt;a href=&quot;javascript:void(0)&quot; onclick=&quot;deleteRecordByIndex(0)&quot;&gt;delete firs record&lt;/a&gt;&lt;br /&gt;
-    &lt;a href=&quot;javascript:void(0)&quot; onclick=&quot;addRecord()&quot;&gt;add record&lt;/a&gt;&lt;br /&gt;
-    &lt;a href=&quot;javascript:void(0)&quot; onclick=&quot;changeRecord()&quot;&gt;change record&lt;/a&gt;
-  &lt;/body&gt;
-&lt;/html&gt;
-</code></pre>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="yui-2-recordset-event-names-for-single-row-changes">YUI 2 RecordSet event names for single-row changes</h1>
+<table>
+<thead>
+<tr>
+<th>RecordSet call</th>
+<th>Event used in the example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>addRecord(record)</code></td>
+<td><code>recordAddEvent</code></td>
+</tr>
+<tr>
+<td><code>deleteRecord(0)</code></td>
+<td><code>recordDeleteEvent</code></td>
+</tr>
+<tr>
+<td><code>updateRecordValue(0, 'value', 'hello world')</code></td>
+<td><code>recordValueUpdateEvent</code></td>
+</tr>
+</tbody>
+</table>
+<p>The original example called <code>createEvent</code> and <code>subscribe</code> on the same RecordSet before making changes. To observe a field edit, make the change through <code>updateRecordValue</code> instead of assigning to the original array.</p>
+<p>See the <a href="/yui-recordset-events/">complete YUI 2.8.0r4 demo</a> for the handlers and test data.</p>
+</article>
   </main>
 </body>
 </html>

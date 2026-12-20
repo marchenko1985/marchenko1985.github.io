@@ -3,75 +3,42 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Highilight line in textarea · Notes</title>
+  <title>Highlight the current line in a textarea · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/highilight-line-in-textarea/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="highilight-line-in-textarea">Highilight line in textarea</h1>
-<p>Пример подсветки текущей строки в textarea</p>
-<pre><code class="language-html">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
-&lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
-  &lt;head&gt;
-    &lt;meta http-equiv=&quot;Content-Type&quot; content=&quot;text/html; charset=utf-8&quot; /&gt;
-    &lt;title&gt;Untitled Document&lt;/title&gt;
-    &lt;script type=&quot;text/javascript&quot; src=&quot;http://code.jquery.com/jquery-1.4.2.min.js&quot;&gt;&lt;/script&gt;
-    &lt;!-- http://code.google.com/p/jcaret/ --&gt;
-    &lt;!--&lt;script type=&quot;text/javascript&quot; src=&quot;/images/wp/jquery.caret.1.02.min.js&quot;&gt;&lt;/script&gt;--&gt;
-    &lt;script type=&quot;text/javascript&quot;&gt;
-      $(function () {
-        $('#data').keyup(highlightTextArea).mouseup(highlightTextArea).scroll(highlightTextArea)
-      })
-
-      function highlightTextArea() {
-        var m = $.browser.msie || $.browser.opera ? 2 : 1
-        var count = $('#data').caret().start
-        var lines = $('#data').val().split('\n')
-        for (var i = 0; i &lt; lines.length; i++) {
-          count = count - lines[i].length - m
-          if (count &lt; 0) break
-        }
-
-        var lineHeight = parseInt($('#data').css('line-height'))
-        if (isNaN(lineHeight)) lineHeight = 16
-        var top = i * lineHeight - $('#data').scrollTop()
-        top = '0 ' + parseInt(top) + 'px'
-        $('#data').css('background-position', top)
-      }
-    &lt;/script&gt;
-    &lt;style type=&quot;text/css&quot;&gt;
-      #data {
-        padding: 0;
-        border: 1px solid #999;
-        font: 14px/16px Arial;
-        background: #fff url(z.png) repeat-x 0 0;
-      }
-    &lt;/style&gt;
-  &lt;/head&gt;
-
-  &lt;body&gt;
-    &lt;textarea name=&quot;data&quot; id=&quot;data&quot; rows=&quot;10&quot; columns=&quot;50&quot; wrap=&quot;off&quot;&gt;
-1. line
-2. line
-3. line
-4. line
-5. line
-6. line
-7. line
-8. line
-9. line
-10. line
-11. line
-12. line
-13. line
-14. line
-15. line&lt;/textarea
-    &gt;
-  &lt;/body&gt;
-&lt;/html&gt;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="highlight-the-current-line-in-a-textarea">Highlight the current line in a textarea</h1>
+<p>Count newlines before the caret, multiply by the line height and subtract <code>scrollTop</code>. This gives the vertical position of a one-line background stripe. Turn off wrapping and padding so each logical line occupies exactly one row.</p>
+<pre><code class="language-html">&lt;style&gt;
+  #data {
+    padding: 0;
+    font: 14px/16px monospace;
+    background: linear-gradient(#fff2b3, #fff2b3) no-repeat 0 0 / 100% 16px;
+  }
+&lt;/style&gt;
+&lt;textarea id=&quot;data&quot; rows=&quot;3&quot; cols=&quot;50&quot; wrap=&quot;off&quot; aria-label=&quot;Text&quot;&gt;First
+Second
+Third
+Fourth&lt;/textarea&gt;
+&lt;script&gt;
+  const area = document.getElementById('data')
+  function highlight() {
+    const caret = area.selectionDirection === 'backward'
+      ? area.selectionStart : area.selectionEnd
+    const row = area.value.slice(0, caret).split('\n').length - 1
+    const top = row * parseFloat(getComputedStyle(area).lineHeight) - area.scrollTop
+    area.style.backgroundPosition = '0 ' + top + 'px'
+  }
+  for (const event of ['input', 'keyup', 'mouseup', 'scroll', 'selectionchange']) {
+    area.addEventListener(event, highlight)
+  }
+  highlight()
+&lt;/script&gt;
 </code></pre>
+<p>The original used jQuery 1.4.2, the jCaret plugin and a repeated <code>z.png</code>. The plugin and image were missing from the archive. This version reads the selection directly and draws the stripe with CSS. Both the offsets and the text come from the textarea, so no browser-specific newline adjustment is needed.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

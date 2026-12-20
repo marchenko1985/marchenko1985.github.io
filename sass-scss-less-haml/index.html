@@ -3,24 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sass, Scss, Less, Haml · Notes</title>
+  <title>Compare Less, Sass, SCSS and Haml on Windows · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/sass-scss-less-haml/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sass-scss-less-haml">Sass, Scss, Less, Haml</h1>
-<h2 id="refactoring-with-sass">Refactoring with SASS</h2>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="compare-less-sass-scss-and-haml-on-windows">Compare Less, Sass, SCSS and Haml on Windows</h1>
+<p>Less and Sass compile to CSS. The indented Sass syntax and brace-based SCSS syntax produce the same <code>.border</code> rule below. Haml uses indentation to produce HTML instead.</p>
+<p>These are Ruby-era examples from 2010. Ruby Sass has since retired. For current Dart Sass, use <code>@use &quot;sass:math&quot;</code> and <code>math.div($margin, 2)</code> in place of slash division. The Less output below groups equivalent selectors for readability.</p>
+<h2 id="refactoring-with-sass">Refactoring with Sass</h2>
 <p><a href="http://chriseppstein.github.com/blog/2010/05/25/refactor-my-stylesheets-digg-edition/">http://chriseppstein.github.com/blog/2010/05/25/refactor-my-stylesheets-digg-edition/</a></p>
 <h2 id="get-ruby">Get Ruby</h2>
 <p>On Windows</p>
 <p><a href="http://rubyinstaller.org/downloads/">http://rubyinstaller.org/downloads/</a></p>
 <p><a href="http://sass-lang.com/tutorial.html">http://sass-lang.com/tutorial.html</a></p>
 <h2 id="less">Less</h2>
-<p>In console:</p>
+<p>Original Ruby toolchain</p>
 <pre><code class="language-bash">gem install less
-lessc style.less
+lessc style.less &gt; style.css
 </code></pre>
 <p><code>style.less</code> file content:</p>
 <pre><code class="language-less">@brand_color: #4d926f;
@@ -89,7 +91,7 @@ $margin: 16px
   &lt;/div&gt;
 &lt;/div&gt;
 </code></pre>
-<h2 id="scss">Scss</h2>
+<h2 id="scss">SCSS</h2>
 <pre><code class="language-bash">sass C:\Users\mac\Desktop\test.scss:C:\Users\mac\Desktop\test3.css
 </code></pre>
 <p>will convert <code>test.scss</code> file:</p>
