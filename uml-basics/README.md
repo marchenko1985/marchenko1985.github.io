@@ -1,12 +1,12 @@
-# UML basics
+# Read UML class relationships through PHP examples
 
-Here is simples ever UML basics
+Look at what one class knows about another, who owns the state and whether their lifetimes are tied together. Passing an object through a constructor alone does not establish ownership. In the last two diagrams, `implements` realizes an interface and `extends` specializes a class.
 
 ## Association
 
 ### Unidirectional
 
-One object store other
+A car holds a reference to its engine. The engine has no reference back to the car.
 
 ![Unidirectional Association](uml_basics/Association/Unidirectional/UML.svg)
 
@@ -23,7 +23,7 @@ class Car {
 
 ### Bidirectional
 
-Both objects know about each other
+A book refers to a person and the person has a collection of books. Updating one reference does not automatically update the other.
 
 ![Bidirectional Association](uml_basics/Association/Bidirectional/UML.svg)
 
@@ -45,7 +45,7 @@ class Person {
 
 ### Composition
 
-Coupling (dependency) - object not only knowing about its dependency but also creates it. Todays trend is Dependency Injection which expects that all that objects will be passed to constructors or methods (Dependency Association)
+Composition means exclusive ownership of a part. Here Slim creates its own container, either immediately or lazily. The design assumes the container belongs to this instance.
 
 ![Composition Association](uml_basics/Association/Composition/UML.svg)
 
@@ -78,7 +78,7 @@ class Slim {
 
 ### Aggregation
 
-Object knows about its children but does not create them, it recieves them through methods and/or constructor
+Aggregation describes parts that can exist independently. The mailer receives a transport whose lifetime can extend beyond that of the mailer.
 
 ![Aggregation Association](uml_basics/Association/Aggregation/UML.svg)
 
@@ -114,7 +114,7 @@ class Swift_Mailer {
 
 ## Dependency
 
-One object uses another, but not store it
+The controller uses a request in one operation without retaining it.
 
 ![Dependency](uml_basics/Dependency/UML.svg)
 

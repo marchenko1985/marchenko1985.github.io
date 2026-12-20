@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Castle Windsor Example · Notes</title>
+  <title>Resolve constructor dependencies with Castle Windsor · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/castle-windsor-example/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="castle-windsor-example">Castle Windsor Example</h1>
-<p>Here is sample code demonstrating usage of Castle Dependency Injection Container in C#</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="resolve-constructor-dependencies-with-castle-windsor">Resolve constructor dependencies with Castle Windsor</h1>
+<p><code>Main</code> needs an <code>ILogger</code> and an <code>INotifier</code>. The installer chooses concrete classes and the container supplies them to the constructor. <code>DoSomething</code> logs “Hello” and sends “World”. The original NuGet Package Manager command was <code>Install-Package Castle.Windsor</code>.</p>
 <pre><code class="language-csharp">public interface ILogger
 {
     void Info(String message);
@@ -78,11 +78,8 @@ class Program
     }
 }
 </code></pre>
-<p>To make this work, do not forget to install castle by typing:</p>
-<pre><code class="language-bash">Install-Package Castle.Windsor
-</code></pre>
-<p>Project site: <a href="http://docs.castleproject.org/Windsor.MainPage.ashx">http://docs.castleproject.org/Windsor.MainPage.ashx</a></p>
-<p>Here is more, you can automatically register all classes, and specify only needed implementations:</p>
+<h2 id="replace-the-installer">Replace the installer</h2>
+<p>In the next version I registered the uppercase logger first, then scanned public classes for matching interfaces. Use this installer instead of the earlier one. Register <code>Main</code> explicitly because it has no matching <code>IMain</code> service.</p>
 <pre><code class="language-csharp">public class UpperCaseConsoleLogger : ILogger
 {
     public void Info(String message)
@@ -95,7 +92,7 @@ public class RepositoriesInstaller : IWindsorInstaller
 {
     public void Install(IWindsorContainer container, IConfigurationStore store)
     {
-        //container.Register(Component.For&lt;Main&gt;());
+        container.Register(Component.For&lt;Main&gt;());
         //container.Register(Component.For&lt;ILogger&gt;().ImplementedBy&lt;ConsoleLogger&gt;());
         //container.Register(Component.For&lt;INotifier&gt;().ImplementedBy&lt;ConsoleNotifier&gt;());
 
@@ -104,6 +101,7 @@ public class RepositoriesInstaller : IWindsorInstaller
     }
 }
 </code></pre>
+<p>When integrating the example, release resolved roots and dispose of the container at shutdown. <a href="https://github.com/castleproject/Windsor">Castle Windsor</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

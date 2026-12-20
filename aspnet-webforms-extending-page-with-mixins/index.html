@@ -3,34 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ASP.NET extending webforms Page with mixins · Notes</title>
+  <title>Share a headline between controls on one ASP.NET Web Forms page · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/aspnet-webforms-extending-page-with-mixins/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="asp.net-extending-webforms-page-with-mixins">ASP.NET extending webforms Page with mixins</h1>
-<p>It seems that here is how mixins are implemented novadays in .Net:</p>
-<pre><code class="language-csharp">using System;
-using System.Web.UI;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="share-a-headline-between-controls-on-one-asp.net-web-forms-page">Share a headline between controls on one ASP.NET Web Forms page</h1>
+<p>I wanted any user control to call <code>Page.SetHeadline</code>. My first extension class stored the string in a static field. That let unrelated requests overwrite each other’s headline.</p>
+<p>Keep only the lookup key static. <code>Page.Items</code> supplies storage scoped to the current page.</p>
+<pre><code class="language-csharp">using System.Web.UI;
 
 public static class HeadlinedPage
 {
-    public static String Headline = String.Empty;
+    private static readonly object HeadlineKey = new object();
 
-    public static String GetHeadline(this Page page)
+    public static string GetHeadline(this Page page)
     {
-        return Headline;
+        return page.Items[HeadlineKey] as string ?? string.Empty;
     }
 
-    public static void SetHeadline(this Page page, String NewHeadline)
+    public static void SetHeadline(this Page page, string value)
     {
-        Headline = NewHeadline;
+        page.Items[HeadlineKey] = value;
     }
 }
 </code></pre>
-<p>From now on you can set headline in any user control of your project.</p>
+<p>Set the value before the page reads it, for example during control loading before the page’s PreRender event. The extension methods add call syntax. They don’t persist state across postbacks.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -1,25 +1,26 @@
-# ASP.NET extending webforms Page with mixins
+# Share a headline between controls on one ASP.NET Web Forms page
 
-It seems that here is how mixins are implemented novadays in .Net:
+I wanted any user control to call `Page.SetHeadline`. My first extension class stored the string in a static field. That let unrelated requests overwrite each other’s headline.
+
+Keep only the lookup key static. `Page.Items` supplies storage scoped to the current page.
 
 ```csharp
-using System;
 using System.Web.UI;
 
 public static class HeadlinedPage
 {
-    public static String Headline = String.Empty;
+    private static readonly object HeadlineKey = new object();
 
-    public static String GetHeadline(this Page page)
+    public static string GetHeadline(this Page page)
     {
-        return Headline;
+        return page.Items[HeadlineKey] as string ?? string.Empty;
     }
 
-    public static void SetHeadline(this Page page, String NewHeadline)
+    public static void SetHeadline(this Page page, string value)
     {
-        Headline = NewHeadline;
+        page.Items[HeadlineKey] = value;
     }
 }
 ```
 
-From now on you can set headline in any user control of your project.
+Set the value before the page reads it, for example during control loading before the page’s PreRender event. The extension methods add call syntax. They don’t persist state across postbacks.

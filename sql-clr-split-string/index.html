@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SQL CLR Safe split string sample · Notes</title>
+  <title>Split comma-separated integers into rows with a SQL CLR function · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/sql-clr-split-string/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sql-clr-safe-split-string-sample">SQL CLR Safe split string sample</h1>
-<p>In Visual Studio create SQL Database Project, add New Item \ SQL CLR C# User Defined Function with follofing code:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="split-comma-separated-integers-into-rows-with-a-sql-clr-function">Split comma-separated integers into rows with a SQL CLR function</h1>
+<p>My SQL Server function skipped invalid tokens and returned no rows for SQL NULL. The first version used <code>SqlInt32.MinValue</code> as a failure marker. That silently discarded the valid value <code>-2147483648</code>. Yielding successful parses directly preserves it and removes the LINQ dependency.</p>
+<p>In a Visual Studio SQL Database Project I used a SQL CLR table-valued function. <code>FillRow</code> maps each boxed integer to the output column.</p>
 <pre><code class="language-csharp">using System;
-using System.Linq; // Requires System.Core to be added to references
 using System.Data.SqlTypes;
 using Microsoft.SqlServer.Server;
 using System.Collections;
@@ -27,10 +27,12 @@ public partial class UserDefinedFunctions
     )]
     public static IEnumerable SafeSplitCommaSeparatedIntegers(SqlString text)
     {
-        int result;
-        return (text.IsNull ? new string[] { } : text.Value.Split(','))
-            .Select(i =&gt; int.TryParse(i.Trim(), out result) ? result : SqlInt32.MinValue.Value)
-            .Where(i =&gt; i != SqlInt32.MinValue.Value).ToArray();
+        if (text.IsNull) yield break;
+        foreach (string part in text.Value.Split(','))
+        {
+            int value;
+            if (int.TryParse(part.Trim(), out value)) yield return value;
+        }
     }
 
     public static void FillRow(Object input, out SqlInt32 output)
@@ -39,19 +41,16 @@ public partial class UserDefinedFunctions
     }
 }
 </code></pre>
-<p><strong>Notice</strong> System.Code should be added to project references for Linq.</p>
-<p>Build and publish solution to database and try it:</p>
 <pre><code class="language-sql">SELECT * FROM [dbo].[SafeSplitCommaSeparatedIntegers](' 1 ,2, 3,a,') WHERE item &gt; 1;
 </code></pre>
-<p>Will return:</p>
-<pre><code>+------+
+<pre><code class="language-text">+------+
 | item |
 +------+
 | 2    |
 | 3    |
 +------+
 </code></pre>
-<p>More info can be found here: <a href="http://msdn.microsoft.com/en-us/library/w2kae45k(v=vs.90).aspx">http://msdn.microsoft.com/en-us/library/w2kae45k(v=vs.90).aspx</a></p>
+<p>The filter removes 1. The letter and trailing empty token fail parsing. SQL does not guarantee row order without <code>ORDER BY</code>. On SQL Server versions with <code>STRING_SPLIT</code>, consider combining it with <code>TRY_CONVERT</code> after removing blank tokens.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

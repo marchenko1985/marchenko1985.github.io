@@ -3,68 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Seed database with Twitter stream · Notes</title>
+  <title>Use a live event stream as a database write workload · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/seed-database-with-twitter-stream/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="seed-database-with-twitter-stream">Seed database with Twitter stream</h1>
-<p>While playing with things like replication, sharding etc there is often need for data producer which will continously write some data to database.</p>
-<p>Twitter has streeam api which will give you 1+ tweets per second with huge amount of data which can be used for many tests.</p>
-<p>Here is short examples:</p>
-<pre><code class="language-csharp">//Program.cs - C# example
-//Tweetinvi package required
-static void Main(string[] args)
-{
-
-
-    TwitterCredentials.SetCredentials(
-        &quot;Access Token&quot;,
-        &quot;Access Token Secret&quot;,
-        &quot;Consumer Key (API Key)&quot;,
-        &quot;Consumer Secret (API Secret)&quot;
-    );
-
-    var stream = Stream.CreateSampleStream();
-
-    stream.TweetReceived += (sender, arg) =&gt;
-    {
-        Console.WriteLine(arg.Tweet.Text); //TODO: write tweet to database
-    };
-
-    stream.StartStream();
-}
-</code></pre>
-<p>and one more:</p>
-<pre><code class="language-php">&lt;?php
-require_once 'vendor/autoload.php';
-
-// themattharris/tmhoauth package required
-
-$twitter = new tmhOAuth([
-    'consumer_key'    =&gt; '',
-    'consumer_secret' =&gt; '',
-    'token'           =&gt; '',
-    'secret'          =&gt; ''
-]);
-
-function streaming_callback($data)
-{
-    $data = json_decode($data, true);
-    print_r($data);
-}
-
-$twitter-&gt;streaming_request(
-    'GET',
-    'https://stream.twitter.com/1.1/statuses/sample.json',
-    [],
-    'streaming_callback'
-);
-</code></pre>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="use-a-live-event-stream-as-a-database-write-workload">Use a live event stream as a database write workload</h1>
+<p>I wanted continuous inserts while experimenting with replication and sharding. In 2014 the Twitter sample stream gave me roughly a tweet per second or more. I tried Tweetinvi in C# and a PHP streaming callback. The C# handler printed tweet text and the PHP callback decoded a JSON record. Neither snippet actually wrote to the database.</p>
+<p>The reusable part is the boundary between the stream and the database. Keep an event ID, arrival timestamp and payload size. Count accepted events separately from committed rows so reconnects, retries and database lag are visible.</p>
+<p>For a repeatable comparison, record timings and replay synthetic payloads with the same size distribution. The old sample stream and client authentication examples are obsolete. Public posts can contain personal data.</p>
+</article>
   </main>
 </body>
 </html>

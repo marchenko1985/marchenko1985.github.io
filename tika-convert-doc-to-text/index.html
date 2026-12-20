@@ -3,20 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Apache Tika converts doc to text · Notes</title>
+  <title>Extract plain text or XHTML from a Word document with Apache Tika · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/tika-convert-doc-to-text/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="apache-tika-converts-doc-to-text">Apache Tika converts doc to text</h1>
-<p><a href="http://tika.apache.org/">http://tika.apache.org/</a> - here is tool site, just download jar file somewhere and ensure that java is installed.</p>
-<p>Now you can convert documents, like this:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="extract-plain-text-or-xhtml-from-a-word-document-with-apache-tika">Extract plain text or XHTML from a Word document with Apache Tika</h1>
+<p>I used <a href="https://tika.apache.org/">Apache Tika</a> with Java to extract text without automating desktop Word. The first invocation writes XHTML. The second drops markup.</p>
 <pre><code class="language-bash">java -jar tika-app-1.4.jar test.doc &gt; test.html
 java -jar tika-app-1.4.jar --text test.doc &gt; test.txt
 </code></pre>
-<p>This tool can convert following formats: html, doc, docx, xml, odf, pdf, epub and others.</p>
+<p>The filename records the 1.4 version I tested. Use a supported release for new files. Tika also handled HTML, DOCX, XML, ODF, PDF and EPUB. An image-only scan needs OCR before it can yield searchable text.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

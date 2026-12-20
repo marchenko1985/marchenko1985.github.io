@@ -3,17 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>RequireJS how to require modules on the fly · Notes</title>
+  <title>Load RequireJS modules on first input or click · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/requirejs/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="requirejs-how-to-require-modules-on-the-fly">RequireJS how to require modules on the fly</h1>
-<p>Short note about RequireJS.</p>
-<p>We have simple form which have one text field with auto suggest and button.</p>
-<p>Usually to make this work we have to include all scripts into page, but what if user never wants to use this form. RequireJS makes it possible to require needed scripts on the fly.</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="load-requirejs-modules-on-first-input-or-click">Load RequireJS modules on first input or click</h1>
+<p>I wanted an unused form to cost as little as possible. <code>data-main</code> loads the entry script. After <code>domReady!</code>, typing requests <code>modules/suggest</code> and its AJAX dependency. Clicking requests <code>modules/greeting</code>. RequireJS caches the module, but each input event still runs its callback.</p>
+<p>The files below show the load boundaries. Inspect the network log before and after typing. If the first request is slow, several callbacks can be waiting for the same module.</p>
 <p><strong>index.html</strong></p>
 <pre><code class="language-html">&lt;!DOCTYPE html&gt;
 &lt;html lang=&quot;en&quot;&gt;
@@ -50,20 +49,18 @@
   })
 })
 </code></pre>
-<p>Notice how we require modules only when we need them.</p>
-<p>So when user inputs something we require suggest module (this happens only once), when user clicks on button we require another module.</p>
-<p><strong>js/mobules/suggest.js</strong></p>
+<p><strong>js/modules/suggest.js</strong></p>
 <pre><code class="language-js">define(['modules/ajax'], function (ajax) {
   return {
     byTerm: function (term) {
-      ajax.getJSON('http://example.com?temr=' + term, function (response) {
+      ajax.getJSON('/suggest?term=' + encodeURIComponent(term), function (response) {
         console.log(response)
       })
     }
   }
 })
 </code></pre>
-<p>Here is suggest module realization, notice that for it to work we need ajax module which is loaded dynamically.</p>
+<p>The AJAX module is a stub. It logs the URL without making a request.</p>
 <p><strong>js/modules/ajax.js</strong></p>
 <pre><code class="language-js">define(function () {
   return {
@@ -83,7 +80,7 @@
   }
 })
 </code></pre>
-<p>Greeting module is really simple and do nothing here.</p>
+<p>The button handler only asks for the greeting module on click.</p>
 <h2 id="bundling-and-minifying">Bundling and minifying</h2>
 <pre><code class="language-bash">r.js.cmd -o build.js
 </code></pre>

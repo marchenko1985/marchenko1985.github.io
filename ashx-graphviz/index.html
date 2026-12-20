@@ -3,17 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ASHX to create graphs via graphviz · Notes</title>
+  <title>Render a SQL hierarchy as a Graphviz PNG in an ASP.NET handler · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ashx-graphviz/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ashx-to-create-graphs-via-graphviz">ASHX to create graphs via graphviz</h1>
-<p><a href="http://www.graphviz.org/">http://www.graphviz.org/</a> - tools to draw graphs from text.</p>
-<p>Here is sample file <code>test.dot</code>:</p>
-<pre><code>digraph G {
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="render-a-sql-hierarchy-as-a-graphviz-png-in-an-asp.net-handler">Render a SQL hierarchy as a Graphviz PNG in an ASP.NET handler</h1>
+<p>My <code>.ashx</code> handler took an ID and called <code>spTagMaster_Structure</code>. The first result set described nodes (<code>ID</code>, <code>Name</code>) and the second described edges (<code>ParentID</code>, <code>ChildID</code>). To check the graph independently of ASP.NET, save this as <code>test.dot</code>.</p>
+<pre><code class="language-text">digraph G {
 	&quot;A&quot;-&gt;&quot;B&quot;
 	&quot;C&quot;-&gt;&quot;A&quot;
 	&quot;D&quot;-&gt;&quot;C&quot;
@@ -21,155 +20,10 @@
 	&quot;F&quot;-&gt;&quot;D&quot;
 }
 </code></pre>
-<p>Now you can run:</p>
-<pre><code class="language-bash">dot test.dot -Tpng &gt; test.png
+<pre><code class="language-bash">dot -Tpng test.dot -o test.png
 </code></pre>
-<p>To generate png image from it.</p>
-<p>Here is sample code to do it in ashx:</p>
-<pre><code class="language-csharp">&lt;%@ WebHandler Language=&quot;C#&quot; Class=&quot;dot&quot; %&gt;
-
-using System;
-using System.Web;
-using System.Data;
-using System.Data.SqlClient;
-using System.Collections.Generic;
-using System.IO;
-using System.Diagnostics;
-using System.Runtime.Serialization.Diagnostics;
-using System.Drawing;
-using System.Drawing.Imaging;
-
-public class dot : IHttpHandler
-{
-	public void ProcessRequest(HttpContext context)
-	{
-		context.Response.ContentType = &quot;image/png&quot;;
-
-		try
-		{
-			if (String.IsNullOrEmpty(context.Request.Params[&quot;ID&quot;])) throw new Exception(&quot;ID is required&quot;);
-
-			context.Response.BinaryWrite(Dot2Png(DataSet2Dot(GetData(int.Parse(context.Request.Params[&quot;ID&quot;])))));
-		}
-		catch (Exception ex)
-		{
-			context.Response.BinaryWrite(GenerateMessage(ex.Message));
-		}
-	}
-
-	protected byte[] GenerateMessage(string message)
-	{
-		Bitmap objBmpImage = new Bitmap(1, 1);
-		int intWidth = 0;
-		int intHeight = 0;
-		Font objFont = new Font(&quot;Arial&quot;, 13, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Pixel);
-		Graphics objGraphics = Graphics.FromImage(objBmpImage);
-		intWidth = (int)objGraphics.MeasureString(message, objFont).Width;
-		intHeight = (int)objGraphics.MeasureString(message, objFont).Height;
-		objBmpImage = new Bitmap(objBmpImage, new Size(intWidth, intHeight));
-		objGraphics = Graphics.FromImage(objBmpImage);
-		objGraphics.Clear(Color.White);
-		objGraphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-		objGraphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
-		objGraphics.DrawString(message, objFont, new SolidBrush(Color.FromArgb(102, 102, 102)), 0, 0);
-		objGraphics.Flush();
-
-		MemoryStream mem = new MemoryStream();
-		objBmpImage.Save(mem, ImageFormat.Png);
-
-		return mem.ToArray();
-	}
-
-	protected byte[] Dot2Png(string dot)
-	{
-		string file = Path.GetTempFileName();
-		string png = Path.GetTempFileName();
-		string command = @&quot;&quot;&quot;C:\Program Files (x86)\Graphviz2.36\bin\dot.exe&quot;&quot; &quot; + file + &quot; -Tpng &gt; &quot; + png;
-
-		File.WriteAllText(file, dot);
-
-		System.Diagnostics.ProcessStartInfo procStartInfo = new System.Diagnostics.ProcessStartInfo(&quot;cmd&quot;, &quot;/c &quot; + command);
-		procStartInfo.RedirectStandardOutput = true;
-		procStartInfo.UseShellExecute = false;
-		procStartInfo.CreateNoWindow = true;
-		System.Diagnostics.Process proc = new System.Diagnostics.Process();
-		proc.StartInfo = procStartInfo;
-		proc.Start();
-		string result = proc.StandardOutput.ReadToEnd();
-
-		byte[] bytes = File.ReadAllBytes(png);
-
-		File.Delete(png);
-		File.Delete(file);
-
-		return bytes;
-	}
-
-	protected string DataSet2Dot(DataSet ds)
-	{
-		List&lt;string&gt; items = new List&lt;string&gt;();
-
-		foreach (DataRow edge in ds.Tables[1].Rows)
-		{
-			string ParentName = &quot;&quot;;
-			string ChildName = &quot;&quot;;
-
-			foreach (DataRow node in ds.Tables[0].Rows)
-			{
-				if (node[&quot;ID&quot;].ToString() == edge[&quot;ParentID&quot;].ToString())
-				{
-					ParentName = node[&quot;Name&quot;].ToString();
-				}
-				else if (node[&quot;ID&quot;].ToString() == edge[&quot;ChildID&quot;].ToString())
-				{
-					ChildName = node[&quot;Name&quot;].ToString();
-				}
-			}
-
-			items.Add(string.Format(&quot;\t\&quot;{0}\&quot;-&gt;\&quot;{1}\&quot;&quot;, ParentName, ChildName));
-		}
-
-		return string.Format($&quot;digraph G { { {0} {1} {0} } } {0}&quot;, Environment.NewLine, string.Join(Environment.NewLine, items.ToArray()));
-	}
-
-	/// &lt;summary&gt;
-	/// Retrieve dataset with two tables.
-	///
-	/// Table[0] (ID, Name)
-	/// Table[1] (ParentID, ChildID)
-	/// &lt;/summary&gt;
-	/// &lt;param name=&quot;ID&quot;&gt;&lt;/param&gt;
-	/// &lt;returns&gt;&lt;/returns&gt;
-	protected DataSet GetData(int ID)
-	{
-		DataSet ds = new DataSet();
-		using (var conn = new SqlConnection(System.Configuration.ConfigurationManager.ConnectionStrings[&quot;RabotaUA&quot;].ToString()))
-		using (
-			var command = new SqlCommand(&quot;spTagMaster_Structure&quot;, conn)
-			{
-				CommandType = CommandType.StoredProcedure
-			})
-		{
-			conn.Open();
-			command.Parameters.Add(new SqlParameter(&quot;@ID&quot;, ID));
-			SqlDataAdapter da = new SqlDataAdapter();
-			da.SelectCommand = command;
-			da.Fill(ds);
-			conn.Close();
-		}
-		return ds;
-	}
-
-	public bool IsReusable
-	{
-		get
-		{
-			return false;
-		}
-	}
-}
-</code></pre>
-<p>This code expects to retrieve two tables from <code>spTagMaster_Structure</code> stored procedure, one of which should have ID, Name columns and second - ParentID, ChildID.</p>
+<p>Both D and E point to C. My original converter scanned every node for each edge and used names as node identifiers. That merges distinct records with the same label and loses isolated nodes. Emit one declaration per numeric ID with an escaped display label, then connect IDs directly.</p>
+<p>I ran Graphviz 2.36 from the handler and returned the resulting bytes as <code>image/png</code>. Use a fixed executable path, private per-request files, a timeout and a checked exit code. The <code>-o</code> flag avoids a shell redirection. See <a href="/ashx-png-handle-exception/">returning a PNG on failure</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

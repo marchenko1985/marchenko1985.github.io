@@ -1,63 +1,23 @@
-# PNG ASHX handle Exceptions
+# Return a PNG placeholder when an ASP.NET image handler fails
 
-Suppose that we have some ashx that responses with png images.
-
-Here is way to handle exceptions:
+The page requested an image, so a normal HTML error page left a broken image. I used a small bitmap to show a message in the same space. Buffer the image before writing the response so a partial PNG cannot precede the fallback.
 
 ```csharp
-<%@ WebHandler Language="C#" Class="example" %>
-
-using System;
-using System.Web;
-using System.Drawing;
-using System.Drawing.Imaging;
-using System.IO;
-
-public class example : IHttpHandler {
-
-	public void ProcessRequest (HttpContext context) {
-		context.Response.ContentType = "image/png";
-
-		try
-		{
-			if (String.IsNullOrEmpty(context.Request.Params["ID"])) throw new Exception("ID is required");
-
-			// your image generation code here...
-		}
-		catch (Exception ex)
-		{
-			context.Response.BinaryWrite(GenerateMessage(ex.Message));
-		}
-	}
-
-	public bool IsReusable {
-		get {
-			return false;
-		}
-	}
-
-	protected byte[] GenerateMessage(string message)
-	{
-		Bitmap objBmpImage = new Bitmap(1, 1);
-		int intWidth = 0;
-		int intHeight = 0;
-		Font objFont = new Font("Arial", 13, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Pixel);
-		Graphics objGraphics = Graphics.FromImage(objBmpImage);
-		intWidth = (int)objGraphics.MeasureString(message, objFont).Width;
-		intHeight = (int)objGraphics.MeasureString(message, objFont).Height;
-		objBmpImage = new Bitmap(objBmpImage, new Size(intWidth, intHeight));
-		objGraphics = Graphics.FromImage(objBmpImage);
-		objGraphics.Clear(Color.White);
-		objGraphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-		objGraphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
-		objGraphics.DrawString(message, objFont, new SolidBrush(Color.FromArgb(102, 102, 102)), 0, 0);
-		objGraphics.Flush();
-
-		MemoryStream mem = new MemoryStream();
-		objBmpImage.Save(mem, ImageFormat.Png);
-
-		return mem.ToArray();
-	}
-
+static byte[] Placeholder()
+{
+    using (var image = new System.Drawing.Bitmap(200, 32))
+    using (var graphics = System.Drawing.Graphics.FromImage(image))
+    using (var stream = new System.IO.MemoryStream())
+    {
+        graphics.Clear(System.Drawing.Color.White);
+        graphics.DrawString("Image unavailable", System.Drawing.SystemFonts.DefaultFont,
+                            System.Drawing.Brushes.Gray, 4, 4);
+        image.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+        return stream.ToArray();
+    }
 }
 ```
+
+In the handler, log the exception privately. Set `Response.ContentType` to `image/png` and call `Response.BinaryWrite(Placeholder())` for the fallback. Disable caching of temporary failures. My original handler drew `ex.Message` directly, which could reveal internal details.
+
+This was a Windows .NET Framework experiment. A prebuilt image avoids depending on System.Drawing in a server error path.

@@ -3,183 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>IIS Html Minify Module · Notes</title>
+  <title>What broke when I stripped whitespace in an IIS response filter · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/iis-html-minify/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="iis-html-minify-module">IIS Html Minify Module</h1>
-<p>Unfortunatelly there is not built in IIS functionality to minify HTML output, which is recommended by Google Page Speed Insights.</p>
-<p><a href="https://developers.google.com/speed/docs/insights/MinifyResources">https://developers.google.com/speed/docs/insights/MinifyResources</a></p>
-<p>There is a way to modify output in module, called &quot;Filters&quot;, also there is many examples where Regex used to minify output, but it can be too hard for server on huge amount of clients online.</p>
-<p>So, here is simplified implementtion without regex and any other complex data:</p>
-<pre><code class="language-csharp">public override void Write(byte[] buffer, int offset, int count)
-{
-    char symbol;
-    bool betweenTags = false;
-
-    for (long i = 0; i &lt; buffer.Length; i++)
-    {
-        symbol = Convert.ToChar(buffer[i]);
-
-        if (symbol == '&gt;')
-        {
-            betweenTags = true;
-            responseStream.WriteByte(buffer[i]);
-            continue;
-        }
-
-        if (betweenTags &amp;&amp; Char.IsWhiteSpace(symbol)) continue;
-
-        if (i &gt; 1 &amp;&amp; betweenTags &amp;&amp; (Convert.ToChar(buffer[i - 1]) == ' ')) responseStream.WriteByte(buffer[i - 1]);
-
-        responseStream.WriteByte(buffer[i]);
-
-        betweenTags = false;
-    }
-}
-</code></pre>
-<p>The idea is as simple as possible, we are going to skip white space symbols between tags.</p>
-<p>And here if full code:</p>
-<pre><code class="language-csharp">using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using System.Web;
-
-public class HtmlMinifierModule : IHttpModule
-{
-    public void Dispose()
-    {
-    }
-
-    public void Init(HttpApplication context)
-    {
-        context.ReleaseRequestState += new EventHandler(InstallHtmlMinifierFilter);
-    }
-
-    private void InstallHtmlMinifierFilter(object sender, EventArgs e)
-    {
-        if (HttpContext.Current.Response.ContentType != &quot;text/html&quot;) return;
-
-        HttpContext.Current.Response.Filter = new HtmlMinifierFilter(HttpContext.Current.Response.Filter);
-    }
-}
-
-public class HtmlMinifierFilter : Stream
-{
-    #region Stream
-
-    private Stream responseStream;
-    private long position;
-
-    public HtmlMinifierFilter(Stream inputStream)
-    {
-        responseStream = inputStream;
-    }
-
-    public override bool CanRead
-    {
-        get
-        {
-            return true;
-        }
-    }
-
-    public override bool CanSeek
-    {
-        get
-        {
-            return true;
-        }
-    }
-
-    public override bool CanWrite
-    {
-        get
-        {
-            return true;
-        }
-    }
-
-    public override void Flush()
-    {
-        responseStream.Flush();
-    }
-
-    public override long Length
-    {
-        get
-        {
-            return 0;
-        }
-    }
-
-    public override long Position
-    {
-        get
-        {
-            return position;
-        }
-        set
-        {
-            position = value;
-        }
-    }
-
-    public override int Read(byte[] buffer, int offset, int count)
-    {
-        return responseStream.Read(buffer, offset, count);
-    }
-
-    public override long Seek(long offset, SeekOrigin origin)
-    {
-        return responseStream.Seek(offset, origin);
-    }
-
-    public override void SetLength(long length)
-    {
-        responseStream.SetLength(length);
-    }
-
-    #endregion Stream
-
-    public override void Write(byte[] buffer, int offset, int count)
-    {
-        char symbol;
-        bool betweenTags = true;
-
-        for (long i = 0; i &lt; buffer.Length; i++)
-        {
-            symbol = Convert.ToChar(buffer[i]);
-
-            if (symbol == '&gt;')
-            {
-                betweenTags = true;
-                responseStream.WriteByte(buffer[i]);
-                continue;
-            }
-
-            if (betweenTags &amp;&amp; Char.IsWhiteSpace(symbol)) continue;
-
-            if (i &gt; 1 &amp;&amp; betweenTags &amp;&amp; (Convert.ToChar(buffer[i - 1]) == ' ')) responseStream.WriteByte(buffer[i - 1]);
-
-            responseStream.WriteByte(buffer[i]);
-
-            betweenTags = false;
-        }
-    }
-}
-</code></pre>
-<p>Module tested on servers with 2k users online, it absolutelly does not affect CPU, but also does not always give Google Page Speed Insights what it wants.</p>
-<p>On different pages there is up to 20% savings on page size.</p>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="what-broke-when-i-stripped-whitespace-in-an-iis-response-filter">What broke when I stripped whitespace in an IIS response filter</h1>
+<p>I attached a <code>Stream</code> wrapper to <code>Response.Filter</code> for <code>text/html</code>. The <a href="HtmlMinifierModule.cs">original module</a> scanned bytes after <code>&gt;</code> and suppressed whitespace before the next tag. I saw up to 20% smaller HTML on some pages. At roughly 2,000 users online I noticed no CPU change, but I did not measure CPU overhead or compressed transfer size separately.</p>
+<p>Two small cases explain why I wouldn’t reuse that loop unchanged.</p>
+<ul>
+<li><code>&lt;span&gt;one&lt;/span&gt; &lt;span&gt;two&lt;/span&gt;</code> needs the space. Removing it joins the words. Preformatted text and scripts introduce more exceptions.</li>
+<li><code>Write(buffer, offset, count)</code> receives a slice. Iterating over the entire buffer can emit unrelated bytes. Also, a tag and the following space may arrive in separate calls.</li>
+</ul>
+<p>Test rendered text and bytes after compression before adopting HTML minification. My PageSpeed Insights result did not always improve.</p>
+</article>
   </main>
 </body>
 </html>

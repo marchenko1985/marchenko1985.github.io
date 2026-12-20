@@ -3,67 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>grunt-webfont on windows · Notes</title>
+  <title>Build a Grunt icon font from Windows using a Linux Vagrant guest · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/grunt-webfont-windows/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="grunt-webfont-on-windows">grunt-webfont on windows</h1>
-<p>Unfortunatelly all modern ways to create icon fonts are not forking under windows, but they can still be used.</p>
-<p>Here is tricky way: we will use virtual machine with linux to run tools, the good thing is that this virtual machine is provisioned so can be up and running very fast, also you do not need to install 100500 of programs to your operating system.</p>
-<p>Requirements: Virtualbox, Vagrant</p>
-<p><strong>Vagrantfile</strong></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="build-a-grunt-icon-font-from-windows-using-a-linux-vagrant-guest">Build a Grunt icon font from Windows using a Linux Vagrant guest</h1>
+<p>I kept the SVG sources on Windows and ran the Linux font tools against the shared <code>/vagrant</code> folder. The guest needed Node, FontForge and ttfautohint. With ttfautohint 0.9.7 I hit <code>malloc(): memory corruption</code>. I built tag <code>v1.1</code> for this experiment.</p>
+<h2 id="vagrantfile">Vagrantfile</h2>
 <pre><code class="language-ruby">Vagrant.configure(&quot;2&quot;) do |config|
     config.vm.box = &quot;ubuntu/trusty64&quot;
     config.vm.provision :shell, path: &quot;Provision.sh&quot;
 end
 </code></pre>
-<p><strong>Provision.sh</strong></p>
-<pre><code class="language-bash">#!/usr/bin/env bash
-
-# Use closest mirrors available
-sudo mv /etc/apt/sources.list /etc/apt/sources.list.bak
-echo &quot;deb mirror://mirrors.ubuntu.com/mirrors.txt trusty main restricted universe multiverse&quot; | sudo tee --append /etc/apt/sources.list
-echo &quot;deb mirror://mirrors.ubuntu.com/mirrors.txt trusty-updates main restricted universe multiverse&quot; | sudo tee --append /etc/apt/sources.list
-echo &quot;deb mirror://mirrors.ubuntu.com/mirrors.txt trusty-backports main restricted universe multiverse&quot; | sudo tee --append /etc/apt/sources.list
-echo &quot;deb mirror://mirrors.ubuntu.com/mirrors.txt trusty-security main restricted universe multiverse&quot; | sudo tee --append /etc/apt/sources.list
-
-# Node JS
-sudo add-apt-repository -y ppa:chris-lea/node.js
-sudo apt-get update
-sudo apt-get install -y nodejs fontforge
-
-# ttfautohint - there is trouble with 0.9.7
-# *** Error in `ttfautohint': malloc(): memory corruption: 0x000000000153de20 ***
-# so we need to install new one from sources instead of packages
-sudo apt-get install -y autoconf automake bison flex git libtool perl build-essential libharfbuzz-dev pkg-config libfreetype6-dev libfreetype6
-
-git clone git://repo.or.cz/ttfautohint.git
-cd ttfautohint
-git checkout v1.1
-./bootstrap
-./configure --with-qt=no --with-doc=no
-make
-sudo make install
-cd ..
-rm -rfv ttfautohint/
-sudo ln -s /usr/local/bin/ttfautohint /usr/bin/
-
-
-sudo npm install --global grunt-cli
-
-ln -s /vagrant/package.json /home/vagrant/
-ln -s /vagrant/Gruntfile.js /home/vagrant/
-
-cd /home/vagrant
-
-npm install
-grunt
-</code></pre>
-<p>This two files will create and provision virtual machine and install all required software on it.</p>
-<p><strong>package.json</strong></p>
+<p>The Vagrantfile references a provisioning script. The original package repositories and build steps belonged to the 2014 guest. Install the tools separately if revisiting the configuration.</p>
+<h2 id="package.json">package.json</h2>
 <pre><code class="language-json">{
   &quot;name&quot;: &quot;iconfont&quot;,
   &quot;version&quot;: &quot;1.0.0&quot;,
@@ -74,7 +30,7 @@ grunt
   }
 }
 </code></pre>
-<p><strong>Gruntfile.js</strong></p>
+<h2 id="gruntfile.js">Gruntfile.js</h2>
 <pre><code class="language-js">module.exports = function (grunt) {
   grunt.initConfig({
     webfont: {
@@ -85,7 +41,7 @@ grunt
           font: 'ri',
           syntax: 'bootstrap',
           //stylesheet: 'scss',
-          relativeFontPath: '//css.rabota.com.ua/icons',
+          relativeFontPath: '/icons',
           htmlDemoTemplate: '/vagrant/template.html',
           templateOptions: {
             classPrefix: 'ri_',
@@ -101,7 +57,8 @@ grunt
   grunt.registerTask('default', ['webfont'])
 }
 </code></pre>
-<p><strong>template.html</strong></p>
+<p>The <code>icons</code> target reads <code>svg/*.svg</code> and writes the font and styles under <code>icons</code>. I used <code>ri_</code> as the class prefix and pointed the stylesheet at the served icon directory. Check the font URL from the browser, since <code>/vagrant</code> is only the guest path.</p>
+<h2 id="template.html">template.html</h2>
 <pre><code class="language-html">&lt;!DOCTYPE html&gt;
 &lt;html&gt;
   &lt;head&gt;
@@ -136,7 +93,6 @@ grunt
   &lt;/body&gt;
 &lt;/html&gt;
 </code></pre>
-<p>This last one is optional, if you want something cleaner than default one.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

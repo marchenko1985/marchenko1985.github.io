@@ -3,72 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PNG ASHX handle Exceptions · Notes</title>
+  <title>Return a PNG placeholder when an ASP.NET image handler fails · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ashx-png-handle-exception/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="png-ashx-handle-exceptions">PNG ASHX handle Exceptions</h1>
-<p>Suppose that we have some ashx that responses with png images.</p>
-<p>Here is way to handle exceptions:</p>
-<pre><code class="language-csharp">&lt;%@ WebHandler Language=&quot;C#&quot; Class=&quot;example&quot; %&gt;
-
-using System;
-using System.Web;
-using System.Drawing;
-using System.Drawing.Imaging;
-using System.IO;
-
-public class example : IHttpHandler {
-
-	public void ProcessRequest (HttpContext context) {
-		context.Response.ContentType = &quot;image/png&quot;;
-
-		try
-		{
-			if (String.IsNullOrEmpty(context.Request.Params[&quot;ID&quot;])) throw new Exception(&quot;ID is required&quot;);
-
-			// your image generation code here...
-		}
-		catch (Exception ex)
-		{
-			context.Response.BinaryWrite(GenerateMessage(ex.Message));
-		}
-	}
-
-	public bool IsReusable {
-		get {
-			return false;
-		}
-	}
-
-	protected byte[] GenerateMessage(string message)
-	{
-		Bitmap objBmpImage = new Bitmap(1, 1);
-		int intWidth = 0;
-		int intHeight = 0;
-		Font objFont = new Font(&quot;Arial&quot;, 13, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Pixel);
-		Graphics objGraphics = Graphics.FromImage(objBmpImage);
-		intWidth = (int)objGraphics.MeasureString(message, objFont).Width;
-		intHeight = (int)objGraphics.MeasureString(message, objFont).Height;
-		objBmpImage = new Bitmap(objBmpImage, new Size(intWidth, intHeight));
-		objGraphics = Graphics.FromImage(objBmpImage);
-		objGraphics.Clear(Color.White);
-		objGraphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-		objGraphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
-		objGraphics.DrawString(message, objFont, new SolidBrush(Color.FromArgb(102, 102, 102)), 0, 0);
-		objGraphics.Flush();
-
-		MemoryStream mem = new MemoryStream();
-		objBmpImage.Save(mem, ImageFormat.Png);
-
-		return mem.ToArray();
-	}
-
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="return-a-png-placeholder-when-an-asp.net-image-handler-fails">Return a PNG placeholder when an ASP.NET image handler fails</h1>
+<p>The page requested an image, so a normal HTML error page left a broken image. I used a small bitmap to show a message in the same space. Buffer the image before writing the response so a partial PNG cannot precede the fallback.</p>
+<pre><code class="language-csharp">static byte[] Placeholder()
+{
+    using (var image = new System.Drawing.Bitmap(200, 32))
+    using (var graphics = System.Drawing.Graphics.FromImage(image))
+    using (var stream = new System.IO.MemoryStream())
+    {
+        graphics.Clear(System.Drawing.Color.White);
+        graphics.DrawString(&quot;Image unavailable&quot;, System.Drawing.SystemFonts.DefaultFont,
+                            System.Drawing.Brushes.Gray, 4, 4);
+        image.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+        return stream.ToArray();
+    }
 }
 </code></pre>
+<p>In the handler, log the exception privately. Set <code>Response.ContentType</code> to <code>image/png</code> and call <code>Response.BinaryWrite(Placeholder())</code> for the fallback. Disable caching of temporary failures. My original handler drew <code>ex.Message</code> directly, which could reveal internal details.</p>
+<p>This was a Windows .NET Framework experiment. A prebuilt image avoids depending on System.Drawing in a server error path.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

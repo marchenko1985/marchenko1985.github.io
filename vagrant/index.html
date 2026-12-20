@@ -3,16 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Vagrant · Notes</title>
+  <title>Define one or several VirtualBox guests in a Vagrantfile · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/vagrant/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="vagrant">Vagrant</h1>
-<p><a href="https://www.virtualbox.org/">virtualbox</a> and <a href="http://www.vagrantup.com/">vagrant</a> should be installed first.</p>
-<p>Vagrant file example:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="define-one-or-several-virtualbox-guests-in-a-vagrantfile">Define one or several VirtualBox guests in a Vagrantfile</h1>
+<p>I used <a href="https://developer.hashicorp.com/vagrant">Vagrant</a> to give each guest a hostname, private IP and shared project directory. With the VirtualBox provider on Windows, <code>dmode</code> and <code>fmode</code> set different directory and file permissions inside the guest. My original modes were very permissive. Choose narrower ones for shared systems.</p>
+<p>These 2014 examples record the old boxes and download locations. Substitute trusted, supported images before running them.</p>
+<h2 id="one-ubuntu-guest">One Ubuntu guest</h2>
 <pre><code class="language-ruby">Vagrant.configure(&quot;2&quot;) do |config|
 	config.vm.define &quot;ubuntu&quot; do |machine|
 		machine.vm.box = &quot;precise32&quot;
@@ -27,7 +28,7 @@
 	end
 end
 </code></pre>
-<p>Vagrant file example for multiple machines:</p>
+<h2 id="generate-guests-from-a-table">Generate guests from a table</h2>
 <pre><code class="language-ruby">hosts = {
 		&quot;ubuntu&quot; =&gt; {
 		&quot;box&quot; =&gt; &quot;precise64&quot;,
@@ -64,11 +65,7 @@ Vagrant.configure(&quot;2&quot;) do |config|
 	end
 end
 </code></pre>
-<p>On Windows <code>mount_options</code> can be used for <code>synced_folder</code> to have something other that 777 for all files.</p>
-<p><strong>Basic commands:</strong></p>
-<p><code>vagrant up</code> - will create and run defined virtual machines <code>vagrant destroy</code> - will delete them <code>vagrant reload</code> - reload machines to apply new config options</p>
-<p><code>vagrant halt</code>, <code>vagrant suspend</code> and <code>vagrant resume</code> - can be used for free host machine resources while you do not need you virtual machines.</p>
-<p>Usually passwords for <em>root</em> and <em>vagrant</em> users are <strong>vagrant</strong></p>
+<p>Use <code>vagrant up</code> to create or start guests and <code>vagrant reload</code> after changing VM settings. Specify a machine name to target one guest. <code>halt</code> shuts it down, <code>suspend</code> saves state and <code>resume</code> restores it. <code>destroy</code> removes the guest and its local disk.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -1,16 +1,15 @@
-# MySQL import MaxMind World Cities CSV
+# Import the MaxMind World Cities CSV into MySQL without losing accents or nulls
 
-MaxMind has open source/free database of world cities
+The historical World Cities file was over 140 MB. My import hit three separate issues.
 
-https://www.maxmind.com/en/worldcities
+- `ERROR 1366 ... Incorrect string value: '\xE0s' for column 'AccentCity'` came from the source encoding. `CHARACTER SET latin1` matched this file.
+- `ERROR 1406 ... Data too long` came from reading the header as data. Skip the first line.
+- A blank population means unknown. Read it into a variable and convert an empty string to SQL `NULL`.
 
-It is 140+ Mb CSV file containing 3+ M cities
-
-Here is script to import maxmind worldcities into MySQL:
+Use a fresh schema and an input location readable by the MySQL server and allowed by `secure_file_priv`.
 
 ```sql
 -- import.sql
-DROP TABLE IF EXISTS Cities;
 CREATE TABLE Cities (
     Country VARCHAR(2),
     City VARCHAR(100),
@@ -21,7 +20,7 @@ CREATE TABLE Cities (
     Longitude FLOAT
 );
 
-LOAD DATA INFILE 'C:\\Users\\Alexandr\\Desktop\\worldcitiespop.txt' INTO TABLE Cities
+LOAD DATA INFILE '/var/lib/mysql-files/worldcitiespop.txt' INTO TABLE Cities
     CHARACTER SET latin1
     FIELDS TERMINATED BY ',' ENCLOSED BY '' LINES TERMINATED BY '\n'
     IGNORE 1 LINES
@@ -33,71 +32,19 @@ Longitude = @Longitude
 ;
 ```
 
-`CHARACTER SET latin1` is needed otherwise you will get `ERROR 1366 (HY000) at line 12: Incorrect string value: '\xE0s' for column 'AccentCity' at row 1`
+## Results from that file
 
-`IGNORE 1 LINES` is needed to escape headers row, otherwise you will get `ERROR 1406 (22001) at line 12: Data too long for column 'Country' at row 1`
+| Count | Rows |
+|---|---:|
+| Cities | 3,173,958 |
+| Distinct countries | 234 |
+| Distinct country and city pairs | 2,611,446 |
+| Rows with a population | 47,980 |
 
-All after `IGNORE 1 LINES` is added just for `Population = CASE WHEN @Population = '' THEN NULL ELSE @Population END` otherwise you will get `ERROR 1366 (HY000) at line 12: Incorrect integer value: '' for column 'Population' at row 1`
+The Ukraine rows for `Kiev` and `Kyiv` both had region 12 and coordinates 50.4333, 30.5167. Only the first recorded a population (2,514,227). Spelling alone was a poor location identifier.
 
-And to import it run:
-
-```bash
-mysql -u root -proot -e "CREATE DATABASE maxmind";
-mysql -u root -proot maxmind < import.sql
-```
-
-Here is some numbers:
+I used a named MySQL login path to avoid passwords on the command line.
 
 ```bash
-C:\>mysql --login-path=local maxmind -e "SELECT COUNT(*) AS Cities FROM Cities"
-+---------+
-| Cities  |
-+---------+
-| 3173958 |
-+---------+
-
-C:\>mysql --login-path=local maxmind -e "SELECT COUNT(*) AS Countries FROM (SELECT DISTINCT Country FROM Cities) AS q"
-+-----------+
-| Countries |
-+-----------+
-|       234 |
-+-----------+
-
-C:\>mysql --login-path=local maxmind -e "SELECT COUNT(*) AS Uniq FROM (SELECT DISTINCT Country, City FROM Cities) AS q"
-+---------+
-| Uniq    |
-+---------+
-| 2611446 |
-+---------+
-
-C:\>mysql --login-path=local maxmind -e "SELECT COUNT(*) AS Population FROM Cities WHERE Population IS NOT NULL"
-+------------+
-| Population |
-+------------+
-|      47980 |
-+------------+
-
-C:\>mysql --login-path=local maxmind -e "SELECT * FROM Cities WHERE Country = 'ua' AND City IN ('Kiev', 'Kyiv')"\G
-*************************** 1. row ***************************
-    Country: ua
-        City: kiev
-AccentCity: Kiev
-    Region: 12
-Population: 2514227
-    Latitude: 50.4333
-    Longitude: 30.5167
-*************************** 2. row ***************************
-    Country: ua
-        City: kyiv
-AccentCity: Kyiv
-    Region: 12
-Population: NULL
-    Latitude: 50.4333
-    Longitude: 30.5167
-```
-
-PS: To avoid "Warning: Using a password on the command line interface can be insecure." run:
-
-```bash
-mysql_config_editor set --login-path=local --host=localhost --user=root -p
+mysql --login-path=local maxmind < import.sql
 ```

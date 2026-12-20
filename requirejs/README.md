@@ -1,10 +1,8 @@
-# RequireJS how to require modules on the fly
+# Load RequireJS modules on first input or click
 
-Short note about RequireJS.
+I wanted an unused form to cost as little as possible. `data-main` loads the entry script. After `domReady!`, typing requests `modules/suggest` and its AJAX dependency. Clicking requests `modules/greeting`. RequireJS caches the module, but each input event still runs its callback.
 
-We have simple form which have one text field with auto suggest and button.
-
-Usually to make this work we have to include all scripts into page, but what if user never wants to use this form. RequireJS makes it possible to require needed scripts on the fly.
+The files below show the load boundaries. Inspect the network log before and after typing. If the first request is slow, several callbacks can be waiting for the same module.
 
 **index.html**
 
@@ -48,17 +46,13 @@ require(['domReady!'], function (document) {
 })
 ```
 
-Notice how we require modules only when we need them.
-
-So when user inputs something we require suggest module (this happens only once), when user clicks on button we require another module.
-
-**js/mobules/suggest.js**
+**js/modules/suggest.js**
 
 ```js
 define(['modules/ajax'], function (ajax) {
   return {
     byTerm: function (term) {
-      ajax.getJSON('http://example.com?temr=' + term, function (response) {
+      ajax.getJSON('/suggest?term=' + encodeURIComponent(term), function (response) {
         console.log(response)
       })
     }
@@ -66,7 +60,7 @@ define(['modules/ajax'], function (ajax) {
 })
 ```
 
-Here is suggest module realization, notice that for it to work we need ajax module which is loaded dynamically.
+The AJAX module is a stub. It logs the URL without making a request.
 
 **js/modules/ajax.js**
 
@@ -93,7 +87,7 @@ define(function () {
 })
 ```
 
-Greeting module is really simple and do nothing here.
+The button handler only asks for the greeting module on click.
 
 ## Bundling and minifying
 

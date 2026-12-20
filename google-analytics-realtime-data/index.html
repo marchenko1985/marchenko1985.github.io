@@ -3,47 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Google Analytics RealTime Data · Notes</title>
+  <title>Read the active visitor count from Universal Analytics in PHP · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/google-analytics-realtime-data/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="google-analytics-realtime-data">Google Analytics RealTime Data</h1>
-<p>Task is to monitor google analytics realtime active visitors counter</p>
-<p><a href="https://developers.google.com/api-client-library/php/">https://developers.google.com/api-client-library/php/</a> - php client library</p>
-<p><a href="https://packagist.org/packages/google/apiclient">https://packagist.org/packages/google/apiclient</a> - packagist</p>
-<p><a href="http://ga-dev-tools.appspot.com/explorer/">http://ga-dev-tools.appspot.com/explorer/</a> - query builder</p>
-<p><a href="https://developers.google.com/apis-explorer/#p/analytics/v3/analytics.data.realtime.get">https://developers.google.com/apis-explorer/#p/analytics/v3/analytics.data.realtime.get</a> - realtime analytics query builder</p>
-<p><a href="https://developers.google.com/analytics/devguides/reporting/realtime/dimsmets/">https://developers.google.com/analytics/devguides/reporting/realtime/dimsmets/</a> - realtime metrics and dimensions</p>
-<p><a href="https://console.developers.google.com/project">https://console.developers.google.com/project</a> - developers console, you need create project here and turn on analytics API. After that you will be able to create your <strong>Service Account</strong> and get your certificate file. Also <strong>do not forget</strong> to add given service account email address to your analytics account, otherwise you will not have access.</p>
-<p>And here is working example:</p>
-<pre><code class="language-php">&lt;?php
-require_once 'vendor/autoload.php';
-
-$client = new Google_Client();
-$client-&gt;setApplicationName('RabotaUA'); // your project name on google developers console
-
-$client-&gt;setAssertionCredentials(
-    new Google_Auth_AssertionCredentials(
-        '********************************************@developer.gserviceaccount.com', // email you added to GA
-        ['https://www.googleapis.com/auth/analytics.readonly'],
-        file_get_contents(__DIR__ . '/****************************************-privatekey.p12') // keyfile you downloaded
-        ));
-
-$client-&gt;setClientId('********************************************.apps.googleusercontent.com'); // client id from API console
-$client-&gt;setAccessType('offline_access'); // this may be unnecessary?
-
-$service = new Google_Service_Analytics($client);
-
-$results = $service-&gt;data_realtime-&gt;get('ga:*******', 'rt:activeVisitors', ['fields' =&gt; 'rows']);
-
-$activeVisitors = $results-&gt;rows[0][0];
-
-echo $activeVisitors . PHP_EOL; // 2356
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="read-the-active-visitor-count-from-universal-analytics-in-php">Read the active visitor count from Universal Analytics in PHP</h1>
+<p>I wanted one number for a live monitor. The old Analytics v3 Real Time Reporting API returned the metric in the first column of the first row. My sample returned <code>2356</code>.</p>
+<p>The service account needed read access to the Analytics view in addition to the API being enabled in Google’s developer console. After configuring the <a href="https://packagist.org/packages/google/apiclient">Google PHP client</a> with the read-only Analytics scope, the query was</p>
+<pre><code class="language-php">$results = $service-&gt;data_realtime-&gt;get(
+    'ga:VIEW_ID', 'rt:activeVisitors', ['fields' =&gt; 'rows']
+);
+if (isset($results-&gt;rows[0][0])) {
+    echo (int) $results-&gt;rows[0][0], PHP_EOL;
+}
 </code></pre>
-<p>'ga:<strong>***</strong>' - can be found under Administrator\View settings (3d column)</p>
+<p>An absent row and an API error need separate handling from a measured zero. Universal Analytics has retired. For GA4, use <a href="https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/runRealtimeReport">runRealtimeReport</a> with the property ID and <code>activeUsers</code>. The two counters have different definitions.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,104 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Knockout activable control · Notes</title>
+  <title>Close a Knockout control when the user clicks outside it · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/knockout-activable-control/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="knockout-activable-control">Knockout activable control</h1>
-<p>I need some kind of &quot;activable&quot; control. When I click on trigger node, it must receive &quot;active&quot; class, so its children become visible. But on click on elements outside my control - it should become inactive.</p>
-<p>Here is full example:</p>
-<pre><code class="language-html">&lt;!DOCTYPE html&gt;
-&lt;html lang=&quot;en&quot;&gt;
-  &lt;head&gt;
-    &lt;meta charset=&quot;UTF-8&quot; /&gt;
-    &lt;title&gt;Activable Example&lt;/title&gt;
-    &lt;style&gt;
-      .activable {
-        display: none;
-      }
-
-      .active &gt; p {
-        color: red;
-      }
-
-      .active &gt; .activable {
-        display: block;
-      }
-    &lt;/style&gt;
-  &lt;/head&gt;
-  &lt;body&gt;
-    &lt;div data-bind=&quot;activable&quot;&gt;
-      &lt;p&gt;First&lt;/p&gt;
-      &lt;div class=&quot;activable&quot;&gt;
-        Lorem ipsum dolor sit amet, consectetur adipisicing elit. Praesentium, a, ipsum iste labore libero reprehenderit illo et
-        consequuntur quaerat dolorem alias ea adipisci dignissimos accusantium illum at architecto eius officia?
-
-        &lt;div data-bind=&quot;activable&quot;&gt;
-          &lt;p&gt;Third&lt;/p&gt;
-          &lt;div class=&quot;activable&quot;&gt;
-            Lorem ipsum dolor sit amet, consectetur adipisicing elit. Praesentium, a, ipsum iste labore libero reprehenderit illo et
-            consequuntur quaerat dolorem alias ea adipisci dignissimos accusantium illum at architecto eius officia?
-          &lt;/div&gt;
-        &lt;/div&gt;
-      &lt;/div&gt;
-    &lt;/div&gt;
-    &lt;div data-bind=&quot;activable: 'active'&quot;&gt;
-      &lt;p&gt;Second&lt;/p&gt;
-      &lt;div class=&quot;activable&quot;&gt;
-        Lorem ipsum dolor sit amet, consectetur adipisicing elit. Praesentium, a, ipsum iste labore libero reprehenderit illo et
-        consequuntur quaerat dolorem alias ea adipisci dignissimos accusantium illum at architecto eius officia?
-      &lt;/div&gt;
-    &lt;/div&gt;
-
-    &lt;script src=&quot;http://cdnjs.cloudflare.com/ajax/libs/knockout/3.1.0/knockout-min.js&quot;&gt;&lt;/script&gt;
-    &lt;script&gt;
-      ko.bindingHandlers.activable = {
-        init: function (element, valueAccessor, allBindings, viewModel, bindingContext) {
-          var activeCls = valueAccessor() || 'active'
-
-          function isDescendant(parent, child) {
-            var node = child.parentNode
-            while (node != null) {
-              if (node == parent) {
-                return true
-              }
-              node = node.parentNode
-            }
-            return false
-          }
-
-          function activate(e) {
-            ko.utils.toggleDomNodeCssClass(element, activeCls, true)
-          }
-
-          function deactivate(e) {
-            if (!isDescendant(element, e.target || e.srcElement)) {
-              e.stopPropagation()
-              ko.utils.toggleDomNodeCssClass(element, activeCls, false)
-            }
-          }
-
-          ko.utils.registerEventHandler(element, 'click', activate)
-          ko.utils.registerEventHandler(element, 'touchend', activate)
-          ko.utils.registerEventHandler(document, 'click', deactivate)
-          ko.utils.registerEventHandler(document, 'touchend', deactivate)
-        },
-        update: function (element, valueAccessor, allBindings, viewModel, bindingContext) {}
-      }
-    &lt;/script&gt;
-    &lt;script&gt;
-      function Model() {
-        var self = this
-      }
-      ko.applyBindings(new Model())
-    &lt;/script&gt;
-  &lt;/body&gt;
-&lt;/html&gt;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="close-a-knockout-control-when-the-user-clicks-outside-it">Close a Knockout control when the user clicks outside it</h1>
+<p>My <a href="activable.html.txt">original binding</a> applied an active class on click or touch and used a document listener to remove it. The ancestor walk started at <code>target.parentNode</code>, so clicking the trigger itself could immediately close it. <code>contains</code> includes the element itself.</p>
+<p>This reduced binding also unregisters the document handler when Knockout removes the node.</p>
+<pre><code class="language-js">ko.bindingHandlers.activable = {
+  init(element, valueAccessor) {
+    const name = ko.unwrap(valueAccessor()) || 'active'
+    function clicked(event) {
+      element.classList.toggle(name, element.contains(event.target))
+    }
+    document.addEventListener('click', clicked)
+    ko.utils.domNodeDisposal.addDisposeCallback(element, () =&gt; {
+      document.removeEventListener('click', clicked)
+    })
+  }
+}
 </code></pre>
+<p>Try clicking the trigger, a nested child and then a sibling. Only the last click should close the control. This relies on clicks reaching the document.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

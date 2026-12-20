@@ -3,16 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CSS Only Dialog · Notes</title>
+  <title>Show and hide a CSS dialog with the URL fragment · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/css-dialog/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="css-only-dialog">CSS Only Dialog</h1>
-<p>There is <code>:target</code> selector in CSS that is applied to element with same id as url hash.</p>
-<p>Here is simple example:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="show-and-hide-a-css-dialog-with-the-url-fragment">Show and hide a CSS dialog with the URL fragment</h1>
+<p>The <code>:target</code> selector applies to the element whose ID matches the URL fragment. Opening the example with <code>#title</code> changes the text from red to green.</p>
 <pre><code class="language-html">&lt;!DOCTYPE html&gt;
 &lt;title&gt;Target Example&lt;/title&gt;
 &lt;style&gt;
@@ -26,8 +25,7 @@
 
 &lt;h1 id=&quot;title&quot;&gt;Hello World&lt;/h1&gt;
 </code></pre>
-<p>If you open this page in browser you will see red text, but if you open page with <code>#title</code> hash, text will be green.</p>
-<p>So, the idea here is very simple, we will have dialog on page with <code>display: none</code> and <code>id=&quot;example&quot;</code> and link that will point page to <code>example</code> hash.</p>
+<p>A link to <code>#example</code> can therefore reveal a hidden panel. Changing the fragment again hides it. Back and Forward replay those changes and the browser may scroll to the target.</p>
 <pre><code class="language-html">&lt;!DOCTYPE html&gt;
 &lt;html lang=&quot;en&quot;&gt;
   &lt;head&gt;
@@ -143,10 +141,7 @@
   &lt;/body&gt;
 &lt;/html&gt;
 </code></pre>
-<p>What you should be aware of:</p>
-<p>Dialog should be at center of screen - otherwise screen will be &quot;jumping&quot;.</p>
-<p>Backward/Forward buttons in browser will show/hide dialog again and again - so you should remember about this while developing you app, this is strong and weak part of this technique.</p>
-<p><code>:target</code> selector not working in IE8</p>
+<p>This 2014 trick did not work in IE8. It only changes visibility. For a modal dialog, handle keyboard dismissal, focus placement and restoration, and prevent interaction with the background. Native <code>dialog.showModal()</code> provides much of that behavior.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

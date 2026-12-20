@@ -1,8 +1,12 @@
-# PHP Stemming with PHP Morphy
+# Find Russian and English base forms with phpMorphy
 
-Here is short note how [phpmorphy](http://phpmorphy.sourceforge.net/) can be used in composer based projects to get base worm of word (en, ru)
+I needed dictionary normalization on shared PHP hosting. [phpMorphy](https://phpmorphy.sourceforge.net/) 0.3.7 worked without a separate search server. The code still needs the dictionary files and PHP’s multibyte string extension.
 
-**composer.json**
+My wrapper uppercases input, chooses a dictionary and returns the first base form in lowercase. `Киеве` became `киев` and `Cities` became `city`. Unknown words return `null`. Ambiguous inputs can have several valid forms.
+
+## Historical Composer configuration
+
+The Russian archive was UTF-8 and the English one Windows-1250. The English test only exercised ASCII. Check the encodings before extending this to other languages.
 
 ```json
 {
@@ -54,7 +58,7 @@ Here is short note how [phpmorphy](http://phpmorphy.sourceforge.net/) can be use
 }
 ```
 
-**play.php**
+## play.php
 
 ```php
 <?php
@@ -120,7 +124,7 @@ class Morphy
         */
     private function isRussian($word)
     {
-        return preg_match('/[А-Я]/u', $word) ? true : false;
+        return preg_match('/[А-ЯЁ]/u', $word) ? true : false;
     }
 }
 
@@ -130,8 +134,4 @@ echo $morphy->base('Киеве'); // киев
 echo $morphy->base('Cities'); // city
 ```
 
-Pretty of php morphy that there is no external dependencies, and it can be executed even on shared hostings.
-
-For more complex projects probably ElasticSearch will be better solution, it can not only stem but also tokenize text and do many more.
-
-Also there is NLTK project in python which can do all this.
+I added `Ё` to the routing test. It lies outside `А-Я`. The original Russian archive is the `nojo` variant, so check how its entries normalize that letter. Compare [Python morphology](../../../2013/01/pymorphy/README.md).

@@ -1,8 +1,10 @@
-# Vagrant
+# Define one or several VirtualBox guests in a Vagrantfile
 
-[virtualbox](https://www.virtualbox.org/) and [vagrant](http://www.vagrantup.com/) should be installed first.
+I used [Vagrant](https://developer.hashicorp.com/vagrant) to give each guest a hostname, private IP and shared project directory. With the VirtualBox provider on Windows, `dmode` and `fmode` set different directory and file permissions inside the guest. My original modes were very permissive. Choose narrower ones for shared systems.
 
-Vagrant file example:
+These 2014 examples record the old boxes and download locations. Substitute trusted, supported images before running them.
+
+## One Ubuntu guest
 
 ```ruby
 Vagrant.configure("2") do |config|
@@ -20,7 +22,7 @@ Vagrant.configure("2") do |config|
 end
 ```
 
-Vagrant file example for multiple machines:
+## Generate guests from a table
 
 ```ruby
 hosts = {
@@ -60,12 +62,4 @@ Vagrant.configure("2") do |config|
 end
 ```
 
-On Windows `mount_options` can be used for `synced_folder` to have something other that 777 for all files.
-
-**Basic commands:**
-
-`vagrant up` - will create and run defined virtual machines `vagrant destroy` - will delete them `vagrant reload` - reload machines to apply new config options
-
-`vagrant halt`, `vagrant suspend` and `vagrant resume` - can be used for free host machine resources while you do not need you virtual machines.
-
-Usually passwords for _root_ and _vagrant_ users are **vagrant**
+Use `vagrant up` to create or start guests and `vagrant reload` after changing VM settings. Specify a machine name to target one guest. `halt` shuts it down, `suspend` saves state and `resume` restores it. `destroy` removes the guest and its local disk.

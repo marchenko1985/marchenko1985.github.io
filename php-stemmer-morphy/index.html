@@ -3,16 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PHP Stemming with PHP Morphy · Notes</title>
+  <title>Find Russian and English base forms with phpMorphy · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/php-stemmer-morphy/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="php-stemming-with-php-morphy">PHP Stemming with PHP Morphy</h1>
-<p>Here is short note how <a href="http://phpmorphy.sourceforge.net/">phpmorphy</a> can be used in composer based projects to get base worm of word (en, ru)</p>
-<p><strong>composer.json</strong></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="find-russian-and-english-base-forms-with-phpmorphy">Find Russian and English base forms with phpMorphy</h1>
+<p>I needed dictionary normalization on shared PHP hosting. <a href="https://phpmorphy.sourceforge.net/">phpMorphy</a> 0.3.7 worked without a separate search server. The code still needs the dictionary files and PHP’s multibyte string extension.</p>
+<p>My wrapper uppercases input, chooses a dictionary and returns the first base form in lowercase. <code>Киеве</code> became <code>киев</code> and <code>Cities</code> became <code>city</code>. Unknown words return <code>null</code>. Ambiguous inputs can have several valid forms.</p>
+<h2 id="historical-composer-configuration">Historical Composer configuration</h2>
+<p>The Russian archive was UTF-8 and the English one Windows-1250. The English test only exercised ASCII. Check the encodings before extending this to other languages.</p>
 <pre><code class="language-json">{
   &quot;repositories&quot;: [
     {
@@ -61,7 +63,7 @@
   }
 }
 </code></pre>
-<p><strong>play.php</strong></p>
+<h2 id="play.php">play.php</h2>
 <pre><code class="language-php">&lt;?php
 require_once 'vendor/autoload.php';
 
@@ -125,7 +127,7 @@ class Morphy
         */
     private function isRussian($word)
     {
-        return preg_match('/[А-Я]/u', $word) ? true : false;
+        return preg_match('/[А-ЯЁ]/u', $word) ? true : false;
     }
 }
 
@@ -134,9 +136,7 @@ $morphy = new Morphy();
 echo $morphy-&gt;base('Киеве'); // киев
 echo $morphy-&gt;base('Cities'); // city
 </code></pre>
-<p>Pretty of php morphy that there is no external dependencies, and it can be executed even on shared hostings.</p>
-<p>For more complex projects probably ElasticSearch will be better solution, it can not only stem but also tokenize text and do many more.</p>
-<p>Also there is NLTK project in python which can do all this.</p>
+<p>I added <code>Ё</code> to the routing test. It lies outside <code>А-Я</code>. The original Russian archive is the <code>nojo</code> variant, so check how its entries normalize that letter. Compare <a href="/pymorphy/">Python morphology</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -1,10 +1,11 @@
-# SQL CLR Safe split string sample
+# Split comma-separated integers into rows with a SQL CLR function
 
-In Visual Studio create SQL Database Project, add New Item \ SQL CLR C# User Defined Function with follofing code:
+My SQL Server function skipped invalid tokens and returned no rows for SQL NULL. The first version used `SqlInt32.MinValue` as a failure marker. That silently discarded the valid value `-2147483648`. Yielding successful parses directly preserves it and removes the LINQ dependency.
+
+In a Visual Studio SQL Database Project I used a SQL CLR table-valued function. `FillRow` maps each boxed integer to the output column.
 
 ```csharp
 using System;
-using System.Linq; // Requires System.Core to be added to references
 using System.Data.SqlTypes;
 using Microsoft.SqlServer.Server;
 using System.Collections;
@@ -18,10 +19,12 @@ public partial class UserDefinedFunctions
     )]
     public static IEnumerable SafeSplitCommaSeparatedIntegers(SqlString text)
     {
-        int result;
-        return (text.IsNull ? new string[] { } : text.Value.Split(','))
-            .Select(i => int.TryParse(i.Trim(), out result) ? result : SqlInt32.MinValue.Value)
-            .Where(i => i != SqlInt32.MinValue.Value).ToArray();
+        if (text.IsNull) yield break;
+        foreach (string part in text.Value.Split(','))
+        {
+            int value;
+            if (int.TryParse(part.Trim(), out value)) yield return value;
+        }
     }
 
     public static void FillRow(Object input, out SqlInt32 output)
@@ -31,17 +34,11 @@ public partial class UserDefinedFunctions
 }
 ```
 
-**Notice** System.Code should be added to project references for Linq.
-
-Build and publish solution to database and try it:
-
 ```sql
 SELECT * FROM [dbo].[SafeSplitCommaSeparatedIntegers](' 1 ,2, 3,a,') WHERE item > 1;
 ```
 
-Will return:
-
-```
+```text
 +------+
 | item |
 +------+
@@ -50,4 +47,4 @@ Will return:
 +------+
 ```
 
-More info can be found here: http://msdn.microsoft.com/en-us/library/w2kae45k(v=vs.90).aspx
+The filter removes 1. The letter and trailing empty token fail parsing. SQL does not guarantee row order without `ORDER BY`. On SQL Server versions with `STRING_SPLIT`, consider combining it with `TRY_CONVERT` after removing blank tokens.

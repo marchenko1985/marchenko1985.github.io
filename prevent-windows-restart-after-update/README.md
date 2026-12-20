@@ -1,13 +1,7 @@
-# Prevent Windows restart after updates
+# Defer automatic restarts for logged-in users after scheduled Windows updates
 
-Navigate to:
+On my 2014 Windows installation I opened `gpedit.msc` and navigated to **Computer Configuration → Administrative Templates → Windows Components → Windows Update**.
 
-Windows \ Run \ gpedit.msc \ Local Computer Policy \ Administrative Templates \ Windows Components \ Windows Update
+I enabled **No auto-restart with logged on users for scheduled automatic updates installations**. The separate **Re-prompt for restart with scheduled installations** setting let me postpone the reminder by up to 1,440 minutes.
 
-You should enable `No auto-restart with logged on users for scheduled automatic updates installations` and optionally enable `Re-prompt for restart with scheduled installations` with maximum value `1440`
-
-For policies to take effect you may run `gpupdate /force`
-
-To check is policy applied you may run `rsop.msc`
-
-If restart prompt still opens you should restart Windows Update service or restart your machine.
+I used `gpupdate /force` to refresh policy and `rsop.msc` to check the resulting settings. These policies applied to scheduled installations with a user logged in. They did not remove the need to restart. Check the active update policy and schedule a reboot on managed machines.

@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PHP SQLite · Notes</title>
+  <title>Compare Doctrine DBAL, PDO and SQLite3 with one in-memory PHP query · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/php-sqlite/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="php-sqlite">PHP SQLite</h1>
-<p>Short note to memorize how to access sqlite databases from php</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="compare-doctrine-dbal-pdo-and-sqlite3-with-one-in-memory-php-query">Compare Doctrine DBAL, PDO and SQLite3 with one in-memory PHP query</h1>
+<p>Each example creates a fresh in-memory database, inserts one user and filters on <code>age &gt; 10</code>. Expect <code>Alexandr Marchenko (29)</code>. SQLite concatenates the name with <code>||</code>. Keep the same connection through the whole test or the in-memory table disappears.</p>
+<p>The DBAL version uses the older statement API. In the PDO example the option key is <code>PDO::ATTR_ERRMODE</code>. The earlier snippet accidentally used the exception mode itself as the key. With SQLite3, <code>execute</code> returns the result object that supplies <code>fetchArray</code>.</p>
 <h2 id="dbal">DBAL</h2>
 <pre><code class="language-php">&lt;?php
 use Doctrine\DBAL\Configuration;
@@ -25,7 +26,6 @@ $connection = DriverManager::getConnection([
     'memory' =&gt; true
 ], new Configuration());
 
-$connection-&gt;exec('DROP TABLE IF EXISTS users');
 
 $connection-&gt;exec(&quot;CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -46,10 +46,9 @@ while($user = $stmt-&gt;fetch(PDO::FETCH_ASSOC)) {
 </code></pre>
 <h2 id="pdo">PDO</h2>
 <pre><code class="language-php">&lt;?php
-$connection = new PDO('sqlite::memory:', null, null, [PDO::ERRMODE_EXCEPTION =&gt; true]);
-//$connection = new PDO('sqlite:database.sqlite3', null, null, [PDO::ERRMODE_EXCEPTION =&gt; true]);
+$connection = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE =&gt; PDO::ERRMODE_EXCEPTION]);
+//$connection = new PDO('sqlite:database.sqlite3', null, null, [PDO::ATTR_ERRMODE =&gt; PDO::ERRMODE_EXCEPTION]);
 
-$connection-&gt;exec(&quot;DROP TABLE IF EXISTS users&quot;);
 
 $connection-&gt;exec(&quot;CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -74,7 +73,6 @@ while($user = $stmt-&gt;fetch(PDO::FETCH_ASSOC)) {
 $connection = new SQLite3(':memory:');
 //$connection = new SQLite3('database.sqlite3');
 
-$connection-&gt;exec(&quot;DROP TABLE IF EXISTS users&quot;);
 
 $connection-&gt;exec(&quot;CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

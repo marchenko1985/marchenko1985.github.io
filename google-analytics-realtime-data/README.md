@@ -1,45 +1,16 @@
-# Google Analytics RealTime Data
+# Read the active visitor count from Universal Analytics in PHP
 
-Task is to monitor google analytics realtime active visitors counter
+I wanted one number for a live monitor. The old Analytics v3 Real Time Reporting API returned the metric in the first column of the first row. My sample returned `2356`.
 
-https://developers.google.com/api-client-library/php/ - php client library
-
-https://packagist.org/packages/google/apiclient - packagist
-
-http://ga-dev-tools.appspot.com/explorer/ - query builder
-
-https://developers.google.com/apis-explorer/#p/analytics/v3/analytics.data.realtime.get - realtime analytics query builder
-
-https://developers.google.com/analytics/devguides/reporting/realtime/dimsmets/ - realtime metrics and dimensions
-
-https://console.developers.google.com/project - developers console, you need create project here and turn on analytics API. After that you will be able to create your **Service Account** and get your certificate file. Also **do not forget** to add given service account email address to your analytics account, otherwise you will not have access.
-
-And here is working example:
+The service account needed read access to the Analytics view in addition to the API being enabled in Google’s developer console. After configuring the [Google PHP client](https://packagist.org/packages/google/apiclient) with the read-only Analytics scope, the query was
 
 ```php
-<?php
-require_once 'vendor/autoload.php';
-
-$client = new Google_Client();
-$client->setApplicationName('RabotaUA'); // your project name on google developers console
-
-$client->setAssertionCredentials(
-    new Google_Auth_AssertionCredentials(
-        '********************************************@developer.gserviceaccount.com', // email you added to GA
-        ['https://www.googleapis.com/auth/analytics.readonly'],
-        file_get_contents(__DIR__ . '/****************************************-privatekey.p12') // keyfile you downloaded
-        ));
-
-$client->setClientId('********************************************.apps.googleusercontent.com'); // client id from API console
-$client->setAccessType('offline_access'); // this may be unnecessary?
-
-$service = new Google_Service_Analytics($client);
-
-$results = $service->data_realtime->get('ga:*******', 'rt:activeVisitors', ['fields' => 'rows']);
-
-$activeVisitors = $results->rows[0][0];
-
-echo $activeVisitors . PHP_EOL; // 2356
+$results = $service->data_realtime->get(
+    'ga:VIEW_ID', 'rt:activeVisitors', ['fields' => 'rows']
+);
+if (isset($results->rows[0][0])) {
+    echo (int) $results->rows[0][0], PHP_EOL;
+}
 ```
 
-'ga:**\*\*\***' - can be found under Administrator\View settings (3d column)
+An absent row and an API error need separate handling from a measured zero. Universal Analytics has retired. For GA4, use [runRealtimeReport](https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/runRealtimeReport) with the property ID and `activeUsers`. The two counters have different definitions.

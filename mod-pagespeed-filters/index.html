@@ -3,104 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>mod_pagespeed filters · Notes</title>
+  <title>Test Apache mod_pagespeed filters and invalidate the rewrite cache · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mod-pagespeed-filters/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mod_pagespeed-filters">mod_pagespeed filters</h1>
-<p>Google has developed mod_pagespeed module that is very easy to use and that acomplishes many Google Page Speed Insight recommendations.</p>
-<p>Here is simple example how could you use it</p>
-<h2 id="vagrantfile">Vagrantfile</h2>
-<pre><code class="language-ruby">Vagrant.configure(&quot;2&quot;) do |config|
-    config.vm.box = &quot;ubuntu/trusty64&quot;
-    config.vm.network &quot;public_network&quot;
-    config.vm.provision :shell, path: &quot;Provision.sh&quot;
-end
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="test-apache-mod_pagespeed-filters-and-invalidate-the-rewrite-cache">Test Apache mod_pagespeed filters and invalidate the rewrite cache</h1>
+<p>I tried the Apache module in an Ubuntu Trusty Vagrant guest. The module rewrote responses without changes to the application. My <a href="mod_pagespeed.zip">archived setup</a> includes an old provisioning script and an admin endpoint. Treat it as a record of the experiment. Keep diagnostics off public networks.</p>
+<p>I started with the <a href="https://developers.google.com/speed/pagespeed/module/filters">core filters</a>, including cache extension, image rewriting and CSS and JavaScript optimization. Then I added this group to the HTML5 Boilerplate <code>.htaccess</code> file.</p>
+<pre><code class="language-apache">ModPagespeedEnableFilters collapse_whitespace,insert_dns_prefetch,remove_comments,remove_quotes,trim_urls,elide_attributes,combine_heads,lazyload_images,inline_google_font_css,move_css_to_head,move_css_above_scripts
 </code></pre>
-<h2 id="provision">Provision</h2>
-<pre><code class="language-bash">#!/usr/bin/env bash
-
-# Use closest mirrors available
-sudo mv /etc/apt/sources.list /etc/apt/sources.list.bak
-echo &quot;deb mirror://mirrors.ubuntu.com/mirrors.txt trusty main restricted universe multiverse&quot; | sudo tee --append /etc/apt/sources.list
-echo &quot;deb mirror://mirrors.ubuntu.com/mirrors.txt trusty-updates main restricted universe multiverse&quot; | sudo tee --append /etc/apt/sources.list
-echo &quot;deb mirror://mirrors.ubuntu.com/mirrors.txt trusty-backports main restricted universe multiverse&quot; | sudo tee --append /etc/apt/sources.list
-echo &quot;deb mirror://mirrors.ubuntu.com/mirrors.txt trusty-security main restricted universe multiverse&quot; | sudo tee --append /etc/apt/sources.list
-
-sudo apt-get update
-sudo apt-get install -y apache2
-
-# https://developers.google.com/speed/pagespeed/module/download
-wget https://dl-ssl.google.com/dl/linux/direct/mod-pagespeed-stable_current_amd64.deb
-sudo dpkg -i mod-pagespeed-*.deb
-sudo apt-get -f install
-rm -rf mod-pagespeed-*.deb
-
-sudo rm /etc/apache2/sites-enabled/000-default.conf
-sudo ln -s /vagrant/Site.conf /etc/apache2/sites-enabled
-sudo a2enmod headers setenvif mime rewrite authz_core deflate filter expires include
-sudo service apache2 restart
-</code></pre>
-<h2 id="site-config">Site config</h2>
-<pre><code>&lt;VirtualHost *:80&gt;
-    DocumentRoot /vagrant
-
-    &lt;Directory /vagrant&gt;
-        Options All
-        AllowOverride All
-        Require all granted
-    &lt;/Directory&gt;
-
-    &lt;Location /pagespeed&gt;
-        Order allow,deny
-        #Allow from localhost
-        #Allow from 127.0.0.1
-        Allow from all #WARNING: this SHOULD be removed
-        SetHandler pagespeed_admin
-    &lt;/Location&gt;
-&lt;/VirtualHost&gt;
-</code></pre>
-<h2 id="filter-enabled-by-default">Filter enabled by default</h2>
-<p><strong>General</strong>: <a href="https://developers.google.com/speed/pagespeed/module/filter-head-add">add_head</a>, <a href="https://developers.google.com/speed/pagespeed/module/filter-cache-extend">extend_cache</a></p>
-<p><strong>Images</strong>: <a href="https://developers.google.com/speed/pagespeed/module/filter-image-optimize">rewrite_images</a></p>
-<p><strong>Styles</strong>: <a href="https://developers.google.com/speed/pagespeed/module/filter-css-combine">combine_css</a>, <a href="https://developers.google.com/speed/pagespeed/module/filter-css-rewrite">rewrite_css</a>, <a href="https://developers.google.com/speed/pagespeed/module/filter-flatten-css-imports">flatten_css_imports</a>, <a href="https://developers.google.com/speed/pagespeed/module/filter-flatten-css-imports">inline_css</a></p>
-<p><strong>Javascript</strong>: <a href="https://developers.google.com/speed/pagespeed/module/filter-js-minify">rewrite_javascript</a>, <a href="https://developers.google.com/speed/pagespeed/module/filter-js-inline">inline_javascript</a>, <a href="https://developers.google.com/speed/pagespeed/module/filter-js-combine">combine_javascript</a></p>
-<h2 id="suggested-safe-to-use-filters">Suggested (safe to use) filters</h2>
-<p><strong>General</strong>: <a href="https://developers.google.com/speed/pagespeed/module/filter-whitespace-collapse">collapse_whitespace</a>, <a href="https://developers.google.com/speed/pagespeed/module/filter-insert-dns-prefetch">insert_dns_prefetch</a>, <a href="https://developers.google.com/speed/pagespeed/module/filter-comment-remove">remove_comments</a>, <a href="https://developers.google.com/speed/pagespeed/module/filter-quote-remove">remove_quotes</a>, <a href="https://developers.google.com/speed/pagespeed/module/filter-trim-urls">trim_urls</a>, <a href="https://developers.google.com/speed/pagespeed/module/filter-attribute-elide">elide_attributes</a>, <a href="https://developers.google.com/speed/pagespeed/module/filter-head-combine">combine_heads</a></p>
-<p><strong>Images</strong>: <a href="https://developers.google.com/speed/pagespeed/module/filter-lazyload-images">lazyload_images</a></p>
-<p><strong>Styles</strong>: <a href="https://developers.google.com/speed/pagespeed/module/filter-css-inline-google-fonts">inline_google_font_css</a>, <a href="https://developers.google.com/speed/pagespeed/module/filter-css-to-head">move_css_to_head</a>, <a href="https://developers.google.com/speed/pagespeed/module/filter-css-above_scripts">move_css_above_scripts</a>, <a href="https://developers.google.com/speed/pagespeed/module/filter-prioritize-critical-css">prioritize_critical_css</a></p>
-<p><strong>Scripts</strong>: <a href="https://developers.google.com/speed/pagespeed/module/filter-insert-ga">insert_ga</a></p>
-<h2 id="project-specific-filters">Project specific filters</h2>
-<p><strong>Images</strong>: <a href="https://developers.google.com/speed/pagespeed/module/filter-image-optimize#resize_images">resize_images</a>, <a href="https://developers.google.com/speed/pagespeed/module/filter-image-optimize.html#resize_rendered_image_dimensions">resize_rendered_image_dimensions</a>, <a href="https://developers.google.com/speed/pagespeed/module/filter-image-sprite">sprite_images</a>, <a href="https://developers.google.com/speed/pagespeed/module/filter-inline-preview-images.html">inline_preview_images</a></p>
-<h2 id="magic-danger-filters">Magic (danger) filters</h2>
-<p><strong>General</strong>: <a href="https://developers.google.com/speed/pagespeed/module/filter-local-storage-cache">local_storage_cache</a></p>
-<p><strong>Javascript</strong>: <a href="https://developers.google.com/speed/pagespeed/module/filter-js-defer">defer_javascript</a></p>
-<p>Ended up with following addition to <a href="https://raw.githubusercontent.com/h5bp/html5-boilerplate/master/dist/.htaccess">HTML 5 boilerplate .htaccess</a>:</p>
-<pre><code>&lt;IfModule pagespeed_module&gt;
-    ModPagespeedEnableFilters collapse_whitespace,insert_dns_prefetch,remove_comments,remove_quotes,trim_urls,elide_attributes,combine_heads,lazyload_images,inline_google_font_css,move_css_to_head,move_css_above_scripts
-
-    # prioritize_critical_css - only for big styles
-    # insert_ga - only if you use Google Analytics
-    # resize_images - project dependet, resizes: &lt;img src=&quot;photo-1024x768.jpg&quot; width=&quot;648&quot; height=&quot;480&quot;&gt;
-    # resize_rendered_image_dimensions - project dependet, resize: &lt;img src=&quot;photo-1024x768.jpg&quot; style=&quot;max-width: 20em&quot;&gt;
-    # inline_preview_images - project dependet, inlines lowres images
-    # sprite_images - project dependet, generates sprite map from css backgrounds
-    # defer_javascript - magic
-    # local_storage_cache - magic
-
-    # ModPagespeedAnalyticsID UA-799647-3
-&lt;/IfModule&gt;
-</code></pre>
-<p>Here is all code: <a href="mod_pagespeed.zip">mod_pagespeed.zip</a></p>
-<h2 id="clear-flush-mod_pagespeed-cache">Clear (flush) mod_pagespeed cache</h2>
+<p>Check inline spacing, stylesheet order and image loading separately. Moving styles can change the cascade. Lazy loading can delay an image visible on first paint. I left script deferral and sprite generation out of the final list.</p>
+<h2 id="refresh-cached-output">Refresh cached output</h2>
+<p>In my installation, touching the cache marker requested invalidation.</p>
 <pre><code class="language-bash">sudo touch /var/cache/mod_pagespeed/cache.flush
 </code></pre>
-<p>After opening pages you can delete if</p>
-<pre><code>sudo rm -rf /var/cache/mod_pagespeed/cache.flush
-</code></pre>
+<p>Allow time for the module to notice the timestamp. Request the page again and inspect the output after rewritten assets have been regenerated.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

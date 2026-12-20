@@ -3,47 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PowerShell List Memory Usage by IIS Application Pools · Notes</title>
+  <title>Rank IIS worker processes by working set across Windows servers · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-iis-pools-memory-usage/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-list-memory-usage-by-iis-application-pools">PowerShell List Memory Usage by IIS Application Pools</h1>
-<p>Following command:</p>
-<pre><code class="language-powershell">gwmi -ComputerName SRV01, SRV02, SRV03, SRV04 -NS 'root\WebAdministration' -class 'WorkerProcess' | select PSComputerName, AppPoolName,ProcessId , @{n='RAM';e={ [math]::round((Get-Process -Id $_.ProcessId -ComputerName $_.PSComputerName).WorkingSet / 1Mb) }} | sort RAM -Descending | ft -AutoSize
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="rank-iis-worker-processes-by-working-set-across-windows-servers">Rank IIS worker processes by working set across Windows servers</h1>
+<p>I joined IIS’s <code>WorkerProcess</code> WMI class to <code>Get-Process</code> using both hostname and PID. A PID is only unique on its own machine. This version uses <code>WorkingSet64</code> and keeps numeric values until after sorting.</p>
+<pre><code class="language-powershell">Get-WmiObject -ComputerName SRV01,SRV02,SRV03,SRV04 -Namespace 'root\WebAdministration' -Class WorkerProcess |
+    Select-Object PSComputerName, AppPoolName, ProcessId, @{
+        Name = 'WorkingSetMiB'
+        Expression = {
+            $worker = Get-Process -Id $_.ProcessId -ComputerName $_.PSComputerName
+            if ($worker) { [math]::Round($worker.WorkingSet64 / 1MB) }
+        }
+    } |
+    Sort-Object WorkingSetMiB -Descending
 </code></pre>
-<p>Will show iis pools on servers and their memory usage:</p>
-<pre><code>PSComputerName AppPoolName             ProcessId  RAM
--------------- -----------             ---------  ---
-SRV01          RabotaUA 2.0 CMS              376 1443
-SRV03          RabotaUA2 Admin             11616 1421
-SRV01          RabotaUA 2.0 CMS            13084 1371
-SRV02          RabotaUA 2.0                 4564 1260
-SRV02          RabotaUA 2.0                11964 1250
-SRV02          RabotaUA 2.0                 6044 1245
-SRV02          RabotaUA 2.0                 7112 1235
-SRV02          RabotaUA 2.0                20352 1173
-SRV01          RabotaUA 2.0                13868 1051
-SRV01          RabotaUA 2.0                15568 1037
-SRV01          RabotaUA 2.0                10180 1018
-SRV01          RabotaUA 2.0                13480  997
-SRV02          RabotaUA 2.0                19136  964
-SRV02          RabotaUA 2.0 SubPortals      1560  935
-SRV01          RabotaUA 2.0                 2424  920
-SRV02          RabotaUA 2.0 Admin           5724  806
-SRV01          RabotaUA 2.0                11960  781
-SRV02          ReportServer                15188  726
-SRV02          RabotaUA 2.0 Admin           9468  559
-SRV01          RabotaUA 2.0 SubPortals      2752  234
-SRV01          RabotaUA 2.0 Admin          11096   81
-SRV03          RabotaUA2 Admin              9816   51
-SRV03          img1                         4944   49
-SRV03          js                          10448   30
-SRV03          img2                        14552   27
-SRV03          css                          8440   25
-</code></pre>
+<p>This uses Windows PowerShell and the IIS WMI provider. During recycling a pool can have two processes, or one can disappear between queries. Each row is one process. Summing working sets can double-count shared pages.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

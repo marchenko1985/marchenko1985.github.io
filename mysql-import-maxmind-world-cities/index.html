@@ -3,20 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MySQL import MaxMind World Cities CSV · Notes</title>
+  <title>Import the MaxMind World Cities CSV into MySQL without losing accents or nulls · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mysql-import-maxmind-world-cities/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mysql-import-maxmind-world-cities-csv">MySQL import MaxMind World Cities CSV</h1>
-<p>MaxMind has open source/free database of world cities</p>
-<p><a href="https://www.maxmind.com/en/worldcities">https://www.maxmind.com/en/worldcities</a></p>
-<p>It is 140+ Mb CSV file containing 3+ M cities</p>
-<p>Here is script to import maxmind worldcities into MySQL:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="import-the-maxmind-world-cities-csv-into-mysql-without-losing-accents-or-nulls">Import the MaxMind World Cities CSV into MySQL without losing accents or nulls</h1>
+<p>The historical World Cities file was over 140 MB. My import hit three separate issues.</p>
+<ul>
+<li><code>ERROR 1366 ... Incorrect string value: '\xE0s' for column 'AccentCity'</code> came from the source encoding. <code>CHARACTER SET latin1</code> matched this file.</li>
+<li><code>ERROR 1406 ... Data too long</code> came from reading the header as data. Skip the first line.</li>
+<li>A blank population means unknown. Read it into a variable and convert an empty string to SQL <code>NULL</code>.</li>
+</ul>
+<p>Use a fresh schema and an input location readable by the MySQL server and allowed by <code>secure_file_priv</code>.</p>
 <pre><code class="language-sql">-- import.sql
-DROP TABLE IF EXISTS Cities;
 CREATE TABLE Cities (
     Country VARCHAR(2),
     City VARCHAR(100),
@@ -27,7 +29,7 @@ CREATE TABLE Cities (
     Longitude FLOAT
 );
 
-LOAD DATA INFILE 'C:\\Users\\Alexandr\\Desktop\\worldcitiespop.txt' INTO TABLE Cities
+LOAD DATA INFILE '/var/lib/mysql-files/worldcitiespop.txt' INTO TABLE Cities
     CHARACTER SET latin1
     FIELDS TERMINATED BY ',' ENCLOSED BY '' LINES TERMINATED BY '\n'
     IGNORE 1 LINES
@@ -38,62 +40,36 @@ Latitude = @Latitude,
 Longitude = @Longitude
 ;
 </code></pre>
-<p><code>CHARACTER SET latin1</code> is needed otherwise you will get <code>ERROR 1366 (HY000) at line 12: Incorrect string value: '\xE0s' for column 'AccentCity' at row 1</code></p>
-<p><code>IGNORE 1 LINES</code> is needed to escape headers row, otherwise you will get <code>ERROR 1406 (22001) at line 12: Data too long for column 'Country' at row 1</code></p>
-<p>All after <code>IGNORE 1 LINES</code> is added just for <code>Population = CASE WHEN @Population = '' THEN NULL ELSE @Population END</code> otherwise you will get <code>ERROR 1366 (HY000) at line 12: Incorrect integer value: '' for column 'Population' at row 1</code></p>
-<p>And to import it run:</p>
-<pre><code class="language-bash">mysql -u root -proot -e &quot;CREATE DATABASE maxmind&quot;;
-mysql -u root -proot maxmind &lt; import.sql
-</code></pre>
-<p>Here is some numbers:</p>
-<pre><code class="language-bash">C:\&gt;mysql --login-path=local maxmind -e &quot;SELECT COUNT(*) AS Cities FROM Cities&quot;
-+---------+
-| Cities  |
-+---------+
-| 3173958 |
-+---------+
-
-C:\&gt;mysql --login-path=local maxmind -e &quot;SELECT COUNT(*) AS Countries FROM (SELECT DISTINCT Country FROM Cities) AS q&quot;
-+-----------+
-| Countries |
-+-----------+
-|       234 |
-+-----------+
-
-C:\&gt;mysql --login-path=local maxmind -e &quot;SELECT COUNT(*) AS Uniq FROM (SELECT DISTINCT Country, City FROM Cities) AS q&quot;
-+---------+
-| Uniq    |
-+---------+
-| 2611446 |
-+---------+
-
-C:\&gt;mysql --login-path=local maxmind -e &quot;SELECT COUNT(*) AS Population FROM Cities WHERE Population IS NOT NULL&quot;
-+------------+
-| Population |
-+------------+
-|      47980 |
-+------------+
-
-C:\&gt;mysql --login-path=local maxmind -e &quot;SELECT * FROM Cities WHERE Country = 'ua' AND City IN ('Kiev', 'Kyiv')&quot;\G
-*************************** 1. row ***************************
-    Country: ua
-        City: kiev
-AccentCity: Kiev
-    Region: 12
-Population: 2514227
-    Latitude: 50.4333
-    Longitude: 30.5167
-*************************** 2. row ***************************
-    Country: ua
-        City: kyiv
-AccentCity: Kyiv
-    Region: 12
-Population: NULL
-    Latitude: 50.4333
-    Longitude: 30.5167
-</code></pre>
-<p>PS: To avoid &quot;Warning: Using a password on the command line interface can be insecure.&quot; run:</p>
-<pre><code class="language-bash">mysql_config_editor set --login-path=local --host=localhost --user=root -p
+<h2 id="results-from-that-file">Results from that file</h2>
+<table>
+<thead>
+<tr>
+<th>Count</th>
+<th style="text-align: right;">Rows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cities</td>
+<td style="text-align: right;">3,173,958</td>
+</tr>
+<tr>
+<td>Distinct countries</td>
+<td style="text-align: right;">234</td>
+</tr>
+<tr>
+<td>Distinct country and city pairs</td>
+<td style="text-align: right;">2,611,446</td>
+</tr>
+<tr>
+<td>Rows with a population</td>
+<td style="text-align: right;">47,980</td>
+</tr>
+</tbody>
+</table>
+<p>The Ukraine rows for <code>Kiev</code> and <code>Kyiv</code> both had region 12 and coordinates 50.4333, 30.5167. Only the first recorded a population (2,514,227). Spelling alone was a poor location identifier.</p>
+<p>I used a named MySQL login path to avoid passwords on the command line.</p>
+<pre><code class="language-bash">mysql --login-path=local maxmind &lt; import.sql
 </code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

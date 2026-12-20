@@ -1,8 +1,6 @@
-# Knockout reuse code
+# Initialize a Knockout child model with its parent constructor
 
-Here is simple example of knockout.js model code reuse:
-
-Suppose we have some model:
+Calling `Parent.apply` with the child as `this` creates fresh observables and computed values for every instance. This fixes the shared-state problem in the [earlier inheritance example](../../../2013/01/knockout-inheritance/README.md).
 
 ```js
 function Parent(name) {
@@ -17,8 +15,6 @@ function Parent(name) {
 }
 ```
 
-And want reuse its members in another model, here is how to do it:
-
 ```js
 function Child() {
   var self = this
@@ -28,3 +24,5 @@ function Child() {
   self.sayHi()
 }
 ```
+
+The constructor call supplies the parent’s instance members. It leaves the child’s prototype chain unchanged. Copying members from a separate parent object can leave closures pointing at that other object.

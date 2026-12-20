@@ -3,20 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Prevent Windows restart after updates · Notes</title>
+  <title>Defer automatic restarts for logged-in users after scheduled Windows updates · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/prevent-windows-restart-after-update/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="prevent-windows-restart-after-updates">Prevent Windows restart after updates</h1>
-<p>Navigate to:</p>
-<p>Windows \ Run \ gpedit.msc \ Local Computer Policy \ Administrative Templates \ Windows Components \ Windows Update</p>
-<p>You should enable <code>No auto-restart with logged on users for scheduled automatic updates installations</code> and optionally enable <code>Re-prompt for restart with scheduled installations</code> with maximum value <code>1440</code></p>
-<p>For policies to take effect you may run <code>gpupdate /force</code></p>
-<p>To check is policy applied you may run <code>rsop.msc</code></p>
-<p>If restart prompt still opens you should restart Windows Update service or restart your machine.</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="defer-automatic-restarts-for-logged-in-users-after-scheduled-windows-updates">Defer automatic restarts for logged-in users after scheduled Windows updates</h1>
+<p>On my 2014 Windows installation I opened <code>gpedit.msc</code> and navigated to <strong>Computer Configuration → Administrative Templates → Windows Components → Windows Update</strong>.</p>
+<p>I enabled <strong>No auto-restart with logged on users for scheduled automatic updates installations</strong>. The separate <strong>Re-prompt for restart with scheduled installations</strong> setting let me postpone the reminder by up to 1,440 minutes.</p>
+<p>I used <code>gpupdate /force</code> to refresh policy and <code>rsop.msc</code> to check the resulting settings. These policies applied to scheduled installations with a user logged in. They did not remove the need to restart. Check the active update policy and schedule a reboot on managed machines.</p>
 </article>
   </main>
 </body>

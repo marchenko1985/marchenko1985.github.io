@@ -3,18 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PowerShell List IIS Web Requests · Notes</title>
+  <title>Show the current IIS pipeline stage for long-running requests · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-iis-web-requests/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-list-iis-web-requests">PowerShell List IIS Web Requests</h1>
-<p>Following command:</p>
-<pre><code class="language-powershell">Get-WebRequest | select timeElapsed, timeInState, timeInModule, currentModule, url, @{n='pipeLineState';e={ switch($_.Attributes | ?{ $_.Name -eq 'pipeLineState'} | select -ExpandProperty Value) { 1 {'BeginRequest'} 2 {'AuthenticateRequest'} 4 {'AuthorizeRequest'} 8 {'ResolveRequestCache'} 16 {'MapRequestHandler'} 32 {'AcquireRequestState'} 64 {'PreExecuteRequestHandler'} 128 {'ExecuteRequestHandler'} 256 {'ReleaseRequestState'} 512 {'UpdateRequestCache'} 1024 {'LogRequest'} 2048 {'EndRequest'} 536870912 {'SendResponse'} default {'Unknown'} } }} | Sort-Object timeElapsed -Descending | ft timeElapsed, timeInState, timeInModule, currentModule, pipeLineState, url -AutoSize
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="show-the-current-iis-pipeline-stage-for-long-running-requests">Show the current IIS pipeline stage for long-running requests</h1>
+<p>The <code>WebAdministration</code> module exposes the current stage as a numeric attribute. I mapped the values to names and sorted the slowest requests first. Compare elapsed time with time spent in the current module to decide where to investigate.</p>
+<pre><code class="language-powershell">Import-Module WebAdministration
+$states = @{
+    1 = 'BeginRequest'
+    2 = 'AuthenticateRequest'
+    4 = 'AuthorizeRequest'
+    8 = 'ResolveRequestCache'
+    16 = 'MapRequestHandler'
+    32 = 'AcquireRequestState'
+    64 = 'PreExecuteRequestHandler'
+    128 = 'ExecuteRequestHandler'
+    256 = 'ReleaseRequestState'
+    512 = 'UpdateRequestCache'
+    1024 = 'LogRequest'
+    2048 = 'EndRequest'
+    536870912 = 'SendResponse'
+}
+Get-WebRequest |
+    Sort-Object timeElapsed -Descending |
+    Select-Object timeElapsed, timeInState, timeInModule, currentModule, @{
+        Name = 'PipelineState'
+        Expression = {
+            $value = ($_.Attributes | Where-Object Name -eq 'pipeLineState').Value
+            if ($states.ContainsKey([int]$value)) { $states[[int]$value] }
+            else { &quot;Unknown ($value)&quot; }
+        }
+    }, url
 </code></pre>
-<p>Will not only show current running requests, but also therir pipe line state</p>
+<p>This is a snapshot of active requests. Use IIS logs or tracing for completed requests. Remove sensitive query parameters before sharing output.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

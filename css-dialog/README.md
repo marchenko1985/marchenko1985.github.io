@@ -1,8 +1,6 @@
-# CSS Only Dialog
+# Show and hide a CSS dialog with the URL fragment
 
-There is `:target` selector in CSS that is applied to element with same id as url hash.
-
-Here is simple example:
+The `:target` selector applies to the element whose ID matches the URL fragment. Opening the example with `#title` changes the text from red to green.
 
 ```html
 <!DOCTYPE html>
@@ -19,9 +17,7 @@ Here is simple example:
 <h1 id="title">Hello World</h1>
 ```
 
-If you open this page in browser you will see red text, but if you open page with `#title` hash, text will be green.
-
-So, the idea here is very simple, we will have dialog on page with `display: none` and `id="example"` and link that will point page to `example` hash.
+A link to `#example` can therefore reveal a hidden panel. Changing the fragment again hides it. Back and Forward replay those changes and the browser may scroll to the target.
 
 ```html
 <!DOCTYPE html>
@@ -140,10 +136,4 @@ So, the idea here is very simple, we will have dialog on page with `display: non
 </html>
 ```
 
-What you should be aware of:
-
-Dialog should be at center of screen - otherwise screen will be "jumping".
-
-Backward/Forward buttons in browser will show/hide dialog again and again - so you should remember about this while developing you app, this is strong and weak part of this technique.
-
-`:target` selector not working in IE8
+This 2014 trick did not work in IE8. It only changes visibility. For a modal dialog, handle keyboard dismissal, focus placement and restoration, and prevent interaction with the background. Native `dialog.showModal()` provides much of that behavior.

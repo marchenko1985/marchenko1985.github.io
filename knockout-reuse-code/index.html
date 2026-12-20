@@ -3,16 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Knockout reuse code · Notes</title>
+  <title>Initialize a Knockout child model with its parent constructor · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/knockout-reuse-code/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="knockout-reuse-code">Knockout reuse code</h1>
-<p>Here is simple example of knockout.js model code reuse:</p>
-<p>Suppose we have some model:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="initialize-a-knockout-child-model-with-its-parent-constructor">Initialize a Knockout child model with its parent constructor</h1>
+<p>Calling <code>Parent.apply</code> with the child as <code>this</code> creates fresh observables and computed values for every instance. This fixes the shared-state problem in the <a href="/knockout-inheritance/">earlier inheritance example</a>.</p>
 <pre><code class="language-js">function Parent(name) {
   var self = this
   self.name = ko.observable(name)
@@ -24,7 +23,6 @@
   }
 }
 </code></pre>
-<p>And want reuse its members in another model, here is how to do it:</p>
 <pre><code class="language-js">function Child() {
   var self = this
   Parent.apply(self, ['Alex'])
@@ -33,6 +31,7 @@
   self.sayHi()
 }
 </code></pre>
+<p>The constructor call supplies the parent’s instance members. It leaves the child’s prototype chain unchanged. Copying members from a separate parent object can leave closures pointing at that other object.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

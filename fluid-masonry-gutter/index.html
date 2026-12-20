@@ -3,16 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fluid (Responsive) Masonry With Static Gutters · Notes</title>
+  <title>Keep 20 px gutters between three fluid Masonry columns · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/fluid-masonry-gutter/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="fluid-responsive-masonry-with-static-gutters">Fluid (Responsive) Masonry With Static Gutters</h1>
-<p>In my case I want masonry for three dynamic columns with 20px gutter.</p>
-<p>Here is example with css <code>calc</code> function:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="keep-20-px-gutters-between-three-fluid-masonry-columns">Keep 20 px gutters between three fluid Masonry columns</h1>
+<p>Three columns need two interior gaps. Subtract 40 px before dividing the container width by three. At 940 px, each column should be 300 px. My IE test sometimes wrapped to two columns after resizing, so the first example subtracts an extra tenth of a pixel for rounding.</p>
 <pre><code class="language-html">&lt;!DOCTYPE html&gt;
 &lt;title&gt;Fluid (Responsive) Masonry With Static Gutters&lt;/title&gt;
 &lt;style&gt;
@@ -52,9 +51,8 @@
   new Masonry(document.getElementById('container'), { gutter: 20 })
 &lt;/script&gt;
 </code></pre>
-<p>Works fine in modern (IE 10+) browsers.</p>
-<p><code>40.1px</code> notice that <code>.1px</code> - it is needed for IE, sometimes after resize it renders all in two columns without it.</p>
-<p>And here is way without any functions:</p>
+<h2 id="use-an-inner-wrapper">Use an inner wrapper</h2>
+<p>Give each outer item about one third of the width. The inner wrapper reserves the right and bottom gaps. Only the top and left margins are needed on the body because the last column already carries a right gutter.</p>
 <pre><code class="language-html">&lt;!DOCTYPE html&gt;
 &lt;title&gt;Fluid (Responsive) Masonry With Static Gutters&lt;/title&gt;
 &lt;style&gt;
@@ -121,7 +119,6 @@
   new Masonry(document.getElementById('container'))
 &lt;/script&gt;
 </code></pre>
-<p>Notice that we set only top and left margin for body, because all three columns will have right gutter, so we do not need right one.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

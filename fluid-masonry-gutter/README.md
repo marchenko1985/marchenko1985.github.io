@@ -1,8 +1,6 @@
-# Fluid (Responsive) Masonry With Static Gutters
+# Keep 20 px gutters between three fluid Masonry columns
 
-In my case I want masonry for three dynamic columns with 20px gutter.
-
-Here is example with css `calc` function:
+Three columns need two interior gaps. Subtract 40 px before dividing the container width by three. At 940 px, each column should be 300 px. My IE test sometimes wrapped to two columns after resizing, so the first example subtracts an extra tenth of a pixel for rounding.
 
 ```html
 <!DOCTYPE html>
@@ -45,11 +43,9 @@ Here is example with css `calc` function:
 </script>
 ```
 
-Works fine in modern (IE 10+) browsers.
+## Use an inner wrapper
 
-`40.1px` notice that `.1px` - it is needed for IE, sometimes after resize it renders all in two columns without it.
-
-And here is way without any functions:
+Give each outer item about one third of the width. The inner wrapper reserves the right and bottom gaps. Only the top and left margins are needed on the body because the last column already carries a right gutter.
 
 ```html
 <!DOCTYPE html>
@@ -118,5 +114,3 @@ And here is way without any functions:
   new Masonry(document.getElementById('container'))
 </script>
 ```
-
-Notice that we set only top and left margin for body, because all three columns will have right gutter, so we do not need right one.

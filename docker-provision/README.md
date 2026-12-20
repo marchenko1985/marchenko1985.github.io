@@ -1,70 +1,15 @@
-# Docker provision
+# Connect a Windows Docker client to a Linux VM with mutual TLS
 
-Here is sample of docker provision:
+I provisioned a Docker daemon in a Vagrant guest named `docker.vm` and pointed the Windows client at TCP port 2376. The important detail was the identity in the server certificate. Connecting by IP produced `x509: cannot validate certificate ... because it doesn't contain any IP SANs`.
 
-**Vagrantfile**
+My old conclusion that Docker always required a fully qualified name was too broad. A DNS connection requires a matching DNS subject alternative name. An IP connection requires that IP in an IP subject alternative name.
 
-```ruby
-Vagrant.configure("2") do |config|
-    config.vm.box = "wildetech/hyper-u1404"
-    config.vm.hostname = "docker.vm"
+With the host resolving correctly and the client certificate, private key and trusted CA available in a protected directory, my test was
 
-    # vagrant plugin install vagrant-hostmanager
-    config.hostmanager.enabled = true
-    config.hostmanager.manage_host = true
-
-    config.vm.provision :shell, path: "Provision.sh"
-end
-```
-
-**Provision.sh**
-
-```bash
-#!/usr/bin/env bash
-
-# Install latest docker
-curl -sSL https://get.docker.com/ubuntu/ | sudo sh
-
-# You can use docker without TLS like this:
-# echo 'DOCKER_OPTS="-H=unix:///var/run/docker.sock -H=0.0.0.0:2375"' | sudo tee --append /etc/default/docker
-
-# And here is "secure" way
-sudo apt-get install -y git ruby-dev
-git clone https://gist.github.com/sheerun/ccdeff92ea1668f3c75f certgen
-sudo gem install certificate_authority
-ruby certgen/certgen.rb docker.vm # You MUST generate keys for FQDN not for IP
-sudo cp /root/.docker/*.pem /vagrant/
-echo 'DOCKER_OPTS="--tlsverify -H=unix:///var/run/docker.sock -H=0.0.0.0:2376 --tlscacert=/root/.docker/docker.vm/ca.pem --tlscert=/root/.docker/docker.vm/cert.pem --tlskey=/root/.docker/docker.vm/key.pem"' | sudo tee --append /etc/default/docker
-
-# Lastly allow vagrant user to do things without sudo and restart docker
-sudo gpasswd -a vagrant docker
-sudo service docker restart
-```
-
-Docker client for windows can be found here: https://master.dockerproject.com/
-
-Setting environment variables for docker client:
-
-```bash
-SET DOCKER_HOST=tcp://docker.vm:2376
-SET DOCKER_TLS_VERIFY=1
-SET DOCKER_CERT_PATH=C:\Users\Alexandr\Desktop\Docker
-```
-
-without them you should run commands like this:
-
-```bash
-docker.exe -H tcp://192.168.137.190:2375 ps
-```
-
-if you are running without TLS, or:
-
-```bash
+```bat
 docker.exe --tlsverify --tlscacert=ca.pem --tlscert=cert.pem --tlskey=key.pem -H tcp://docker.vm:2376 ps
 ```
 
-Important note: you MUST generate keys for FQDN rather than IP, otherwise you will get "x509: cannot validate certificate for because it doesn't contain any ip sans"
+The equivalent client settings were `DOCKER_HOST=tcp://docker.vm:2376`, `DOCKER_TLS_VERIFY=1` and `DOCKER_CERT_PATH` pointing at the client files. Keep the server key and CA signing key out of shared folders. Docker daemon access is highly privileged. The old unauthenticated port 2375 experiment is omitted.
 
-Unfortunatelly at current moment `docker.exe` having troubles with color codes.
-
-http://sheerun.net/2014/05/17/remote-access-to-docker-with-tls/ - here is manual where i have found ruby script
+[Original TLS provisioning reference](https://sheerun.net/2014/05/17/remote-access-to-docker-with-tls/).

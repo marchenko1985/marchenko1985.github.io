@@ -3,19 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PowerShell Get SMTP Errors Count · Notes</title>
+  <title>Count SMTP service errors by day in the Windows System log · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-get-smtp-errors-count/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-get-smtp-errors-count">PowerShell Get SMTP Errors Count</h1>
-<p>Lists errors count by dates</p>
-<pre><code class="language-powershell">Get-EventLog -LogName System -Source smtpsvc | group { $_.TimeGenerated.Date } | ft @{n='Date';e={$_.Name.Split(' ')[0]}}, Count -autosize
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="count-smtp-service-errors-by-day-in-the-windows-system-log">Count SMTP service errors by day in the Windows System log</h1>
+<p>My original pipeline counted every <code>smtpsvc</code> event, including warnings and informational entries. Add <code>-EntryType Error</code> for errors only. Group on the date value before formatting to avoid splitting a localized date string.</p>
+<pre><code class="language-powershell">Get-EventLog -LogName System -Source smtpsvc -EntryType Error |
+    Group-Object { $_.TimeGenerated.Date } |
+    Sort-Object { $_.Group[0].TimeGenerated.Date } -Descending |
+    Select-Object @{Name='Date'; Expression={$_.Group[0].TimeGenerated.Date}}, Count
 </code></pre>
-<p>Will output something like:</p>
-<pre><code>Date       Count
+<p>The earlier unfiltered Windows PowerShell run produced these totals. The saved output cannot tell us how many were errors.</p>
+<pre><code class="language-text">Date       Count
 ----       -----
 03.04.2014 35349
 02.04.2014 17685

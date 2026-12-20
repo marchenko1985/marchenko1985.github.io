@@ -3,63 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Docker provision · Notes</title>
+  <title>Connect a Windows Docker client to a Linux VM with mutual TLS · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/docker-provision/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="docker-provision">Docker provision</h1>
-<p>Here is sample of docker provision:</p>
-<p><strong>Vagrantfile</strong></p>
-<pre><code class="language-ruby">Vagrant.configure(&quot;2&quot;) do |config|
-    config.vm.box = &quot;wildetech/hyper-u1404&quot;
-    config.vm.hostname = &quot;docker.vm&quot;
-
-    # vagrant plugin install vagrant-hostmanager
-    config.hostmanager.enabled = true
-    config.hostmanager.manage_host = true
-
-    config.vm.provision :shell, path: &quot;Provision.sh&quot;
-end
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="connect-a-windows-docker-client-to-a-linux-vm-with-mutual-tls">Connect a Windows Docker client to a Linux VM with mutual TLS</h1>
+<p>I provisioned a Docker daemon in a Vagrant guest named <code>docker.vm</code> and pointed the Windows client at TCP port 2376. The important detail was the identity in the server certificate. Connecting by IP produced <code>x509: cannot validate certificate ... because it doesn't contain any IP SANs</code>.</p>
+<p>My old conclusion that Docker always required a fully qualified name was too broad. A DNS connection requires a matching DNS subject alternative name. An IP connection requires that IP in an IP subject alternative name.</p>
+<p>With the host resolving correctly and the client certificate, private key and trusted CA available in a protected directory, my test was</p>
+<pre><code class="language-bat">docker.exe --tlsverify --tlscacert=ca.pem --tlscert=cert.pem --tlskey=key.pem -H tcp://docker.vm:2376 ps
 </code></pre>
-<p><strong>Provision.sh</strong></p>
-<pre><code class="language-bash">#!/usr/bin/env bash
-
-# Install latest docker
-curl -sSL https://get.docker.com/ubuntu/ | sudo sh
-
-# You can use docker without TLS like this:
-# echo 'DOCKER_OPTS=&quot;-H=unix:///var/run/docker.sock -H=0.0.0.0:2375&quot;' | sudo tee --append /etc/default/docker
-
-# And here is &quot;secure&quot; way
-sudo apt-get install -y git ruby-dev
-git clone https://gist.github.com/sheerun/ccdeff92ea1668f3c75f certgen
-sudo gem install certificate_authority
-ruby certgen/certgen.rb docker.vm # You MUST generate keys for FQDN not for IP
-sudo cp /root/.docker/*.pem /vagrant/
-echo 'DOCKER_OPTS=&quot;--tlsverify -H=unix:///var/run/docker.sock -H=0.0.0.0:2376 --tlscacert=/root/.docker/docker.vm/ca.pem --tlscert=/root/.docker/docker.vm/cert.pem --tlskey=/root/.docker/docker.vm/key.pem&quot;' | sudo tee --append /etc/default/docker
-
-# Lastly allow vagrant user to do things without sudo and restart docker
-sudo gpasswd -a vagrant docker
-sudo service docker restart
-</code></pre>
-<p>Docker client for windows can be found here: <a href="https://master.dockerproject.com/">https://master.dockerproject.com/</a></p>
-<p>Setting environment variables for docker client:</p>
-<pre><code class="language-bash">SET DOCKER_HOST=tcp://docker.vm:2376
-SET DOCKER_TLS_VERIFY=1
-SET DOCKER_CERT_PATH=C:\Users\Alexandr\Desktop\Docker
-</code></pre>
-<p>without them you should run commands like this:</p>
-<pre><code class="language-bash">docker.exe -H tcp://192.168.137.190:2375 ps
-</code></pre>
-<p>if you are running without TLS, or:</p>
-<pre><code class="language-bash">docker.exe --tlsverify --tlscacert=ca.pem --tlscert=cert.pem --tlskey=key.pem -H tcp://docker.vm:2376 ps
-</code></pre>
-<p>Important note: you MUST generate keys for FQDN rather than IP, otherwise you will get &quot;x509: cannot validate certificate for because it doesn't contain any ip sans&quot;</p>
-<p>Unfortunatelly at current moment <code>docker.exe</code> having troubles with color codes.</p>
-<p><a href="http://sheerun.net/2014/05/17/remote-access-to-docker-with-tls/">http://sheerun.net/2014/05/17/remote-access-to-docker-with-tls/</a> - here is manual where i have found ruby script</p>
+<p>The equivalent client settings were <code>DOCKER_HOST=tcp://docker.vm:2376</code>, <code>DOCKER_TLS_VERIFY=1</code> and <code>DOCKER_CERT_PATH</code> pointing at the client files. Keep the server key and CA signing key out of shared folders. Docker daemon access is highly privileged. The old unauthenticated port 2375 experiment is omitted.</p>
+<p><a href="https://sheerun.net/2014/05/17/remote-access-to-docker-with-tls/">Original TLS provisioning reference</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

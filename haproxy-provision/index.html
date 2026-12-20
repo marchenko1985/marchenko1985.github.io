@@ -3,183 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HAproxy provision sample · Notes</title>
+  <title>Compare HAProxy round robin for HTTP with least connections for Memcached · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/haproxy-provision/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="haproxy-provision-sample">HAproxy provision sample</h1>
-<p>Here is simple example of HAproxy</p>
-<p><strong>Vagrantfile</strong></p>
-<pre><code class="language-ruby">Vagrant.configure(&quot;2&quot;) do |config|
-    config.vm.define &quot;web1&quot; do |node|
-    node.vm.hostname = &quot;web1&quot;
-    node.vm.box = &quot;wildetech/hyper-u1404&quot;
-    node.vm.provision :shell, path: &quot;Web.sh&quot;
-    end
-
-    config.vm.define &quot;web2&quot; do |node|
-    node.vm.hostname = &quot;web2&quot;
-    node.vm.box = &quot;wildetech/hyper-u1404&quot;
-    node.vm.provision :shell, path: &quot;Web.sh&quot;
-    end
-
-    config.vm.define &quot;ha&quot; do |node|
-    node.vm.hostname = &quot;ha&quot;
-    node.vm.box = &quot;wildetech/hyper-u1404&quot;
-    node.vm.provision :shell, path: &quot;HA.sh&quot;
-    end
-end
-</code></pre>
-<p><strong>Web.sh</strong></p>
-<pre><code class="language-bash">#!/usr/bin/env bash
-
-sudo apt-get update
-sudo apt-get install -y apache2 php5 libapache2-mod-php5
-
-sudo rm /var/www/html/index.html
-sudo ln -s /vagrant/index.php /var/www/html/index.php
-</code></pre>
-<p><strong>HA.sh</strong></p>
-<pre><code class="language-bash">#!/usr/bin/env bash
-
-sudo apt-get update
-sudo apt-get install -y haproxy
-
-sudo sed -i 's/ENABLED=0/ENABLED=1/' /etc/default/haproxy
-
-WEB1_IP=$(host web1 | awk '/has address/ { print $4 ; exit }')
-WEB2_IP=$(host web2 | awk '/has address/ { print $4 ; exit }')
-
-sudo tee --append /etc/haproxy/haproxy.cfg &lt;&lt;EOF
-
-frontend www
-        bind *:80
-        mode http
-        default_backend nodes
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="compare-haproxy-round-robin-for-http-with-least-connections-for-memcached">Compare HAProxy round robin for HTTP with least connections for Memcached</h1>
+<p>I provisioned two web VMs and an HAProxy VM with Vagrant. Each Apache site returned a hostname so I could tell which backend answered. The HTTP setup used the following routing pattern with health checks.</p>
+<pre><code class="language-text">frontend www
+    bind :80
+    mode http
+    default_backend nodes
 
 backend nodes
-        mode http
-        balance roundrobin
-        option forwardfor
-        server web1 $WEB1_IP:80 check
-        server web2 $WEB2_IP:80 check
-
-listen stats *:1936
-        stats enable
-        stats uri /
-        stats auth vagrant:vagrant
-EOF
-
-sudo service haproxy restart
-</code></pre>
-<p><strong>index.php</strong></p>
-<pre><code class="language-php">&lt;?php sleep(1); ?&gt;
-&lt;h1 style=&quot;text-align:center&quot;&gt;
-&lt;?php echo `uname -n` ?&gt;
-&lt;?php echo date('h:i:s') ?&gt;
-&lt;/h1&gt;
-</code></pre>
-<p>Now you will be able to access: http://ha/ which will be balanced with roundrobin between two nodes (take a note that by making one request from browser you probably will always get to same node, use something like <code>ab</code>)</p>
-<p>http://ha:1936/ - haproxy stats</p>
-<p>And yet another example for memcached servers:</p>
-<p><strong>Vagrantfile</strong></p>
-<pre><code class="language-ruby">Vagrant.configure(&quot;2&quot;) do |config|
-    config.vm.define &quot;memcached1&quot; do |node|
-    node.vm.hostname = &quot;memcached1&quot;
-    node.vm.box = &quot;wildetech/hyper-u1404&quot;
-    node.vm.provision :shell, path: &quot;memcached.sh&quot;
-    end
-
-    config.vm.define &quot;memcached2&quot; do |node|
-    node.vm.hostname = &quot;memcached2&quot;
-    node.vm.box = &quot;wildetech/hyper-u1404&quot;
-    node.vm.provision :shell, path: &quot;memcached.sh&quot;
-    end
-
-    config.vm.define &quot;ha&quot; do |node|
-    node.vm.hostname = &quot;ha&quot;
-    node.vm.box = &quot;wildetech/hyper-u1404&quot;
-    node.vm.provision :shell, path: &quot;ha.sh&quot;
-    end
-end
-</code></pre>
-<p><strong>memcached.sh</strong></p>
-<pre><code class="language-bash">#!/usr/bin/env bash
-
-sudo apt-get update
-sudo apt-get install memcached
-
-sudo sed -i 's/-l 127.0.0.1/-l 0.0.0.0/' /etc/memcached.conf
-sudo service memcached restart
-</code></pre>
-<p><strong>ha.sh</strong></p>
-<pre><code class="language-bash">#!/usr/bin/env bash
-
-sudo apt-get update
-sudo apt-get install -y haproxy
-
-sudo sed -i 's/ENABLED=0/ENABLED=1/' /etc/default/haproxy
-
-sudo sed -i 's/mode\(\s*\)http/mode\1tcp/' /etc/haproxy/haproxy.cfg
-sudo sed -i 's/option\(\s*\)httplog/option\1tcplog/' /etc/haproxy/haproxy.cfg
-
-sudo sed -i 's/contimeout\(\s*\)5000/contimeout\12000/' /etc/haproxy/haproxy.cfg
-sudo sed -i 's/clitimeout\(\s*\)50000/clitimeout\12000/' /etc/haproxy/haproxy.cfg
-sudo sed -i 's/srvtimeout\(\s*\)50000/srvtimeout\12000/' /etc/haproxy/haproxy.cfg
-
-MEMCACHED1_IP=$(host memcached1 | awk '/has address/ { print $4 ; exit }')
-MEMCACHED2_IP=$(host memcached2 | awk '/has address/ { print $4 ; exit }')
-
-sudo tee --append /etc/haproxy/haproxy.cfg &lt;&lt;EOF
-
-listen memcached
-    bind *:11211
-    balance leastconn
-    server memcached1 $MEMCACHED1_IP:11211 check
-    server memcached2 $MEMCACHED2_IP:11211 check
-
-listen stats *:1936
     mode http
-    stats enable
-    stats uri /
-    stats auth vagrant:vagrant
-EOF
-
-sudo service haproxy restart
+    balance roundrobin
+    server web1 web1:80 check
+    server web2 web2:80 check
 </code></pre>
-<p>Same thing but with docker containers:</p>
-<pre><code class="language-bash">docker run --name mem1 -d -p 11212:11211 memcached
-docker run --name mem2 -d -p 11213:11211 memcached
-
-docker run -d --name ha -p 1936:1936 -p 11211:11211 --link mem1:mem1 --link mem2:mem2 -v /vagrant/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro haproxy
-</code></pre>
-<p>and its haproxy config:</p>
-<pre><code>global
-    maxconn 4096
-    #daemon #must be commented
-
-defaults
-    mode http
-    timeout connect 2000ms
-    timeout client 2000ms
-    timeout server 2000ms
-
-listen memcached
-    bind *:11211
+<p>A few refreshes in the browser kept showing the same backend. I used multiple requests with ApacheBench and checked backend counters on the lab stats page at <code>ha:1936</code>. Keep that page private.</p>
+<h2 id="the-memcached-variant">The Memcached variant</h2>
+<p>I tried two more VMs and later two Docker containers. The container setup passed addresses through legacy Docker link variables. The key change was switching to TCP mode and balancing connections.</p>
+<pre><code class="language-text">listen memcached
+    bind 127.0.0.1:11211
     mode tcp
     balance leastconn
-    server mem1 ${MEM1_PORT_11211_TCP_ADDR}:${MEM1_PORT_11211_TCP_PORT} check
-    server mem2 ${MEM2_PORT_11211_TCP_ADDR}:${MEM2_PORT_11211_TCP_PORT} check
-
-listen stats *:1936
-    mode http
-    stats enable
-    stats uri /
-    stats auth vagrant:vagrant
+    server mem1 mem1:11211 check
+    server mem2 mem2:11211 check
 </code></pre>
+<p>These snippets assume the names resolve and timeouts are configured in the defaults. <code>leastconn</code> chooses a server for a connection without inspecting cache keys. A write followed by a read on another connection may miss. Use client-side key distribution when the cache needs stable key placement.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

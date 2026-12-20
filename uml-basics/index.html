@@ -3,18 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>UML basics · Notes</title>
+  <title>Read UML class relationships through PHP examples · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/uml-basics/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="uml-basics">UML basics</h1>
-<p>Here is simples ever UML basics</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="read-uml-class-relationships-through-php-examples">Read UML class relationships through PHP examples</h1>
+<p>Look at what one class knows about another, who owns the state and whether their lifetimes are tied together. Passing an object through a constructor alone does not establish ownership. In the last two diagrams, <code>implements</code> realizes an interface and <code>extends</code> specializes a class.</p>
 <h2 id="association">Association</h2>
 <h3 id="unidirectional">Unidirectional</h3>
-<p>One object store other</p>
+<p>A car holds a reference to its engine. The engine has no reference back to the car.</p>
 <p><img src="uml_basics/Association/Unidirectional/UML.svg" alt="Unidirectional Association" /></p>
 <pre><code class="language-php">class Engine {}
 
@@ -26,7 +26,7 @@ class Car {
 }
 </code></pre>
 <h3 id="bidirectional">Bidirectional</h3>
-<p>Both objects know about each other</p>
+<p>A book refers to a person and the person has a collection of books. Updating one reference does not automatically update the other.</p>
 <p><img src="uml_basics/Association/Bidirectional/UML.svg" alt="Bidirectional Association" /></p>
 <pre><code class="language-php">class Book {
     /**
@@ -43,7 +43,7 @@ class Person {
 }
 </code></pre>
 <h3 id="composition">Composition</h3>
-<p>Coupling (dependency) - object not only knowing about its dependency but also creates it. Todays trend is Dependency Injection which expects that all that objects will be passed to constructors or methods (Dependency Association)</p>
+<p>Composition means exclusive ownership of a part. Here Slim creates its own container, either immediately or lazily. The design assumes the container belongs to this instance.</p>
 <p><img src="uml_basics/Association/Composition/UML.svg" alt="Composition Association" /></p>
 <pre><code class="language-php">class Set {}
 
@@ -71,7 +71,7 @@ class Slim {
 }
 </code></pre>
 <h3 id="aggregation">Aggregation</h3>
-<p>Object knows about its children but does not create them, it recieves them through methods and/or constructor</p>
+<p>Aggregation describes parts that can exist independently. The mailer receives a transport whose lifetime can extend beyond that of the mailer.</p>
 <p><img src="uml_basics/Association/Aggregation/UML.svg" alt="Aggregation Association" /></p>
 <pre><code class="language-php">class Swift_Transport {}
 
@@ -102,7 +102,7 @@ class Swift_Mailer {
 }
 </code></pre>
 <h2 id="dependency">Dependency</h2>
-<p>One object uses another, but not store it</p>
+<p>The controller uses a request in one operation without retaining it.</p>
 <p><img src="uml_basics/Dependency/UML.svg" alt="Dependency" /></p>
 <pre><code class="language-php">class Request {}
 

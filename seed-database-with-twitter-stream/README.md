@@ -1,61 +1,7 @@
-# Seed database with Twitter stream
+# Use a live event stream as a database write workload
 
-While playing with things like replication, sharding etc there is often need for data producer which will continously write some data to database.
+I wanted continuous inserts while experimenting with replication and sharding. In 2014 the Twitter sample stream gave me roughly a tweet per second or more. I tried Tweetinvi in C# and a PHP streaming callback. The C# handler printed tweet text and the PHP callback decoded a JSON record. Neither snippet actually wrote to the database.
 
-Twitter has streeam api which will give you 1+ tweets per second with huge amount of data which can be used for many tests.
+The reusable part is the boundary between the stream and the database. Keep an event ID, arrival timestamp and payload size. Count accepted events separately from committed rows so reconnects, retries and database lag are visible.
 
-Here is short examples:
-
-```csharp
-//Program.cs - C# example
-//Tweetinvi package required
-static void Main(string[] args)
-{
-
-
-    TwitterCredentials.SetCredentials(
-        "Access Token",
-        "Access Token Secret",
-        "Consumer Key (API Key)",
-        "Consumer Secret (API Secret)"
-    );
-
-    var stream = Stream.CreateSampleStream();
-
-    stream.TweetReceived += (sender, arg) =>
-    {
-        Console.WriteLine(arg.Tweet.Text); //TODO: write tweet to database
-    };
-
-    stream.StartStream();
-}
-```
-
-and one more:
-
-```php
-<?php
-require_once 'vendor/autoload.php';
-
-// themattharris/tmhoauth package required
-
-$twitter = new tmhOAuth([
-    'consumer_key'    => '',
-    'consumer_secret' => '',
-    'token'           => '',
-    'secret'          => ''
-]);
-
-function streaming_callback($data)
-{
-    $data = json_decode($data, true);
-    print_r($data);
-}
-
-$twitter->streaming_request(
-    'GET',
-    'https://stream.twitter.com/1.1/statuses/sample.json',
-    [],
-    'streaming_callback'
-);
-```
+For a repeatable comparison, record timings and replay synthetic payloads with the same size distribution. The old sample stream and client authentication examples are obsolete. Public posts can contain personal data.

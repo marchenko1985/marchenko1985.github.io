@@ -3,152 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Autodiscover Selenium Hub with UDP broadcast messages · Notes</title>
+  <title>How Selenium Grid nodes found a local hub by UDP broadcast · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/autodiscover-selenium-hub/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="autodiscover-selenium-hub-with-udp-broadcast-messages">Autodiscover Selenium Hub with UDP broadcast messages</h1>
-<p>Here is how we implement autodiscover of selenium hub with udp broad cast messages.</p>
-<p>We are starting not only selenium hub on master machine but also small echo udp server, wich listening for udp messages on 4444 port.</p>
-<p>Now before starting selenium nodes all we need to do is to send broadcast message on 4444 port and catch IP from master answer message, after that we know hub ip and can easily register our new node.</p>
-<p>In my case, server is running under windows, here is files:</p>
-<p><strong>Server.cmd</strong></p>
-<pre><code class="language-bash">@ECHO OFF
-START powershell -ExecutionPolicy Bypass -File &quot;%~dp0Scripts\UdpServer.ps1&quot;
-&quot;%~dp0Portables\jre\bin\java.exe&quot; -jar &quot;%~dp0Portables\selenium-server-standalone.jar&quot; -role hub
-</code></pre>
-<p><strong>Scripts\UdpServer.ps1</strong></p>
-<pre><code class="language-powershell">$IPAddress = Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred | ?{ -not ($_.IPAddress -eq '127.0.0.1') } | select -First 1 IPAddress -ExpandProperty IPAddress
-$Port=4444
-
-$Client = New-Object System.Net.Sockets.UdpClient $Port
-$ListenEndpoint = New-Object System.Net.IPEndPoint([IPAddress]::Any, $Port)
-
-Write-Host &quot;$($IPAddress):$($Port) - LISTENING&quot; -ForegroundColor Green
-
-while($True) {
-    $Client.Receive([ref]$ListenEndpoint)
-    $IP = $ListenEndpoint.Address.ToString()
-
-    if(-not($IPAddress -eq $IP)) {
-
-        &lt;#
-        Start-Sleep -Milliseconds 100
-        $Temp = New-Object System.Net.Sockets.UdpClient
-        $ResponseEndpoint = New-Object System.Net.IPEndPoint ([IPAddress]::Parse($IP), $Port)
-        $BytesSent = $Temp.Send(@(), 0, $ResponseEndpoint)
-        $Temp.Close()
-        #&gt;
-
-        $job = Start-Job -ScriptBlock {
-            Start-Sleep -Milliseconds 100
-            $Temp = New-Object System.Net.Sockets.UdpClient
-            $ResponseEndpoint = New-Object System.Net.IPEndPoint ([IPAddress]::Parse($args[0]), $args[1])
-            $BytesSent = $Temp.Send(@(), 0, $ResponseEndpoint)
-            $Temp.Close()
-        } -ArgumentList $IP, $Port
-
-        Write-Host $IP
-
-    }
-}
-</code></pre>
-<p>And here is worker files:</p>
-<p><strong>Worker.cmd</strong></p>
-<pre><code class="language-bash">@ECHO OFF
-FOR /F %%i IN ('powershell -ExecutionPolicy Bypass -File &quot;%~dp0Scripts\HubDiscover.ps1&quot;') DO SET SELENIUM_HUB_IP=%%i
-&quot;%~dp0Portables\jre\bin\java&quot; -jar &quot;%~dp0Portables\selenium-server-standalone.jar&quot; -role node -hub http://%SELENIUM_HUB_IP%:4444/grid/register -browser &quot;browserName=firefox, firefox_binary=%~dp0Portables\Firefox\firefox.exe, maxInstances=2&quot;
-</code></pre>
-<p><strong>Scripts\HubDiscover.ps1</strong></p>
-<pre><code class="language-powershell">$Port = 4444
-
-$EndPoint = New-Object System.Net.IPEndPoint ([IPAddress]::Broadcast, $Port)
-$Client = New-Object System.Net.Sockets.UdpClient
-$BytesSent = $Client.Send(@(), 0,$EndPoint)
-$Client.Close()
-
-$EndPoint = New-Object System.Net.IPEndPoint ([IPAddress]::Any, $Port)
-$Client = New-Object System.Net.Sockets.UdpClient $Port
-$Content = $Client.Receive([ref]$EndPoint)
-$IP = $EndPoint.Address.ToString()
-$Client.Close()
-
-Write-Host $IP
-</code></pre>
-<p>Now you can run Selenium Grid from any machine in your local network and all nodes started after will automatically connect to it.</p>
-<p>There is SSDP (Simple Service Discovery Protocol) built into Windows, wich works in same way, so probably udp messages can be somehow adopted for it.</p>
-<p>Also think of udp servers on nodes, that can accept command messages and restart nodes - it will be awesome addition.</p>
-<p>Here is linux part:</p>
-<p>Vagrant file creating multiple machines</p>
-<p><strong>Vagrantfile</strong></p>
-<pre><code class="language-ruby">Vagrant.configure(&quot;2&quot;) do |config|
-    config.vm.box = &quot;hashicorp/precise64&quot;
-    config.vm.provision &quot;shell&quot;, path: &quot;Scripts/Provision.sh&quot;
-    config.vm.provision &quot;shell&quot;, path: &quot;Scripts/Worker.sh&quot;, run: &quot;always&quot;
-
-    1..4.times do |index|
-    config.vm.define &quot;node#{index}&quot; do |node|
-    end
-    end
-end
-</code></pre>
-<p>You should add public network to vm definition if you are using virtualbox, but for hyper-v there is no need to do it.</p>
-<p><strong>Scripts/Provision.sh</strong></p>
-<pre><code class="language-bash">#!/usr/bin/env bash
-
-# Force Ubuntu use closest mirrors
-sudo mv /etc/apt/sources.list /etc/apt/sources.list.bak
-echo &quot;deb mirror://mirrors.ubuntu.com/mirrors.txt precise main restricted universe multiverse&quot; | sudo tee -a /etc/apt/sources.list
-echo &quot;deb mirror://mirrors.ubuntu.com/mirrors.txt precise-updates main restricted universe multiverse&quot; | sudo tee -a /etc/apt/sources.list
-echo &quot;deb mirror://mirrors.ubuntu.com/mirrors.txt precise-backports main restricted universe multiverse&quot; | sudo tee -a /etc/apt/sources.list
-echo &quot;deb mirror://mirrors.ubuntu.com/mirrors.txt precise-security main restricted universe multiverse&quot; | sudo tee -a /etc/apt/sources.list
-
-# Install required software
-sudo apt-get update
-sudo apt-get install -y openjdk-7-jre firefox xvfb x-ttcidfont-conf xfonts-100dpi xfonts-75dpi xfonts-scalable xfonts-cyrillic xserver-xorg-core
-wget &quot;http://selenium-release.storage.googleapis.com/2.42/selenium-server-standalone-2.42.2.jar&quot;
-sudo mv selenium-server-standalone-2.42.2.jar /usr/local/bin/selenium-server-standalone.jar
-</code></pre>
-<p><strong>Scripts/Worker.sh</strong></p>
-<pre><code class="language-bash">#!/usr/bin/env bash
-
-export DISPLAY=:0
-Xvfb :0 -screen 0 1024x768x24 -ac 2&gt;&amp;1 &gt;/dev/null &amp;
-SELENIUM_HUB_IP=`python /vagrant/Scripts/HubDiscover.py`
-nohup java -jar /usr/local/bin/selenium-server-standalone.jar -role node -hub http://$SELENIUM_HUB_IP:4444/grid/register -browser &quot;browserName=firefox, maxInstances=2&quot; &amp;
-</code></pre>
-<p><strong>Scripts/HubDiscover.py</strong></p>
-<pre><code class="language-python">#!/usr/bin/env python
-
-import socket
-import sys
-import os
-
-
-# Send broadcast message
-client = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-client.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-client.sendto('', ('&lt;broadcast&gt;' , 4444))
-client.close()
-
-
-# Catch response
-client = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-client.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-client.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-client.bind(('', 4444))
-message , address = client.recvfrom(4444)
-client.close()
-
-
-print address[0]
-</code></pre>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="how-selenium-grid-nodes-found-a-local-hub-by-udp-broadcast">How Selenium Grid nodes found a local hub by UDP broadcast</h1>
+<p>In my lab a Windows hub and several disposable browser VMs shared a broadcast domain. The hub IP changed between runs. I started a small UDP responder alongside Selenium. They could both use port 4444 because Selenium listened on TCP.</p>
+<ol>
+<li>The Windows worker script or Linux guest asked for the hub over UDP.</li>
+<li>The responder replied to UDP port 4444 on the requesting machine. The worker used the reply address as <code>SELENIUM_HUB_IP</code>.</li>
+<li>The old Grid node registered over HTTP at <code>http://HOST:4444/grid/register</code>. The Linux guest used Vagrant provisioning and a Python helper. The Windows version used PowerShell.</li>
+</ol>
+<p>The original Python helper sent a datagram before binding its receive socket. Sending can implicitly bind an ephemeral port, and a fast reply can arrive before the listener is ready. A reliable design needs the listener ready first, a timeout and a way to distinguish competing replies.</p>
+<p>The experiment assumed one trusted hub on an isolated network. Broadcasts generally stay on one subnet and a reply does not authenticate the sender. A configured service name is simpler when the network supports it. These registration paths predate Grid 4.</p>
+</article>
   </main>
 </body>
 </html>

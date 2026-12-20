@@ -3,98 +3,46 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ajax File Upload · Notes</title>
+  <title>Upload an image with FormData and recover the button after failure · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ajax-file-upload/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ajax-file-upload">Ajax File Upload</h1>
-<p><a href="http://blog.teamtreehouse.com/uploading-files-ajax">http://blog.teamtreehouse.com/uploading-files-ajax</a></p>
-<p><strong>handler.php</strong></p>
-<pre><code class="language-php">&lt;?php
-if(strpos($_FILES['file']['type'], 'image') !== 0) die('INVALID');
-echo move_uploaded_file($_FILES['file']['tmp_name'], __DIR__ . DIRECTORY_SEPARATOR . $_FILES['file']['name']) ? 'OK' : 'ERROR';
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="upload-an-image-with-formdata-and-recover-the-button-after-failure">Upload an image with FormData and recover the button after failure</h1>
+<p>I used a regular file input and an XMLHttpRequest to send the image to PHP without navigating away. The <code>FormData</code> field name must match <code>$_FILES['file']</code>. Leave the multipart boundary to the browser.</p>
+<pre><code class="language-html">&lt;form&gt;
+  &lt;input type=&quot;file&quot; accept=&quot;image/*&quot; required&gt;
+  &lt;button&gt;Upload&lt;/button&gt;
+  &lt;output&gt;&lt;/output&gt;
+&lt;/form&gt;
+&lt;script&gt;
+const form = document.querySelector('form')
+const input = form.querySelector('input')
+const button = form.querySelector('button')
+const status = form.querySelector('output')
+form.addEventListener('submit', event =&gt; {
+  event.preventDefault()
+  const file = input.files[0]
+  if (!file) return
+  const data = new FormData()
+  data.append('file', file)
+  const xhr = new XMLHttpRequest()
+  xhr.open('POST', 'handler.php')
+  xhr.timeout = 30000
+  input.disabled = button.disabled = true
+  status.value = 'Uploading…'
+  xhr.onloadend = () =&gt; {
+    input.disabled = button.disabled = false
+    status.value = xhr.status === 200 &amp;&amp; xhr.responseText.trim() === 'OK'
+      ? 'Uploaded' : 'Upload failed'
+  }
+  xhr.send(data)
+})
+&lt;/script&gt;
 </code></pre>
-<p><strong>index.html</strong></p>
-<pre><code class="language-html">&lt;!DOCTYPE html&gt;
-&lt;html lang=&quot;en&quot;&gt;
-  &lt;head&gt;
-    &lt;meta charset=&quot;UTF-8&quot; /&gt;
-    &lt;title&gt;Ajax File Upload&lt;/title&gt;
-    &lt;style&gt;
-      form &gt; div {
-        display: flex;
-      }
-
-      label {
-        order: 1;
-        margin-top: 0.2em;
-        margin-right: 0.5em;
-      }
-
-      input {
-        order: 2;
-      }
-
-      input:required + label:after {
-        content: '*';
-        color: red;
-      }
-
-      input:valid + label {
-        color: green;
-      }
-    &lt;/style&gt;
-  &lt;/head&gt;
-  &lt;body&gt;
-    &lt;form id=&quot;form&quot; action=&quot;handler.php&quot; method=&quot;POST&quot; enctype=&quot;multipart/form-data&quot;&gt;
-      &lt;div&gt;
-        &lt;input title=&quot;Select your photo&quot; type=&quot;file&quot; name=&quot;file&quot; id=&quot;file&quot; required /&gt;
-        &lt;label for=&quot;file&quot;&gt;Select your photo&lt;/label&gt;
-      &lt;/div&gt;
-      &lt;input type=&quot;submit&quot; id=&quot;submit&quot; value=&quot;Submit&quot; /&gt;
-    &lt;/form&gt;
-    &lt;script&gt;
-      var form = document.getElementById('form'),
-        file = document.getElementById('file'),
-        submit = document.getElementById('submit')
-
-      file.onchange = function (event) {
-        file.setCustomValidity(file.files[0].type.match('image.*') ? '' : 'INVALID')
-      }
-
-      form.onsubmit = function (event) {
-        event.preventDefault()
-
-        if (!form.checkValidity()) return false
-
-        var formData = new FormData(),
-          xhr = new XMLHttpRequest()
-
-        submit.innerHTML = 'Uploading...'
-        submit.setAttribute('disabled', 'disabled')
-        file.setAttribute('disabled', 'disabled')
-
-        // Files: formData.append(name, file, filename);
-        // Blobs: formData.append(name, blob, filename);
-        // Strings: formData.append(name, value);
-        formData.append('file', file.files[0], file.files[0].name)
-
-        xhr.open('POST', 'handler.php', true)
-        xhr.onload = function () {
-          alert(this.response)
-          submit.innerHTML = 'Submit'
-          submit.removeAttribute('disabled')
-          file.removeAttribute('disabled')
-        }
-        xhr.send(formData)
-      }
-    &lt;/script&gt;
-  &lt;/body&gt;
-&lt;/html&gt;
-</code></pre>
+<p>The old handler trusted the browser’s MIME type and original filename. Check authorization, upload errors, size and decoded image content on the server. Assign a new name outside the executable web root. Return <code>OK</code> only after storage succeeds. <a href="https://blog.teamtreehouse.com/uploading-files-ajax">Original walkthrough</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

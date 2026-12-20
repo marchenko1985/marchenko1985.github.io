@@ -1,12 +1,8 @@
-# grunt-webfont on windows
+# Build a Grunt icon font from Windows using a Linux Vagrant guest
 
-Unfortunatelly all modern ways to create icon fonts are not forking under windows, but they can still be used.
+I kept the SVG sources on Windows and ran the Linux font tools against the shared `/vagrant` folder. The guest needed Node, FontForge and ttfautohint. With ttfautohint 0.9.7 I hit `malloc(): memory corruption`. I built tag `v1.1` for this experiment.
 
-Here is tricky way: we will use virtual machine with linux to run tools, the good thing is that this virtual machine is provisioned so can be up and running very fast, also you do not need to install 100500 of programs to your operating system.
-
-Requirements: Virtualbox, Vagrant
-
-**Vagrantfile**
+## Vagrantfile
 
 ```ruby
 Vagrant.configure("2") do |config|
@@ -15,54 +11,9 @@ Vagrant.configure("2") do |config|
 end
 ```
 
-**Provision.sh**
+The Vagrantfile references a provisioning script. The original package repositories and build steps belonged to the 2014 guest. Install the tools separately if revisiting the configuration.
 
-```bash
-#!/usr/bin/env bash
-
-# Use closest mirrors available
-sudo mv /etc/apt/sources.list /etc/apt/sources.list.bak
-echo "deb mirror://mirrors.ubuntu.com/mirrors.txt trusty main restricted universe multiverse" | sudo tee --append /etc/apt/sources.list
-echo "deb mirror://mirrors.ubuntu.com/mirrors.txt trusty-updates main restricted universe multiverse" | sudo tee --append /etc/apt/sources.list
-echo "deb mirror://mirrors.ubuntu.com/mirrors.txt trusty-backports main restricted universe multiverse" | sudo tee --append /etc/apt/sources.list
-echo "deb mirror://mirrors.ubuntu.com/mirrors.txt trusty-security main restricted universe multiverse" | sudo tee --append /etc/apt/sources.list
-
-# Node JS
-sudo add-apt-repository -y ppa:chris-lea/node.js
-sudo apt-get update
-sudo apt-get install -y nodejs fontforge
-
-# ttfautohint - there is trouble with 0.9.7
-# *** Error in `ttfautohint': malloc(): memory corruption: 0x000000000153de20 ***
-# so we need to install new one from sources instead of packages
-sudo apt-get install -y autoconf automake bison flex git libtool perl build-essential libharfbuzz-dev pkg-config libfreetype6-dev libfreetype6
-
-git clone git://repo.or.cz/ttfautohint.git
-cd ttfautohint
-git checkout v1.1
-./bootstrap
-./configure --with-qt=no --with-doc=no
-make
-sudo make install
-cd ..
-rm -rfv ttfautohint/
-sudo ln -s /usr/local/bin/ttfautohint /usr/bin/
-
-
-sudo npm install --global grunt-cli
-
-ln -s /vagrant/package.json /home/vagrant/
-ln -s /vagrant/Gruntfile.js /home/vagrant/
-
-cd /home/vagrant
-
-npm install
-grunt
-```
-
-This two files will create and provision virtual machine and install all required software on it.
-
-**package.json**
+## package.json
 
 ```json
 {
@@ -76,7 +27,7 @@ This two files will create and provision virtual machine and install all require
 }
 ```
 
-**Gruntfile.js**
+## Gruntfile.js
 
 ```js
 module.exports = function (grunt) {
@@ -89,7 +40,7 @@ module.exports = function (grunt) {
           font: 'ri',
           syntax: 'bootstrap',
           //stylesheet: 'scss',
-          relativeFontPath: '//css.rabota.com.ua/icons',
+          relativeFontPath: '/icons',
           htmlDemoTemplate: '/vagrant/template.html',
           templateOptions: {
             classPrefix: 'ri_',
@@ -106,7 +57,9 @@ module.exports = function (grunt) {
 }
 ```
 
-**template.html**
+The `icons` target reads `svg/*.svg` and writes the font and styles under `icons`. I used `ri_` as the class prefix and pointed the stylesheet at the served icon directory. Check the font URL from the browser, since `/vagrant` is only the guest path.
+
+## template.html
 
 ```html
 <!DOCTYPE html>
@@ -143,5 +96,3 @@ module.exports = function (grunt) {
   </body>
 </html>
 ```
-
-This last one is optional, if you want something cleaner than default one.

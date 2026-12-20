@@ -3,39 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PHP gettext on Windows and Ubuntu · Notes</title>
+  <title>Load the same gettext catalogs in PHP on Ubuntu and Windows · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/gettext-php-windows-ubuntu/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="php-gettext-on-windows-and-ubuntu">PHP gettext on Windows and Ubuntu</h1>
-<p>Short-long note about using gettext for i18n</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="load-the-same-gettext-catalogs-in-php-on-ubuntu-and-windows">Load the same gettext catalogs in PHP on Ubuntu and Windows</h1>
+<p>I wanted to edit translations in Poedit and reuse them in plain PHP and Twig. On Ubuntu native gettext worked when the system locale was installed. On my Windows setup I could change the result only through <strong>Control Panel → Region → Format</strong>. Symfony’s MO loader worked on both because it read the catalog directly.</p>
+<h2 id="catalog-layout">Catalog layout</h2>
+<pre><code class="language-text">locales/
+├── de_DE
+│   └── LC_MESSAGES
+│       ├── messages.mo
+│       └── messages.po
+├── ru_RU
+│   └── LC_MESSAGES
+│       ├── messages.mo
+│       └── messages.po
+└── uk_UA
+    └── LC_MESSAGES
+        ├── messages.mo
+        └── messages.po
+</code></pre>
+<p>The editable file is <code>messages.po</code>. Compile it to <code>messages.mo</code> under the locale’s <code>LC_MESSAGES</code> directory. A missing locale or domain mismatch can leave the original English string unchanged.</p>
 <h2 id="native-gettext">Native gettext</h2>
-<p><strong>Vagrantfile</strong></p>
-<pre><code class="language-php">Vagrant.configure(&quot;2&quot;) do |config|
-    config.vm.box = &quot;wildetech/hyper-u1404&quot;
-
-    config.vm.provider :hyperv do |hv|
-    config.vm.synced_folder &quot;.&quot;, &quot;/vagrant&quot;, type: &quot;smb&quot;, smb_username: &quot;Alexandr&quot;, smb_password: &quot;******&quot;
-    end
-
-    config.vm.provision :shell, path: &quot;Provision.sh&quot;
-end
-</code></pre>
-<p><strong>Provision.sh</strong></p>
-<pre><code class="language-bash">#!/usr/bin/env bash
-
-sudo apt-get update
-sudo apt-get install -y gettext php5-cli
-
-sudo apt-get install -y language-pack-en-base
-sudo apt-get install -y language-pack-de-base
-sudo apt-get install -y language-pack-uk-base
-sudo apt-get install -y language-pack-ru-base
-</code></pre>
-<p><strong>ubuntu.php</strong></p>
+<p>On Ubuntu I installed the English, German, Ukrainian and Russian language packs. Check the return value of <code>setlocale</code> when debugging. These examples were command-line experiments. Locale and environment changes can affect other work in a shared process.</p>
 <pre><code class="language-php">&lt;?php
 
 $domain = 'messages';
@@ -51,7 +45,7 @@ foreach(['en_US', 'de_DE', 'uk_UA', 'ru_RU'] as $locale) {
     echo $locale . ': ' . gettext('Hello World!') . PHP_EOL;
 }
 </code></pre>
-<p><strong>windows.php</strong></p>
+<p>My Windows comparison used the following code.</p>
 <pre><code class="language-php">&lt;?php
 
 // The only way I found to deal with windows is manually set locale at Control Panel \ Region \ Format
@@ -64,9 +58,7 @@ bindtextdomain('messages', __DIR__ . '/locales');
 
 echo gettext('Hello World!') . PHP_EOL;
 </code></pre>
-<p>Benefits from using native gettext unlike any other self written internationalization libraries is that is somehow defacto default way to internationalize anything on linux. But the downside - it is pain to get it working especially on windows.</p>
-<h2 id="symfony-translate">Symfony translate</h2>
-<p><strong>composer.json</strong></p>
+<h2 id="load-the-catalog-with-symfony-translation">Load the catalog with Symfony Translation</h2>
 <pre><code class="language-json">{
   &quot;require&quot;: {
     &quot;symfony/translation&quot;: &quot;2.6.*&quot;,
@@ -74,7 +66,6 @@ echo gettext('Hello World!') . PHP_EOL;
   }
 }
 </code></pre>
-<p><strong>symfony_translate.php</strong></p>
 <pre><code class="language-php">&lt;?php
 use Symfony\Component\Translation\Loader\MoFileLoader;
 use Symfony\Component\Translation\Translator;
@@ -93,10 +84,7 @@ foreach(['en_US', 'de_DE', 'uk_UA', 'ru_RU'] as $locale) {
 
 }
 </code></pre>
-<p>This thing works on both Windows and Ubuntu (actually it does not use gettext and instead parses .mo files, so cache should be enabled).</p>
-<p><strong>Important</strong> for PoEdit to be able to extract your strings you must add <code>trans</code> keyword to it.</p>
-<h2 id="twig-and-symfony-translate">Twig and Symfony Translate</h2>
-<p><strong>composer.json</strong></p>
+<h2 id="twig-with-the-symfony-bridge">Twig with the Symfony bridge</h2>
 <pre><code class="language-json">{
   &quot;require&quot;: {
     &quot;twig/twig&quot;: &quot;1.16.*&quot;,
@@ -106,7 +94,6 @@ foreach(['en_US', 'de_DE', 'uk_UA', 'ru_RU'] as $locale) {
   }
 }
 </code></pre>
-<p><strong>twig.php</strong></p>
 <pre><code class="language-php">&lt;?php
 use Symfony\Bridge\Twig\Extension\TranslationExtension;
 use Symfony\Component\Translation\Loader\MoFileLoader;
@@ -128,11 +115,7 @@ $twig-&gt;addExtension(new TranslationExtension($translator));
 
 echo $twig-&gt;render('index.twig') . PHP_EOL;
 </code></pre>
-<p>So unfortunatelly novadays there is no easy way to use native gettext for internationalization, and if you want to use PoEdit to extract all your strings you should use tricks and hacks like caching twig templates to get your string.</p>
-<p>For symfony applications there is self hosted analouge of console poedit which shows what strings are translated and what not.</p>
-<h2 id="twig-native-gettext">Twig native gettext</h2>
-<p>just for note</p>
-<p><strong>composer.json</strong></p>
+<h2 id="twig-with-native-gettext">Twig with native gettext</h2>
 <pre><code class="language-json">{
   &quot;require&quot;: {
     &quot;twig/twig&quot;: &quot;1.16.*&quot;,
@@ -140,7 +123,6 @@ echo $twig-&gt;render('index.twig') . PHP_EOL;
   }
 }
 </code></pre>
-<p><strong>twig.php</strong></p>
 <pre><code class="language-php">&lt;?php
 require_once 'vendor/autoload.php';
 
@@ -161,29 +143,7 @@ $twig-&gt;addExtension(new Twig_Extensions_Extension_I18n());
 
 echo $twig-&gt;render('index.twig');
 </code></pre>
-<p>With caching enabled you can extract all <code>gettext</code> function cals from twig cache with poedit.</p>
-<p>On windows current locale can be detected from command prompt by running:</p>
-<pre><code>C:\Users\Alexandr&gt;systeminfo | findstr Locale
-System Locale:             uk;Ukrainian
-Input Locale:              en-us;English (United States)
-</code></pre>
-<p>In all examples I have following localization files:</p>
-<pre><code>locales/
-├── de_DE
-│   └── LC_MESSAGES
-│       ├── messages.mo
-│       └── messages.po
-├── ru_RU
-│   └── LC_MESSAGES
-│       ├── messages.mo
-│       └── messages.po
-└── uk_UA
-    └── LC_MESSAGES
-        ├── messages.mo
-        └── messages.po
-</code></pre>
-<p>It seems that all big projects use own self written internationalization library, Wordpress parses .mo files and caches them, Symfony tries to be able to parse anything possible like Zend do, Laraval suggest use simple arrays etc.</p>
-<p>There is also way to use ICUs ResourceBundles but after using similar stuff at ASP.Net I can say it really sucks in comparance with gettext + poedit.</p>
+<p>I enabled the Twig cache so Poedit could extract gettext calls from compiled PHP templates. Render the templates before scanning and refresh the cache when strings change. These are the original 2014 Twig and Symfony APIs.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

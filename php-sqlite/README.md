@@ -1,6 +1,8 @@
-# PHP SQLite
+# Compare Doctrine DBAL, PDO and SQLite3 with one in-memory PHP query
 
-Short note to memorize how to access sqlite databases from php
+Each example creates a fresh in-memory database, inserts one user and filters on `age > 10`. Expect `Alexandr Marchenko (29)`. SQLite concatenates the name with `||`. Keep the same connection through the whole test or the in-memory table disappears.
+
+The DBAL version uses the older statement API. In the PDO example the option key is `PDO::ATTR_ERRMODE`. The earlier snippet accidentally used the exception mode itself as the key. With SQLite3, `execute` returns the result object that supplies `fetchArray`.
 
 ## DBAL
 
@@ -17,7 +19,6 @@ $connection = DriverManager::getConnection([
     'memory' => true
 ], new Configuration());
 
-$connection->exec('DROP TABLE IF EXISTS users');
 
 $connection->exec("CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -41,10 +42,9 @@ while($user = $stmt->fetch(PDO::FETCH_ASSOC)) {
 
 ```php
 <?php
-$connection = new PDO('sqlite::memory:', null, null, [PDO::ERRMODE_EXCEPTION => true]);
-//$connection = new PDO('sqlite:database.sqlite3', null, null, [PDO::ERRMODE_EXCEPTION => true]);
+$connection = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+//$connection = new PDO('sqlite:database.sqlite3', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 
-$connection->exec("DROP TABLE IF EXISTS users");
 
 $connection->exec("CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -72,7 +72,6 @@ while($user = $stmt->fetch(PDO::FETCH_ASSOC)) {
 $connection = new SQLite3(':memory:');
 //$connection = new SQLite3('database.sqlite3');
 
-$connection->exec("DROP TABLE IF EXISTS users");
 
 $connection->exec("CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
