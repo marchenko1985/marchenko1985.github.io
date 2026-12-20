@@ -3,33 +3,44 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>UTC, GMT · Notes</title>
+  <title>Converting UTC meeting times to Kyiv time · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/utc-gmt/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="utc-gmt">UTC, GMT</h1>
-<p><a href="http://ru.wikipedia.org/wiki/%D0%92%D1%81%D0%B5%D0%BC%D0%B8%D1%80%D0%BD%D0%BE%D0%B5_%D0%BA%D0%BE%D0%BE%D1%80%D0%B4%D0%B8%D0%BD%D0%B8%D1%80%D0%BE%D0%B2%D0%B0%D0%BD%D0%BD%D0%BE%D0%B5_%D0%B2%D1%80%D0%B5%D0%BC%D1%8F">http://ru.wikipedia.org/wiki/Всемирное_координированное_время</a></p>
-<p>С точки зрения обывателя, можно считать UTC <strong>синонимом</strong> GMT, но следует помнить, что <strong>время по UTC не переводится</strong> ни зимой, ни летом.</p>
-<p>Поэтому у нас летом <strong>+3 UTC</strong>, а зимой <strong>+2 UTC</strong>.</p>
-<p>март (3) - октябрь (10) - +3 UTC</p>
-<p>октябрь (10) - март (3) - +2 UTC</p>
-<p>Переход на летнее время: последняя неделя марта, в 3 часа.</p>
-<p>Переход на зимнее время: последняя неделя октября в 4 часа.</p>
-<p>Примечание:</p>
-<p><strong>EEST</strong> - Eastern European Summer Time - это UTC+3 (летом) <strong>EET</strong> - Eastern European Time - это UTC+2 (зимой)</p>
-<h2 id="section">Конвертирование (примеры):</h2>
-<pre><code>29-го июня 2012 г. в 12:00 (Moscow Time, GMT+4).
-</code></pre>
-<p>Тут все просто - 12 по UTC+4, это 8 по UTC-0, у нас в зависимости от времени года это 11 летом или 10 зимой. (В России ежегодный переход на летнее время существовал до лета 2011)</p>
-<pre><code>Thursday, May 31, 2012 6:00 PM - 7:00 PM EEST
-</code></pre>
-<p>По скольку время указано в EEST ниче трогать не надо, это и есть наше время.</p>
-<pre><code>May 31, 2012, 8 a.m. - 9 a.m. UTC
-</code></pre>
-<p>В этом примере время указано в UTC-0, соотв. у нас это 12 летом и 11 зимой.</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="converting-utc-meeting-times-to-kyiv-time">Converting UTC meeting times to Kyiv time</h1>
+<p>For an invitation, GMT and UTC both mean a zero offset. UTC stays fixed. Kyiv's offset depends on the date.</p>
+<p>In 2012, Kyiv used Eastern European Time (EET, UTC+2) in winter and Eastern European Summer Time (EEST, UTC+3) in summer. On March 25 the clock jumped from 03:00 to 04:00. On October 28 it went back from 04:00 to 03:00, so a local time like 03:30 occurred twice.</p>
+<table>
+<thead>
+<tr>
+<th>Original invitation</th>
+<th>UTC</th>
+<th>Kyiv</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>June 29, 2012, 12:00 Moscow time (GMT+4)</td>
+<td>08:00</td>
+<td>11:00 EEST</td>
+</tr>
+<tr>
+<td>May 31, 2012, 18:00–19:00 EEST</td>
+<td>15:00–16:00</td>
+<td>18:00–19:00 EEST</td>
+</tr>
+<tr>
+<td>May 31, 2012, 08:00–09:00 UTC</td>
+<td>08:00–09:00</td>
+<td>11:00–12:00 EEST</td>
+</tr>
+</tbody>
+</table>
+<p>The last meeting <strong>started at 11:00</strong> in Kyiv. The original note gave 12:00, which was the end of the meeting. For an 08:00 UTC start in winter at UTC+2, the local start would be 10:00.</p>
+<p>For recurring meetings, use a named time zone such as <code>Europe/Kyiv</code>. The GMT+4 offset in the Moscow example was specific to that period.</p>
 </article>
   </main>
 </body>

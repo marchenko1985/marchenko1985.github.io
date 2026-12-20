@@ -3,28 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Github Actions call remote repository action · Notes</title>
+  <title>Triggering a GitHub Actions workflow in another repository · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/github-actions-call-remote-repository-action/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="github-actions-call-remote-repository-action">Github Actions call remote repository action</h1>
-<p>Suppose from action in repository A we need to trigger action in repository B, we can do it like so:</p>
-<p>Предположим нам из экшна в репозитории А нужно триггернуть экшн в репозитории Б, сделать можно вот так:</p>
-<pre><code class="language-yaml">- uses: actions/github-script@v5
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="triggering-a-github-actions-workflow-in-another-repository">Triggering a GitHub Actions workflow in another repository</h1>
+<p>To start <code>stage.yml</code> in repository B from a job in repository A, send a <code>workflow_dispatch</code> event to B. The destination workflow must exist on B's default branch and accept manual dispatch.</p>
+<pre><code class="language-yaml"># Repository B, .github/workflows/stage.yml
+on:
+  workflow_dispatch:
+</code></pre>
+<p>Add the following step to the calling job in A. The original example used <code>actions/github-script@v5</code>. This revision uses v8 and keeps the same REST call.</p>
+<pre><code class="language-yaml">- uses: actions/github-script@v8
   with:
     github-token: ${{ secrets.ACTIONS_TOKEN }}
     script: |
       await github.rest.actions.createWorkflowDispatch({
-        owner: 'rabotaua',
-        repo: 'kube-monitoring-prom1',
+        owner: 'example-org',
+        repo: 'repository-b',
         workflow_id: 'stage.yml',
         ref: 'master',
       });
 </code></pre>
-<p>Note - <code>ACTIONS_TOKEN</code> should have &quot;workflow_dispatch&quot; permission</p>
+<p>Replace the owner, repository and ref with B's values. The ref selects the branch or tag to run in B, regardless of the branch that triggered A.</p>
+<p>The original note called <code>workflow_dispatch</code> a permission. It is the event name. A's built-in <code>GITHUB_TOKEN</code> is scoped to A. One option is to store a fine-grained token as <code>ACTIONS_TOKEN</code> in A, granting <strong>Actions: write</strong> on B. See <a href="https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event">GitHub's workflow dispatch endpoint</a>.</p>
+<p>The step waits for GitHub to accept the request. A successful step does not tell you whether the job in B passed.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

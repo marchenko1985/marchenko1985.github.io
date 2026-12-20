@@ -3,66 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>perl warning Setting locale failed · Notes</title>
+  <title>Fixing “perl: warning: Setting locale failed” on Debian · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/perl-warning-setting-locale-failed/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="perl-warning-setting-locale-failed">perl warning Setting locale failed</h1>
-<p>На свежем Debian валятся ошибки</p>
-<pre><code class="language-bash">perl: warning: Setting locale failed.
-perl: warning: Please check that your locale settings:
-    LANGUAGE = (unset),
-    LC_ALL = (unset),
-    LANG = &quot;ru_UA.UTF-8&quot;
-    are supported and installed on your system.
-perl: warning: Falling back to the standard locale (&quot;C&quot;).
-perl: warning: Setting locale failed.
-perl: warning: Please check that your locale settings:
-    LANGUAGE = (unset),
-    LC_ALL = (unset),
-    LANG = &quot;ru_UA.UTF-8&quot;
-    are supported and installed on your system.
-perl: warning: Falling back to the standard locale (&quot;C&quot;).
-locale: Cannot set LC_CTYPE to default locale: No such file or directory
-locale: Cannot set LC_MESSAGES to default locale: No such file or directory
-locale: Cannot set LC_ALL to default locale: No such file or directory
-/usr/bin/locale: Cannot set LC_CTYPE to default locale: No such file or directory
-/usr/bin/locale: Cannot set LC_MESSAGES to default locale: No such file or directory
-/usr/bin/locale: Cannot set LC_ALL to default locale: No such file or directory
-perl: warning: Setting locale failed.
-perl: warning: Please check that your locale settings:
-    LANGUAGE = (unset),
-    LC_ALL = (unset),
-    LANG = &quot;ru_UA.UTF-8&quot;
-    are supported and installed on your system.
-perl: warning: Falling back to the standard locale (&quot;C&quot;).
-locale: Cannot set LC_CTYPE to default locale: No such file or directory
-locale: Cannot set LC_MESSAGES to default locale: No such file or directory
-locale: Cannot set LC_ALL to default locale: No such file or directory
-perl: warning: Setting locale failed.
-perl: warning: Please check that your locale settings:
-    LANGUAGE = (unset),
-    LC_ALL = (unset),
-    LANG = &quot;ru_UA.UTF-8&quot;
-    are supported and installed on your system.
-perl: warning: Falling back to the standard locale (&quot;C&quot;).
-locale: Cannot set LC_CTYPE to default locale: No such file or directory
-locale: Cannot set LC_MESSAGES to default locale: No such file or directory
-locale: Cannot set LC_ALL to default locale: No such file or directory
-perl: warning: Setting locale failed.
-perl: warning: Please check that your locale settings:
-    LANGUAGE = (unset),
-    LC_ALL = (unset),
-    LANG = &quot;ru_UA.UTF-8&quot;
-    are supported and installed on your system.
-perl: warning: Falling back to the standard locale (&quot;C&quot;).
-locale: Cannot set LC_CTYPE to default locale: No such file or directory
-locale: Cannot set LC_MESSAGES to default locale: No such file or directory
-locale: Cannot set LC_ALL to default locale: No such file or directory
-perl: warning: Setting locale failed.
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="fixing-perl-warning-setting-locale-failed-on-debian">Fixing “perl: warning: Setting locale failed” on Debian</h1>
+<p>On a fresh Debian install, Perl kept printing the same warning. The useful clue was the value of <code>LANG</code>. The session requested <code>ru_UA.UTF-8</code>, and the system fell back to <code>C</code>.</p>
+<pre><code class="language-text">perl: warning: Setting locale failed.
 perl: warning: Please check that your locale settings:
     LANGUAGE = (unset),
     LC_ALL = (unset),
@@ -73,14 +23,16 @@ locale: Cannot set LC_CTYPE to default locale: No such file or directory
 locale: Cannot set LC_MESSAGES to default locale: No such file or directory
 locale: Cannot set LC_ALL to default locale: No such file or directory
 </code></pre>
-<p>Лечится вот так:</p>
+<p>Compare the environment with the locales actually generated on the machine.</p>
+<pre><code class="language-bash">locale
+locale -a
+</code></pre>
+<p>If the requested locale is missing, run these commands as root on Debian.</p>
 <pre><code class="language-bash">apt-get install locales
-locale-gen ru_RU.UTF-8
 dpkg-reconfigure locales
 </code></pre>
-<p><a href="http://xpoint.ru/forums/programming/perl/misc/thread/40534.xhtml">http://xpoint.ru/forums/programming/perl/misc/thread/40534.xhtml</a></p>
-<p><a href="http://debianworld.ru/qa/question/1/perl-warning-setting-locale-failed">http://debianworld.ru/qa/question/1/perl-warning-setting-locale-failed</a></p>
-<p><a href="http://www.mindinmotion.ru/post/perl-warning-setting-locale-failed-debian-linux">http://www.mindinmotion.ru/post/perl-warning-setting-locale-failed-debian-linux</a></p>
+<p>Select <code>ru_UA.UTF-8 UTF-8</code> for this example. Leave the system default unchanged unless you intend to change it for everyone. Check <code>locale -a</code> again for <code>ru_UA.utf8</code>, then run <code>LANG=ru_UA.UTF-8 perl -e 1</code>. A successful run should be silent.</p>
+<p>The original fix generated <code>ru_RU.UTF-8</code>. That is a different regional locale. If that was the intended choice, update <code>LANG</code> to match it. For a warning that occurs only over SSH, check which locale the client forwards before changing the server.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

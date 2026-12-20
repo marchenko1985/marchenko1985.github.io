@@ -1,14 +1,13 @@
-# MySQL – версионирование базы данных
+# Why a MySQL database directory belongs outside version control
 
-Часто при создании больших сайтов, необходимо использовать системы версионирования, для того чтобы несколько человек могли совместно работать над созданием сайта.
+The problem in this 2010 XAMPP project was how to share database changes with teammates who already had the website's source in SVN.
 
-С иходными кодами проекта все ясно, тут есть и SVN и GIT и им подобные системы, а вот как быть с базой данных?
+The Windows workaround was a file named `mysql/data/my_data_base.sym` containing the absolute path to a database directory inside the project:
 
-Задача состоит в том чтобы перенести файлы базы в папку с проектом создаваемого сайта. Слава богу разработчкики MySQL позаботились о нас и ввели такое понятие как ссылки на базы.
+```text
+D:\xampp\htdocs\my_project\my_data_base
+```
 
-Итак, что необходимо сделать:
+That changed where the server looked for files. It did nothing to make those files a consistent snapshot. A checkout could mix table files from one point in time with storage engine state from another. The absolute path also tied the setup to one developer's machine.
 
-1. Создать файл `my_data_base.sym` в папке `mysql/data`.
-2. Прописать в этом файле полный путь к папке с базой, например вот так: `D:\xampp\htdocs\my_project\my_data_base`.
-
-Теперь можно загонять базу в SVN.
+For a shared project today, commit ordered SQL migrations and small, sanitized fixtures. Test that a fresh database can be built from them. Keep live database files and backups outside the repository. The `.sym` trick is a historical detail of that Windows setup.

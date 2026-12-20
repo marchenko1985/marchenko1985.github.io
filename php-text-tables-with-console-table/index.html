@@ -3,16 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>php text tables with Console_Table · Notes</title>
+  <title>Printing aligned tables in a PHP terminal with Console_Table · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/php-text-tables-with-console-table/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="php-text-tables-with-console_table">php text tables with Console_Table</h1>
-<p><a href="http://pear.php.net/package/Console_Table/">http://pear.php.net/package/Console_Table/</a></p>
-<p>класс позволяющий выводить текстовые таблички, то что нужно для консоли</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="printing-aligned-tables-in-a-php-terminal-with-console_table">Printing aligned tables in a PHP terminal with Console_Table</h1>
+<p>The PEAR package <a href="https://pear.php.net/package/Console_Table/">Console_Table</a> calculates column widths for you. Use <code>addRow()</code> as records arrive or <code>addData()</code> when you already have an array of rows. In this example, PEAR's directory must be on PHP's <code>include_path</code> so <code>require_once</code> can find the class.</p>
 <pre><code class="language-php">&lt;?php
 require_once 'Console/Table.php';
 
@@ -39,7 +38,7 @@ $tbl-&gt;addData(
 );
 echo $tbl-&gt;getTable();
 </code></pre>
-<p>оба куска кода выведут вот такую красоту:</p>
+<p>Each call to <code>getTable()</code> returns the same text. Running both examples prints the table twice.</p>
 <pre><code>+----------+------+
 | Language | Year |
 +----------+------+

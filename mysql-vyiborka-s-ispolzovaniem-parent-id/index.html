@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MySQL выборка с использованием parent_id · Notes</title>
+  <title>MySQL self-join for parent and child titles · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mysql-vyiborka-s-ispolzovaniem-parent-id/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mysql-parent_id">MySQL выборка с использованием parent_id</h1>
-<p>Простенькая задача: Существует таблица содержащая поля <code>id</code>, <code>title</code> и <code>parent_id</code>. Известно что данные могут быть вложены друг в друга не более чем на два уровня. Необходимо вывести список “детей”, <code>title</code>, которых будет содержать как свой заголовок, так и заголовок родителя.Для начала пример базы:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mysql-self-join-for-parent-and-child-titles">MySQL self-join for parent and child titles</h1>
+<p>For a two-level tree, join the table to itself once. The child row supplies <code>parent_id</code>, and the parent row supplies the title to prepend. The result should contain one row per child, even when two children share a parent.</p>
 <pre><code class="language-sql">CREATE TABLE IF NOT EXISTS `tree` (
     `id` int(11) NOT NULL AUTO_INCREMENT,
     `title` varchar(200) NOT NULL,
@@ -27,15 +27,15 @@ INSERT INTO `tree` (`id`, `title`, `parent_id`) VALUES
 (5, 'child2', 1),
 (6, 'child3', 3);
 </code></pre>
-<p>и собственно сам запрос:</p>
+<p>The filter excludes roots, whose <code>parent_id</code> is <code>NULL</code>.</p>
 <pre><code class="language-sql">SELECT child.id, CONCAT(parent.title, ' - ', child.title) AS title
 FROM tree AS child
-LEFT JOIN tree As parent
+LEFT JOIN tree AS parent
 ON child.parent_id = parent.id
 WHERE child.parent_id IS NOT NULL
 ORDER BY title;
 </code></pre>
-<p>Результатом работы которого будет:</p>
+<p>Both children of <code>parent1</code> appear. The childless root <code>parent2</code> contributes no rows.</p>
 <pre><code>+----+------------------+
 | id | title            |
 +----+------------------+
@@ -44,6 +44,7 @@ ORDER BY title;
 |  6 | parent3 - child3 |
 +----+------------------+
 </code></pre>
+<p>The sample has no foreign key. If a child refers to a missing parent, the <code>LEFT JOIN</code> keeps the child but MySQL returns <code>NULL</code> for the concatenated title. Use an <code>INNER JOIN</code> to omit orphans, or <code>CONCAT_WS(' - ', parent.title, child.title)</code> to show just the child's title in that case.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

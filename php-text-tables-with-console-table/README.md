@@ -1,8 +1,6 @@
-# php text tables with Console_Table
+# Printing aligned tables in a PHP terminal with Console_Table
 
-http://pear.php.net/package/Console_Table/
-
-класс позволяющий выводить текстовые таблички, то что нужно для консоли
+The PEAR package [Console_Table](https://pear.php.net/package/Console_Table/) calculates column widths for you. Use `addRow()` as records arrive or `addData()` when you already have an array of rows. In this example, PEAR's directory must be on PHP's `include_path` so `require_once` can find the class.
 
 ```php
 <?php
@@ -32,7 +30,7 @@ $tbl->addData(
 echo $tbl->getTable();
 ```
 
-оба куска кода выведут вот такую красоту:
+Each call to `getTable()` returns the same text. Running both examples prints the table twice.
 
 ```
 +----------+------+

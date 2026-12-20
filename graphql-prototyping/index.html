@@ -3,24 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Playground · Notes</title>
+  <title>Prototyping a GraphQL API with Apollo Server and Node.js · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/graphql-prototyping/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><p>Заметка о том как можно быстренько спрототипировать графовый сервис</p>
-<p>Делать будем на ноде, почему станет понятнее в процессе</p>
-<h1 id="playground">Playground</h1>
-<p>Выполнить следующее</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="prototyping-a-graphql-api-with-apollo-server-and-node.js">Prototyping a GraphQL API with Apollo Server and Node.js</h1>
+<p>To try a query shape before building a database, put the schema, three sample users and two resolvers in one file. Changing the query or the filter then takes a single edit.</p>
+<p>The August 2024 example used an unpinned Apollo dependency and <code>nodemon</code>. This revision uses Apollo Server 5, GraphQL 16 and Node's built-in watch mode. Use Node.js 22 or 24.</p>
 <pre><code class="language-bash">mkdir playground
 cd playground
-npm init -y -f
-npm i -S @apollo/server
-
-cat &lt;&lt;EOT &gt;&gt; playground.mjs
-import { ApolloServer } from '@apollo/server'
+npm init -y
+npm install @apollo/server@5 graphql@16
+</code></pre>
+<p>Save the following as <code>playground.mjs</code>. If you create the file from Bash, use a quoted heredoc delimiter such as <code>&lt;&lt;'EOF'</code>. An unquoted delimiter lets Bash interpret the JavaScript backticks and expand <code>${url}</code> before Node sees them.</p>
+<pre><code class="language-javascript">import { ApolloServer } from '@apollo/server'
 import { startStandaloneServer } from '@apollo/server/standalone'
 
 const typeDefs = `#graphql
@@ -51,11 +50,20 @@ const resolvers = {
 }
 
 const server = new ApolloServer({ typeDefs, resolvers })
-startStandaloneServer(server).then(({ url }) =&gt; console.log(`open ${url}`))
-EOT
-
-npx nodemon playground.mjs
+const { url } = await startStandaloneServer(server, {
+  listen: { host: '127.0.0.1', port: 4000 },
+})
+console.log(url)
 </code></pre>
+<p>Start the server with <code>node --watch playground.mjs</code>. In a second terminal, query both fields in one request.</p>
+<pre><code class="language-bash">curl -sS http://127.0.0.1:4000/ \
+  -H 'Content-Type: application/json' \
+  --data '{&quot;query&quot;:&quot;{ me { username } users(name: \&quot;di\&quot;) { id username } }&quot;}'
+</code></pre>
+<p>Only <code>vadim</code> contains <code>di</code>. The filter applies to <code>users</code> and leaves <code>me</code> unchanged.</p>
+<pre><code class="language-json">{&quot;data&quot;:{&quot;me&quot;:{&quot;username&quot;:&quot;mac&quot;},&quot;users&quot;:[{&quot;id&quot;:&quot;2&quot;,&quot;username&quot;:&quot;vadim&quot;}]}}
+</code></pre>
+<p>Omit <code>name</code> to list everyone. The filter uses JavaScript's case-sensitive <code>includes</code>. The <code>me</code> resolver always returns <code>mac</code>, so this prototype says nothing about authentication.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

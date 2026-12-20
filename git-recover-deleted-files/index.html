@@ -3,26 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Git recover deleted files · Notes</title>
+  <title>Recovering a deleted file from Git without reverting the whole commit · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/git-recover-deleted-files/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="git-recover-deleted-files">Git recover deleted files</h1>
-<pre><code class="language-bash"># find commits with file deletions
-git log --diff-filter=D --summary --name-only
-
-# find deleted file full path
-git log --diff-filter=D --summary --name-only | grep Step1.ascx.en.resx
-
-# find commit where file was deleted by its full path
-git log --all --full-history --no-merges -- Rabota2.WebUI/Controls/Service/App_LocalResources/SocialNetworkLogin.ascx.en.resx
-
-# recover deleted file
-git checkout 4a23be713e084b53149d2ba6bac441b26e20bdff~1 Rabota2.WebUI/Controls/Service/App_LocalResources/SocialNetworkLogin.ascx.en.resx
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="recovering-a-deleted-file-from-git-without-reverting-the-whole-commit">Recovering a deleted file from Git without reverting the whole commit</h1>
+<p>Find the commit that deleted the file, then restore the file from its parent. The deletion commit itself no longer contains the file.</p>
+<p>If you only remember the filename, search deleted paths across refs from the repository root.</p>
+<pre><code class="language-bash">git log --all --diff-filter=D --name-only --format= | grep -F 'SocialNetworkLogin.ascx.en.resx'
 </code></pre>
+<p>Once you know the path, narrow the history to that file.</p>
+<pre><code class="language-bash">path=Rabota2.WebUI/Controls/Service/App_LocalResources/SocialNetworkLogin.ascx.en.resx
+git log --all --full-history --no-merges --diff-filter=D --oneline -- &quot;$path&quot;
+</code></pre>
+<p>In the original case the deletion commit was <code>4a23be7</code>. Substitute your own hash. Inspect the file before restoring it, especially if the path has since been reused.</p>
+<pre><code class="language-bash">deleted=4a23be7
+git show &quot;${deleted}^:$path&quot;
+git status --short -- &quot;$path&quot;
+</code></pre>
+<p>If the path is still absent, restore just the working copy and review it before staging.</p>
+<pre><code class="language-bash">git restore --source=&quot;${deleted}^&quot; --worktree -- &quot;$path&quot;
+git status --short -- &quot;$path&quot;
+</code></pre>
+<p>The 2018 command was <code>git checkout &quot;${deleted}^&quot; -- &quot;$path&quot;</code>. That also stages the restored file. The <code>git restore</code> version requires Git 2.23 or later.</p>
+<p>The search above skips merges. If the file disappeared during a merge, inspect each parent with <code>git show -m --name-status</code> and choose the parent that still has the file.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

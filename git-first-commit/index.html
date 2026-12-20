@@ -3,16 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Git first commit · Notes</title>
+  <title>Finding the first commit in a Git repository · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/git-first-commit/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="git-first-commit">Git first commit</h1>
-<pre><code class="language-bash">git log --reverse | head -n 5
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="finding-the-first-commit-in-a-git-repository">Finding the first commit in a Git repository</h1>
+<p>To find where the current branch's history starts, ask Git for commits with no parents.</p>
+<pre><code class="language-bash">git rev-list --max-parents=0 HEAD
 </code></pre>
+<p>For a readable list with dates and subjects, use:</p>
+<pre><code class="language-bash">git log --max-parents=0 --format='%h %as %s' HEAD
+</code></pre>
+<p>The original shortcut, <code>git log --reverse | head -n 5</code>, showed the first few lines of one log entry. A repository can have several roots after merging unrelated histories. Use <code>--all</code> in place of <code>HEAD</code> to include roots reachable only from other refs.</p>
+<p>In a shallow clone, Git treats the history boundary as a root. Check <code>git rev-parse --is-shallow-repository</code> before relying on the result.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

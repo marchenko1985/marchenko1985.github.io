@@ -1,33 +1,15 @@
-# UTC, GMT
+# Converting UTC meeting times to Kyiv time
 
-http://ru.wikipedia.org/wiki/Всемирное_координированное_время
+For an invitation, GMT and UTC both mean a zero offset. UTC stays fixed. Kyiv's offset depends on the date.
 
-С точки зрения обывателя, можно считать UTC **синонимом** GMT, но следует помнить, что **время по UTC не переводится** ни зимой, ни летом.
+In 2012, Kyiv used Eastern European Time (EET, UTC+2) in winter and Eastern European Summer Time (EEST, UTC+3) in summer. On March 25 the clock jumped from 03:00 to 04:00. On October 28 it went back from 04:00 to 03:00, so a local time like 03:30 occurred twice.
 
-Поэтому у нас летом **+3 UTC**, а зимой **+2 UTC**.
+| Original invitation | UTC | Kyiv |
+|---|---|---|
+| June 29, 2012, 12:00 Moscow time (GMT+4) | 08:00 | 11:00 EEST |
+| May 31, 2012, 18:00–19:00 EEST | 15:00–16:00 | 18:00–19:00 EEST |
+| May 31, 2012, 08:00–09:00 UTC | 08:00–09:00 | 11:00–12:00 EEST |
 
-март (3) - октябрь (10) - +3 UTC
+The last meeting **started at 11:00** in Kyiv. The original note gave 12:00, which was the end of the meeting. For an 08:00 UTC start in winter at UTC+2, the local start would be 10:00.
 
-октябрь (10) - март (3) - +2 UTC
-
-Переход на летнее время: последняя неделя марта, в 3 часа.
-
-Переход на зимнее время: последняя неделя октября в 4 часа.
-
-Примечание:
-
-**EEST** - Eastern European Summer Time - это UTC+3 (летом) **EET** - Eastern European Time - это UTC+2 (зимой)
-
-## Конвертирование (примеры):
-
-    29-го июня 2012 г. в 12:00 (Moscow Time, GMT+4).
-
-Тут все просто - 12 по UTC+4, это 8 по UTC-0, у нас в зависимости от времени года это 11 летом или 10 зимой. (В России ежегодный переход на летнее время существовал до лета 2011)
-
-    Thursday, May 31, 2012 6:00 PM - 7:00 PM EEST
-
-По скольку время указано в EEST ниче трогать не надо, это и есть наше время.
-
-    May 31, 2012, 8 a.m. - 9 a.m. UTC
-
-В этом примере время указано в UTC-0, соотв. у нас это 12 летом и 11 зимой.
+For recurring meetings, use a named time zone such as `Europe/Kyiv`. The GMT+4 offset in the Moscow example was specific to that period.

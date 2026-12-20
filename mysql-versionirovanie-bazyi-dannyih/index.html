@@ -3,24 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MySQL – версионирование базы данных · Notes</title>
+  <title>Why a MySQL database directory belongs outside version control · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mysql-versionirovanie-bazyi-dannyih/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mysql">MySQL – версионирование базы данных</h1>
-<p>Часто при создании больших сайтов, необходимо использовать системы версионирования, для того чтобы несколько человек могли совместно работать над созданием сайта.</p>
-<p>С иходными кодами проекта все ясно, тут есть и SVN и GIT и им подобные системы, а вот как быть с базой данных?</p>
-<p>Задача состоит в том чтобы перенести файлы базы в папку с проектом создаваемого сайта. Слава богу разработчкики MySQL позаботились о нас и ввели такое понятие как ссылки на базы.</p>
-<p>Итак, что необходимо сделать:</p>
-<ol>
-<li>Создать файл <code>my_data_base.sym</code> в папке <code>mysql/data</code>.</li>
-<li>Прописать в этом файле полный путь к папке с базой, например вот так: <code>D:\xampp\htdocs\my_project\my_data_base</code>.</li>
-</ol>
-<p>Теперь можно загонять базу в SVN.</p>
-</article>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="why-a-mysql-database-directory-belongs-outside-version-control">Why a MySQL database directory belongs outside version control</h1>
+<p>The problem in this 2010 XAMPP project was how to share database changes with teammates who already had the website's source in SVN.</p>
+<p>The Windows workaround was a file named <code>mysql/data/my_data_base.sym</code> containing the absolute path to a database directory inside the project:</p>
+<pre><code class="language-text">D:\xampp\htdocs\my_project\my_data_base
+</code></pre>
+<p>That changed where the server looked for files. It did nothing to make those files a consistent snapshot. A checkout could mix table files from one point in time with storage engine state from another. The absolute path also tied the setup to one developer's machine.</p>
+<p>For a shared project today, commit ordered SQL migrations and small, sanitized fixtures. Test that a fresh database can be built from them. Keep live database files and backups outside the repository. The <code>.sym</code> trick is a historical detail of that Windows setup.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>
