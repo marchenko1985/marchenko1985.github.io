@@ -3,29 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>C# XmlSerializer XSL · Notes</title>
+  <title>Link an XSL stylesheet from XmlSerializer output in C# · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/c-xmlserializer-xsl/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="c-xmlserializer-xsl">C# XmlSerializer XSL</h1>
-<pre><code class="language-csharp">XmlSerializer serializer = new XmlSerializer(typeof(List&lt;ReportItem&gt;));
-
-using (StreamWriter streamWriter = new StreamWriter(&quot;reportItems.xml&quot;))
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="link-an-xsl-stylesheet-from-xmlserializer-output-in-c">Link an XSL stylesheet from XmlSerializer output in C#</h1>
+<p>Write the <code>xml-stylesheet</code> processing instruction after the XML declaration but before the serialized root element. Let the writer handle the declaration so its encoding matches the file.</p>
+<pre><code class="language-csharp">var serializer = new XmlSerializer(typeof(List&lt;ReportItem&gt;));
+var settings = new XmlWriterSettings { Encoding = new UTF8Encoding(false), Indent = true };
+using (var writer = XmlWriter.Create(&quot;reportItems.xml&quot;, settings))
 {
-    using (XmlTextWriter writer = new XmlTextWriter(streamWriter))
-    {
-        writer.WriteProcessingInstruction(&quot;xml&quot;, &quot;version=\&quot;1.0\&quot; encoding=\&quot;utf-8\&quot;&quot;);
-        writer.WriteProcessingInstruction(&quot;xml-stylesheet&quot;, &quot;type=\&quot;text/xsl\&quot; href=\&quot;reportItems.xsl\&quot;&quot;);
-        serializer.Serialize(writer, reportItems);
-    }
+    writer.WriteStartDocument();
+    writer.WriteProcessingInstruction(&quot;xml-stylesheet&quot;,
+        &quot;type=\&quot;text/xsl\&quot; href=\&quot;reportItems.xsl\&quot;&quot;);
+    serializer.Serialize(writer, reportItems);
 }
-/*TextWriter textWriter = new StreamWriter(&quot;reportItems.xml&quot;);
-serializer.Serialize(textWriter, reportItems);
-textWriter.Close();*/
 </code></pre>
+<p>The relative URL assumes <code>reportItems.xsl</code> sits beside the XML file. The instruction references a stylesheet. A reader that ignores XSLT still gets the original report data.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

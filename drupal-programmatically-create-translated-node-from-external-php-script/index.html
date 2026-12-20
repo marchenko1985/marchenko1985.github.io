@@ -3,41 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal programmatically create translated node from external php script · Notes</title>
+  <title>Link a Drupal 6 product to its translation from a PHP import · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-programmatically-create-translated-node-from-external-php-script/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-programmatically-create-translated-node-from-external-php-script">Drupal programmatically create translated node from external php script</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="link-a-drupal-6-product-to-its-translation-from-a-php-import">Link a Drupal 6 product to its translation from a PHP import</h1>
+<p>Drupal’s translation set ID (<code>tnid</code>) is the original node ID. I had to save the Russian product twice. The first save allocated its <code>nid</code> and the second made it a member of its own translation set.</p>
+<p>Run the importer from the command line with the correct site root and author ID. Enable Russian and English and translation support for the product content type. The titles and bodies below stand in for translated content.</p>
 <pre><code class="language-php">&lt;?php
-
-//set the working directory to your Drupal root
-chdir('/home/mac/Projects/drupal/multi/');
-
-//require the bootstrap include
+if (PHP_SAPI !== 'cli' || !chdir('/path/to/drupal')) {
+    exit(1);
+}
 require_once './includes/bootstrap.inc';
-
-//Load Drupal
 drupal_bootstrap(DRUPAL_BOOTSTRAP_FULL);
-//(loads everything, but doesn't render anything)
 
-// create node in default language
+$authorId = 16; // Example site user.
+// Create node in default language
 $node = new StdClass();
 $node-&gt;type = 'product';
-$node-&gt;uid = 1;
+$node-&gt;uid = $authorId;
 $node-&gt;title = 'Product 4 title ru';
 $node-&gt;body = 'Product 4 body ru';
 
 $node-&gt;promote = 1;
-/*$node-&gt;created = time();
-$node-&gt;changed = $node-&gt;created;
-$node-&gt;status = 1; // Published by default
-$node-&gt;promote = 1;
-$node-&gt;sticky = 0;
-$node-&gt;format = 1;       // Filtered HTML
-*/
 $node-&gt;language = 'ru';
 
 // add CCK field data
@@ -54,7 +45,7 @@ node_save($node);
 // create translation
 $node = new StdClass();
 $node-&gt;type = 'product';
-$node-&gt;uid = 1;
+$node-&gt;uid = $authorId;
 $node-&gt;title = 'Product 4 title en';
 $node-&gt;body = 'Product 4 body en';
 $node-&gt;promote = 1;
@@ -62,12 +53,8 @@ $node-&gt;language = 'en';
 $node-&gt;field_code[0]['value'] = 'code for product 4 en';
 $node-&gt;tnid = $tnid;
 node_save($node);
-
-//display a node
-print '&lt;pre&gt;';
-print_r($node);
-print '&lt;/pre&gt;';
 </code></pre>
+<p>Check that the English node has its own <code>nid</code> and that both nodes have the same <code>tnid</code>. Reusing the first node object with its existing <code>nid</code> would update the original.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

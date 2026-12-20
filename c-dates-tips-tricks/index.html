@@ -3,31 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>C# Dates tips &amp; tricks · Notes</title>
+  <title>Calculate how much of an interval falls in the previous month in C# · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/c-dates-tips-tricks/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="c-dates-tips-tricks">C# Dates tips &amp; tricks</h1>
-<pre><code class="language-csharp">//Dates range for report last month
-
-System.DateTime reportStartDateTime = new System.DateTime(System.DateTime.Now.AddMonths(-1).Year, System.DateTime.Now.AddMonths(-1).Month, 1, 0, 0, 0);
-System.DateTime reportEndDateTime = new System.DateTime(reportStartDateTime.Year, reportStartDateTime.Month, System.DateTime.DaysInMonth(reportStartDateTime.Year, reportStartDateTime.Month), 23, 59, 59);
-
-public static double daysInRange(System.DateTime reportStartDateTime, System.DateTime reportEndDateTime, System.DateTime itemStartDateTime, System.DateTime itemEndDateTime)
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="calculate-how-much-of-an-interval-falls-in-the-previous-month-in-c">Calculate how much of an interval falls in the previous month in C#</h1>
+<p>For a monthly report, use the first instant of this month as the exclusive end of last month. My original end time of 23:59:59 lost the last second of every month and omitted fractional timestamps after it.</p>
+<pre><code class="language-csharp">DateTime today = DateTime.Today;
+DateTime end = new DateTime(today.Year, today.Month, 1);
+DateTime start = end.AddMonths(-1);
+</code></pre>
+<p>Take the later start and earlier end. Clamp the result to zero for disjoint ranges. All inputs must use the same time basis and exclusive ends.</p>
+<pre><code class="language-csharp">public static double DaysInRange(DateTime reportStart, DateTime reportEnd,
+                                 DateTime itemStart, DateTime itemEnd)
 {
-    System.DateTime s = new System.DateTime(Math.Max(itemStartDateTime.Ticks, reportStartDateTime.Ticks));
-    System.DateTime e = new System.DateTime(Math.Min(itemEndDateTime.Ticks, reportEndDateTime.Ticks));
-
-    TimeSpan ts = e - s;
-
-    return ts.TotalDays;
+    DateTime start = itemStart &gt; reportStart ? itemStart : reportStart;
+    DateTime end = itemEnd &lt; reportEnd ? itemEnd : reportEnd;
+    return Math.Max(0, (end - start).TotalDays);
 }
-
-DateTime d1 = DateTime.ParseExact(&quot;6/23/11&quot;, &quot;M/d/yy&quot;, System.Globalization.CultureInfo.InvariantCulture);
-DateTime d2 = DateTime.ParseExact(&quot;2011/07/01&quot;, &quot;yyyy/MM/dd&quot;, System.Globalization.CultureInfo.InvariantCulture);
+</code></pre>
+<p>A noon start can produce half a day. The <a href="/dfp-cpd-report/">sponsorship report</a> used that fraction for prorating. This is elapsed date arithmetic, not a count of calendar dates touched.</p>
+<p>For the two report formats I encountered, specify the format explicitly. Prefer a four-digit year when you control the input. The calendar’s two-digit-year cutoff determines the century for <code>yy</code>.</p>
+<pre><code class="language-csharp">var culture = System.Globalization.CultureInfo.InvariantCulture;
+DateTime d1 = DateTime.ParseExact(&quot;6/23/11&quot;, &quot;M/d/yy&quot;, culture);
+DateTime d2 = DateTime.ParseExact(&quot;2011/07/01&quot;, &quot;yyyy/MM/dd&quot;, culture);
 </code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

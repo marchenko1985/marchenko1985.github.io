@@ -3,27 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Nlog different layouts for logs and event context custom data · Notes</title>
+  <title>Route NLog trace events to different console layouts and CSV · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/nlog-different-layouts-for-logs-and-event-context-custom-data/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="nlog-different-layouts-for-logs-and-event-context-custom-data">Nlog different layouts for logs and event context custom data</h1>
-<p>To add custom data to log, that can be used in layouts, log message like this:</p>
-<pre><code class="language-csharp">post_data[&quot;id&quot;] = res.ToString();
-LogEventInfo unpublish_post_data_event_info = new LogEventInfo(LogLevel.Trace, logger.Name, &quot;Upublish data generated&quot;);
-foreach (string k in post_data.Keys) unpublish_post_data_event_info.Properties[k] = post_data[k];
-unpublish_post_data_event_info.Properties[&quot;VacancyID&quot;] = item[&quot;VacancyID&quot;];
-unpublish_post_data_event_info.Properties[&quot;PostData&quot;] = encode_post_data(post_data);
-logger.Log(unpublish_post_data_event_info);
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="route-nlog-trace-events-to-different-console-layouts-and-csv">Route NLog trace events to different console layouts and CSV</h1>
+<p>I wanted ordinary messages on the console, a detailed layout while processing a vacancy and a CSV row when preparing to unpublish one. I attached values to a single <code>LogEventInfo</code> so each target could format the same event independently.</p>
+<pre><code class="language-csharp">var entry = new LogEventInfo(LogLevel.Trace, logger.Name, &quot;Upublish data generated&quot;);
+entry.Properties[&quot;VacancyID&quot;] = item[&quot;VacancyID&quot;];
+entry.Properties[&quot;job_title&quot;] = post_data[&quot;job_title&quot;];
+entry.Properties[&quot;id&quot;] = post_data[&quot;id&quot;];
+entry.Properties[&quot;PostData&quot;] = &quot;[omitted]&quot;;
+logger.Log(entry);
 </code></pre>
-<p>In this way you can access all log properties in layout via event-context variables:</p>
-<pre><code class="language-csharp">${event-context:item=job_category}
-</code></pre>
-<p><a href="http://nlog-project.org/wiki/Event-context_layout_renderer">http://nlog-project.org/wiki/Event-context_layout_renderer</a></p>
-<p>Now in targets config section:</p>
+<p>The original copied every POST field. Use an explicit list to avoid logging credentials or personal data. These historical layouts use <code>event-context</code>. Newer NLog versions use <code>event-properties</code> for the same event data.</p>
+<h2 id="targets">Targets</h2>
 <pre><code class="language-xml">&lt;target name=&quot;unpublish&quot; xsi:type=&quot;File&quot; fileName=&quot;${basedir}/logs/unpublish.csv&quot;&gt;
   &lt;layout xsi:type=&quot;CSVLayout&quot;&gt;
     &lt;column name=&quot;name&quot; layout=&quot;${event-context:item=job_title}&quot; /&gt;
@@ -37,9 +34,7 @@ logger.Log(unpublish_post_data_event_info);
 &lt;target xsi:type=&quot;ColoredConsole&quot; name=&quot;console_vacancy_info&quot; layout=&quot;________________________________________________________________________________${newline}PROCCESSING VACANCY${newline}http://rabota.ua/company0/vacancy${event-context:item=VacancyID}${newline}Name: ${event-context:item=VacancyName}${newline}RubricIds: ${event-context:item=RubricIDs}${newline}Regions: ${event-context:item=Cities}${newline}&quot;/&gt;
 &lt;target xsi:type=&quot;ColoredConsole&quot; name=&quot;console_post_data_info&quot; layout=&quot;POST DATA${newline}Category: ${event-context:item=job_category}${newline}GEO: ${event-context:item=job_country} / ${event-context:item=job_region} / ${event-context:item=job_city}${newline}&quot;/&gt;
 </code></pre>
-<p>Here we have few targets, now to all work propertly we need catch specific logs in loggers, this was accomplish wia condition filters.</p>
-<p><a href="http://nlog-project.org/wiki/Conditions">http://nlog-project.org/wiki/Conditions</a></p>
-<p>Rules section of nlog config:</p>
+<h2 id="rules">Rules</h2>
 <pre><code class="language-xml">&lt;logger name=&quot;*&quot; levels=&quot;Trace&quot; writeTo=&quot;unpublish&quot;&gt;
   &lt;filters&gt;
     &lt;when condition=&quot;not equals('${message}','Upublish data generated')&quot; action=&quot;Ignore&quot; /&gt;
@@ -63,7 +58,7 @@ logger.Log(unpublish_post_data_event_info);
   &lt;/filters&gt;
 &lt;/logger&gt;
 </code></pre>
-<p>So console_default logger catches all messages except Trace that contains specific text. On other side console_vacacny_info and console_post_data_info catches only Trace messages with this specific text. All three of them outputs messages to console, but with different layout.</p>
+<p>The default console ignores only the two special Trace patterns. The CSV event also reaches the default console. The misspellings <code>Upublish</code> and <code>Proccessing</code> are the original filter keys. Changing just the message breaks routing. A stable event property is a better choice when wording changes frequently.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

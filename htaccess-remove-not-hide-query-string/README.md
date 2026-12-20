@@ -1,31 +1,14 @@
-# htaccess remove (not hide) query string
+# Redirect the home page to a clean URL while preserving Drupal’s q parameter
 
-```
+I wanted `/?a=b` and `/index.php?a=b` to redirect to `/`. Drupal also rewrote `/home` internally to `/index.php?q=/home`. Removing that parameter would lose the route.
+
+This Apache 2.4 version uses `QSD` to discard the query string. Put it above the front-controller rules in the document-root `.htaccess` file.
+
+```apache
 RewriteEngine On
-
-RewriteCond %{REQUEST_URI} ^/index.php$ [NC,OR]
-#RewriteCond %{REQUEST_URI} ^/index.html$ [NC,OR]
-#RewriteCond %{REQUEST_URI} ^/index.htm$ [NC,OR]
-#RewriteCond %{REQUEST_URI} ^/index$ [NC,OR]
-#RewriteCond %{REQUEST_URI} ^/home$ [NC,OR]
-RewriteCond %{REQUEST_URI} ^/$
 RewriteCond %{QUERY_STRING} .
-RewriteCond %{QUERY_STRING} !q=
-RewriteRule .* /? [R=301,L]
+RewriteCond %{QUERY_STRING} !(^|&)q= [NC]
+RewriteRule ^(index\.php)?$ / [R=302,L,QSD,NC]
 ```
 
-This will redirect all requests like:
-
-http://example.com/?a=b
-
-http://example.com/index.php?a=b
-
-to http://example.com
-
-but will not redirect thouse requests that contains q=, this may be changed to whatever your system uses for human readable urls, wordpress uses p=
-
-in my case, sustem transparently redirect requests like:
-
-http://example.com/home to http://example.com/index.php?q=/home and we will not touch such requests
-
-http://wiki.apache.org/httpd/RewriteQueryString
+The nonempty check prevents a loop. The second condition matches a parameter name, so `?faq=1` still redirects while `?a=b&q=home` stays intact. For WordPress, protect its routing parameters such as `p` instead. Check other legitimate query parameters before turning the temporary redirect into a permanent one.

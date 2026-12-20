@@ -3,29 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal import nodes with cck image field and taxonomies · Notes</title>
+  <title>Import Drupal 6 products with a CCK image and taxonomy terms · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-import-nodes-with-cck-image-field-and-taxonomies/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-import-nodes-with-cck-image-field-and-taxonomies">Drupal import nodes with cck image field and taxonomies</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="import-drupal-6-products-with-a-cck-image-and-taxonomy-terms">Import Drupal 6 products with a CCK image and taxonomy terms</h1>
+<p>I staged the photos in <code>panstar</code> under Drupal’s files directory. The important step was to combine FileField and ImageField validators and store the resulting file record in <code>field_photo</code>. A filename alone lacks the file ID.</p>
+<p>This was a one-off CLI import on a trusted copy of the site. Set the bootstrap path, author ID, field names and vocabulary and term IDs for the target database. Keep a backup of the source images outside the staging directory.</p>
 <pre><code class="language-php">&lt;?php
-
-chdir('/hosting/mebelfan.com/');
+if (PHP_SAPI !== 'cli' || !chdir('/path/to/drupal')) {
+    exit(1);
+}
 require_once './includes/bootstrap.inc';
 drupal_bootstrap(DRUPAL_BOOTSTRAP_FULL);
 
-// Images are stored in temporary folder:
-// /hosting/mebelfan.com/sites/default/panstar
-// that may be deleted after import
-
-// $item [title, image_filename, manufacturer_term_id, country_term_id, field_width|depth|height]
+// title, filename, manufacturer, country, width, depth, height
 $items = array();
-$items[] = array('Диван и кресло Мальта', 'mjagkaja_mebel_kyrier.com.ua_malta_maltadiv.jpg', 18, 28, 0, 0, 0);
-$items[] = array('Аккорд угловой диван', 'mjagkaja_mebel_mebus_acord_ug_26_1.jpg', 18, 28, 0, 0, 0);
-$items[] = array('Диван и кресло Саванна', 'mjagkaja_mebel_kyrier.com.ua_savanna_savdiv.jpg', 18, 28, 0, 0, 0);
+$items[] = array('Malta sofa and armchair', 'mjagkaja_mebel_kyrier.com.ua_malta_maltadiv.jpg', 18, 28, 0, 0, 0);
+$items[] = array('Accord corner sofa', 'mjagkaja_mebel_mebus_acord_ug_26_1.jpg', 18, 28, 0, 0, 0);
+$items[] = array('Savanna sofa and armchair', 'mjagkaja_mebel_kyrier.com.ua_savanna_savdiv.jpg', 18, 28, 0, 0, 0);
 
 foreach($items as $item) {
     $node = new StdClass();
@@ -34,45 +33,38 @@ foreach($items as $item) {
     $node-&gt;title = $item[0];
     $node-&gt;promote = 1;
 
-    //$node-&gt;created = time();
-    //$node-&gt;changed = $node-&gt;created;
-    //$node-&gt;status = 1; // Published by default
-    //$node-&gt;promote = 1;
-    //$node-&gt;sticky = 0;
-    //$node-&gt;format = 1;       // Filtered HTML
-
-    // add CCK field data
+    // Zero means unknown in the source data.
     $node-&gt;field_width[0]['value'] = $item[4] == 0 ? '' : $item[4];
     $node-&gt;field_depth[0]['value'] = $item[5] == 0 ? '' : $item[5];
     $node-&gt;field_height[0]['value'] = $item[6] == 0 ? '' : $item[6];
 
-    /////// FIELD_PHOTO ///////////////////////////////////////
-    // Image file path.
     $image = file_directory_path() . '/panstar/' . $item[1];
-    // Load up the CCK field. First parameter image field name and second parameter node type. It can be chnaged to any field name and also and node type.
     $field = content_fields('field_photo', 'product');
     // Load up the appropriate validators
     $validators = array_merge(filefield_widget_upload_validators($field), imagefield_widget_upload_validators($field));
     // Store file path.
     $files_path = filefield_widget_file_path($field);
-    // Create the file object, replace existing file with new file as source and dest are the same
-    $file = field_file_save_file($image, $validators, $files_path, FILE_EXISTS_REPLACE);
+    $file = field_file_save_file($image, $validators, $files_path, FILE_EXISTS_RENAME);
+    if (!$file) {
+        throw new RuntimeException('Could not import ' . $image);
+    }
     // put the file into node image field.
     $node-&gt;field_photo = array( 0 =&gt; $file);
 
     /////// TAXONOMIES ///////////////////////////////////////
-    $node-&gt;taxonomy[1] = $item[2]; // proizvoditel
-    $node-&gt;taxonomy[2] = 26; // stil
-    $node-&gt;taxonomy[3] = $item[3]; // strana
-    $node-&gt;taxonomy[4] = 163; // tip
-    $node-&gt;taxonomy[5] = 164; // jkategoria
+    $node-&gt;taxonomy[1] = $item[2]; // manufacturer
+    $node-&gt;taxonomy[2] = 26; // style
+    $node-&gt;taxonomy[3] = $item[3]; // country
+    $node-&gt;taxonomy[4] = 163; // type
+    $node-&gt;taxonomy[5] = 164; // category
 
     // save node
     node_save($node);
 
-    echo '&lt;a href=&quot;http://mebelfan.com/node/' . $node-&gt;nid . '/edit&quot;&gt;http://mebelfan.com/node/' . $node-&gt;nid . '/edit&lt;/a&gt;&lt;br /&gt;';
+    echo $node-&gt;nid, PHP_EOL;
 }
 </code></pre>
+<p>I changed the collision policy to rename and stop on a failed file save. Earlier rows remain saved. Rerunning the script creates duplicates unless you check a stable product identifier first.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

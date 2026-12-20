@@ -1,22 +1,16 @@
-# Yahoo pipes get one item per day
+# Select one undated RSS item per day in Yahoo Pipes
 
-As example we have very big rss feed and want to get one item per day. All item in feed do not have any pudDate.
+My input feed had no `pubDate` values. I treated its order as a schedule. For a stable list and a chosen start time, calculate a one-based position from elapsed seconds.
 
-![screenshot](117.png)
+```text
+position = floor((now - start) / 86400) + 1
+```
 
-`dateinput` - will contain default value of start date.
+![Date input, Unix timestamps, arithmetic, Truncate and Tail in Yahoo Pipes](117.png)
 
-`date formatter` - %s - retruns unix timestamp.
+The Date Formatter used `%s` for Unix timestamps. Truncate kept the first `position` items and Tail returned the last of those. On day one that selects item one. After 24 hours it selects item two.
 
-`simple math` - subs both unix times, divides them by 86400 (seconds in day) and ads 1.
-
-`truncate` - cuts feed from begginning to our values (will be 1 - in first day, 2 - second ...)
-
-`tail` - returns last item.
-
-**More complex example**
-
-We have xml like this one:
+The same idea worked for a list of XML elements. The larger pipe also experimented with a loop, string replacements, date formatting and pseudo-random numbers.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -25,13 +19,11 @@ We have xml like this one:
     <item>Some text 2</item>
     <item>Some text 3</item>
     <item>Some text 4</item>
-    ...
+    <!-- intervening items -->
     <item>Some text 1000</item>
 </items>
 ```
 
-And want to get rss that will retrive one item per day from start date.
+![Extended XML-to-RSS workflow](28.png)
 
-![screenshot](28.png)
-
-In this example you may see how to use string regex, generate pseudo random number, work with dates, string, numbers, how to format date, and how to work with loop module.
+Before the start time, return nothing. Once the position passes the list length, Truncate and Tail alone keep returning the final item. Inserting items at the front changes the schedule. For local calendar days across daylight-saving changes, count calendar dates instead of 24-hour periods.

@@ -1,33 +1,26 @@
-# Drupal programmatically create translated node from external php script
+# Link a Drupal 6 product to its translation from a PHP import
+
+Drupal’s translation set ID (`tnid`) is the original node ID. I had to save the Russian product twice. The first save allocated its `nid` and the second made it a member of its own translation set.
+
+Run the importer from the command line with the correct site root and author ID. Enable Russian and English and translation support for the product content type. The titles and bodies below stand in for translated content.
 
 ```php
 <?php
-
-//set the working directory to your Drupal root
-chdir('/home/mac/Projects/drupal/multi/');
-
-//require the bootstrap include
+if (PHP_SAPI !== 'cli' || !chdir('/path/to/drupal')) {
+    exit(1);
+}
 require_once './includes/bootstrap.inc';
-
-//Load Drupal
 drupal_bootstrap(DRUPAL_BOOTSTRAP_FULL);
-//(loads everything, but doesn't render anything)
 
-// create node in default language
+$authorId = 16; // Example site user.
+// Create node in default language
 $node = new StdClass();
 $node->type = 'product';
-$node->uid = 1;
+$node->uid = $authorId;
 $node->title = 'Product 4 title ru';
 $node->body = 'Product 4 body ru';
 
 $node->promote = 1;
-/*$node->created = time();
-$node->changed = $node->created;
-$node->status = 1; // Published by default
-$node->promote = 1;
-$node->sticky = 0;
-$node->format = 1;       // Filtered HTML
-*/
 $node->language = 'ru';
 
 // add CCK field data
@@ -44,7 +37,7 @@ node_save($node);
 // create translation
 $node = new StdClass();
 $node->type = 'product';
-$node->uid = 1;
+$node->uid = $authorId;
 $node->title = 'Product 4 title en';
 $node->body = 'Product 4 body en';
 $node->promote = 1;
@@ -52,9 +45,6 @@ $node->language = 'en';
 $node->field_code[0]['value'] = 'code for product 4 en';
 $node->tnid = $tnid;
 node_save($node);
-
-//display a node
-print '<pre>';
-print_r($node);
-print '</pre>';
 ```
+
+Check that the English node has its own `nid` and that both nodes have the same `tnid`. Reusing the first node object with its existing `nid` would update the original.

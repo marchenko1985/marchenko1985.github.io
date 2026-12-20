@@ -3,31 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal computed_field · Notes</title>
+  <title>Calculate order totals with Drupal CCK Multigroup and Computed Field · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-computed-field/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-computed_field">Drupal computed_field</h1>
-<p>Note about using <code>compute_field</code>.</p>
-<p><strong>Modules:</strong></p>
-<p><a href="http://drupal.org/project/cck">http://drupal.org/project/cck</a> - with multigroup (at moment in dev)</p>
-<p><a href="http://drupal.org/project/computed_field">http://drupal.org/project/computed_field</a></p>
-<p><strong>Node types:</strong></p>
-<p><strong>Product</strong></p>
-<p>Product have one additional field <code>Price</code> that is required and can be only one per product.</p>
-<p><img src="118.png" alt="screenshot" /></p>
-<p><img src="119.png" alt="screenshot" /></p>
-<p><img src="29.png" alt="screenshot" /></p>
-<p>Order</p>
-<p>Order have noderefference Product field and its amount in Multigroup and computed field Total price.</p>
-<p><img src="34.png" alt="screenshot" /></p>
-<p><img src="43.png" alt="screenshot" /></p>
-<p><img src="53.png" alt="screenshot" /></p>
-<p><img src="62.png" alt="screenshot" /></p>
-<p><strong>Computed field snippet:</strong></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="calculate-order-totals-with-drupal-cck-multigroup-and-computed-field">Calculate order totals with Drupal CCK Multigroup and Computed Field</h1>
+<p>The product reference and quantity belong to the same order line. <a href="https://www.drupal.org/project/cck">CCK</a> Multigroup gave both fields the same array index (<code>delta</code>). Using index zero for the quantity would price every line with the first line’s quantity.</p>
+<h2 id="product-and-order-fields">Product and order fields</h2>
+<p>A product has one required price. I used the development version of Multigroup and <a href="https://www.drupal.org/project/computed_field">Computed Field</a>.</p>
+<p><img src="118.png" alt="Product price configuration, step 1" /></p>
+<p><img src="119.png" alt="Product price configuration, step 2" /></p>
+<p><img src="29.png" alt="Product price configuration, step 3" /></p>
+<p>An order has a repeating group of product references and quantities, plus one computed total.</p>
+<p><img src="34.png" alt="Order fields, step 4" /></p>
+<p><img src="43.png" alt="Order fields, step 5" /></p>
+<p><img src="53.png" alt="Order fields, step 6" /></p>
+<p><img src="62.png" alt="Order fields, step 7" /></p>
 <pre><code class="language-php">$total_price = 0;
 foreach($node-&gt;field_order_product as $k =&gt; $v) {
   $product = node_load($node-&gt;field_order_product[$k]['nid']);
@@ -39,13 +33,11 @@ foreach($node-&gt;field_order_product as $k =&gt; $v) {
 
 $node_field[0]['value'] = $total_price;
 </code></pre>
-<p>More snippet examples:</p>
-<p><a href="http://drupal.org/node/149228">http://drupal.org/node/149228</a></p>
-<p>More complex example, added field <em>Discount</em> and computed field <em>Price</em> to <em>Multigroup</em>, computed field <em>Price</em> will be calculated foreach selected product. Computed field <em>Total price</em> also changed to retrive price with discount.</p>
-<p><img src="82.png" alt="screenshot" /></p>
-<p><img src="92.png" alt="screenshot" /></p>
-<p><img src="93.png" alt="screenshot" /></p>
-<p><strong>Code snippet for Price:</strong></p>
+<h2 id="apply-a-discount-per-line">Apply a discount per line</h2>
+<p>Add a discount percentage and computed line price inside the group. Calculate these before the order total. Two units at 50 with a 10% discount contribute 90.</p>
+<p><img src="82.png" alt="Discount and computed price, step 8" /></p>
+<p><img src="92.png" alt="Discount and computed price, step 9" /></p>
+<p><img src="93.png" alt="Discount and computed price, step 10" /></p>
 <pre><code class="language-php">foreach (array_keys($node-&gt;field_order_product) as $delta) {
   $product = node_load($node-&gt;field_order_product[$delta]['nid']);
   $product_price = $product-&gt;field_product_price[0]['value'];
@@ -54,7 +46,7 @@ $node_field[0]['value'] = $total_price;
   $node_field[$delta]['value'] = ($product_price * $amount) * ((100 - $discount) / 100);
 }
 </code></pre>
-<p><strong>Code snippet for Total Price:</strong></p>
+<p>Sum the discounted prices once outside the group.</p>
 <pre><code class="language-php">$total_price = 0;
 foreach($node-&gt;field_order_product_price as $order_product_price) {
   $total_price += $order_product_price['value'];
@@ -62,6 +54,7 @@ foreach($node-&gt;field_order_product_price as $order_product_price) {
 
 $node_field[0]['value'] = $total_price;
 </code></pre>
+<p>These <a href="https://www.drupal.org/node/149228">Computed Field snippets</a> assume valid references and complete rows. Recomputing loads the current product price. For a historical invoice, save the agreed unit price on each line.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

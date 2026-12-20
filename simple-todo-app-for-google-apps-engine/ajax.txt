@@ -1,0 +1,304 @@
+--- app.yaml ---
+application: ajaxmodel
+version: 1
+runtime: python
+api_version: 1
+
+handlers:
+- url: .*
+    script: main.py
+
+--- Python handler ---
+#!/usr/bin/env python
+#
+# Copyright 2007 Google Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+import cgi
+from google.appengine.ext import webapp
+from google.appengine.ext.webapp import util
+from google.appengine.ext import db
+from google.appengine.ext.webapp import template
+from google.appengine.api import mail
+from google.appengine.api import users
+from django.utils import simplejson
+
+class TaskModel(db.Model):
+    title = db.StringProperty(required=True)
+    isDone = db.BooleanProperty()
+
+class TaskHandler(webapp.RequestHandler):
+    def get(self):
+        tasks = TaskModel.all()
+        data = []
+        for task in tasks:
+            data.append({
+                'id': task.key().id(),
+                'title': task.title,
+                'isDone': task.isDone,
+                })
+
+        self.response.out.write(simplejson.dumps({
+            'success': True,
+            'message': 'ok',
+            'data': data
+        }))
+
+    def post(self):
+        task = TaskModel(
+            title=self.request.get('title'),
+            isDone=self.request.get('isDone').upper() == 'TRUE',
+        )
+        task.put()
+
+        self.response.out.write(simplejson.dumps({
+            'success': True,
+            'message': 'ok',
+            'data': []
+        }))
+
+    def put(self):
+        params = dict([part.split('=') for part in self.request.body.split('&')])
+        id = int(params.get('id'))
+        isDone = False
+        if params.get('isDone').upper() == 'TRUE':
+            isDone = True
+
+        task = TaskModel.get_by_id(id)
+        task.isDone = isDone
+        task.title = params.get('title')
+        task.save()
+
+        self.response.out.write(simplejson.dumps({
+            'success': True,
+            'message': 'ok',
+            'data': []
+        }))
+
+    def delete(self):
+        params = dict([part.split('=') for part in self.request.body.split('&')])
+        id = int(params.get('id'))
+        task = TaskModel.get_by_id(id)
+        task.delete()
+
+        self.response.out.write(simplejson.dumps({
+            'success': True,
+            'message': 'ok',
+            'data': []
+        }))
+
+    def handle_exception(self, exception, debug_mode):
+        self.response.out.write(simplejson.dumps({
+            'success': False,
+            'message': exception.message,
+            'data': []
+        }))
+
+"""
+class TaskHandler(webapp.RequestHandler):
+    def get(self, id_raw = None):
+        self.response.out.write('hello : ' + str(id_raw))
+
+    def post(self, id_raw = None):
+        pass
+"""
+
+class MainHandler(webapp.RequestHandler):
+    def get(self):
+        values = {
+            'login_url': users.create_login_url(self.request.uri),
+            'logout_url': users.create_logout_url(self.request.uri),
+            }
+        self.response.out.write(template.render('templates/index.html', values))
+
+def main():
+    application = webapp.WSGIApplication([
+        ('/', MainHandler),
+        #(r'/api/task(?:/(.*))?', TaskHandler)
+        ('/tasks', TaskHandler)
+    ], debug=True)
+    util.run_wsgi_app(application)
+
+if __name__ == '__main__':
+    main()
+
+--- HTML template ---
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html>
+  <head>
+    <title>Todos</title>
+    <link rel="stylesheet" href="http://twitter.github.com/bootstrap/1.3.0/bootstrap.min.css" />
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+    <script type="text/javascript" src="http://ajax.googleapis.com/ajax/libs/jquery/1.6.4/jquery.min.js"></script>
+    <style type="text/css">
+      html,
+      body {
+        background-color: #eee;
+      }
+
+      .content {
+        margin: 40px auto;
+        background-color: #fff;
+        padding: 20px;
+        box-shadow: 0 1px 2px #ccc;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="topbar">
+      <div class="fill">
+        <div class="container">
+          <a class="brand" href="/">Tasks</a>
+        </div>
+      </div>
+    </div>
+    <div class="container">
+      <div class="content">
+        <form>
+          <fieldset>
+            <legend>Add task</legend>
+            <div class="clearfix">
+              <label for="newTask">Task</label>
+
+              <div class="input">
+                <input id="newTask" name="newTask" placeholder="What needs to be done?" class="xxlarge" size="30" type="text" />
+              </div>
+            </div>
+            <div class="actions">
+              <input id="addTask" type="submit" class="btn primary" value="Add" />
+            </div>
+          </fieldset>
+        </form>
+
+        <table id="tasks" class="zebra-striped"></table>
+      </div>
+    </div>
+    <script type="text/javascript">
+      function refresh() {
+        $.ajax({
+          url: '/tasks',
+          type: 'GET',
+          dataType: 'json',
+          success: function (response) {
+            if (response.success == true) {
+              $('#tasks').empty()
+              if (response.data && response.data.length > 0) {
+                $('#tasks').append('<tr><th>Id</th><th>Is done</th><th>Task</th><th></th></tr>')
+              }
+              $.each(response.data, function (index, item) {
+                var isDone = item.isDone ? 'Yes' : 'No'
+
+                $('#tasks').append(
+                  '<tr><td>' +
+                    item.id +
+                    '</td><td><a href=="#" onclick="editTask(' +
+                    item.id +
+                    ', ' +
+                    !item.isDone +
+                    ", '" +
+                    item.title +
+                    '\');return false;">' +
+                    isDone +
+                    '</a></td><td><a href=="#" onclick="editTask(' +
+                    item.id +
+                    ', ' +
+                    item.isDone +
+                    ');return false;">' +
+                    item.title +
+                    '</a></td><td><a href="#" onclick="deleteTask(' +
+                    item.id +
+                    ');return false;">Delete</a></td></tr>'
+                )
+              })
+            } else {
+              alert(response.message) //TODO: notify
+            }
+          },
+          error: function (jqXHR, textStatus, errorThrown) {
+            alert('err') //TODO: notify
+          }
+        })
+      }
+
+      function editTask(id, isDone, title) {
+        var newTitle = typeof title == 'undefined' ? prompt('Enter new title') : title
+
+        $.ajax({
+          url: '/tasks',
+          type: 'PUT',
+          dataType: 'json',
+          data: { id: id, isDone: isDone, title: newTitle },
+          success: function (response) {
+            if (response.success == true) {
+              refresh()
+            } else {
+              alert(response.message) //TODO: notify
+            }
+          },
+          error: function (jqXHR, textStatus, errorThrown) {
+            alert('err') //TODO: notify
+          }
+        })
+      }
+
+      function deleteTask(id) {
+        if (!confirm('Confirm deletion')) return
+
+        $.ajax({
+          url: '/tasks',
+          type: 'DELETE',
+          dataType: 'json',
+          data: { id: id },
+          success: function (response) {
+            if (response.success == true) {
+              refresh()
+            } else {
+              alert(response.message) //TODO: notify
+            }
+          },
+          error: function (jqXHR, textStatus, errorThrown) {
+            alert('err') //TODO: notify
+          }
+        })
+      }
+
+      jQuery(document).ready(function ($) {
+        $('#addTask').click(function (e) {
+          e.preventDefault()
+          $.ajax({
+            url: '/tasks',
+            type: 'POST',
+            dataType: 'json',
+            data: { title: $('#newTask').val(), isDone: false },
+            success: function (response) {
+              console.log(response)
+              if (response.success == true) {
+                refresh()
+              } else {
+                alert(response.message) //TODO: notify
+              }
+            },
+            error: function (jqXHR, textStatus, errorThrown) {
+              alert('err') //TODO: notify
+            }
+          })
+          return false
+        })
+
+        refresh()
+      })
+    </script>
+  </body>
+</html>

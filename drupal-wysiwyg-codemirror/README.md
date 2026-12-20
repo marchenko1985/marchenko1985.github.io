@@ -1,6 +1,8 @@
-# Drupal wysiwyg CodeMirror
+# Connect CodeMirror to the Drupal 6 Wysiwyg module
 
-To add CodeMirror editor to wysiwyg drupal module, u need create following files:
+I wanted PHP highlighting and tab indentation in a textarea. Install the editor under `sites/all/libraries/codemirror`. The [input formats note](../drupal-tiny-input-formats/README.md) includes the original adapter archive. The listing below uses the active profile settings in place of my hardcoded `format5` and checks for an instance before detaching it.
+
+The `.inc` callbacks describe the library, match files to versions and expose profile settings to JavaScript. Version detection depends on a version number at the end of the first line of `README.md`. Check that line first if the library goes undetected. The theme list only supplies a default. An editor can also provide a load callback for additional files.
 
 **/sites/all/modules/wysiwyg/editors/codemirror.inc**
 
@@ -78,17 +80,6 @@ function wysiwyg_codemirror_version($editor) {
     */
 function wysiwyg_codemirror_themes($editor, $profile) {
     $themes = array('default');
-    //TODO: no need in this, i do not found way to use themes with wysiwyg module
-    /*if ($handle = opendir($editor['library path'] . '/theme')) {
-        while (false !== ($file = readdir($handle))) {
-            if ($file != "." && $file != ".." && $file != "default.css") {
-                if(pathinfo($file, PATHINFO_EXTENSION) == "css") {
-                    $themes[] = pathinfo($file, PATHINFO_FILENAME);
-                }
-            }
-        }
-        closedir($handle);
-    }*/
     return $themes;
 }
 
@@ -172,11 +163,11 @@ function wysiwyg_codemirror_plugins($editor) {
   Drupal.wysiwyg.editor.attach.codemirror = function (context, params, settings) {
     if (typeof params != 'undefined') {
       Drupal.wysiwyg.codemirror[params.field] = CodeMirror.fromTextArea(document.getElementById(params.field), {
-        lineNumbers: Drupal.settings.wysiwyg.configs.codemirror.format5.lineNumbers, //true,
+        lineNumbers: settings.lineNumbers,
         matchBrackets: true,
         mode: 'application/x-httpd-php',
         indentUnit: 4,
-        indentWithTabs: Drupal.settings.wysiwyg.configs.codemirror.format5.indentWithTabs, //true,
+        indentWithTabs: settings.indentWithTabs,
         enterMode: 'keep',
         tabMode: 'shift'
       })
@@ -189,7 +180,7 @@ function wysiwyg_codemirror_plugins($editor) {
    * See Drupal.wysiwyg.editor.detach.none() for a full desciption of this hook.
    */
   Drupal.wysiwyg.editor.detach.codemirror = function (context, params) {
-    if (typeof params != 'undefined') {
+    if (params && Drupal.wysiwyg.codemirror[params.field]) {
       Drupal.wysiwyg.codemirror[params.field].toTextArea()
       delete Drupal.wysiwyg.codemirror[params.field]
     }
@@ -205,32 +196,6 @@ function wysiwyg_codemirror_plugins($editor) {
 }
 ```
 
-## How to add custom editor for wysiyg
+The attach callback stores the editor by field ID so detach can restore the corresponding textarea. This describes the 2011 CodeMirror API.
 
-To add custom editor, u need create files as above.
-
-Inc file must implement:
-
-`wysiwyg_[editor]_editor` - this hook retrives info about editor, that will be used by wysiwyg module to determine is editor installed (found at /sites/all/libraries).
-
-Versions sub array contains file names that must be included for specific versions (see for example tinymce.inc).
-
-`wysiwyg_[editor]_version` - must return version of installed editor, used by previous function to include version specific files.
-
-`wysiwyg_[editor]_themes` - actualy do nothing at moment, will be implemented in future versions of wysiwyg, must retrive array with at least one string (theme name).
-
-`wysiwyg_[editor]_load` - optional call back that can be used to load additional files (look at yui.inc).
-
-`wysiwyg_[editor]_settings` - return array of settings that will be encoded to json `Drupal.settings.wysiwyg.configs.[editor].format5` variable. Here u can access config variables that user entered on wysiwyg profile config page. All configs are the same for all editors, except editor plugins.
-
-`wysiwyg_[editor]_plugins` - return array of checkboxes value label pairs, that will be shown on editor profile config page in plugins section.
-
-Js file must implement:
-
-`Drupal.wysiwyg.editor.attach.[editor]` - must attach editor to params.field.
-
-`Drupal.wysiwyg.editor.detach.[editor]` - must detach editor from params.field.
-
-Actualy this is it. Implementing this functions u can add any editor u want.
-
-Commited patch to http://drupal.org/node/1214136 - but it was closed as duplicate to http://drupal.org/node/274431 that was created in 2008 O_o
+I submitted [patch 1214136](https://www.drupal.org/node/1214136). It was closed as a duplicate of [issue 274431](https://www.drupal.org/node/274431), opened in 2008.

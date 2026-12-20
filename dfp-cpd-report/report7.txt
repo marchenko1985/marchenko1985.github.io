@@ -1,0 +1,830 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:msxsl="urn:schemas-microsoft-com:xslt" exclude-result-prefixes="msxsl">
+  <xsl:output method="html" indent="yes"/>
+
+  <!-- last item month name -->
+  <xsl:variable name="reportMonthName" select="items/item[last()]/monthName" />
+  <!-- last item month start date -->
+  <xsl:variable name="reportMonthStartDate" select="items/item[last()]/monthStartDateTime" />
+  <!-- last item month end date -->
+  <xsl:variable name="reportMonthEndDate" select="items/item[last()]/monthEndDateTime" />
+  <!-- extract human readable data -->
+  <xsl:variable name="reportMonthStartDateString" select="concat(
+                      number(substring($reportMonthStartDate, 9, 2)),
+                      '/',
+                      number(substring($reportMonthStartDate, 6, 2)),
+                      '/',
+                      number(substring($reportMonthStartDate, 1, 4))
+                      )" />
+  <!-- extract human readable data -->
+  <xsl:variable name="reportMonthEndDateString" select="concat(
+                      number(substring($reportMonthEndDate, 9, 2)),
+                      '/',
+                      number(substring($reportMonthEndDate, 6, 2)),
+                      '/',
+                      number(substring($reportMonthEndDate, 1, 4))
+                      )" />
+  <!-- concatenated month start - end human readable dates -->
+  <xsl:variable name="reportMonthDatesRangeString" select="concat($reportMonthName, ' (', $reportMonthStartDateString, ' - ', $reportMonthEndDateString, ')')" />
+
+  <!-- concatenated report title -->
+  <xsl:variable name="reportTitle" select="concat('Report ', $reportMonthDatesRangeString, '')" />
+
+  <!-- key by month names -->
+  <xsl:key name="monthNames" match="item" use="monthName" />
+  <!-- key by compnay names -->
+  <xsl:key name="companyNames" match="item" use="companyName" />
+
+  <!-- sum all items revenueInMonth in report month -->
+  <xsl:variable name="revenueInMonth" select="sum( (key('monthNames', $reportMonthName))/revenueInMonth )"/>
+
+  <!-- line/pie chart width/height -->
+  <xsl:variable name="lcw" select="'560'" />
+  <xsl:variable name="lch" select="'100'" />
+  <xsl:variable name="pcw" select="'560'" />
+  <xsl:variable name="pch" select="'200'" />
+
+  <xsl:template match="/">
+    <html>
+      <head>
+        <title>
+          <xsl:value-of select="$reportTitle"/>
+        </title>
+        <style type="text/css">
+          html, body {
+          font-family: Calibry, Arial;
+          font-size:12px;
+          color:#36393D;
+          background:#fff;
+          text-align:center;
+          }
+
+          h1 {font-size:24px;font-weight:normal;}
+          h2 {font-size:18px;font-weight:normal;}
+          h3 {font-size:16px;font-weight:normal;}
+
+          .wrapper {width:560px;text-align:left;margin:auto;}
+
+          table.tbl caption, td, th {padding:2px 5px;}
+          table.tbl {border:2px solid #3F4C6B;}
+          table.tbl {font-size:12px;}
+
+          table.tbl caption {background:#3F4C6B;color:#fff;}
+          table.tbl thead th,
+          table.tbl thead td,
+          table.tbl tfoot th,
+          table.tbl tfoot td {background:#356AA0;color:#fff;font-weight:normal;}
+          td.bl {border-left:1px solid #356AA0;}
+          table.tbl .even td {background:#C3D9FF}
+
+          /*table.tbl th {text-align:left;}
+          table.tbl tfoot th {text-align:right}*/
+
+          td {
+          white-space: pre;
+          /* CSS 2.0 */
+          white-space: pre-wrap;
+          /* CSS 2.1 */
+          white-space: pre-line;
+          /* CSS 3.0 */
+          white-space: -pre-wrap;
+          /* Opera 4-6 */
+          white-space: -o-pre-wrap;
+          /* Opera 7 */
+          white-space: -moz-pre-wrap;
+          /* Mozilla */
+          white-space: -hp-pre-wrap;
+          /* HP Printers */
+          word-wrap: break-word;
+          }
+
+        </style>
+      </head>
+      <body>
+        <div class="wrapper">
+
+          <h1>
+            <xsl:value-of select="$reportTitle"/>
+          </h1>
+
+          <p>
+            Revenue in <xsl:value-of select="$reportMonthDatesRangeString"/> is: UAH <b>
+              <xsl:value-of select="format-number($revenueInMonth, '0.00')" />
+            </b>
+          </p>
+
+          <ul>
+            <li>
+              <a href="#line_items">Line Items</a>
+            </li>
+            <li>
+              <a href="#revenue_by_companies">Revenue By Companies</a>
+            </li>
+
+            <li>
+              <a href="#companies">Companies</a>
+              <ul>
+                <li>
+                  <a href="#companies_revenue">Revenue</a>
+                </li>
+                <li>
+                  <a href="#companies_avg_cost_per_day">Average Cost Per Day</a>
+                </li>
+                <li>
+                  <a href="#companies_days">Days</a>
+                </li>
+              </ul>
+            </li>
+
+            <li>
+              <a href="#monthes">Monthes</a>
+              <ul>
+                <li>
+                  <a href="#monthes_revenue">Revenue</a>
+                </li>
+                <li>
+                  <a href="#monthes_avg_cost_per_day">Average Cost Per Day</a>
+                </li>
+                <li>
+                  <a href="#monthes_impressions">Impressions</a>
+                </li>
+                <li>
+                  <a href="#monthes_clicks">Clicks</a>
+                </li>
+              </ul>
+            </li>
+          </ul>
+
+          <a name="line_items"></a>
+          <h2>Line Items</h2>
+          <xsl:call-template name="line_items_table" />
+
+          <a name="revenue_by_companies"></a>
+          <h2>Revenue By Companies</h2>
+          <xsl:call-template name="revenue_by_companies_table" />
+          <xsl:call-template name="revenue_in_month_by_companies_chart" />
+
+          <a name="companies"></a>
+          <h2>Companies</h2>
+          <a name="companies_revenue"></a>
+          <h3>Revenue</h3>
+          <xsl:call-template name="companies_revenue_table" />
+          <xsl:call-template name="companies_revenue_chart" />
+          <a name="companies_avg_cost_per_day"></a>
+          <h3>Average Cost Per Day</h3>
+          <xsl:call-template name="companies_avg_cost_per_day_table" />
+          <xsl:call-template name="companies_avg_cost_per_day_chart" />
+          <a name="companies_days"></a>
+          <h3>Days</h3>
+          <xsl:call-template name="companies_days_table" />
+          <xsl:call-template name="companies_days_chart" />
+
+          <a name="monthes"></a>
+          <h2>Monthes</h2>
+          <a name="monthes_revenue"></a>
+          <h3>Revenue</h3>
+          <xsl:call-template name="monthes_revenue_table" />
+          <xsl:call-template name="monthes_revenue_chart" />
+          <a name="monthes_avg_cost_per_day"></a>
+          <h3>Average Cost Per Day</h3>
+          <xsl:call-template name="monthes_avg_cost_per_day_table" />
+          <xsl:call-template name="monthes_avg_cost_per_day_chart" />
+          <a name="monthes_impressions"></a>
+          <h3>Impressions</h3>
+          <xsl:call-template name="monthes_impressions_table" />
+          <xsl:call-template name="monthes_impressions_chart" />
+          <a name="monthes_clicks"></a>
+          <h3>Clicks</h3>
+          <xsl:call-template name="monthes_clicks_table" />
+          <xsl:call-template name="monthes_clicks_chart" />
+
+          <!--EXAMPLE GROUP BY MONTH<xsl:for-each select="items/item[generate-id(.) = generate-id(key('monthNames', monthName)[1])]">
+          <h2>
+            <xsl:value-of select="monthName"/>
+          </h2>
+
+          <xsl:for-each select="key('monthNames', monthName)">
+            <xsl:value-of select="monthName"/> - <xsl:value-of select="orderName"/>
+            <br />
+          </xsl:for-each>
+
+        </xsl:for-each>-->
+          <!--EXAMPLE GROUP BY COMPANY<xsl:for-each select="items/item[generate-id(.) = generate-id(key('companyNames', companyName)[1])]">
+          <h2>
+            <xsl:value-of select="companyName"/>
+          </h2>
+
+          <xsl:for-each select="key('companyNames', companyName)">
+            <xsl:value-of select="monthName"/> - <xsl:value-of select="orderName"/> - <xsl:value-of select="companyName"/>
+            <br />
+          </xsl:for-each>
+
+        </xsl:for-each>-->
+          <!--EXAMPLE OF INTERSECT<xsl:variable name="a" select="items/item[monthName = 'July']" />
+        <xsl:variable name="b" select="items/item[companyName = 'Materialise']" />
+
+        <xsl:for-each select="$a[count(.|$b)=count($b)]">
+          <xsl:value-of select="monthName"/> - <xsl:value-of select="companyName"/>
+          <br />
+        </xsl:for-each>-->
+
+        </div>
+      </body>
+    </html>
+  </xsl:template>
+
+  <xsl:template name="line_items_table">
+    <table class="tbl" cellpadding="0" cellspacing="0" border="0" width="100%">
+      <caption>
+        Line Items <xsl:value-of select="$reportMonthDatesRangeString"/>
+      </caption>
+      <thead>
+        <th>Line Item Name</th>
+        <th class="bl">Budget</th>
+        <th class="bl">Impressions</th>
+        <th class="bl">Clicks</th>
+        <th class="bl">Days In Month</th>
+        <th class="bl">Revenue In Month</th>
+      </thead>
+      <tbody>
+        <xsl:for-each select="/items/item[monthName = $reportMonthName]">
+
+          <xsl:variable name="trClassName">
+            <xsl:choose>
+              <xsl:when test="position() mod 2 = 1">odd</xsl:when>
+              <xsl:otherwise>even</xsl:otherwise>
+            </xsl:choose>
+          </xsl:variable>
+
+          <tr class="{$trClassName}">
+            <td>
+              <xsl:value-of select="lineItemName"/>
+            </td>
+            <td class="bl" align="right">
+              <xsl:value-of select="format-number(budget, '0.00')"/>
+            </td>
+            <td class="bl" align="right">
+              <xsl:value-of select="impressions"/>
+            </td>
+            <td class="bl" align="right">
+              <xsl:value-of select="clicks"/>
+            </td>
+            <td class="bl" align="right">
+              <xsl:value-of select="format-number(lineItemDaysInMonth, '0')"/>
+            </td>
+            <td class="bl" align="right">
+              <xsl:value-of select="format-number(revenueInMonth, '0.00')"/>
+            </td>
+          </tr>
+        </xsl:for-each>
+      </tbody>
+      <tfoot>
+        <th>Total</th>
+        <th class="bl" align="right">
+          <xsl:value-of select="format-number( sum( items/item[monthName = $reportMonthName]/budget ) , '0.00')" />
+        </th>
+        <th class="bl" align="right">
+          <xsl:value-of select="sum( items/item[monthName = $reportMonthName]/impressions )" />
+        </th>
+        <th class="bl" align="right">
+          <xsl:value-of select="sum( items/item[monthName = $reportMonthName]/clicks )" />
+        </th>
+        <th class="bl" align="right">
+          <xsl:value-of select="format-number( sum( items/item[monthName = $reportMonthName]/lineItemDaysInMonth ) , '0')" />
+        </th>
+        <th class="bl" align="right">
+          <xsl:value-of select="format-number( sum( items/item[monthName = $reportMonthName]/revenueInMonth ) , '0.00')" />
+        </th>
+      </tfoot>
+    </table>
+  </xsl:template>
+
+  <xsl:template name="revenue_by_companies_table">
+    <table class="tbl" cellpadding="0" cellspacing="0" border="0" width="100%">
+      <caption>
+        Revenue By Companies <xsl:value-of select="$reportMonthDatesRangeString"  />
+      </caption>
+      <thead>
+        <th>Company</th>
+        <th class="bl">Revenue</th>
+      </thead>
+      <tbody>
+        <xsl:for-each select="items/item[generate-id(.) = generate-id(key('companyNames', companyName)[1])]">
+
+          <xsl:variable name="trClassName">
+            <xsl:choose>
+              <xsl:when test="position() mod 2 = 1">odd</xsl:when>
+              <xsl:otherwise>even</xsl:otherwise>
+            </xsl:choose>
+          </xsl:variable>
+
+          <tr class="{$trClassName}">
+            <td>
+              <xsl:value-of select="companyName"/>
+            </td>
+            <td class="bl" align="right">
+              <xsl:variable name="by_month" select="key('monthNames', $reportMonthName)" />
+              <xsl:variable name="by_company" select="key('companyNames', companyName)" />
+              <xsl:variable name="month_revenue_by_company" select="sum( ($by_month[count(.|$by_company)=count($by_company)])/revenueInMonth )" />
+
+              <xsl:value-of select="format-number($month_revenue_by_company, '0.00')"/>
+            </td>
+          </tr>
+        </xsl:for-each>
+      </tbody>
+      <tfoot>
+        <th>Total</th>
+        <th class="bl" align="right">
+          <xsl:value-of select="format-number($revenueInMonth, '0.00')" />
+        </th>
+      </tfoot>
+    </table>
+  </xsl:template>
+
+  <!-- START: COMPANIES TABLES -->
+
+  <xsl:template name="companies_revenue_table">
+    <table class="tbl" cellpadding="0" cellspacing="0" border="0" width="100%">
+      <caption>
+        Revenue
+      </caption>
+      <thead>
+        <th>Month</th>
+        <th class="bl" align="right">Revenue</th>
+      </thead>
+      <tbody>
+        <xsl:for-each select="items/item[generate-id(.) = generate-id(key('companyNames', companyName)[1])]">
+
+          <xsl:variable name="trClassName">
+            <xsl:choose>
+              <xsl:when test="position() mod 2 = 1">odd</xsl:when>
+              <xsl:otherwise>even</xsl:otherwise>
+            </xsl:choose>
+          </xsl:variable>
+
+          <tr class="{$trClassName}">
+            <td>
+              <xsl:value-of select="companyName"/>
+            </td>
+            <td class="bl" align="right">
+              <xsl:value-of select="format-number( sum( (key('companyNames', companyName))/revenueInMonth )  , '0.00')"/>
+            </td>
+          </tr>
+        </xsl:for-each>
+      </tbody>
+      <tfoot>
+        <th>Total</th>
+        <th class="bl" align="right">
+          <xsl:value-of select="format-number( sum( items/item/revenueInMonth )  , '0.00')" />
+        </th>
+      </tfoot>
+    </table>
+  </xsl:template>
+
+  <xsl:template name="companies_avg_cost_per_day_table">
+    <table class="tbl" cellpadding="0" cellspacing="0" border="0" width="100%">
+      <caption>
+        Average Cost Per Day
+      </caption>
+      <thead>
+        <th>Company</th>
+        <th class="bl" align="right">Average Cost Per Day</th>
+      </thead>
+      <tbody>
+        <xsl:for-each select="items/item[generate-id(.) = generate-id(key('companyNames', companyName)[1])]">
+
+          <xsl:variable name="trClassName">
+            <xsl:choose>
+              <xsl:when test="position() mod 2 = 1">odd</xsl:when>
+              <xsl:otherwise>even</xsl:otherwise>
+            </xsl:choose>
+          </xsl:variable>
+
+          <tr class="{$trClassName}">
+            <td>
+              <xsl:value-of select="companyName"/>
+            </td>
+            <td class="bl" align="right">
+              <xsl:value-of select="format-number( sum( (key('companyNames', companyName))/costPerUnit ) div count( (key('companyNames', companyName))/costPerUnit ), '0.00')"/>
+            </td>
+          </tr>
+        </xsl:for-each>
+      </tbody>
+      <tfoot>
+        <th>Average</th>
+        <th class="bl" align="right">
+          <xsl:value-of select="format-number( sum( items/item/costPerUnit ) div count( items/item/costPerUnit ) , '0.00')" />
+        </th>
+      </tfoot>
+    </table>
+  </xsl:template>
+
+  <xsl:template name="companies_days_table">
+    <table class="tbl" cellpadding="0" cellspacing="0" border="0" width="100%">
+      <caption>
+        Days
+      </caption>
+      <thead>
+        <th>Company</th>
+        <th class="bl" align="right">Days</th>
+      </thead>
+      <tbody>
+        <xsl:for-each select="items/item[generate-id(.) = generate-id(key('companyNames', companyName)[1])]">
+
+          <xsl:variable name="trClassName">
+            <xsl:choose>
+              <xsl:when test="position() mod 2 = 1">odd</xsl:when>
+              <xsl:otherwise>even</xsl:otherwise>
+            </xsl:choose>
+          </xsl:variable>
+
+          <tr class="{$trClassName}">
+            <td>
+              <xsl:value-of select="companyName"/>
+            </td>
+            <td class="bl" align="right">
+              <xsl:value-of select="format-number(sum( (key('companyNames', companyName))/lineItemDaysInMonth ), '0')"/>
+            </td>
+          </tr>
+        </xsl:for-each>
+      </tbody>
+      <tfoot>
+        <th>Total</th>
+        <th class="bl" align="right">
+          <xsl:value-of select="format-number(sum( items/item/lineItemDaysInMonth ), '0')" />
+        </th>
+      </tfoot>
+    </table>
+  </xsl:template>
+
+  <!-- END: COMPANIES TABLES -->
+
+  <!-- START: MONTHES TABLES -->
+
+  <xsl:template name="monthes_revenue_table">
+    <table class="tbl" cellpadding="0" cellspacing="0" border="0" width="100%">
+      <caption>
+        Revenue (<xsl:value-of select="concat(/items/item[1]/monthName, ' - ', /items/item[last()]/monthName)"/>)
+      </caption>
+      <thead>
+        <th>Month</th>
+        <th class="bl">Revenue</th>
+      </thead>
+      <tbody>
+        <xsl:for-each select="items/item[generate-id(.) = generate-id(key('monthNames', monthName)[1])]">
+
+          <xsl:variable name="trClassName">
+            <xsl:choose>
+              <xsl:when test="position() mod 2 = 1">odd</xsl:when>
+              <xsl:otherwise>even</xsl:otherwise>
+            </xsl:choose>
+          </xsl:variable>
+
+          <tr class="{$trClassName}">
+            <td>
+              <xsl:value-of select="monthName"/>
+            </td>
+            <td class="bl" align="right">
+              <xsl:value-of select="format-number( sum( (key('monthNames', monthName))/revenueInMonth ), '0.00')"/>
+            </td>
+          </tr>
+        </xsl:for-each>
+      </tbody>
+      <tfoot>
+        <th>Total</th>
+        <th class="bl" align="right">
+          <xsl:value-of select="format-number( sum( items/item/revenueInMonth ) , '0.00')" />
+        </th>
+      </tfoot>
+    </table>
+  </xsl:template>
+
+  <xsl:template name="monthes_avg_cost_per_day_table">
+    <table class="tbl" cellpadding="0" cellspacing="0" border="0" width="100%">
+      <caption>
+        Average Cost Per Day (<xsl:value-of select="concat(/items/item[1]/monthName, ' - ', /items/item[last()]/monthName)"/>)
+      </caption>
+      <thead>
+        <th>Month</th>
+        <th class="bl" align="right">Average Cost Per Day</th>
+      </thead>
+      <tbody>
+        <xsl:for-each select="items/item[generate-id(.) = generate-id(key('monthNames', monthName)[1])]">
+
+          <xsl:variable name="trClassName">
+            <xsl:choose>
+              <xsl:when test="position() mod 2 = 1">odd</xsl:when>
+              <xsl:otherwise>even</xsl:otherwise>
+            </xsl:choose>
+          </xsl:variable>
+
+          <tr class="{$trClassName}">
+            <td>
+              <xsl:value-of select="monthName"/>
+            </td>
+            <td class="bl" align="right">
+              <xsl:value-of select="format-number( sum( (key('monthNames', monthName))/costPerUnit ) div count( (key('monthNames', monthName))/costPerUnit ), '0.00')"/>
+            </td>
+          </tr>
+        </xsl:for-each>
+      </tbody>
+      <tfoot>
+        <th>Average</th>
+        <th class="bl" align="right">
+          <xsl:value-of select="format-number( sum( items/item/costPerUnit ) div count( items/item/costPerUnit ) , '0.00')" />
+        </th>
+      </tfoot>
+    </table>
+  </xsl:template>
+
+  <xsl:template name="monthes_impressions_table">
+    <table class="tbl" cellpadding="0" cellspacing="0" border="0" width="100%">
+      <caption>
+        Impressions (<xsl:value-of select="concat(/items/item[1]/monthName, ' - ', /items/item[last()]/monthName)"/>)
+      </caption>
+      <thead>
+        <th>Month</th>
+        <th class="bl" align="right">Impressions</th>
+      </thead>
+      <tbody>
+        <xsl:for-each select="items/item[generate-id(.) = generate-id(key('monthNames', monthName)[1])]">
+
+          <xsl:variable name="trClassName">
+            <xsl:choose>
+              <xsl:when test="position() mod 2 = 1">odd</xsl:when>
+              <xsl:otherwise>even</xsl:otherwise>
+            </xsl:choose>
+          </xsl:variable>
+
+          <tr class="{$trClassName}">
+            <td>
+              <xsl:value-of select="monthName"/>
+            </td>
+            <td class="bl" align="right">
+              <xsl:value-of select="sum( (key('monthNames', monthName))/impressions )"/>
+            </td>
+          </tr>
+        </xsl:for-each>
+      </tbody>
+      <tfoot>
+        <th>Total</th>
+        <th class="bl" align="right">
+          <xsl:value-of select="sum( items/item/impressions )" />
+        </th>
+      </tfoot>
+    </table>
+  </xsl:template>
+
+  <xsl:template name="monthes_clicks_table">
+    <table class="tbl" cellpadding="0" cellspacing="0" border="0" width="100%">
+      <caption>
+        Clicks (<xsl:value-of select="concat(/items/item[1]/monthName, ' - ', /items/item[last()]/monthName)"/>)
+      </caption>
+      <thead>
+        <th>Month</th>
+        <th class="bl" align="right">Clicks</th>
+      </thead>
+      <tbody>
+        <xsl:for-each select="items/item[generate-id(.) = generate-id(key('monthNames', monthName)[1])]">
+
+          <xsl:variable name="trClassName">
+            <xsl:choose>
+              <xsl:when test="position() mod 2 = 1">odd</xsl:when>
+              <xsl:otherwise>even</xsl:otherwise>
+            </xsl:choose>
+          </xsl:variable>
+
+          <tr class="{$trClassName}">
+            <td>
+              <xsl:value-of select="monthName"/>
+            </td>
+            <td class="bl" align="right">
+              <xsl:value-of select="sum( (key('monthNames', monthName))/clicks )"/>
+            </td>
+          </tr>
+        </xsl:for-each>
+      </tbody>
+      <tfoot>
+        <th>Total</th>
+        <th class="bl" align="right">
+          <xsl:value-of select="sum( items/item/clicks )" />
+        </th>
+      </tfoot>
+    </table>
+  </xsl:template>
+
+  <!-- END: MONTHES TABLES -->
+
+  <!-- START: COMPANIES CHARTS -->
+
+  <xsl:template name="revenue_in_month_by_companies_chart">
+
+    <xsl:variable name="chl">
+      <xsl:for-each select="items/item[generate-id(.) = generate-id(key('companyNames', companyName)[1])]">
+        <xsl:variable name="by_month" select="key('monthNames', $reportMonthName)" />
+        <xsl:variable name="by_company" select="key('companyNames', companyName)" />
+        <xsl:variable name="month_revenue_by_company" select="sum( ($by_month[count(.|$by_company)=count($by_company)])/revenueInMonth )" />
+
+        <xsl:value-of select="companyName"/>
+        <xsl:if test="position()!=last()">
+          <xsl:text>|</xsl:text>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+
+    <xsl:variable name="chd">
+      <xsl:for-each select="items/item[generate-id(.) = generate-id(key('companyNames', companyName)[1])]">
+        <xsl:variable name="by_month" select="key('monthNames', $reportMonthName)" />
+        <xsl:variable name="by_company" select="key('companyNames', companyName)" />
+        <xsl:variable name="month_revenue_by_company" select="sum( ($by_month[count(.|$by_company)=count($by_company)])/revenueInMonth )" />
+
+        <xsl:value-of select="format-number($month_revenue_by_company, '0.00')"/>
+        <xsl:if test="position()!=last()">
+          <xsl:text>,</xsl:text>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+
+    <xsl:variable name="chtt" select="concat('Revenue In ', $reportMonthDatesRangeString, ' By Companies')" />
+
+    <img src="https://chart.googleapis.com/chart?cht=p3&amp;chs={$pcw}x{$pch}&amp;chd=t:{$chd}&amp;chl={$chl}&amp;chds=a&amp;chco=356AA0" width="{$pcw}" height="{$pch}" alt="{$chtt}" />
+  </xsl:template>
+
+  <xsl:template name="companies_revenue_chart">
+
+    <xsl:variable name="chl">
+      <xsl:for-each select="items/item[generate-id(.) = generate-id(key('companyNames', companyName)[1])]">
+        <xsl:value-of select="companyName"/>
+        <xsl:if test="position()!=last()">
+          <xsl:text>|</xsl:text>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+
+    <xsl:variable name="chd">
+      <xsl:for-each select="items/item[generate-id(.) = generate-id(key('companyNames', companyName)[1])]">
+        <xsl:value-of select="format-number(sum(revenueInMonth), '0')"/>
+        <xsl:if test="position()!=last()">
+          <xsl:text>,</xsl:text>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+
+    <xsl:variable name="chtt" select="'Revenue'" />
+
+    <img src="https://chart.googleapis.com/chart?cht=p3&amp;chs={$pcw}x{$pch}&amp;chd=t:{$chd}&amp;chl={$chl}&amp;chds=a&amp;chco=356AA0" width="{$pcw}" height="{$pch}" alt="{$chtt}" />
+  </xsl:template>
+
+  <xsl:template name="companies_avg_cost_per_day_chart">
+
+    <xsl:variable name="chl">
+      <xsl:for-each select="items/item[generate-id(.) = generate-id(key('companyNames', companyName)[1])]">
+        <xsl:value-of select="companyName"/>
+        <xsl:if test="position()!=last()">
+          <xsl:text>|</xsl:text>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+
+    <xsl:variable name="chd">
+      <xsl:for-each select="items/item[generate-id(.) = generate-id(key('companyNames', companyName)[1])]">
+        <xsl:value-of select="sum(costPerUnit)"/>
+        <xsl:if test="position()!=last()">
+          <xsl:text>,</xsl:text>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+
+    <xsl:variable name="chtt" select="'Average Cost Per Day'" />
+
+    <img src="https://chart.googleapis.com/chart?cht=p3&amp;chs={$pcw}x{$pch}&amp;chd=t:{$chd}&amp;chl={$chl}&amp;chds=a&amp;chco=356AA0" width="{$pcw}" height="{$pch}" alt="{$chtt}" />
+  </xsl:template>
+
+  <xsl:template name="companies_days_chart">
+
+    <xsl:variable name="chl">
+      <xsl:for-each select="items/item[generate-id(.) = generate-id(key('companyNames', companyName)[1])]">
+        <xsl:value-of select="companyName"/>
+        <xsl:if test="position()!=last()">
+          <xsl:text>|</xsl:text>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+
+    <xsl:variable name="chd">
+      <xsl:for-each select="items/item[generate-id(.) = generate-id(key('companyNames', companyName)[1])]">
+        <xsl:value-of select="format-number(sum(lineItemDaysInMonth), '0')"/>
+        <xsl:if test="position()!=last()">
+          <xsl:text>,</xsl:text>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+
+    <xsl:variable name="chtt" select="'Days'" />
+
+    <img src="https://chart.googleapis.com/chart?cht=p3&amp;chs={$pcw}x{$pch}&amp;chd=t:{$chd}&amp;chl={$chl}&amp;chds=a&amp;chco=356AA0" width="{$pcw}" height="{$pch}" alt="{$chtt}" />
+  </xsl:template>
+
+  <!-- END: COMPANIES CHARTS -->
+
+  <!-- START: MONTHES CHARTS -->
+
+  <xsl:template name="monthes_revenue_chart">
+    <xsl:variable name="chxl">
+      <xsl:for-each select="items/item[generate-id(.) = generate-id(key('monthNames', monthName)[1])]">
+        <xsl:value-of select="monthName"/>
+        <xsl:if test="position()!=last()">
+          <xsl:text>|</xsl:text>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+
+    <xsl:variable name="chd">
+      <xsl:for-each select="items/item[generate-id(.) = generate-id(key('monthNames', monthName)[1])]">
+        <xsl:value-of select="sum( (key('monthNames', monthName))/revenueInMonth )"/>
+        <xsl:if test="position()!=last()">
+          <xsl:text>,</xsl:text>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+
+    <xsl:variable name="chtt" select="concat('Revenue (', /items/item[1]/monthName, ' - ', /items/item[last()]/monthName, ')')" />
+
+    <img src="https://chart.googleapis.com/chart?cht=lc&amp;chs={$lcw}x{$lch}&amp;chd=t:{$chd}&amp;chxt=x,y&amp;chxl=0:|{$chxl}&amp;chds=a&amp;chco=356AA0" width="{$lcw}" height="{$lch}" alt="{$chtt}" />
+  </xsl:template>
+
+  <xsl:template name="monthes_avg_cost_per_day_chart">
+    <xsl:variable name="chxl">
+      <xsl:for-each select="items/item[generate-id(.) = generate-id(key('monthNames', monthName)[1])]">
+        <xsl:value-of select="monthName"/>
+        <xsl:if test="position()!=last()">
+          <xsl:text>|</xsl:text>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+
+    <xsl:variable name="chd">
+      <xsl:for-each select="items/item[generate-id(.) = generate-id(key('monthNames', monthName)[1])]">
+        <xsl:value-of select="sum( (key('monthNames', monthName))/costPerUnit ) div count( (key('monthNames', monthName))/costPerUnit )"/>
+        <xsl:if test="position()!=last()">
+          <xsl:text>,</xsl:text>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+
+    <xsl:variable name="chtt" select="concat('Average Cost Per Day (', /items/item[1]/monthName, ' - ', /items/item[last()]/monthName, ')')" />
+
+    <img src="https://chart.googleapis.com/chart?cht=lc&amp;chs={$lcw}x{$lch}&amp;chd=t:{$chd}&amp;chxt=x,y&amp;chxl=0:|{$chxl}&amp;chds=a&amp;chco=356AA0" width="{$lcw}" height="{$lch}" alt="{$chtt}" />
+  </xsl:template>
+
+  <xsl:template name="monthes_impressions_chart">
+    <xsl:variable name="chxl">
+      <xsl:for-each select="items/item[generate-id(.) = generate-id(key('monthNames', monthName)[1])]">
+        <xsl:value-of select="monthName"/>
+        <xsl:if test="position()!=last()">
+          <xsl:text>|</xsl:text>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+
+    <xsl:variable name="chd">
+      <xsl:for-each select="items/item[generate-id(.) = generate-id(key('monthNames', monthName)[1])]">
+        <xsl:value-of select="sum( (key('monthNames', monthName))/impressions )"/>
+        <xsl:if test="position()!=last()">
+          <xsl:text>,</xsl:text>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+
+    <xsl:variable name="chtt" select="concat('Impressions (', /items/item[1]/monthName, ' - ', /items/item[last()]/monthName, ')')" />
+
+    <img src="https://chart.googleapis.com/chart?cht=lc&amp;chs={$lcw}x{$lch}&amp;chd=t:{$chd}&amp;chxt=x,y&amp;chxl=0:|{$chxl}&amp;chds=a&amp;chco=356AA0" width="{$lcw}" height="{$lch}" alt="{$chtt}" />
+  </xsl:template>
+
+  <xsl:template name="monthes_clicks_chart">
+    <xsl:variable name="chxl">
+      <xsl:for-each select="items/item[generate-id(.) = generate-id(key('monthNames', monthName)[1])]">
+        <xsl:value-of select="monthName"/>
+        <xsl:if test="position()!=last()">
+          <xsl:text>|</xsl:text>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+
+    <xsl:variable name="chd">
+      <xsl:for-each select="items/item[generate-id(.) = generate-id(key('monthNames', monthName)[1])]">
+        <xsl:value-of select="sum( (key('monthNames', monthName))/clicks )"/>
+        <xsl:if test="position()!=last()">
+          <xsl:text>,</xsl:text>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+
+    <xsl:variable name="chtt" select="concat('Clicks (', /items/item[1]/monthName, ' - ', /items/item[last()]/monthName, ')')" />
+
+    <img src="https://chart.googleapis.com/chart?cht=lc&amp;chs={$lcw}x{$lch}&amp;chd=t:{$chd}&amp;chxt=x,y&amp;chxl=0:|{$chxl}&amp;chds=a&amp;chco=356AA0" width="{$lcw}" height="{$lch}" alt="{$chtt}" />
+  </xsl:template>
+
+  <!-- END: MONTHES CHARTS -->
+
+</xsl:stylesheet>

@@ -1,0 +1,119 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Web;
+using Google.Api.Ads.Dfp.v201104;
+using Google.Api.Ads.Dfp.Lib;
+
+namespace Example.Sales.Utils
+{
+    public static class DFP
+    {
+        public static ReportJob createReportJob()
+        {
+            System.DateTime reportStartDateTime = Utils.Date.getReportStartDateTime();
+            System.DateTime reportEndDateTime = Utils.Date.getReportEndDateTime();
+
+            ReportJob reportJob = new ReportJob();
+            reportJob.reportQuery = new ReportQuery();
+            reportJob.reportQuery.dimensions = new Dimension[] {
+                    Dimension.MONTH,
+                    Dimension.LINE_ITEM
+                };
+            reportJob.reportQuery.columns = new Column[] {
+                    Column.AD_SERVER_IMPRESSIONS,
+                    Column.AD_SERVER_CLICKS
+                };
+            reportJob.reportQuery.dateRangeType = DateRangeType.CUSTOM_DATE;
+
+            reportJob.reportQuery.startDate = Utils.Date.Convert(reportStartDateTime).date;
+            reportJob.reportQuery.endDate = Utils.Date.Convert(reportEndDateTime).date;
+
+            return reportJob;
+        }
+
+        public static List<LineItem> getLineItems(DfpUser user, string[] ids)
+        {
+            LineItemService service = (LineItemService)user.GetService(DfpService.v201104.LineItemService);
+
+            List<LineItem> items = new List<LineItem>();
+            LineItemPage page = new LineItemPage();
+            Statement statement = new Statement();
+            int offset = 0;
+            do
+            {
+                statement.query = string.Format("WHERE id IN ('{1}') LIMIT 500 OFFSET {0}", offset, string.Join("','", ids));
+                page = service.getLineItemsByStatement(statement);
+
+                if (page.results != null && page.results.Length > 0)
+                {
+                    int i = page.startIndex;
+                    foreach (LineItem item in page.results)
+                    {
+                        items.Add(item);
+                        i++;
+                    }
+                }
+                offset += 500;
+            } while (offset < page.totalResultSetSize);
+
+            return items;
+        }
+
+        public static List<Order> getOrders(DfpUser user, string[] ids)
+        {
+            OrderService service = (OrderService)user.GetService(DfpService.v201104.OrderService);
+
+            List<Order> items = new List<Order>();
+            OrderPage page = new OrderPage();
+            Statement statement = new Statement();
+            int offset = 0;
+            do
+            {
+                statement.query = string.Format("WHERE id IN ('{1}') LIMIT 500 OFFSET {0}", offset, string.Join("','", ids));
+                page = service.getOrdersByStatement(statement);
+
+                if (page.results != null && page.results.Length > 0)
+                {
+                    int i = page.startIndex;
+                    foreach (Order item in page.results)
+                    {
+                        items.Add(item);
+                        i++;
+                    }
+                }
+                offset += 500;
+            } while (offset < page.totalResultSetSize);
+
+            return items;
+        }
+
+        public static List<Company> getCompanies(DfpUser user, string[] ids)
+        {
+            CompanyService service = (CompanyService)user.GetService(DfpService.v201104.CompanyService);
+
+            List<Company> items = new List<Company>();
+            CompanyPage page = new CompanyPage();
+            Statement statement = new Statement();
+            int offset = 0;
+            do
+            {
+                statement.query = string.Format("WHERE id IN ('{1}') LIMIT 500 OFFSET {0}", offset, string.Join("','", ids));
+                page = service.getCompaniesByStatement(statement);
+
+                if (page.results != null && page.results.Length > 0)
+                {
+                    int i = page.startIndex;
+                    foreach (Company item in page.results)
+                    {
+                        items.Add(item);
+                        i++;
+                    }
+                }
+                offset += 500;
+            } while (offset < page.totalResultSetSize);
+
+            return items;
+        }
+    }
+}

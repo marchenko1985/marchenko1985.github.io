@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal wysiwyg CodeMirror · Notes</title>
+  <title>Connect CodeMirror to the Drupal 6 Wysiwyg module · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-wysiwyg-codemirror/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-wysiwyg-codemirror">Drupal wysiwyg CodeMirror</h1>
-<p>To add CodeMirror editor to wysiwyg drupal module, u need create following files:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="connect-codemirror-to-the-drupal-6-wysiwyg-module">Connect CodeMirror to the Drupal 6 Wysiwyg module</h1>
+<p>I wanted PHP highlighting and tab indentation in a textarea. Install the editor under <code>sites/all/libraries/codemirror</code>. The <a href="/drupal-tiny-input-formats/">input formats note</a> includes the original adapter archive. The listing below uses the active profile settings in place of my hardcoded <code>format5</code> and checks for an instance before detaching it.</p>
+<p>The <code>.inc</code> callbacks describe the library, match files to versions and expose profile settings to JavaScript. Version detection depends on a version number at the end of the first line of <code>README.md</code>. Check that line first if the library goes undetected. The theme list only supplies a default. An editor can also provide a load callback for additional files.</p>
 <p><strong>/sites/all/modules/wysiwyg/editors/codemirror.inc</strong></p>
 <pre><code class="language-php">&lt;?php
 /**
@@ -86,17 +87,6 @@ function wysiwyg_codemirror_version($editor) {
     */
 function wysiwyg_codemirror_themes($editor, $profile) {
     $themes = array('default');
-    //TODO: no need in this, i do not found way to use themes with wysiwyg module
-    /*if ($handle = opendir($editor['library path'] . '/theme')) {
-        while (false !== ($file = readdir($handle))) {
-            if ($file != &quot;.&quot; &amp;&amp; $file != &quot;..&quot; &amp;&amp; $file != &quot;default.css&quot;) {
-                if(pathinfo($file, PATHINFO_EXTENSION) == &quot;css&quot;) {
-                    $themes[] = pathinfo($file, PATHINFO_FILENAME);
-                }
-            }
-        }
-        closedir($handle);
-    }*/
     return $themes;
 }
 
@@ -177,11 +167,11 @@ function wysiwyg_codemirror_plugins($editor) {
   Drupal.wysiwyg.editor.attach.codemirror = function (context, params, settings) {
     if (typeof params != 'undefined') {
       Drupal.wysiwyg.codemirror[params.field] = CodeMirror.fromTextArea(document.getElementById(params.field), {
-        lineNumbers: Drupal.settings.wysiwyg.configs.codemirror.format5.lineNumbers, //true,
+        lineNumbers: settings.lineNumbers,
         matchBrackets: true,
         mode: 'application/x-httpd-php',
         indentUnit: 4,
-        indentWithTabs: Drupal.settings.wysiwyg.configs.codemirror.format5.indentWithTabs, //true,
+        indentWithTabs: settings.indentWithTabs,
         enterMode: 'keep',
         tabMode: 'shift'
       })
@@ -194,7 +184,7 @@ function wysiwyg_codemirror_plugins($editor) {
    * See Drupal.wysiwyg.editor.detach.none() for a full desciption of this hook.
    */
   Drupal.wysiwyg.editor.detach.codemirror = function (context, params) {
-    if (typeof params != 'undefined') {
+    if (params &amp;&amp; Drupal.wysiwyg.codemirror[params.field]) {
       Drupal.wysiwyg.codemirror[params.field].toTextArea()
       delete Drupal.wysiwyg.codemirror[params.field]
     }
@@ -206,21 +196,8 @@ function wysiwyg_codemirror_plugins($editor) {
   border: 1px solid #999;
 }
 </code></pre>
-<h2 id="how-to-add-custom-editor-for-wysiyg">How to add custom editor for wysiyg</h2>
-<p>To add custom editor, u need create files as above.</p>
-<p>Inc file must implement:</p>
-<p><code>wysiwyg_[editor]_editor</code> - this hook retrives info about editor, that will be used by wysiwyg module to determine is editor installed (found at /sites/all/libraries).</p>
-<p>Versions sub array contains file names that must be included for specific versions (see for example tinymce.inc).</p>
-<p><code>wysiwyg_[editor]_version</code> - must return version of installed editor, used by previous function to include version specific files.</p>
-<p><code>wysiwyg_[editor]_themes</code> - actualy do nothing at moment, will be implemented in future versions of wysiwyg, must retrive array with at least one string (theme name).</p>
-<p><code>wysiwyg_[editor]_load</code> - optional call back that can be used to load additional files (look at yui.inc).</p>
-<p><code>wysiwyg_[editor]_settings</code> - return array of settings that will be encoded to json <code>Drupal.settings.wysiwyg.configs.[editor].format5</code> variable. Here u can access config variables that user entered on wysiwyg profile config page. All configs are the same for all editors, except editor plugins.</p>
-<p><code>wysiwyg_[editor]_plugins</code> - return array of checkboxes value label pairs, that will be shown on editor profile config page in plugins section.</p>
-<p>Js file must implement:</p>
-<p><code>Drupal.wysiwyg.editor.attach.[editor]</code> - must attach editor to params.field.</p>
-<p><code>Drupal.wysiwyg.editor.detach.[editor]</code> - must detach editor from params.field.</p>
-<p>Actualy this is it. Implementing this functions u can add any editor u want.</p>
-<p>Commited patch to <a href="http://drupal.org/node/1214136">http://drupal.org/node/1214136</a> - but it was closed as duplicate to <a href="http://drupal.org/node/274431">http://drupal.org/node/274431</a> that was created in 2008 O_o</p>
+<p>The attach callback stores the editor by field ID so detach can restore the corresponding textarea. This describes the 2011 CodeMirror API.</p>
+<p>I submitted <a href="https://www.drupal.org/node/1214136">patch 1214136</a>. It was closed as a duplicate of <a href="https://www.drupal.org/node/274431">issue 274431</a>, opened in 2008.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

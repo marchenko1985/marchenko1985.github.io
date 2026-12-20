@@ -1,4 +1,15 @@
-# C# custom App.config sections
+# Compare four ways to read App.config in C#
+
+I tried four configuration shapes in a .NET Framework console application. Reference `System.Configuration` and put `configSections` first inside `configuration`. The section declaration determines the type returned by `ConfigurationManager.GetSection`.
+
+| Section | Shape | Read as |
+| --- | --- | --- |
+| `appSettings` | Built-in key/value pairs | `ConfigurationManager.AppSettings` |
+| `auth` | Attributes on one element | `IDictionary` |
+| `FavoriteUrls` | Named entries | `NameValueCollection` |
+| `StartupFolders` | Nested collection with a required key | `StartupFoldersConfigSection` |
+
+The folder collection uses `folderType` as its key. The section registration includes both the full class name and assembly name. Update both if you move the class. I removed password output from the original console test.
 
 **Code:**
 
@@ -25,9 +36,7 @@ namespace custom_app_config
             //one tag section
             IDictionary oneTag = (IDictionary)ConfigurationManager.GetSection("auth");
             string auth_login = (string)oneTag["login"];
-            string auth_password = (string)oneTag["password"];
             Console.WriteLine("auth/login: " + auth_login);
-            Console.WriteLine("auth/password: " + auth_password);
             Console.WriteLine();
 
             //name value collection section (the same as appSettings)
@@ -113,7 +122,7 @@ namespace custom_app_config
     <add key="login" value="admin"/>
     </appSettings>
 
-    <auth login="admin" password="123" />
+    <auth login="admin" />
 
     <FavoriteUrls>
     <add key="Microsoft" value="http://www.microsoft.com/" />

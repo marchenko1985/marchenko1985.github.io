@@ -3,58 +3,42 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Branching with TortoiseSVN · Notes</title>
+  <title>Merge a feature branch back into trunk with TortoiseSVN · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/branching-with-tortoisesvn/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="branching-with-tortoisesvn">Branching with TortoiseSVN</h1>
-<h2 id="flow">Flow</h2>
-<ul>
-<li>Create a new branch</li>
-<li>Switch your local working copy to the new branch</li>
-<li>Develop in the branch (commit changes, etc.)</li>
-<li>Merge changes from trunk into your branch</li>
-<li>Merge changes from branch into trunk</li>
-<li>Delete the branch</li>
-</ul>
-<p>Original article: <a href="http://stevesmithblog.com/blog/simple-branching-and-merging-with-svn/">http://stevesmithblog.com/blog/simple-branching-and-merging-with-svn/</a></p>
-<h2 id="create-a-new-branch">Create a new branch</h2>
-<p><img src="image001.png" alt="screenshot" /></p>
-<p><img src="image002.png" alt="screenshot" /></p>
-<p><strong>From WC at URL</strong> – will be path where you make previous step</p>
-<p><strong>To URL</strong> – path where branch will be created (usual: branches/YOUR_BRANCH_NAME)</p>
-<p><img src="image003.png" alt="screenshot" /></p>
-<h2 id="switch-local-working-copy-to-new-branch">Switch Local Working Copy to New Branch</h2>
-<p><img src="image004.png" alt="screenshot" /></p>
-<p><img src="image005.png" alt="screenshot" /></p>
-<h2 id="develop-in-the-branch">Develop in the Branch</h2>
-<p>As usual</p>
-<h2 id="merge-changes-from-trunk-into-your-branch">Merge Changes from Trunk into your Branch</h2>
-<p>Instead <strong>SVN Update</strong> command use Merge</p>
-<p><img src="image006.png" alt="screenshot" /></p>
-<p><img src="image007.png" alt="screenshot" /></p>
-<p><strong>URL to merge from</strong> – will probably be trunk, leave all other blank</p>
-<p><img src="image008.png" alt="screenshot" /></p>
-<p>Default settings in most cases will match your needs</p>
-<p><img src="image009.png" alt="screenshot" /></p>
-<p>It there is conflicts, you will see something like this:</p>
-<p><img src="image010.png" alt="screenshot" /></p>
-<h2 id="merge-your-branch-back-into-trunk">Merge Your Branch Back Into Trunk</h2>
-<p><img src="image011.png" alt="screenshot" /></p>
-<p><img src="image012.png" alt="screenshot" /></p>
-<p><img src="image013.png" alt="screenshot" /></p>
-<p><img src="image014.png" alt="screenshot" /></p>
-<p>You’ll see this if you have not committed changes is your branch</p>
-<p><img src="image015.png" alt="screenshot" /></p>
-<p>Noticed, that in new versions of SVN, <strong>first</strong> you need to <strong>switch back to trunk</strong>, then make <strong>reintegrate branch</strong>, and in <strong>from url</strong> put <strong>url to branch</strong> that u want to reintegrate.</p>
-<h2 id="delete-the-branch">Delete the Branch</h2>
-<p><img src="image016.png" alt="screenshot" /></p>
-<p><img src="image017.png" alt="screenshot" /></p>
-<p><img src="image018.png" alt="screenshot" /></p>
-<p>You can easily restore any deleted branch</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="merge-a-feature-branch-back-into-trunk-with-tortoisesvn">Merge a feature branch back into trunk with TortoiseSVN</h1>
+<p><strong>Switch</strong> changes which branch your working copy follows. <strong>Update</strong> pulls changes from that branch. <strong>Merge</strong> applies changes from another line of development to the current working copy. Always check the working copy URL before merging.</p>
+<h2 id="create-the-branch">Create the branch</h2>
+<p>Start with a clean, up-to-date trunk. In <strong>Branch/Tag</strong>, check <strong>From WC at URL</strong> and enter a new repository path such as <code>branches/feature</code> in <strong>To URL</strong>.</p>
+<p><img src="image001.png" alt="Create a repository copy, step 1" /></p>
+<p><img src="image002.png" alt="Create a repository copy, step 2" /></p>
+<p><img src="image003.png" alt="Create a repository copy, step 3" /></p>
+<p>Switch the working copy to the branch, verify the URL and commit feature changes there.</p>
+<p><img src="image004.png" alt="Switch to the feature branch, step 4" /></p>
+<p><img src="image005.png" alt="Switch to the feature branch, step 5" /></p>
+<h2 id="bring-trunk-changes-into-the-branch">Bring trunk changes into the branch</h2>
+<p>Update the branch working copy. Choose <strong>Merge a range of revisions</strong> with trunk as the source. With merge tracking, leaving the range empty picks eligible changes. Resolve conflicts, test and commit the merge including the <code>svn:mergeinfo</code> property.</p>
+<p><img src="image006.png" alt="Merge trunk into the feature branch, step 6" /></p>
+<p><img src="image007.png" alt="Merge trunk into the feature branch, step 7" /></p>
+<p><img src="image008.png" alt="Merge trunk into the feature branch, step 8" /></p>
+<p><img src="image009.png" alt="Merge trunk into the feature branch, step 9" /></p>
+<p><img src="image010.png" alt="Merge trunk into the feature branch, step 10" /></p>
+<h2 id="return-the-feature-to-trunk">Return the feature to trunk</h2>
+<p>Commit any outstanding branch changes. Switch back to trunk and update. This time the <strong>source</strong> is the branch URL. The old dialog called this <strong>Reintegrate a branch</strong>. Subversion 1.8 introduced automatic reintegration for eligible merges. Review the diff and commit the result on trunk.</p>
+<p><img src="image011.png" alt="Reintegrate into trunk, step 11" /></p>
+<p><img src="image012.png" alt="Reintegrate into trunk, step 12" /></p>
+<p><img src="image013.png" alt="Reintegrate into trunk, step 13" /></p>
+<p><img src="image014.png" alt="Reintegrate into trunk, step 14" /></p>
+<p><img src="image015.png" alt="Reintegrate into trunk, step 15" /></p>
+<p>Verify the trunk revision before removing the branch through the repository browser. The branch remains in earlier revisions and can be copied back from one of them.</p>
+<p><img src="image016.png" alt="Delete a merged branch, step 16" /></p>
+<p><img src="image017.png" alt="Delete a merged branch, step 17" /></p>
+<p><img src="image018.png" alt="Delete a merged branch, step 18" /></p>
+<p>I followed <a href="http://stevesmithblog.com/blog/simple-branching-and-merging-with-svn/">Simple branching and merging with SVN</a>.</p>
 </article>
   </main>
 </body>

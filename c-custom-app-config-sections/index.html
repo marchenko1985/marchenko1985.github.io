@@ -3,14 +3,47 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>C# custom App.config sections · Notes</title>
+  <title>Compare four ways to read App.config in C# · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/c-custom-app-config-sections/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="c-custom-app.config-sections">C# custom App.config sections</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="compare-four-ways-to-read-app.config-in-c">Compare four ways to read App.config in C#</h1>
+<p>I tried four configuration shapes in a .NET Framework console application. Reference <code>System.Configuration</code> and put <code>configSections</code> first inside <code>configuration</code>. The section declaration determines the type returned by <code>ConfigurationManager.GetSection</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Shape</th>
+<th>Read as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>appSettings</code></td>
+<td>Built-in key/value pairs</td>
+<td><code>ConfigurationManager.AppSettings</code></td>
+</tr>
+<tr>
+<td><code>auth</code></td>
+<td>Attributes on one element</td>
+<td><code>IDictionary</code></td>
+</tr>
+<tr>
+<td><code>FavoriteUrls</code></td>
+<td>Named entries</td>
+<td><code>NameValueCollection</code></td>
+</tr>
+<tr>
+<td><code>StartupFolders</code></td>
+<td>Nested collection with a required key</td>
+<td><code>StartupFoldersConfigSection</code></td>
+</tr>
+</tbody>
+</table>
+<p>The folder collection uses <code>folderType</code> as its key. The section registration includes both the full class name and assembly name. Update both if you move the class. I removed password output from the original console test.</p>
 <p><strong>Code:</strong></p>
 <pre><code class="language-csharp">using System;
 using System.Collections.Generic;
@@ -34,9 +67,7 @@ namespace custom_app_config
             //one tag section
             IDictionary oneTag = (IDictionary)ConfigurationManager.GetSection(&quot;auth&quot;);
             string auth_login = (string)oneTag[&quot;login&quot;];
-            string auth_password = (string)oneTag[&quot;password&quot;];
             Console.WriteLine(&quot;auth/login: &quot; + auth_login);
-            Console.WriteLine(&quot;auth/password: &quot; + auth_password);
             Console.WriteLine();
 
             //name value collection section (the same as appSettings)
@@ -119,7 +150,7 @@ namespace custom_app_config
     &lt;add key=&quot;login&quot; value=&quot;admin&quot;/&gt;
     &lt;/appSettings&gt;
 
-    &lt;auth login=&quot;admin&quot; password=&quot;123&quot; /&gt;
+    &lt;auth login=&quot;admin&quot; /&gt;
 
     &lt;FavoriteUrls&gt;
     &lt;add key=&quot;Microsoft&quot; value=&quot;http://www.microsoft.com/&quot; /&gt;

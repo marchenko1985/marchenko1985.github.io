@@ -3,36 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Yahoo pipes get one item per day · Notes</title>
+  <title>Select one undated RSS item per day in Yahoo Pipes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/yahoo-pipes-get-one-item-per-day/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="yahoo-pipes-get-one-item-per-day">Yahoo pipes get one item per day</h1>
-<p>As example we have very big rss feed and want to get one item per day. All item in feed do not have any pudDate.</p>
-<p><img src="117.png" alt="screenshot" /></p>
-<p><code>dateinput</code> - will contain default value of start date.</p>
-<p><code>date formatter</code> - %s - retruns unix timestamp.</p>
-<p><code>simple math</code> - subs both unix times, divides them by 86400 (seconds in day) and ads 1.</p>
-<p><code>truncate</code> - cuts feed from begginning to our values (will be 1 - in first day, 2 - second ...)</p>
-<p><code>tail</code> - returns last item.</p>
-<p><strong>More complex example</strong></p>
-<p>We have xml like this one:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="select-one-undated-rss-item-per-day-in-yahoo-pipes">Select one undated RSS item per day in Yahoo Pipes</h1>
+<p>My input feed had no <code>pubDate</code> values. I treated its order as a schedule. For a stable list and a chosen start time, calculate a one-based position from elapsed seconds.</p>
+<pre><code class="language-text">position = floor((now - start) / 86400) + 1
+</code></pre>
+<p><img src="117.png" alt="Date input, Unix timestamps, arithmetic, Truncate and Tail in Yahoo Pipes" /></p>
+<p>The Date Formatter used <code>%s</code> for Unix timestamps. Truncate kept the first <code>position</code> items and Tail returned the last of those. On day one that selects item one. After 24 hours it selects item two.</p>
+<p>The same idea worked for a list of XML elements. The larger pipe also experimented with a loop, string replacements, date formatting and pseudo-random numbers.</p>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
 &lt;items&gt;
     &lt;item&gt;Some text 1&lt;/item&gt;
     &lt;item&gt;Some text 2&lt;/item&gt;
     &lt;item&gt;Some text 3&lt;/item&gt;
     &lt;item&gt;Some text 4&lt;/item&gt;
-    ...
+    &lt;!-- intervening items --&gt;
     &lt;item&gt;Some text 1000&lt;/item&gt;
 &lt;/items&gt;
 </code></pre>
-<p>And want to get rss that will retrive one item per day from start date.</p>
-<p><img src="28.png" alt="screenshot" /></p>
-<p>In this example you may see how to use string regex, generate pseudo random number, work with dates, string, numbers, how to format date, and how to work with loop module.</p>
+<p><img src="28.png" alt="Extended XML-to-RSS workflow" /></p>
+<p>Before the start time, return nothing. Once the position passes the list length, Truncate and Tail alone keep returning the final item. Inserting items at the front changes the schedule. For local calendar days across daylight-saving changes, count calendar dates instead of 24-hour periods.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

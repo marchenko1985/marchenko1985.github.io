@@ -3,141 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>C# plurarize/singularize english word · Notes</title>
+  <title>Where a C# rule list for English plurals breaks down · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/c-plurarize-singularize-english-word/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="c-plurarizesingularize-english-word">C# plurarize/singularize english word</h1>
-<p>Found at:</p>
-<p><a href="http://lotsacode.wordpress.com/2010/03/05/singularization-pluralization-in-c/">http://lotsacode.wordpress.com/2010/03/05/singularization-pluralization-in-c/</a></p>
-<p><a href="http://mattgrande.wordpress.com/2009/10/28/pluralization-helper-for-c/">http://mattgrande.wordpress.com/2009/10/28/pluralization-helper-for-c/</a></p>
-<p><strong>Code:</strong></p>
-<pre><code class="language-csharp">using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Text.RegularExpressions;
-
-namespace DFP
-{
-    public class Utils
-    {
-        private static readonly IList&lt;string&gt; Unpluralizables = new List&lt;string&gt; { &quot;equipment&quot;, &quot;information&quot;, &quot;rice&quot;, &quot;money&quot;, &quot;species&quot;, &quot;series&quot;, &quot;fish&quot;, &quot;sheep&quot;, &quot;deer&quot; };
-        private static readonly IDictionary&lt;string, string&gt; Pluralizations = new Dictionary&lt;string, string&gt;
-        {
-            // Start with the rarest cases, and move to the most common
-            { &quot;person&quot;, &quot;people&quot; },
-            { &quot;ox&quot;, &quot;oxen&quot; },
-            { &quot;child&quot;, &quot;children&quot; },
-            { &quot;foot&quot;, &quot;feet&quot; },
-            { &quot;tooth&quot;, &quot;teeth&quot; },
-            { &quot;goose&quot;, &quot;geese&quot; },
-            // And now the more standard rules.
-            { &quot;(.*)fe?&quot;, &quot;$1ves&quot; },         // ie, wolf, wife
-            { &quot;(.*)man$&quot;, &quot;$1men&quot; },
-            { &quot;(.+[aeiou]y)$&quot;, &quot;$1s&quot; },
-            { &quot;(.+[^aeiou])y$&quot;, &quot;$1ies&quot; },
-            { &quot;(.+z)$&quot;, &quot;$1zes&quot; },
-            { &quot;([m|l])ouse$&quot;, &quot;$1ice&quot; },
-            { &quot;(.+)(e|i)x$&quot;, @&quot;$1ices&quot;},    // ie, Matrix, Index
-            { &quot;(octop|vir)us$&quot;, &quot;$1i&quot;},
-            { &quot;(.+(s|x|sh|ch))$&quot;, @&quot;$1es&quot;},
-            { &quot;(.+)&quot;, @&quot;$1s&quot; }
-        };
-
-        private static readonly IDictionary&lt;string, string&gt; Singularizations = new Dictionary&lt;string, string&gt;
-        {
-            // Start with the rarest cases, and move to the most common
-            {&quot;people&quot;, &quot;person&quot;},
-            {&quot;oxen&quot;, &quot;ox&quot;},
-            {&quot;children&quot;, &quot;child&quot;},
-            {&quot;feet&quot;, &quot;foot&quot;},
-            {&quot;teeth&quot;, &quot;tooth&quot;},
-            {&quot;geese&quot;, &quot;goose&quot;},
-            // And now the more standard rules.
-            {&quot;(.*)ives?&quot;, &quot;$1ife&quot;},
-            {&quot;(.*)ves?&quot;, &quot;$1f&quot;},
-            // ie, wolf, wife
-            {&quot;(.*)men$&quot;, &quot;$1man&quot;},
-            {&quot;(.+[aeiou])ys$&quot;, &quot;$1y&quot;},
-            {&quot;(.+[^aeiou])ies$&quot;, &quot;$1y&quot;},
-            {&quot;(.+)zes$&quot;, &quot;$1&quot;},
-            {&quot;([m|l])ice$&quot;, &quot;$1ouse&quot;},
-            {&quot;matrices&quot;, @&quot;matrix&quot;},
-            {&quot;indices&quot;, @&quot;index&quot;},
-            {&quot;(.+[^aeiou])ices$&quot;,&quot;$1ice&quot;},
-            {&quot;(.*)ices&quot;, @&quot;$1ex&quot;},
-            // ie, Matrix, Index
-            {&quot;(octop|vir)i$&quot;, &quot;$1us&quot;},
-            {&quot;(.+(s|x|sh|ch))es$&quot;, @&quot;$1&quot;},
-            {&quot;(.+)s&quot;, @&quot;$1&quot;}
-        };
-
-        public static string Pluralize(int count, string singular)
-        {
-            if (count == 1)
-                return singular;
-
-            if (Unpluralizables.Contains(singular))
-                return singular;
-
-            var plural = &quot;&quot;;
-
-            foreach (var pluralization in Pluralizations)
-            {
-                if (Regex.IsMatch(singular, pluralization.Key))
-                {
-                    plural = Regex.Replace(singular, pluralization.Key, pluralization.Value);
-                    break;
-                }
-            }
-
-            return plural;
-        }
-
-        public static string Singularize(string word)
-        {
-            if (Unpluralizables.Contains(word.ToLowerInvariant()))
-            {
-                return word;
-            }
-
-            foreach (var singularization in Singularizations)
-            {
-                if (Regex.IsMatch(word, singularization.Key))
-                {
-                    return Regex.Replace(word, singularization.Key, singularization.Value);
-                }
-            }
-
-            return word;
-        }
-
-        public static bool IsPlural(string word)
-        {
-            if (Unpluralizables.Contains(word.ToLowerInvariant()))
-            {
-                return true;
-            }
-
-            foreach (var singularization in Singularizations)
-            {
-                if (Regex.IsMatch(word, singularization.Key))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-    }
-}
-</code></pre>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="where-a-c-rule-list-for-english-plurals-breaks-down">Where a C# rule list for English plurals breaks down</h1>
+<p>I saved a <a href="Utils.cs">C# inflection helper</a> with <code>Pluralize(count, singular)</code>, <code>Singularize(word)</code> and <code>IsPlural(word)</code>. It handles invariant words such as “sheep”, irregular pairs such as “person” and “people”, then suffix rules such as “city” and “cities”.</p>
+<p>The first regex match wins. Two problems in the original are easy to miss.</p>
+<ul>
+<li>The irregular pattern <code>ox</code> also matches inside <code>box</code>. It can turn “box” into “boxen” before the suffix rule gets a chance. Use exact whole-word lookups for exceptions.</li>
+<li>The suffix expression <code>(.*)fe?</code> isn’t anchored at the end. It can match the start of “file”. Even an anchored rule needs exceptions such as “roof”.</li>
+</ul>
+<p>The old code relied on dictionary enumeration for rule priority. Use an ordered collection when precedence matters. For a small UI I’d store both forms explicitly. The helper also treats invariant words as plural, so <code>IsPlural(&quot;sheep&quot;)</code> can’t tell you the number of sheep.</p>
+<p><a href="http://lotsacode.wordpress.com/2010/03/05/singularization-pluralization-in-c/">Original singularization example</a> · <a href="http://mattgrande.wordpress.com/2009/10/28/pluralization-helper-for-c/">Pluralization helper</a></p>
+</article>
   </main>
 </body>
 </html>

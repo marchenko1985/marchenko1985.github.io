@@ -1,4 +1,6 @@
-# VML example
+# Draw rounded corners with VML in Internet Explorer 6–8
+
+My page used `border-radius: 10px` where supported. A conditional comment supplied the fallback for IE 8 and earlier. Four clipped `v:oval` elements drew one corner each against the gray background. This depended on the old IE VML behavior and matching the container color.
 
 ```html
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
@@ -138,12 +140,12 @@
 </html>
 ```
 
-Work in IE6,7,8.
+The original example targeted IE 6, 7 and 8.
 
 http://msdn.microsoft.com/en-us/library/bb264307%28v=VS.85%29.aspx
 
-To add namespace via js:
+The old IE namespace could also be registered from JavaScript.
 
-```js
+```html
 <script type="text/javascript">document.namespaces.add("v","urn:schemas-microsoft-com:vml","#default#VML");</script>
 ```

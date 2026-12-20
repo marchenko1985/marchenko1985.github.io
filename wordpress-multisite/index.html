@@ -3,125 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WordPress multisite · Notes</title>
+  <title>Map independent domains to a WordPress Multisite network · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/wordpress-multisite/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="wordpress-multisite">WordPress multisite</h1>
-<p>Необходимо реализовать ферму сайтов на wordpress.</p>
-<p>Для начала, необходим главный домен, который будет смотреть на наш сервер, а так же резолвить любые поддомены на него же.</p>
-<p>В моем случае это домен multi.com</p>
-<p>Если домен уже где то припаркова просто добавляем запись:</p>
-<pre><code>* A 192.168.5.11
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="map-independent-domains-to-a-wordpress-multisite-network">Map independent domains to a WordPress Multisite network</h1>
+<p>I wanted separate sites with their own settings and users on a single WordPress installation. Sharing core files and a database simplified upgrades and backups. A network account can belong to several sites with different roles. Back up both the database and uploads.</p>
+<h2 id="route-every-hostname-to-the-same-installation">Route every hostname to the same installation</h2>
+<p>In my 2011 BIND setup the network used subdomains. These example records point the base name and new sites to the same server.</p>
+<pre><code class="language-text">example.test.    IN A 192.0.2.10
+*.example.test.  IN A 192.0.2.10
 </code></pre>
-<p>Если домен у нас - необходимо поставить и настроить DNS.</p>
-<p><strong>/etc/bind/named.conf.local</strong>:</p>
-<pre><code>zone &quot;multi.com&quot; {
-        type master;
-        file &quot;/etc/bind/db.multi.com&quot;;
-};
-</code></pre>
-<p><strong>/etc/bind/db.multi.com</strong>:</p>
-<pre><code>$TTL    604800
-@       IN      SOA     multi.com. root.multi.com. (
-                                2         ; Serial
-                            604800         ; Refresh
-                            86400         ; Retry
-                        2419200         ; Expire
-                            604800 )       ; Negative Cache TTL
-;
-@       IN      NS      multi.com.
-@       IN      A       192.168.5.11
-@       IN      AAAA    ::1
-*.multi.com. IN A 192.168.5.11
-</code></pre>
-<p>Теперь настройка apache. Во первых надо убедиться что включен <code>mod_rewrite</code></p>
-<pre><code>sudo a2enmod rewrite
-</code></pre>
-<p>Добавляем и включаем сайты</p>
-<p><strong>/etc/apache2/sites-available/default</strong>:</p>
-<pre><code>&lt;VirtualHost *:80&gt;
-        ServerName multi.com
-        ServerAlias *.multi.com
-        DocumentRoot /var/www
-        &lt;Directory /var/www/&gt;
-                Options All
-                AllowOverride All
-                Order allow,deny
-                allow from all
-        &lt;/Directory&gt;
-&lt;/VirtualHost&gt;
-</code></pre>
-<p><strong>/etc/apache2/sites-available/test1.ru</strong>:</p>
-<pre><code>&lt;VirtualHost *:80&gt;
-        ServerName test1.ru
-        ServerAlias www.test1.ru
-&lt;/VirtualHost&gt;
-</code></pre>
-<p><strong>/etc/apache2/sites-available/test2.ru</strong>:</p>
-<pre><code>&lt;VirtualHost *:80&gt;
-        ServerName test2.ru
-        ServerAlias www.test2.ru
-&lt;/VirtualHost&gt;
-</code></pre>
-<p>Включаем сайты:</p>
-<pre><code>a2ensite test1.ru
-a2ensite test2.ru
-</code></pre>
-<p>Теперь файлы в /var/www должны быть доступны с доменов <code>multi.com</code>, <code>*.multi.com</code>, <code>test1.ru</code>, <code>test2.ru.</code></p>
-<p>Эти шаги важны так как multi site не будет работать на локалхосте.</p>
-<p>Устанавливаем Wordpress, как обычный блог.</p>
-<p>После чего, в файл <strong>wp-config.php</strong>, в самое начало, добавляем:</p>
+<p>Give each independent domain its own DNS record too. I configured Apache aliases for those names and the wildcard under one virtual host with rewriting enabled and <code>/var/www</code> as its document root. For HTTPS the certificates must also cover every hostname. A wildcard for the network cannot cover unrelated domains.</p>
+<h2 id="create-the-network">Create the network</h2>
+<p>Add this line to <code>wp-config.php</code> before WordPress loads its settings.</p>
 <pre><code class="language-php">define('WP_ALLOW_MULTISITE', true);
 </code></pre>
-<p>Теперь в админке в разделе <strong>Инструменты</strong> должен появиться новый пункт <strong>Установка сети</strong>.</p>
-<p><img src="114.png" alt="screenshot" /></p>
-<p>Заходим туда, и в разделе <strong>Адреса сайтов вашей сети</strong> выбираем <strong>Поддомены</strong>.</p>
-<p><img src="26.png" alt="screenshot" /></p>
-<p>Давим кнопку <strong>Установить</strong>. Wordpress матюкнеться что не может достучаться до поддоменов - на это можно не обращать внимания.</p>
-<p>Далее следуем инструкциям wordpress'а (нужно внести изменения в файл <strong>wp-config.php</strong> и <strong>.htaccess</strong> и создать папку <strong>blogs.dir</strong>)</p>
-<p>После внесения всех изменений необходимо перелогиниться в админку.</p>
-<p>Если все было сделано правильно в разделе <strong>Консоль</strong> появиться новый пункт <strong>Мои сайты</strong>.</p>
-<p><img src="32.png" alt="screenshot" /></p>
-<p>Управление сетью находиться по адресу: <strong>/wp-admin/network/</strong> собственно туда и нужно идти чтобы добавить новые сайты. В самом верхнем-правом углу в выпадайке - там где пишут &quot;Привет, admin&quot;</p>
-<p><img src="6.png" alt="screenshot" /></p>
-<p><img src="41.png" alt="screenshot" /></p>
-<p>При добавлении нового сайта - указываем его имя (не домен), заголовок и email админа (вбивать тот же email что и для админа - чтобы не плодить пользователей).</p>
-<p>В моем случае:</p>
-<p><img src="71.png" alt="screenshot" /></p>
-<p>Теперь этот сайт доступен по адресу: <strong>test1.multi.com</strong>, можно в него залогиниться под тем же логином паролем что и для основного сайта (это возможно только при условии что добавляя новый сайт мы указали email администратора основного сайта, иначе будет создан отдельный пользователь для сайта).</p>
-<p>Чтобы сделать его доступным по адресу <strong>test1.ru</strong>, необходим модуль:</p>
-<p><a href="http://wordpress.org/extend/plugins/wordpress-mu-domain-mapping/">http://wordpress.org/extend/plugins/wordpress-mu-domain-mapping/</a></p>
-<p>Качаем разорхивируем, копируем файл <code>domain_mapping.php</code> в <code>/wp-content/plugins</code>, файл <code>sunrise.php</code> - в <code>/wp-content</code>.</p>
-<p>В самый конец файла <code>wp-config.php</code> перед последним <code>require_once</code> добавляем, чтобы получилось так:</p>
-<pre><code class="language-php">define( 'SUNRISE', 'on' );
-
-/** Инициализирует переменные WordPress и подключает файлы. */
-require_once(ABSPATH . 'wp-settings.php');
+<p>Choose <strong>Tools → Network Setup</strong>, select subdomains, then copy the generated settings and rewrite rules into <code>wp-config.php</code> and <code>.htaccess</code>. This version also asked for <code>wp-content/blogs.dir</code>.</p>
+<p><img src="114.png" alt="Network installation, step 1" /></p>
+<p><img src="26.png" alt="Network installation, step 2" /></p>
+<p><img src="32.png" alt="Network installation, step 3" /></p>
+<p>Sign in again and open <code>/wp-admin/network/</code>. Create the site with a short name such as <code>test1</code> and verify that <code>test1.example.test</code> works before mapping its domain.</p>
+<p><img src="6.png" alt="Network administration, step 4" /></p>
+<p><img src="41.png" alt="Network administration, step 5" /></p>
+<p><img src="71.png" alt="Network administration, step 6" /></p>
+<h2 id="map-the-public-name">Map the public name</h2>
+<p>WordPress has supported <a href="https://developer.wordpress.org/advanced-administration/multisite/domain-mapping/">native domain mapping</a> since 4.5. The remaining steps explain the older installation.</p>
+<p>I installed <a href="https://wordpress.org/plugins/wordpress-mu-domain-mapping/">WordPress MU Domain Mapping</a> under <code>wp-content/plugins</code>, copied <code>sunrise.php</code> to <code>wp-content</code> and added this setting before the call to load <code>wp-settings.php</code>.</p>
+<pre><code class="language-php">define('SUNRISE', 'on');
 </code></pre>
-<p>После чего идем в плагины и активируем для сети плагин. (Под &quot;активацией для сети&quot; подразумевается активация модуля на странице <code>/wp-admin/network/plugins.php</code>. Плагины активированные тут будут автоматически включены для всех сайтов сети, при этом администратор сайта может устанавливать и удалять свои модули но не может удалить уже установленный модуль.)</p>
-<p>Далее переходим на страницу настроек плагина <code>/wp-admin/network/settings.php?page=dm_admin_page</code> и прописываем IP адрес нашего сервера.</p>
-<p>Остальные настройки (галочки) я не трогал.</p>
-<p><img src="8.png" alt="screenshot" /></p>
-<p>Теперь идем на <code>test1.multi.com</code>, логинимся и идем в настроку доменов (<code>/wp-admin/tools.php?page=domainmapping</code>), прописываем в качестве домена <code>test1.ru</code>, и ставим галочку <strong>Primary domain for this blog</strong>.</p>
-<p><img src="9.png" alt="screenshot" /></p>
-<p>После сохранения изменений сайт будет доступен по адресу <strong>test1.ru</strong>.</p>
-<p>При логине - перекидывает на test1.multi.com - это связано с cookies - иначе не получилось бы залогиниться - главное что фронэнд сайта на нужном домене.</p>
-<p>К сожалению далеко не все модули можно включить сразу для всей сети. Но в любом случае это лучше чем необходимость каждый раз их качать и устанавливать.</p>
-<p>Темы - ставяться как обычно в /wp-content/themes - после чего в настройках сети необходимо разрешить тему для выбора сайтами.</p>
-<p><img src="10.png" alt="screenshot" /></p>
-<p>Ссылки:</p>
-<p><a href="http://codex.wordpress.org/Create_A_Network">http://codex.wordpress.org/Create_A_Network</a></p>
-<p><a href="http://www.binaryturf.com/run-multiple-sites-wordpress-30-separate-domains/">http://www.binaryturf.com/run-multiple-sites-wordpress-30-separate-domains/</a></p>
-<p>Самое классное в этом всем - теперь:</p>
-<ul>
-<li>Нужно бекапить только одну базу и папку с файлами.</li>
-<li>У всех сайтов одинаковые логин\пароль к фтп, базе, админке.</li>
-<li>Процесс разворачивания нового сайта сводиться к его добавлению в админке и выбору темы.</li>
-</ul>
+<p>Network-activate the plugin and set the server IP in network settings. Under the individual site’s <strong>Tools</strong> menu add the alias and mark it primary. Check the public URL and the login redirect separately. The network and the mapped domain cannot share a browser cookie across unrelated names.</p>
+<p><img src="8.png" alt="Legacy domain mapping, step 7" /></p>
+<p><img src="9.png" alt="Legacy domain mapping, step 8" /></p>
+<p><img src="10.png" alt="Legacy domain mapping, step 9" /></p>
+<p>References from the setup include <a href="https://codex.wordpress.org/Create_A_Network">Create a Network</a> and <a href="http://www.binaryturf.com/run-multiple-sites-wordpress-30-separate-domains/">running WordPress 3.0 sites on separate domains</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

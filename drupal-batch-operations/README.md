@@ -1,8 +1,8 @@
-# Drupal batch operations
+# Process Drupal 6 nodes in batches with the Batch API
 
-Example of script for internal use
+This internal module lists salon titles at `macbatch/geo`. The menu entry checks the administrator permission and calls one fixed function. My first version derived a callback from the URL, which could invoke unrelated functions.
 
-**macbatch.info**
+## macbatch.info
 
 ```ini
 name = "macbatch"
@@ -10,17 +10,17 @@ core = "6.x"
 version = "6.x-1.0"
 ```
 
-**macbatch.module**
+## macbatch.module
 
 ```php
 <?php
 function macbatch_menu() {
     return array(
-        'macbatch' => array(
+        'macbatch/geo' => array(
             'title' => 'Batch',
-            'page callback' => 'macbatch_page_callback',
+            'page callback' => '_geo',
             'access arguments' => array('administer access control'),
-            'type' => 'MENU_CALLBACK',
+            'type' => MENU_CALLBACK,
         )
     );
 }
@@ -45,16 +45,8 @@ function _macbatch_run(array $operations) {
     batch_process('node');
 }
 
-function macbatch_page_callback() {
-    if(function_exists('_' . arg(1))) call_user_func('_' . arg(1));
-    else echo 'not found';
-}
-
-/////////////////////////////////////////////////////
-
-// will be accessible on url: http://example.com/macbatch/geo
 function _geo() {
-    // fill $operations arrray
+    // fill $operations array
     $operations = array();
     $q = db_query("SELECT nid FROM {node} WHERE type = 'salon'");
     while ($r = db_fetch_object($q)) {
@@ -67,13 +59,9 @@ function _geo() {
 // operation
 function _geo_process($nid, &$context) {
     $node = node_load($nid);
-    //sleep(1);
+    if (!$node) return;
     $context['results'][] = check_plain($node->title);
 }
 ```
 
-To create some batch job - u must define `YOUR_JOB_NAME` and `YOUR_JOB_NAME_process` functions.
-
-First must fill operations array, which will contains second function name, and array with params.
-
-Second will actualy do job.
+Each operation pairs a callback with its arguments. Pass only the node ID and load the node when the operation runs. The finished callback counts titles collected in `$context['results']`, so a node deleted during processing does not count. For large lists use a counter to avoid retaining every title. If an operation changes data, start it through a protected confirmation form.

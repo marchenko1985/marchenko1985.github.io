@@ -3,43 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal wysiwyg with imagebrowser and shadowbox · Notes</title>
+  <title>Insert ImageCache thumbnails in Drupal 6 and open originals in Shadowbox · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-wysiwyg-with-imagebrowser-and-shadowbox/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-wysiwyg-with-imagebrowser-and-shadowbox">Drupal wysiwyg with imagebrowser and shadowbox</h1>
-<p>Note about configuring content manager friendly backend.</p>
-<p><strong>Modules:</strong></p>
-<p><a href="http://drupal.org/project/imagebrowser">http://drupal.org/project/imagebrowser</a> - 6.x-2.x - at moment in dev</p>
-<p><a href="http://drupal.org/project/shadowbox">http://drupal.org/project/shadowbox</a></p>
-<p><strong>Dependencies:</strong></p>
-<p>wysiwyg, jquery_update, views, imagecache, imageapi.</p>
-<p><strong>Configuring imagebrowser:</strong></p>
-<p>Probably before configuring imagebrowser you must configure imagecache presets.</p>
-<p>Specify role permissions, especialy for imagecache presets - this will prevent user from inserting images as is.</p>
-<p><img src="120.png" alt="screenshot" /></p>
-<p>Do not forget to allow users to view imagecache presets.</p>
-<p>Make some basic setup on <strong>/admin/settings/imagebrowser</strong> to configure styles and defaults.</p>
-<p><img src="35.png" alt="screenshot" /></p>
-<p><img src="44.png" alt="screenshot" /></p>
-<p>Enable imagebrowser fileter here <strong>/admin/settings/filters</strong>. In my case i rearranget it to be last, after all other filters, but it works event if it first - wich is probably better.</p>
-<p><img src="54.png" alt="screenshot" /></p>
-<p><img src="63.png" alt="screenshot" /></p>
-<p>Edit wysiwyg profile at <strong>/admin/settings/wysiwyg/profile</strong> and enable <strong>Image Browser</strong> plugin.</p>
-<p><img src="210.png" alt="screenshot" /></p>
-<p>Now if all ok while editing pages you will see image button in editor.</p>
-<p><img src="73.png" alt="screenshot" /></p>
-<p><strong>Configuring shadowbox:</strong></p>
-<p>On <strong>/admin/settings/shadowbox/automatic</strong> check <strong>Enable for all image links</strong>.</p>
-<p><img src="83.png" alt="screenshot" /></p>
-<p><strong>Drush make:</strong></p>
-<p>At moment must be:</p>
-<pre><code>projects[shadowbox][version] = &quot;4.x-dev&quot;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="insert-imagecache-thumbnails-in-drupal-6-and-open-originals-in-shadowbox">Insert ImageCache thumbnails in Drupal 6 and open originals in Shadowbox</h1>
+<p>I used <a href="https://www.drupal.org/project/imagebrowser">Image Browser</a> 6.x-2.x-dev with Wysiwyg, jquery_update, Views, ImageCache and ImageAPI. Configure ImageCache presets first. Restrict which sizes editors can insert and separately allow visitors to view the resulting presets.</p>
+<p><img src="120.png" alt="Image Browser permissions, step 1" /></p>
+<p>Set insertion styles and defaults at <code>/admin/settings/imagebrowser</code>.</p>
+<p><img src="35.png" alt="Image Browser defaults, step 2" /></p>
+<p><img src="44.png" alt="Image Browser defaults, step 3" /></p>
+<p>Enable the Image Browser filter for the editor’s format at <code>/admin/settings/filters</code>. I tried it first and last. Both displayed the image in my setup. Check the final markup against the format’s HTML restrictions.</p>
+<p><img src="54.png" alt="Filter settings, step 4" /></p>
+<p><img src="63.png" alt="Filter settings, step 5" /></p>
+<p>Enable <strong>Image Browser</strong> at <code>/admin/settings/wysiwyg/profile</code> and check for its toolbar button as an editor.</p>
+<p><img src="210.png" alt="Wysiwyg toolbar, step 6" /></p>
+<p><img src="73.png" alt="Wysiwyg toolbar, step 7" /></p>
+<p>For <a href="https://www.drupal.org/project/shadowbox">Shadowbox</a>, select <strong>Enable for all image links</strong> at <code>/admin/settings/shadowbox/automatic</code>. The inserted thumbnail needs a link to the full image for Shadowbox to open.</p>
+<p><img src="83.png" alt="Shadowbox automatic handling, step 8" /></p>
+<p>My 2011 Drush Make file needed this development branch.</p>
+<pre><code class="language-ini">projects[shadowbox][version] = &quot;4.x-dev&quot;
 </code></pre>
-</article>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

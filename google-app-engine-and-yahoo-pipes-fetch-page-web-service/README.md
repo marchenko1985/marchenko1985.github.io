@@ -1,102 +1,21 @@
-# Google app engine and Yahoo Pipes &#8212; fetch page web service
+# Why my App Engine page fetcher timed out in Yahoo Pipes
 
-Yahoo Pipes build in [fetch page](http://pipes.yahoo.com/pipes/docs?doc=sources#FetchPage) module have restriction - it can fetch pages only under 200 kb.
+The Yahoo Pipes Fetch Page module had a 200 KB limit in my test. I tried moving page retrieval into a Python Google App Engine service and using the Web Service module to return an enriched feed.
 
-Pipe looks like this:
+![Original Yahoo Pipes Fetch Page workflow](113.png)
 
-![screenshot](113.png)
+The old `webapp` handlers read the form field `data` as JSON and walked `items`. One handler added an `html` property. The second extracted the body and stripped script, noscript and style blocks. The pipe then received the modified JSON.
 
-But there is [web service](http://pipes.yahoo.com/pipes/docs?doc=operators#WebService) module that allow bypass this restriction.
+![Yahoo Pipes workflow calling the App Engine service](25.png)
 
-All we need is to write web service that will fetch pages and attache them to feed.
+The result was a failed experiment.
 
-Here is sample:
-
-**app.yaml**
-
-```yml
-application: yahoo-pipes-fetch-page
-version: 1
-runtime: python
-api_version: 1
-
-handlers:
-- url: /
-    static_files: index.html
-    upload: index.html
-
-- url: .*
-    script: main.py
-```
-
-**main.py**
-
-```py
-#!/usr/bin/env python
-
-from google.appengine.ext import webapp
-from google.appengine.ext.webapp import util
-
-import urllib2
-import re
-import simplejson
-
-class MainHandler(webapp.RequestHandler):
-    def get(self):
-        self.response.out.write('get: Hello world!')
-
-class AppendHtmlHandler(webapp.RequestHandler):
-    def post(self):
-        data = self.request.get("data")
-        obj = simplejson.loads(data)
-        items = obj["items"]
-        for item in items:
-            req = urllib2.Request(item['link'], None, {'User-agent': 'Mozilla/5.0'})
-            html = urllib2.urlopen(req).read()
-            item['html'] = html[0]
-
-        self.response.content_type = "application/json"
-        simplejson.dump(obj, self.response.out)
-
-class AppendBodyHandler(webapp.RequestHandler):
-    def post(self):
-        data = self.request.get("data")
-        obj = simplejson.loads(data)
-        items = obj["items"]
-        for item in items:
-            req = urllib2.Request(item['link'], None, {'User-agent': 'Mozilla/5.0'})
-            html = urllib2.urlopen(req).read()
-            body = re.findall(r'<body[^>]*>(.*?)</body>', html, re.DOTALL|re.MULTILINE)
-            body = body[0]
-            body = re.compile(r'<script.*?</script>', re.DOTALL|re.MULTILINE).sub('', body)
-            body = re.compile(r'<noscript.*?</noscript>', re.DOTALL|re.MULTILINE).sub('', body)
-            body = re.compile(r'<style.*?</style>', re.DOTALL|re.MULTILINE).sub('', body)
-            item['body'] = body
-
-        self.response.content_type = "application/json"
-        simplejson.dump(obj, self.response.out)
-
-def main():
-    application = webapp.WSGIApplication([('/', MainHandler),
-                                            ('/appendhtml', AppendHtmlHandler),
-                                            ('/appendbody', AppendBodyHandler)],
-                                            debug=True)
-    util.run_wsgi_app(application)
-
-if __name__ == '__main__':
-    main()
-```
-
-Now you can make pipes like this:
-
-![screenshot](25.png)
-
-BUT. Here is epic fail:
-
-```
+```text
 Web service failure:
 An Error Occurred
 408 User-agent timeout (select)
 ```
 
-So ...
+The handler fetched links serially before returning anything. That made total latency depend on every page, but I didn’t isolate which request timed out. Moving the fetch changed the size constraint and left the caller’s deadline in place.
+
+I also spotted two independent bugs in the archived Python. `read()` returned a string, so `html[0]` retained only its first character. The body extractor assumed there was always a match. Neither explains the timeout by itself. Yahoo Pipes has since closed.

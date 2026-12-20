@@ -3,35 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>htaccess remove (not hide) query string · Notes</title>
+  <title>Redirect the home page to a clean URL while preserving Drupal’s q parameter · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/htaccess-remove-not-hide-query-string/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="htaccess-remove-not-hide-query-string">htaccess remove (not hide) query string</h1>
-<pre><code>RewriteEngine On
-
-RewriteCond %{REQUEST_URI} ^/index.php$ [NC,OR]
-#RewriteCond %{REQUEST_URI} ^/index.html$ [NC,OR]
-#RewriteCond %{REQUEST_URI} ^/index.htm$ [NC,OR]
-#RewriteCond %{REQUEST_URI} ^/index$ [NC,OR]
-#RewriteCond %{REQUEST_URI} ^/home$ [NC,OR]
-RewriteCond %{REQUEST_URI} ^/$
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="redirect-the-home-page-to-a-clean-url-while-preserving-drupals-q-parameter">Redirect the home page to a clean URL while preserving Drupal’s q parameter</h1>
+<p>I wanted <code>/?a=b</code> and <code>/index.php?a=b</code> to redirect to <code>/</code>. Drupal also rewrote <code>/home</code> internally to <code>/index.php?q=/home</code>. Removing that parameter would lose the route.</p>
+<p>This Apache 2.4 version uses <code>QSD</code> to discard the query string. Put it above the front-controller rules in the document-root <code>.htaccess</code> file.</p>
+<pre><code class="language-apache">RewriteEngine On
 RewriteCond %{QUERY_STRING} .
-RewriteCond %{QUERY_STRING} !q=
-RewriteRule .* /? [R=301,L]
+RewriteCond %{QUERY_STRING} !(^|&amp;)q= [NC]
+RewriteRule ^(index\.php)?$ / [R=302,L,QSD,NC]
 </code></pre>
-<p>This will redirect all requests like:</p>
-<p><a href="http://example.com/?a=b">http://example.com/?a=b</a></p>
-<p><a href="http://example.com/index.php?a=b">http://example.com/index.php?a=b</a></p>
-<p>to <a href="http://example.com">http://example.com</a></p>
-<p>but will not redirect thouse requests that contains q=, this may be changed to whatever your system uses for human readable urls, wordpress uses p=</p>
-<p>in my case, sustem transparently redirect requests like:</p>
-<p><a href="http://example.com/home">http://example.com/home</a> to <a href="http://example.com/index.php?q=/home">http://example.com/index.php?q=/home</a> and we will not touch such requests</p>
-<p><a href="http://wiki.apache.org/httpd/RewriteQueryString">http://wiki.apache.org/httpd/RewriteQueryString</a></p>
-</article>
+<p>The nonempty check prevents a loop. The second condition matches a parameter name, so <code>?faq=1</code> still redirects while <code>?a=b&amp;q=home</code> stays intact. For WordPress, protect its routing parameters such as <code>p</code> instead. Check other legitimate query parameters before turning the temporary redirect into a permanent one.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

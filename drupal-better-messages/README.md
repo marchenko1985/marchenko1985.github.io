@@ -1,8 +1,8 @@
-# Drupal better_messages
+# Remove the default borders and icons from Drupal Better Messages
 
-http://drupal.org/project/better_messages
+The [Better Messages](https://www.drupal.org/project/better_messages) popup used Drupal’s status, warning and error styles inside its own frame. This override removes the inner decoration. Keep the severity in the message text because all three states lose their background icons.
 
-![screenshot](122.png)
+![Original popup](122.png)
 
 **Styles:**
 
@@ -16,4 +16,4 @@ http://drupal.org/project/better_messages
 }
 ```
 
-![screenshot](211.png)
+![Popup after the CSS override](211.png)

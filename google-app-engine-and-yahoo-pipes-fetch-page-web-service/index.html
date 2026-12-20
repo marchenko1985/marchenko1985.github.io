@@ -3,97 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Google app engine and Yahoo Pipes — fetch page web service · Notes</title>
+  <title>Why my App Engine page fetcher timed out in Yahoo Pipes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/google-app-engine-and-yahoo-pipes-fetch-page-web-service/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="google-app-engine-and-yahoo-pipes-fetch-page-web-service">Google app engine and Yahoo Pipes — fetch page web service</h1>
-<p>Yahoo Pipes build in <a href="http://pipes.yahoo.com/pipes/docs?doc=sources#FetchPage">fetch page</a> module have restriction - it can fetch pages only under 200 kb.</p>
-<p>Pipe looks like this:</p>
-<p><img src="113.png" alt="screenshot" /></p>
-<p>But there is <a href="http://pipes.yahoo.com/pipes/docs?doc=operators#WebService">web service</a> module that allow bypass this restriction.</p>
-<p>All we need is to write web service that will fetch pages and attache them to feed.</p>
-<p>Here is sample:</p>
-<p><strong>app.yaml</strong></p>
-<pre><code class="language-yml">application: yahoo-pipes-fetch-page
-version: 1
-runtime: python
-api_version: 1
-
-handlers:
-- url: /
-    static_files: index.html
-    upload: index.html
-
-- url: .*
-    script: main.py
-</code></pre>
-<p><strong>main.py</strong></p>
-<pre><code class="language-py">#!/usr/bin/env python
-
-from google.appengine.ext import webapp
-from google.appengine.ext.webapp import util
-
-import urllib2
-import re
-import simplejson
-
-class MainHandler(webapp.RequestHandler):
-    def get(self):
-        self.response.out.write('get: Hello world!')
-
-class AppendHtmlHandler(webapp.RequestHandler):
-    def post(self):
-        data = self.request.get(&quot;data&quot;)
-        obj = simplejson.loads(data)
-        items = obj[&quot;items&quot;]
-        for item in items:
-            req = urllib2.Request(item['link'], None, {'User-agent': 'Mozilla/5.0'})
-            html = urllib2.urlopen(req).read()
-            item['html'] = html[0]
-
-        self.response.content_type = &quot;application/json&quot;
-        simplejson.dump(obj, self.response.out)
-
-class AppendBodyHandler(webapp.RequestHandler):
-    def post(self):
-        data = self.request.get(&quot;data&quot;)
-        obj = simplejson.loads(data)
-        items = obj[&quot;items&quot;]
-        for item in items:
-            req = urllib2.Request(item['link'], None, {'User-agent': 'Mozilla/5.0'})
-            html = urllib2.urlopen(req).read()
-            body = re.findall(r'&lt;body[^&gt;]*&gt;(.*?)&lt;/body&gt;', html, re.DOTALL|re.MULTILINE)
-            body = body[0]
-            body = re.compile(r'&lt;script.*?&lt;/script&gt;', re.DOTALL|re.MULTILINE).sub('', body)
-            body = re.compile(r'&lt;noscript.*?&lt;/noscript&gt;', re.DOTALL|re.MULTILINE).sub('', body)
-            body = re.compile(r'&lt;style.*?&lt;/style&gt;', re.DOTALL|re.MULTILINE).sub('', body)
-            item['body'] = body
-
-        self.response.content_type = &quot;application/json&quot;
-        simplejson.dump(obj, self.response.out)
-
-def main():
-    application = webapp.WSGIApplication([('/', MainHandler),
-                                            ('/appendhtml', AppendHtmlHandler),
-                                            ('/appendbody', AppendBodyHandler)],
-                                            debug=True)
-    util.run_wsgi_app(application)
-
-if __name__ == '__main__':
-    main()
-</code></pre>
-<p>Now you can make pipes like this:</p>
-<p><img src="25.png" alt="screenshot" /></p>
-<p>BUT. Here is epic fail:</p>
-<pre><code>Web service failure:
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="why-my-app-engine-page-fetcher-timed-out-in-yahoo-pipes">Why my App Engine page fetcher timed out in Yahoo Pipes</h1>
+<p>The Yahoo Pipes Fetch Page module had a 200 KB limit in my test. I tried moving page retrieval into a Python Google App Engine service and using the Web Service module to return an enriched feed.</p>
+<p><img src="113.png" alt="Original Yahoo Pipes Fetch Page workflow" /></p>
+<p>The old <code>webapp</code> handlers read the form field <code>data</code> as JSON and walked <code>items</code>. One handler added an <code>html</code> property. The second extracted the body and stripped script, noscript and style blocks. The pipe then received the modified JSON.</p>
+<p><img src="25.png" alt="Yahoo Pipes workflow calling the App Engine service" /></p>
+<p>The result was a failed experiment.</p>
+<pre><code class="language-text">Web service failure:
 An Error Occurred
 408 User-agent timeout (select)
 </code></pre>
-<p>So ...</p>
+<p>The handler fetched links serially before returning anything. That made total latency depend on every page, but I didn’t isolate which request timed out. Moving the fetch changed the size constraint and left the caller’s deadline in place.</p>
+<p>I also spotted two independent bugs in the archived Python. <code>read()</code> returned a string, so <code>html[0]</code> retained only its first character. The body extractor assumed there was always a match. Neither explains the timeout by itself. Yahoo Pipes has since closed.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

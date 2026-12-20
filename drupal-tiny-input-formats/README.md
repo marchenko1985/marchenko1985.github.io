@@ -1,117 +1,49 @@
-# Drupal tiny input formats
+# Separate plain reviews from TinyMCE content in Drupal 6
 
-Памятка чтобы не забыть как все это собрать в кучу.
+I needed visitors to submit plain reviews while editors could use rich text. Drupal input formats controlled what reached the page. The editor toolbar only controlled what was convenient to enter.
 
-**Используемые модули:**
+## Plain reviews
 
-http://drupal.org/project/wysiwyg
+Make the plain format the default. Enable the HTML filter with no allowed tags and run it before the line break converter. Reversing them strips the paragraphs that Drupal just generated.
 
-http://drupal.org/project/better_formats
+![Default input format, step 1](115.png)
 
-http://drupal.org/project/wysiwyg_template
+## Rich text for editors
 
-http://drupal.org/project/wysiwyg_button_order
+Grant the rich format only to the editor role. TinyMCE creates its own paragraphs, so skip the line break converter. Align the allowed HTML with the buttons editors use. Test by saving and reopening a page.
 
-http://drupal.org/project/imagepicker
+![Rich text configuration, step 2](27.png)
 
-http://drupal.org/project/filepicker
+![Rich text configuration, step 3](33.png)
 
-http://drupal.org/project/imageapi
+![Rich text configuration, step 4](42.png)
 
-http://drupal.org/project/imagecache
+[Better Formats](https://www.drupal.org/project/better_formats) let me prioritize the editor role over authenticated users for defaults, collapse the format selector and hide help text. Hiding controls leaves permissions unchanged.
 
-http://drupal.org/project/imagecache_actions
+![Role and format settings, step 5](52.png)
 
-**Форматы ввода**
+![Role and format settings, step 6](61.png)
 
-http://www.lullabot.com/articles/drupal-input-formats-and-filters отличная статья по теме.
+![Role and format settings, step 7](72.png)
 
-Мне необходимы всего два формата ввода: plain, wysiwyg.
+Install TinyMCE in `sites/all/libraries/tiny` with the matching language pack. Configure a [Wysiwyg](https://www.drupal.org/project/wysiwyg) profile for the rich format. I also used [Wysiwyg Template](https://www.drupal.org/project/wysiwyg_template) and [Button Order](https://www.drupal.org/project/wysiwyg_button_order).
 
-![screenshot](115.png)
+![Editor profile, step 8](81.png)
 
-plain выделен как формат по умолчанию, доступ к формату wysiwyg имеют только пользователи у которых есть роль editor.
+![Editor profile, step 9](91.png)
 
-**Формат ввода plain**
+## Files and images
 
-Что важно - чтобы реализовать plain - нужен фильтр html - в его настройках, в разделе "Разрешенные теги" просто не указываем ничего - тем самым заставим этот фильтр зачищать все теги целиком. Так же важно чтобы фильтр преобразования перевода строки в соотв. теги - запускался позже фильтра html иначе последний зачистит все теги которые навставляет первый.
+Grant editors the ImagePicker permission. I tried [ImagePicker](https://www.drupal.org/project/imagepicker) and [FilePicker](https://www.drupal.org/project/filepicker) alongside ImageAPI, ImageCache and ImageCache Actions. I couldn’t integrate ImagePicker with the image processing I needed and ended up writing `upload_insert`.
 
-![screenshot](27.png)
+![File and image settings, step 10](121.png)
 
-![screenshot](33.png)
+![File and image settings, step 11](131.png)
 
-![screenshot](42.png)
+## Source editing
 
-**Формат ввод wysiwyg**
+I used CodeMirror for syntax highlighting and tabs in PHP source. Extract the [original adapter files](wysiwyg.zip) into the Wysiwyg module and install CodeMirror separately in `sites/all/libraries/codemirror`. See [the adapter callbacks](../drupal-wysiwyg-codemirror/README.md). Keep executable PHP out of user input formats.
 
-Тут уже не нужен фильтр преобразования новых строк - как как об этом позаботиться tinymce, так же необходимо подумать какие теги будут генерироваться редактором tiny и добавить их к списку разрешенных в настройках фильтра html.
+![CodeMirror editor, step 12](116.png)
 
-![screenshot](52.png)
-
-![screenshot](61.png)
-
-![screenshot](72.png)
-
-**Better formats**
-
-Этот модуль сделает две главных вещи: спрячет выбор формата ввода от пользователей и укажет форматы по умолчанию для всевозможных случаев.
-
-Важно перетащить настройки для **editor**'а выше настроек для авторизированного пользователя.
-
-![screenshot](81.png)
-
-В настройках прав доступа - для авторизированных и неавторизированных пользователей выставляем галочки возле поля **collapse format fieldset by default**, а остальные убираем, тем самым мы спрячем от пользователей все что связано с форматами ввода.
-
-После всего вышеуказанного все должно заработать следующим образом:
-
-В форме добавления отзыва - используется формат ввода plain без исключений.
-
-На формах добавления и редактирования материалов (делать это может только пользователь с ролью editor) - используется формат ввода wysiwyg отять же без исключений.
-
-На всех формах, все упоминания о форматах ввода, подсказки и т.п. удалены.
-
-**TinyMCE**
-
-Для подключения tiny, необходим модуль wysiwyg, а так же сам редактор, разорхивированный в папку /sites/all/libraries/tiny. Что важно - если необходим язык, отличный от английского - необходимо так же скачать и разорхивировать его в ту же папку, иначе редактор работать не будет.
-
-![screenshot](91.png)
-
-Настроек миллион, и все зависит от задач которые будут ставиться перед контент редактором.
-
-Так же в догонку неплохо использовать плагин http://drupal.org/project/wysiwyg_template - он добавит возможность вставлять заранее подготовленные шаблоны в контент - что очень поможет контент редактору быстро создавать качественный материал.
-
-Так же неплохой модуль: http://drupal.org/project/wysiwyg_button_order - который позволит задать порядок кнопок для tiny. Не уверен насчет практической необходимости - но вполне пригодная штука - хотя бы те же разделители раставить между группами кнопок редактора.
-
-**Вставка рисунков в TinyMCE**
-
-Есть сто тысяч модулей по этой теме, один краше другого.
-
-В начале я собирался использовать стандартный модуль **Upload** - что мне в нем очень понравилос: он стандартный, можно подгружать как рисунки так и файлы, после удаления постав - удаляются и его файлы. Ну а с другой стороны - не возможности интегрироваться в tiny - я себе слабо представляю как можно было бы обьяснить контент редактору как вставлять рисунки и файлы в пост. Так же не возможности использовать превьюшки рисунков которые делает **imagecache**. Собрался написать модуль который бы добавлял к табличке загруженых файлов ссылку для вставки файла в пост - но как оказалось у wysiwyg модуля в api нет такой функциональности - а писать под каждый редактор - тоже не реально - потом просто не уследишь. Остался вариант делать detach редактора - вставлять в хвост textarea и потом снова attach редактор - но как то это уже попахивает перебором.
-
-Благо нашелся модуль **imagepicker** - который по своей природе очень напоминает механизм добавления рисунков в wordpress.
-
-Для того чтобы его можно было использовать необходимо дать роли **editor** право на **use imagepicker**.
-
-После чего настроить модуль по своему усмотрению и можно пользовать:
-
-![screenshot](121.png)
-
-![screenshot](131.png)
-
-Еще одним доводом выбрать imagepicker - есть модуль filepicker - тоесть мы дадим редактору, хоть и перегруженый, но все же механизм добавления в содержимое как рисунков так и файлов.
-
-Тем более что всегда можно затюнить формы этих модулей для их упрощения.
-
-Так же косательно рисунков - никуда не деться от модулей `imageapi`, `imagecache`, `imagecache_actions` - они позмолят создавать настраиваемые миниатюры рисунков, вешать на них ватермарки и многое другое. Добавляя новый preset не забываем выставлять права на его просмотр авторизированным и не авторизированным пользователям.
-
-И как обычно - epic fail - imagepicker - не умеет работать с модулем imagecache :(
-
-Всетаки пришлось написать свой модуль `upload_insert`.
-
-**Редактор кода**
-
-В качестве редактора кода самым оптимальным оказался CodeMirror - патч для которого можно найти [здесь](../drupal-wysiwyg-codemirror/README.md) его очень удобно использовать для редактирования php формата - тоесть там нет никаких редакторов - зато есть подсветка синтаксиса и нормальная обработка табов.
-
-![screenshot](116.png)
-
-[wysiwyg](wysiwyg.zip) - в архиве файлы которые нужно сложить в папку модуля wysiwyg. После чего необходимо скачать и разорхивировать сам редактор в папку /sites/all/libraries/codemirror.
+Background reading from the experiment was [Drupal input formats and filters](https://www.lullabot.com/articles/drupal-input-formats-and-filters).

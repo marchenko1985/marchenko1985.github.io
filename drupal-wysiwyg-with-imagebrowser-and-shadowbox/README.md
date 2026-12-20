@@ -1,55 +1,33 @@
-# Drupal wysiwyg with imagebrowser and shadowbox
+# Insert ImageCache thumbnails in Drupal 6 and open originals in Shadowbox
 
-Note about configuring content manager friendly backend.
+I used [Image Browser](https://www.drupal.org/project/imagebrowser) 6.x-2.x-dev with Wysiwyg, jquery_update, Views, ImageCache and ImageAPI. Configure ImageCache presets first. Restrict which sizes editors can insert and separately allow visitors to view the resulting presets.
 
-**Modules:**
+![Image Browser permissions, step 1](120.png)
 
-http://drupal.org/project/imagebrowser - 6.x-2.x - at moment in dev
+Set insertion styles and defaults at `/admin/settings/imagebrowser`.
 
-http://drupal.org/project/shadowbox
+![Image Browser defaults, step 2](35.png)
 
-**Dependencies:**
+![Image Browser defaults, step 3](44.png)
 
-wysiwyg, jquery_update, views, imagecache, imageapi.
+Enable the Image Browser filter for the editor’s format at `/admin/settings/filters`. I tried it first and last. Both displayed the image in my setup. Check the final markup against the format’s HTML restrictions.
 
-**Configuring imagebrowser:**
+![Filter settings, step 4](54.png)
 
-Probably before configuring imagebrowser you must configure imagecache presets.
+![Filter settings, step 5](63.png)
 
-Specify role permissions, especialy for imagecache presets - this will prevent user from inserting images as is.
+Enable **Image Browser** at `/admin/settings/wysiwyg/profile` and check for its toolbar button as an editor.
 
-![screenshot](120.png)
+![Wysiwyg toolbar, step 6](210.png)
 
-Do not forget to allow users to view imagecache presets.
+![Wysiwyg toolbar, step 7](73.png)
 
-Make some basic setup on **/admin/settings/imagebrowser** to configure styles and defaults.
+For [Shadowbox](https://www.drupal.org/project/shadowbox), select **Enable for all image links** at `/admin/settings/shadowbox/automatic`. The inserted thumbnail needs a link to the full image for Shadowbox to open.
 
-![screenshot](35.png)
+![Shadowbox automatic handling, step 8](83.png)
 
-![screenshot](44.png)
+My 2011 Drush Make file needed this development branch.
 
-Enable imagebrowser fileter here **/admin/settings/filters**. In my case i rearranget it to be last, after all other filters, but it works event if it first - wich is probably better.
-
-![screenshot](54.png)
-
-![screenshot](63.png)
-
-Edit wysiwyg profile at **/admin/settings/wysiwyg/profile** and enable **Image Browser** plugin.
-
-![screenshot](210.png)
-
-Now if all ok while editing pages you will see image button in editor.
-
-![screenshot](73.png)
-
-**Configuring shadowbox:**
-
-On **/admin/settings/shadowbox/automatic** check **Enable for all image links**.
-
-![screenshot](83.png)
-
-**Drush make:**
-
-At moment must be:
-
-    projects[shadowbox][version] = "4.x-dev"
+```ini
+projects[shadowbox][version] = "4.x-dev"
+```

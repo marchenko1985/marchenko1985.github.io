@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal better_messages · Notes</title>
+  <title>Remove the default borders and icons from Drupal Better Messages · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-better-messages/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-better_messages">Drupal better_messages</h1>
-<p><a href="http://drupal.org/project/better_messages">http://drupal.org/project/better_messages</a></p>
-<p><img src="122.png" alt="screenshot" /></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="remove-the-default-borders-and-icons-from-drupal-better-messages">Remove the default borders and icons from Drupal Better Messages</h1>
+<p>The <a href="https://www.drupal.org/project/better_messages">Better Messages</a> popup used Drupal’s status, warning and error styles inside its own frame. This override removes the inner decoration. Keep the severity in the message text because all three states lose their background icons.</p>
+<p><img src="122.png" alt="Original popup" /></p>
 <p><strong>Styles:</strong></p>
 <pre><code class="language-css">#better-messages-default div.status,
 #better-messages-default div.error,
@@ -22,7 +22,7 @@
   border: none;
 }
 </code></pre>
-<p><img src="211.png" alt="screenshot" /></p>
+<p><img src="211.png" alt="Popup after the CSS override" /></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

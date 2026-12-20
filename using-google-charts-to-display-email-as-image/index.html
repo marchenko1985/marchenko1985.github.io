@@ -3,19 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Using google charts to display email as image · Notes</title>
+  <title>Render text as a PNG with the retired Google Image Charts API · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/using-google-charts-to-display-email-as-image/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="using-google-charts-to-display-email-as-image">Using google charts to display email as image</h1>
-<p><code>http://chart.apis.google.com/chart?chst=d_text_outline&amp;chld=000000|14|h|FFFFFF|_|mac@example.com</code></p>
-<p><img src="http://chart.apis.google.com/chart?chst=d_text_outline&amp;chld=000000%7C14%7Ch%7CFFFFFF%7C_%7Cmac@example.com" alt="screenshot" /></p>
-<p>In url u provide font color, font size, background color and text.</p>
-<p>Found at: <a href="http://stackoverflow.com/questions/2431345/text-to-a-png-on-app-engine-python">http://stackoverflow.com/questions/2431345/text-to-a-png-on-app-engine-python</a></p>
-</article>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="render-text-as-a-png-with-the-retired-google-image-charts-api">Render text as a PNG with the retired Google Image Charts API</h1>
+<p>I used the <code>d_text_outline</code> chart type to display an email address as an image. This was the shape of the request, with a fictional address.</p>
+<pre><code class="language-text">https://chart.apis.google.com/chart?chst=d_text_outline&amp;chld=000000|14|h|FFFFFF|_|alex%40example.org
+</code></pre>
+<p>The pipe-separated options selected black text, a size of 14, horizontal orientation, a white background and the text. The address remained readable in the URL and was sent to a third party. This didn’t hide it from anyone inspecting the page.</p>
+<p>The image endpoint has retired. <a href="https://stackoverflow.com/questions/2431345/text-to-a-png-on-app-engine-python">Original discussion of rendering text to PNG</a></p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

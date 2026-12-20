@@ -1,25 +1,19 @@
-# Nlog different layouts for logs and event context custom data
+# Route NLog trace events to different console layouts and CSV
 
-To add custom data to log, that can be used in layouts, log message like this:
-
-```csharp
-post_data["id"] = res.ToString();
-LogEventInfo unpublish_post_data_event_info = new LogEventInfo(LogLevel.Trace, logger.Name, "Upublish data generated");
-foreach (string k in post_data.Keys) unpublish_post_data_event_info.Properties[k] = post_data[k];
-unpublish_post_data_event_info.Properties["VacancyID"] = item["VacancyID"];
-unpublish_post_data_event_info.Properties["PostData"] = encode_post_data(post_data);
-logger.Log(unpublish_post_data_event_info);
-```
-
-In this way you can access all log properties in layout via event-context variables:
+I wanted ordinary messages on the console, a detailed layout while processing a vacancy and a CSV row when preparing to unpublish one. I attached values to a single `LogEventInfo` so each target could format the same event independently.
 
 ```csharp
-${event-context:item=job_category}
+var entry = new LogEventInfo(LogLevel.Trace, logger.Name, "Upublish data generated");
+entry.Properties["VacancyID"] = item["VacancyID"];
+entry.Properties["job_title"] = post_data["job_title"];
+entry.Properties["id"] = post_data["id"];
+entry.Properties["PostData"] = "[omitted]";
+logger.Log(entry);
 ```
 
-http://nlog-project.org/wiki/Event-context_layout_renderer
+The original copied every POST field. Use an explicit list to avoid logging credentials or personal data. These historical layouts use `event-context`. Newer NLog versions use `event-properties` for the same event data.
 
-Now in targets config section:
+## Targets
 
 ```xml
 <target name="unpublish" xsi:type="File" fileName="${basedir}/logs/unpublish.csv">
@@ -36,11 +30,7 @@ Now in targets config section:
 <target xsi:type="ColoredConsole" name="console_post_data_info" layout="POST DATA${newline}Category: ${event-context:item=job_category}${newline}GEO: ${event-context:item=job_country} / ${event-context:item=job_region} / ${event-context:item=job_city}${newline}"/>
 ```
 
-Here we have few targets, now to all work propertly we need catch specific logs in loggers, this was accomplish wia condition filters.
-
-http://nlog-project.org/wiki/Conditions
-
-Rules section of nlog config:
+## Rules
 
 ```xml
 <logger name="*" levels="Trace" writeTo="unpublish">
@@ -67,4 +57,4 @@ Rules section of nlog config:
 </logger>
 ```
 
-So console_default logger catches all messages except Trace that contains specific text. On other side console_vacacny_info and console_post_data_info catches only Trace messages with this specific text. All three of them outputs messages to console, but with different layout.
+The default console ignores only the two special Trace patterns. The CSV event also reaches the default console. The misspellings `Upublish` and `Proccessing` are the original filter keys. Changing just the message breaks routing. A stable event property is a better choice when wording changes frequently.

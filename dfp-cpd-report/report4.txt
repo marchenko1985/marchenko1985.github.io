@@ -1,0 +1,68 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Web;
+
+namespace Example.Sales.Utils
+{
+    public static class Date
+    {
+        public static System.DateTime getReportStartDateTime()
+        {
+            return new System.DateTime(System.DateTime.Now.Year, System.DateTime.Now.Month, 1, 0, 0, 0).AddMonths(-1).AddYears(-1);
+        }
+
+        public static System.DateTime getReportEndDateTime()
+        {
+            return new System.DateTime(System.DateTime.Now.AddMonths(-1).Year, System.DateTime.Now.AddMonths(-1).Month, System.DateTime.DaysInMonth(System.DateTime.Now.AddMonths(-1).Year, System.DateTime.Now.AddMonths(-1).Month), 23, 59, 59);
+        }
+
+        public static System.DateTime getLastMonthStartDateTime()
+        {
+            return new System.DateTime(System.DateTime.Now.Year, System.DateTime.Now.Month, 1, 0, 0, 0).AddMonths(-1);
+        }
+
+        public static System.DateTime getLastMonthEndDateTime()
+        {
+            return new System.DateTime(System.DateTime.Now.AddMonths(-1).Year, System.DateTime.Now.AddMonths(-1).Month, System.DateTime.DaysInMonth(System.DateTime.Now.AddMonths(-1).Year, System.DateTime.Now.AddMonths(-1).Month), 23, 59, 59);
+        }
+
+        public static System.DateTime Convert(Google.Api.Ads.Dfp.v201104.DateTime date)
+        {
+            return new System.DateTime(date.date.year, date.date.month, date.date.day, date.hour, date.minute, date.second);
+        }
+
+        public static Google.Api.Ads.Dfp.v201104.DateTime Convert(System.DateTime date)
+        {
+            Google.Api.Ads.Dfp.v201104.DateTime dt = new Google.Api.Ads.Dfp.v201104.DateTime();
+            dt.date = new Google.Api.Ads.Dfp.v201104.Date();
+            dt.date.year = date.Year;
+            dt.date.month = date.Month;
+            dt.date.day = date.Day;
+            dt.hour = date.Hour;
+            dt.minute = date.Minute;
+            dt.second = date.Second;
+
+            return dt;
+        }
+
+        public static double getDays(System.DateTime startDateTime, System.DateTime endDateTime)
+        {
+            TimeSpan ts = endDateTime - startDateTime;
+
+            return ts.TotalDays;
+        }
+
+        public static double getDaysInRange(System.DateTime startDateTime1, System.DateTime endDateTime1, System.DateTime startDateTime2, System.DateTime endDateTime2)
+        {
+            System.DateTime s = new System.DateTime(Math.Max(startDateTime2.Ticks, startDateTime1.Ticks));
+            System.DateTime e = new System.DateTime(Math.Min(endDateTime2.Ticks, endDateTime1.Ticks));
+
+            TimeSpan ts = e - s;
+
+            if (ts.TotalDays < 0) return 0;
+
+            return ts.TotalDays;
+        }
+    }
+}

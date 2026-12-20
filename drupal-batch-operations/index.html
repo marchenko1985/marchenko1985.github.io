@@ -3,29 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal batch operations · Notes</title>
+  <title>Process Drupal 6 nodes in batches with the Batch API · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-batch-operations/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-batch-operations">Drupal batch operations</h1>
-<p>Example of script for internal use</p>
-<p><strong>macbatch.info</strong></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="process-drupal-6-nodes-in-batches-with-the-batch-api">Process Drupal 6 nodes in batches with the Batch API</h1>
+<p>This internal module lists salon titles at <code>macbatch/geo</code>. The menu entry checks the administrator permission and calls one fixed function. My first version derived a callback from the URL, which could invoke unrelated functions.</p>
+<h2 id="macbatch.info">macbatch.info</h2>
 <pre><code class="language-ini">name = &quot;macbatch&quot;
 core = &quot;6.x&quot;
 version = &quot;6.x-1.0&quot;
 </code></pre>
-<p><strong>macbatch.module</strong></p>
+<h2 id="macbatch.module">macbatch.module</h2>
 <pre><code class="language-php">&lt;?php
 function macbatch_menu() {
     return array(
-        'macbatch' =&gt; array(
+        'macbatch/geo' =&gt; array(
             'title' =&gt; 'Batch',
-            'page callback' =&gt; 'macbatch_page_callback',
+            'page callback' =&gt; '_geo',
             'access arguments' =&gt; array('administer access control'),
-            'type' =&gt; 'MENU_CALLBACK',
+            'type' =&gt; MENU_CALLBACK,
         )
     );
 }
@@ -50,16 +50,8 @@ function _macbatch_run(array $operations) {
     batch_process('node');
 }
 
-function macbatch_page_callback() {
-    if(function_exists('_' . arg(1))) call_user_func('_' . arg(1));
-    else echo 'not found';
-}
-
-/////////////////////////////////////////////////////
-
-// will be accessible on url: http://example.com/macbatch/geo
 function _geo() {
-    // fill $operations arrray
+    // fill $operations array
     $operations = array();
     $q = db_query(&quot;SELECT nid FROM {node} WHERE type = 'salon'&quot;);
     while ($r = db_fetch_object($q)) {
@@ -72,13 +64,11 @@ function _geo() {
 // operation
 function _geo_process($nid, &amp;$context) {
     $node = node_load($nid);
-    //sleep(1);
+    if (!$node) return;
     $context['results'][] = check_plain($node-&gt;title);
 }
 </code></pre>
-<p>To create some batch job - u must define <code>YOUR_JOB_NAME</code> and <code>YOUR_JOB_NAME_process</code> functions.</p>
-<p>First must fill operations array, which will contains second function name, and array with params.</p>
-<p>Second will actualy do job.</p>
+<p>Each operation pairs a callback with its arguments. Pass only the node ID and load the node when the operation runs. The finished callback counts titles collected in <code>$context['results']</code>, so a node deleted during processing does not count. For large lists use a counter to avoid retaining every title. If an operation changes data, start it through a protected confirmation form.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

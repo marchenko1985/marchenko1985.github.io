@@ -1,0 +1,232 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Web;
+using Google.Api.Ads.Common.Util;
+using Google.Api.Ads.Dfp.v201104;
+using Google.Api.Ads.Dfp.Lib;
+using System.Threading;
+using System.Text;
+using System.Xml.Linq;
+using System.IO;
+
+namespace Example.Sales
+{
+    /// <summary>
+    /// Summary description for dfpreport
+    /// </summary>
+    public class dfpreport : IHttpHandler
+    {
+        public string dfpreportxml = HttpContext.Current.Server.MapPath("~/dfpreport.xml");
+        public void ProcessRequest(HttpContext context)
+        {
+            context.Response.ContentType = "application/xml";
+            XDocument doc;
+            try
+            {
+                // if report file is not too old or there is ?refresh=1
+                if (File.GetLastWriteTime(dfpreportxml).Month != System.DateTime.Now.Month || !string.IsNullOrEmpty(context.Request.Params["refresh"]))
+                {
+                    doc = getReport(); // download report from double click
+                    doc.Save(dfpreportxml); // save it to file
+                }
+
+                context.Response.Write(File.ReadAllText(dfpreportxml)); // write xml response
+            }
+            catch (Exception ex)
+            {
+                // if something wrong
+                doc = new XDocument(
+                        new XDeclaration("1.0", "utf-8", "yes"),
+                        new XComment("ERROR"),
+                        new XElement("error", ex.Message)
+                    );
+                context.Response.Write(doc.ToString());
+            }
+
+        }
+
+        public XDocument getReport()
+        {
+            try
+            {
+                //report start/end dates will be one year
+                System.DateTime reportStartDateTime = Utils.Date.getReportStartDateTime();
+                System.DateTime reportEndDateTime = Utils.Date.getReportEndDateTime();
+
+                //last month start/end dates
+                System.DateTime lastMonthStartDateTime = Utils.Date.getLastMonthStartDateTime();
+                System.DateTime lastMonthEndDateTime = Utils.Date.getLastMonthEndDateTime();
+                //days in last month
+                double days = Utils.Date.getDays(lastMonthStartDateTime, lastMonthEndDateTime);
+
+                CsvFile csv = new CsvFile();
+                DfpUser user = new DfpUser();
+                ReportService reportService = (ReportService)user.GetService(DfpService.v201104.ReportService);
+
+                #region run report job and wait
+                bool reportCompleted = false;
+                int totalRetryCount = 0;
+                ReportJob reportJob = new ReportJob();
+                while (reportCompleted == false)
+                {
+                    reportJob = Utils.DFP.createReportJob(); // create report job for line items
+                    reportJob = reportService.runReportJob(reportJob); // run it
+                    int retryCount = 0;
+
+                    while (reportJob.reportJobStatus == ReportJobStatus.IN_PROGRESS) // wait until report completes
+                    {
+                        Thread.Sleep(3000);
+                        if (retryCount++ > 5) break; // if there is timeout
+                    }
+
+                    if (reportJob.reportJobStatus == ReportJobStatus.COMPLETED)
+                    {
+                        reportCompleted = true;
+                    }
+                    else if (reportJob.reportJobStatus == ReportJobStatus.FAILED)
+                    {
+                        throw new Exception(string.Format("Report job {0} failed to complete successfully.", reportJob.id));
+                    }
+
+                    if (totalRetryCount++ > 2) // some times dpf hangs on and not retrieve report from first time, so we will try again
+                    {
+                        throw new Exception(string.Format("Report job {0} timed out.", reportJob.id));
+                    }
+                }
+                #endregion
+
+                if (reportCompleted == true) // if all ok, and report job completed successfully
+                {
+                    #region download report data
+                    string url = reportService.getReportDownloadURL(reportJob.id, ExportFormat.CSV);
+                    byte[] gzipReport = MediaUtilities.GetAssetDataFromUrl(url);
+                    string reportContents = Encoding.UTF8.GetString(MediaUtilities.DeflateGZipData(gzipReport));
+
+                    csv.ReadFromString(reportContents, true);
+                    csv.Records.RemoveAt(csv.Records.Count - 1); // remove totals row
+                    #endregion
+
+                    List<string> monthNames = csv.Records.Select(x => x[0]).Distinct().ToList(); // get distinct month names
+                    string reportMonthName = monthNames.Last(); // get last month name
+                    List<string> lineItemIds = csv.Records.Select(x => x[2]).Distinct().ToList(); // get distinct line items ids
+
+                    List<LineItem> lineItems = Utils.DFP.getLineItems(user, csv.Records.Select(x => x[2]).Distinct().ToArray()); // fetch line items, csv.Records.Select(x => x[2]).Distinct() - distinct line item ids
+                    List<Order> orders = Utils.DFP.getOrders(user, lineItems.Select(x => x.orderId.ToString()).Distinct().ToArray()); // fetch orders, lineItems.Select(x => x.orderId.ToString()).Distinct() - distinct order ids
+                    List<Company> companies = Utils.DFP.getCompanies(user, orders.Select(x => x.advertiserId.ToString()).Distinct().ToArray()); // fetch companies, orders.Select(x => x.advertiserId.ToString()).Distinct() - distinct company ids
+
+                    #region build data
+                    // using linq to build data
+                    var raw = from item in csv.Records
+                              select new
+                              {
+                                  monthName = item[0],
+                                  monthStartDateTime = new System.DateTime(System.DateTime.Now.Year, System.DateTime.Now.Month, 1, 0, 0, 0).AddMonths(-1 * (monthNames.Count - monthNames.IndexOf(item[0]))),
+                                  monthEndDateTime = new System.DateTime(System.DateTime.Now.AddMonths(-1 * (monthNames.Count - monthNames.IndexOf(item[0]))).Year, System.DateTime.Now.AddMonths(-1 * (monthNames.Count - monthNames.IndexOf(item[0]))).Month, System.DateTime.DaysInMonth(System.DateTime.Now.AddMonths(-1 * (monthNames.Count - monthNames.IndexOf(item[0]))).Year, System.DateTime.Now.AddMonths(-1 * (monthNames.Count - monthNames.IndexOf(item[0]))).Month), 23, 59, 59),
+
+                                  lineItemName = item[1],
+                                  lineItemId = long.Parse(item[2].Replace(".", "").Replace(",", "")),
+                                  impressions = long.Parse(item[3].Replace(".", "").Replace(",", "")),
+                                  clicks = long.Parse(item[4].Replace(".", "").Replace(",", "")),
+
+                                  orderName = lineItems.Where(x => x.id.ToString() == item[2]).First().orderName,
+
+                                  //orderId = lineItems.Where(li => li.id.ToString() == item[2]).First().orderId,
+                                  //advertiserId = orders.Where(o => o.id == lineItems.Where(li => li.id.ToString() == item[2]).First().orderId).First().advertiserId,
+                                  companyName = companies.Where(c => c.id == orders.Where(o => o.id == lineItems.Where(li => li.id.ToString() == item[2]).First().orderId).First().advertiserId).First().name,
+
+                                  lineItemStartDateTime = Utils.Date.Convert(lineItems.Where(x => x.id.ToString() == item[2]).First().startDateTime),
+                                  lineItemEndDateTime = Utils.Date.Convert(lineItems.Where(x => x.id.ToString() == item[2]).First().endDateTime),
+
+                                  costPerUnit = (long)lineItems.Where(x => x.id.ToString() == item[2]).First().costPerUnit.microAmount / 1000000,
+                                  costType = lineItems.Where(x => x.id.ToString() == item[2]).First().costType.ToString(),
+                                  status = lineItems.Where(x => x.id.ToString() == item[2]).First().status.ToString(),
+                                  budget = (long)lineItems.Where(x => x.id.ToString() == item[2]).First().budget.microAmount / 1000000,
+                              };
+
+                    // second step, calculating days and revenues
+                    var data = from item in raw
+                                select new
+                                {
+                                    monthName = item.monthName,
+                                    monthStartDateTime = item.monthStartDateTime,
+                                    monthEndDateTime = item.monthEndDateTime,
+                                    lineItemName = item.lineItemName,
+                                    lineItemId = item.lineItemId,
+                                    impressions = item.impressions,
+                                    clicks = item.clicks,
+                                    orderName = item.orderName,
+                                    companyName = item.companyName,
+                                    lineItemStartDateTime = item.lineItemStartDateTime,
+                                    lineItemEndDateTime = item.lineItemEndDateTime,
+                                    costPerUnit = item.costPerUnit,
+                                    costType = item.costType,
+                                    budget = item.budget,
+
+                                    monthDays = Utils.Date.getDays(item.monthStartDateTime, item.monthEndDateTime),
+                                    lineItemDays = Utils.Date.getDays(item.lineItemStartDateTime, item.lineItemEndDateTime),
+                                    lineItemDaysInMonth = Utils.Date.getDaysInRange(item.monthStartDateTime, item.monthEndDateTime, item.lineItemStartDateTime, item.lineItemEndDateTime),
+
+                                    revenueInMonth = item.costPerUnit * Utils.Date.getDaysInRange(item.monthStartDateTime, item.monthEndDateTime, item.lineItemStartDateTime, item.lineItemEndDateTime)
+                                };
+                    #endregion
+
+                    #region generating xml
+                    // create xml from previously formed data
+                    XDocument doc = new XDocument(
+                        new XDeclaration("1.0", "utf-8", "yes"),
+                        new XComment("Report Items"),
+                        new XElement("items",
+                            from item in data
+                            select new XElement("item",
+                                new XElement("monthName", item.monthName),
+                                new XElement("monthStartDateTime", item.monthStartDateTime),
+                                new XElement("monthEndDateTime", item.monthEndDateTime),
+                                new XElement("lineItemName", item.lineItemName),
+                                new XElement("lineItemId", item.lineItemId),
+                                new XElement("impressions", item.impressions),
+                                new XElement("clicks", item.clicks),
+                                new XElement("orderName", item.orderName),
+                                new XElement("companyName", item.companyName),
+                                new XElement("lineItemStartDateTime", item.lineItemStartDateTime),
+                                new XElement("lineItemEndDateTime", item.lineItemEndDateTime),
+                                new XElement("costPerUnit", item.costPerUnit),
+                                new XElement("costType", item.costType),
+                                new XElement("budget", item.budget),
+                                new XElement("monthDays", item.monthDays),
+                                new XElement("lineItemDays", item.lineItemDays),
+                                new XElement("lineItemDaysInMonth", item.lineItemDaysInMonth),
+                                new XElement("revenueInMonth", item.revenueInMonth)
+                                )
+                            )
+                    );
+
+                    // Add the processing instruction.
+                    doc.AddFirst(new XProcessingInstruction("xml-stylesheet", "type=\"text/xsl\" href=\"dfpreport.xslt\""));
+                    #endregion
+
+                    return doc;
+                }
+
+                throw new Exception("Something wrong");
+
+            }
+            catch (Exception ex)
+            {
+                return new XDocument(
+                        new XDeclaration("1.0", "utf-8", "yes"),
+                        new XComment("ERROR"),
+                        new XElement("error", ex.Message)
+                    );
+            }
+        }
+
+        public bool IsReusable
+        {
+            get
+            {
+                return false;
+            }
+        }
+    }
+}
