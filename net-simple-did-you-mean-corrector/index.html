@@ -3,21 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>.net simple «Did You mean» corrector · Notes</title>
+  <title>Generating “Did you mean?” suggestions one edit away in C# · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/net-simple-did-you-mean-corrector/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="net-simple-did-you-mean-corrector">.net simple «Did You mean» corrector</h1>
-<p><a href="http://www.phpclasses.org/package/4859-PHP-Suggest-corrected-spelling-text-in-pure-PHP.html">http://www.phpclasses.org/package/4859-PHP-Suggest-corrected-spelling-text-in-pure-PHP.html</a></p>
-<pre><code class="language-csharp">protected void btnGo_Click(object sender, EventArgs e)
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="generating-did-you-mean-suggestions-one-edit-away-in-c">Generating “Did you mean?” suggestions one edit away in C#</h1>
+<p>The original ASP.NET experiment compared a misspelled word with names in a <code>Synonymous</code> table. The candidate list comes from four operations on the input. Delete a character, replace one, transpose two neighbors or insert a character, including after the last one.</p>
+<p>This version separates candidate generation from lookup. A set collapses repeated candidates, and removing the original skips no-op replacements.</p>
+<pre><code class="language-csharp">static HashSet&lt;string&gt; Candidates(string word)
 {
-    string word = txBxKeyWord.Text;
-    string alphabet = &quot;abcdefghijklmnopqrstuvwxyz&quot;; // add cyrillyc letters
-    int n = word.Length;
-    System.Collections.Generic.List&lt;string&gt; edits = new System.Collections.Generic.List&lt;string&gt;();
+    const string alphabet = &quot;abcdefghijklmnopqrstuvwxyz&quot;;
+    var edits = new HashSet&lt;string&gt;(StringComparer.Ordinal);
 
     for (int i = 0; i &lt; word.Length; i++)
     {
@@ -43,25 +42,19 @@
         }
     }
 
-    for (int i = 0; i &lt; edits.Count; i++)
-    {
-        edits[i] = &quot;'&quot; + edits[i] + &quot;'&quot;;
-    }
-
-    string where = string.Join(&quot;,&quot;, edits.ToArray());
-
-    System.Data.SqlClient.SqlConnection con = new System.Data.SqlClient.SqlConnection(System.Configuration.ConfigurationManager.ConnectionStrings[&quot;RabotaUA&quot;].ToString());
-    con.Open();
-
-    System.Data.SqlClient.SqlCommand cmd = new System.Data.SqlClient.SqlCommand(&quot;SELECT TOP 1 Name FROM Synonymous WHERE Name IN (&quot; + where + &quot;)&quot;, con);
-
-    string suggest = (string)cmd.ExecuteScalar();
-
-    con.Close();
-
-    ltRes.Text = string.Format(&quot;Did You mean: &lt;b style=\&quot;color:red\&quot;&gt;{0}&lt;/b&gt;?&quot;,suggest);
+    edits.Remove(word);
+    return edits;
 }
 </code></pre>
+<p>For <code>teh</code>, swapping the last two letters produces <code>the</code>. Given a dictionary of lowercase words and their frequencies, a deterministic suggestion is:</p>
+<pre><code class="language-csharp">var suggestion = Candidates(&quot;teh&quot;)
+    .Where(frequency.ContainsKey)
+    .OrderByDescending(w =&gt; frequency[w])
+    .ThenBy(w =&gt; w, StringComparer.Ordinal)
+    .FirstOrDefault();
+</code></pre>
+<p>The old query concatenated candidates into <code>IN (...)</code> and selected <code>TOP 1</code> without an ordering. If the dictionary lives in SQL Server, pass the candidates as data, for example through a table-valued parameter. Rank the matches explicitly and HTML-encode the suggestion before displaying it.</p>
+<p>The alphabet here is lowercase ASCII. Normalize the dictionary and input consistently. A Cyrillic dictionary needs its own alphabet for insertions and replacements.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

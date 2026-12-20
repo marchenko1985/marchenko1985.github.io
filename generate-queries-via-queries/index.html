@@ -3,61 +3,50 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>generate queries via queries · Notes</title>
+  <title>Generating SQL Server CRUD statements from column metadata · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/generate-queries-via-queries/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="generate-queries-via-queries">generate queries via queries</h1>
-<pre><code class="language-sql">DECLARE @TableName VARCHAR(MAX);
-
-SET @TableName = 'ChannelEvents';
-
-DECLARE @TableIdentity VARCHAR(MAX);
-SET @TableIdentity = (SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE (COLUMNPROPERTY(OBJECT_ID(TABLE_NAME), COLUMN_NAME, 'IsRowGuidCol') = 1 OR COLUMNPROPERTY(OBJECT_ID(TABLE_NAME), COLUMN_NAME, 'IsIdentity') = 1) AND TABLE_NAME = 'ChannelEvents');
-
-/* Col1,Col2,...,ColN */
-DECLARE @tc1 VARCHAR(MAX);
-SET @tc1 = (SELECT (SELECT CAST(COLUMN_NAME + ',' AS VARCHAR(MAX)) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'ChannelEvents' AND COLUMN_NAME != @TableIdentity FOR XML PATH ('')));
-SET @tc1 = LEFT(@tc1, LEN(@tc1) - 1);
-
-/* @Col1,@Col2,...,@ColN */
-DECLARE @tc2 VARCHAR(MAX);
-SET @tc2 = (SELECT (SELECT CAST('@' + COLUMN_NAME + ',' AS VARCHAR(MAX)) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'ChannelEvents' AND COLUMN_NAME != @TableIdentity FOR XML PATH ('')));
-SET @tc2 = LEFT(@tc2, LEN(@tc2) - 1);
-
-/* Col1=@Col1,Col2=@Col2,...,ColN=@ColN */
-DECLARE @tc3 VARCHAR(MAX);
-SET @tc3 = (SELECT (SELECT CAST(COLUMN_NAME+'=@' + COLUMN_NAME + ',' AS VARCHAR(MAX)) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'ChannelEvents' AND COLUMN_NAME != @TableIdentity FOR XML PATH ('')));
-SET @tc3 = LEFT(@tc3, LEN(@tc3) - 1);
-
-DECLARE @CreateQuery VARCHAR(MAX);
-SET @CreateQuery = 'SET NOCOUNT ON; INSERT INTO '+@TableName+' ('+@tc1+') VALUES ('+@tc2+'); SELECT @@IDENTITY AS LAST_ID; SET NOCOUNT OFF;';
-
-DECLARE @ReadAllQuery VARCHAR(MAX);
-SET @ReadAllQuery = 'SELECT * FROM '+@TableName;
-
-DECLARE @ReadOneQuery VARCHAR(MAX);
-SET @ReadOneQuery = 'SELECT * FROM '+@TableName+' WHERE '+@TableIdentity+' = @'+@TableIdentity;
-
-DECLARE @UpdateQuery VARCHAR(MAX);
-SET @UpdateQuery = 'UPDATE '+@TableName+' SET '+@tc3+' WHERE '+@TableIdentity+' = @'+@TableIdentity;
-
-DECLARE @DeleteQuery VARCHAR(MAX);
-SET @DeleteQuery = 'DELETE FROM '+@TableName+' WHERE '+@TableIdentity+' = @'+@TableIdentity;
-
-/*SELECT @TableIdentity AS TableIdentity;*/
-/*SELECT @tc1;*/
-/*SELECT @tc2;*/
-/*SELECT @tc3;*/
-/*SELECT @CreateQuery;*/
-/*SELECT @ReadAllQuery;*/
-/*SELECT @ReadOneQuery;*/
-/*SELECT @UpdateQuery;*/
-/*SELECT @DeleteQuery;*/
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="generating-sql-server-crud-statements-from-column-metadata">Generating SQL Server CRUD statements from column metadata</h1>
+<p>For <code>dbo.ChannelEvents</code> I needed three synchronized lists from the same columns. Given writable columns <code>Name</code> and <code>StartDate</code>, the lists should look like this:</p>
+<pre><code class="language-text">[Name], [StartDate]
+@Name, @StartDate
+[Name] = @Name, [StartDate] = @StartDate
 </code></pre>
+<p>The 2010 script used <code>FOR XML PATH</code> and trimmed a trailing comma. This SQL Server 2017+ version uses ordered <code>STRING_AGG</code> with database compatibility level 110 or later. It prints SQL for review. It assumes a single identity column that uniquely identifies each row and ordinary column names suitable for parameter names.</p>
+<pre><code class="language-sql">DECLARE @table nvarchar(517) = N'[dbo].[ChannelEvents]';
+DECLARE @object int = OBJECT_ID(@table, 'U');
+DECLARE @key sysname, @columns nvarchar(max), @params nvarchar(max),
+        @assignments nvarchar(max);
+
+SELECT @key = name FROM sys.identity_columns WHERE object_id = @object;
+IF @key IS NULL THROW 50000, 'Expected a table with an identity column', 1;
+
+SELECT
+  @columns = STRING_AGG(CONVERT(nvarchar(max), QUOTENAME(name)), ', ')
+             WITHIN GROUP (ORDER BY column_id),
+  @params = STRING_AGG(CONVERT(nvarchar(max), '@' + name), ', ')
+            WITHIN GROUP (ORDER BY column_id),
+  @assignments = STRING_AGG(CONVERT(nvarchar(max), QUOTENAME(name) + ' = @' + name), ', ')
+                 WITHIN GROUP (ORDER BY column_id)
+FROM sys.columns
+WHERE object_id = @object AND is_identity = 0 AND is_computed = 0
+  AND generated_always_type = 0 AND system_type_id &lt;&gt; 189;
+
+IF @columns IS NULL THROW 50001, 'No writable columns', 1;
+DECLARE @filter nvarchar(300) = ' WHERE ' + QUOTENAME(@key) + ' = @' + @key;
+SELECT
+  'INSERT INTO ' + @table + ' (' + @columns + ') VALUES (' + @params
+      + '); SELECT SCOPE_IDENTITY() AS LAST_ID;' AS CreateQuery,
+  'SELECT * FROM ' + @table AS ReadAllQuery,
+  'SELECT * FROM ' + @table + @filter AS ReadOneQuery,
+  'UPDATE ' + @table + ' SET ' + @assignments + @filter AS UpdateQuery,
+  'DELETE FROM ' + @table + @filter AS DeleteQuery;
+</code></pre>
+<p><code>ROWGUIDCOL</code> and <code>IDENTITY</code> are different properties. An identity column alone does not enforce uniqueness, so check the actual key before using the update or delete. Type 189 excludes <code>rowversion</code>. Bind values separately when executing the generated commands. Using <code>SCOPE_IDENTITY()</code> in the insert batch avoids returning an identity generated inside a trigger.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

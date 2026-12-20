@@ -1,6 +1,8 @@
-# DokuWiki YouTube plugin
+# How a DokuWiki syntax plugin recognized YouTube links
 
-Плагин подменяющий ссылки на ютуб на собственно ролики
+The 2010 plugin recognized a bracketed watch URL such as `[[http://www.youtube.com/watch?v=VIDEO_ID]]`. The lexer called `handle`, which passed the match to `render`. Only the XHTML renderer produced output.
+
+The original renderer interpolated the entire query suffix into a Flash object. Flash has been retired, and a query suffix can contain more than the video ID. This excerpt keeps the old plugin structure but limits the input and emits a regular video link. The spelling `substition` comes from the historical DokuWiki API.
 
 ```php
 <?php
@@ -8,7 +10,7 @@
     * YouTubeLink Plugin: Converts youtube links
     *
     * @license    GPL 2 (http://www.gnu.org/licenses/gpl.html)
-    * @author     Marchenko Alexandr <marchenko.alexandr@gmail.com>
+    * @author     Marchenko Alexandr <author@example.com>
     */
 
 // must be run within Dokuwiki
@@ -28,7 +30,7 @@ class syntax_plugin_my extends DokuWiki_Syntax_Plugin {
     function getInfo(){
         return array(
             'author' => 'Marchenko Alexandr',
-            'email'  => 'marchenko.alexandr@gmail.com',
+            'email'  => 'author@example.com',
             'date'   => '2010-04-16',
             'name'   => 'YouTubeLink Plugin',
             'desc'   => 'Converts youtube links',
@@ -57,32 +59,25 @@ class syntax_plugin_my extends DokuWiki_Syntax_Plugin {
         return 285;
     }
 
-    /**
-        * Connect pattern to lexer
-        */
     function connectTo($mode) {
-        $this->Lexer->addSpecialPattern('\[\[http:\/\/www\.youtube\.com\/watch\?v=[^\]]+\]\]',$mode,'plugin_my');
+        $this->Lexer->addSpecialPattern(
+            '\[\[https?://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}\]\]',
+            $mode, 'plugin_my'
+        );
     }
 
-    /**
-        * Handle the match
-        */
     function handle($match, $state, $pos, &$handler) {
-        return array($match, $state, $pos);
+        return substr($match, -13, 11);
     }
 
-    /**
-        * Create output
-        */
-    function render($format, &$renderer, $data) {
-    if($format == 'xhtml') {
-        $v = $data[0];
-        $v = trim(str_replace('http://www.youtube.com/watch?v=','',$v),'[]');
-            $v = '<object width="560" height="340"><param name="movie" value="http://www.youtube.com/v/'.$v.'&hl=ru_RU&fs=1&"></param><param name="allowFullScreen" value="true"></param><param name="allowscriptaccess" value="always"></param><embed src="http://www.youtube.com/v/'.$v.'&hl=ru_RU&fs=1&" type="application/x-shockwave-flash" allowscriptaccess="always" allowfullscreen="true" width="560" height="340"></embed></object>';
-        $renderer->doc .= date('r').'<br />'.$v;
-            return true;
-        }
-        return false;
+    function render($format, &$renderer, $id) {
+        if ($format !== 'xhtml') return false;
+        if (!preg_match('/^[A-Za-z0-9_-]{11}$/D', $id)) return false;
+        $renderer->doc .= '<a href="https://www.youtube.com/watch?v='
+            . $id . '">Watch on YouTube</a>';
+        return true;
     }
 }
 ```
+
+The ID extraction depends on the closing `]]` and the exact eleven-character match. Short links, timestamps and extra parameters fall outside this syntax.

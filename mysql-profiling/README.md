@@ -1,34 +1,34 @@
-# MySql profiling
+# Profiling a slow XAMPP page with Xdebug, Webgrind and MySQL
 
-http://code.google.com/p/webgrind/wiki/Installation
+For a slow PHP request I wanted two views. The PHP profile showed which call paths took time. MySQL logs showed the statements that actually reached the database. Many fast queries can add up even when the slow query log is empty.
 
-http://anantgarg.com/2009/03/10/php-xdebug-webgrind-installation/
+## PHP call graph
 
-- Put webgrind into `C:\xampp\htdocs`
-- Create `C:\xampp\htdocs\webgrind\tmp` folder and allow full access to it for everyone
-- Modify `C:\xampp\php\php.ini` file:
+The 2010 setup used Webgrind in `C:\xampp\htdocs\webgrind` and Xdebug 2. A safer variation keeps profiles outside the document root. Create `C:\xampp\profiles`, give the Apache account write access and point Webgrind at the same directory.
 
 ```ini
-xdebug.profiler_output_dir = "C:\xampp\htdocs\webgrind\tmp"
+xdebug.profiler_output_dir = "C:\xampp\profiles"
 xdebug.profiler_output_name = "cachegrind.out.%t.%p"
 xdebug.profiler_enable = 1
 ```
 
-- Restart apache
-- Open page that you want to profile, then open `http://localhost/webgrind`
+After editing Apache's `php.ini`, restart Apache, request the page once, then open `http://localhost/webgrind`. Compare the time spent in a function itself with the time including its callees. Keep the viewer local. Xdebug 3 replaced these settings with [profiling mode and output settings](https://xdebug.org/docs/profiler).
 
-## MySQL
+## SQL statements
 
-For mysql logs change `C:\xampp\mysql\bin\my.ini`
+In the local MySQL configuration at `C:\xampp\mysql\bin\my.ini`, the original switches were:
 
 ```ini
+[mysqld]
 general_log = 1
 slow_query_log = 1
 ```
 
-Logs will be written to
+Restart MySQL after changing the file. My logs were under `C:\xampp\mysql\data`, but filenames depend on the server configuration. Check the actual destinations and slow-query threshold.
 
+```sql
+SHOW VARIABLES WHERE Variable_name IN
+  ('log_output', 'general_log_file', 'slow_query_log_file', 'long_query_time');
 ```
-C:/xampp/mysql/data/mysql.log
-C:/xampp/mysql/data/mysql-slow.log
-```
+
+Reproduce the request with test data and restore the previous logging and profiling settings. General logging can capture sensitive values and fill the disk quickly.

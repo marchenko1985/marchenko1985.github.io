@@ -3,37 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>XAMPP Pear · Notes</title>
+  <title>Checking which PEAR installation XAMPP uses on Windows · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/xampp-pear/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="xampp-pear">XAMPP Pear</h1>
-<p><strong>List installed packages</strong></p>
-<pre><code class="language-bash">C:\xampp\php\pear.bat list
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="checking-which-pear-installation-xampp-uses-on-windows">Checking which PEAR installation XAMPP uses on Windows</h1>
+<p>When several PHP installations share a machine, run the PEAR launcher from the same XAMPP directory as PHP. Compare the package directory with the include path before reinstalling a package.</p>
+<pre><code class="language-cmd">C:\xampp\php\pear.bat list
+C:\xampp\php\pear.bat config-get php_dir
+C:\xampp\php\php.exe -r &quot;echo get_include_path();&quot;
+C:\xampp\php\pear.bat help install
 </code></pre>
-<p><strong>Install package with all dependencies</strong></p>
-<pre><code class="language-bash">C:\xampp\php\pear.bat install PACKAGE -a
+<p>The old setup used <code>PHP_PEAR_SYSCONF_DIR</code> to point at the directory containing <code>pear.ini</code>. In a command prompt, set it for the current session and check the effective configuration.</p>
+<pre><code class="language-cmd">set &quot;PHP_PEAR_SYSCONF_DIR=C:\xampp\php&quot;
+C:\xampp\php\pear.bat config-show
 </code></pre>
-<p><strong>Help</strong></p>
-<pre><code class="language-bash">C:\xampp\php\pear.bat help COMMAND
+<p>To install a specific package with its optional dependencies, replace <code>PACKAGE</code> with its actual name.</p>
+<pre><code class="language-cmd">C:\xampp\php\pear.bat install -a PACKAGE
 </code></pre>
-<p><strong>Upgrade</strong></p>
-<pre><code class="language-bash">C:\xampp\php\pear.bat upgrade-all
-</code></pre>
-<p><strong>Channels</strong></p>
-<p><a href="http://www.developertutorials.com/pear-manual/guide.users.commandline.channels.html">Guide users commandline channels</a></p>
-<p><strong>PEAR.INI</strong></p>
-<p>Add <code>PHP_PEAR_SYSCONF_DIR</code> sys variable that point to php’s dir</p>
-<p><strong>BETA</strong></p>
-<p>To install beta use something like this:</p>
-<pre><code class="language-bash">pear install channel://pear.php.net/PEAR_Frontend_Web-0.7.5
-</code></pre>
-<p><strong>Pear webinstaller</strong></p>
-<pre><code class="language-bash">pear install pear/PEAR#webinstaller
-</code></pre>
+<p>The original notes also used <code>channel://pear.php.net/PEAR_Frontend_Web-0.7.5</code> to pin a beta release. That was the version syntax for a historical web installer. For a missing class, check PHP's actual include path first. A blanket <code>upgrade-all</code> can change every project sharing the installation.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

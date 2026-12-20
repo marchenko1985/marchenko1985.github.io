@@ -1,20 +1,12 @@
-# Editarea – wysiwyg для кода
+# Adding syntax highlighting to a CMS textarea with EditArea
 
-В таких CMS, как ModX, редактирование внутренностей создаваемого сайта редактируется прямо в вебе из админки сайта, что иногда весьма не удобно, особенно с их темой и мелким шрифтом.
+The MODX manager's small textarea made editing HTML and CSS difficult. EditArea 0.8.2 added syntax highlighting, tab handling, font selection and resizing while keeping the existing form field.
 
-Случайно наткнулся на проект [EditArea](http://www.cdolivet.com/index.php?page=editArea), который в состоянии решить подобные проблемы.EditArea – эдакий TinyMCE, только для правки кода (HTML, CSS и т.п.).
+![EditArea toolbar and highlighted source](editareascreenshot.png)
 
-![screenshot](editareascreenshot.png)
+The important connection is the matching `id`. The change callback copies the editor buffer back to the textarea that the CMS submits. This historical demo assumes the [EditArea distribution](https://sourceforge.net/projects/editarea/files/) is unpacked beside a static HTML file.
 
-Как видно из скриншота ([больше примеров](http://www.cdolivet.com/editarea/editarea/exemples/exemple_full.html) на сайте разработчиков), эта штуковина нормально воспринимает Tab’ы, делает подсветку синтаксиса, может менять размер шрифтов и тип редактируемого файла.
-
-Вобщем все чего душа может пожелать.
-
-Использование так же очень простое, для этого необходимо [скачать](http://sourceforge.net/projects/editarea/files/) исходники редактора.
-
-Пример простенько страницы:
-
-```php
+```html
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head>
@@ -24,12 +16,12 @@
         editAreaLoader.init({
             id:'example_1',
             change_callback:'onEditAreaChanged',
-            language:'ru',
+            language:'en',
             start_highlight:true,
             allow_resize:'y',
             allow_toggle:true,
             word_wrap:true,
-            syntax:'html',
+            syntax:'php',
             toolbar:'undo, redo, |, select_font, |, syntax_selection, |, change_smooth_selection, highlight, reset_highlight',
             syntax_selection_allow:'css,html,js,php,xml,sql'
         });
@@ -41,10 +33,10 @@
 </head>
 <body>
 <textarea id="example_1" style="height: 150px; width: 100%;" name="test_1">
-<?php
-    echo 'Hello world!';
-?>
+&lt;?php echo 'Hello world!'; ?&gt;
 </textarea>
 </body>
 </html>
 ```
+
+Serve the page as HTML. Escaping the PHP delimiters keeps them in the editor as source. The [MODX plugin](../plagin-editarea-dlya-modx/README.md) applied the same technique to manager fields.

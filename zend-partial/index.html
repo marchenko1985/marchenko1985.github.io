@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Zend Partial · Notes</title>
+  <title>Rendering a table with partialLoop in Zend Framework 1 · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/zend-partial/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="zend-partial">Zend Partial</h1>
-<p><a href="http://framework.zend.com/manual/ru/zend.view.helpers.html">Zend view helpers</a></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="rendering-a-table-with-partialloop-in-zend-framework-1">Rendering a table with partialLoop in Zend Framework 1</h1>
+<p>The controller fetches the actor list once. The table partial owns the header and delegates each row to <code>partialLoop</code>. Inside the row partial, <code>$this-&gt;first_name</code> refers to the current actor's field.</p>
+<p>The example assumes a configured <code>file</code> cache and an <code>Application_Model_Actor</code> table. Use a strict cache-miss check so an empty result remains cacheable. Invalidate <code>ALL_ACTORS</code> after a write or configure an appropriate lifetime.</p>
 <p><strong>Controller (controllers/IndexController.php)</strong></p>
 <pre><code class="language-php">class IndexController extends Zend_Controller_Action {
 
@@ -22,13 +23,14 @@
                         -&gt;getCacheManager()
                         -&gt;getCache('file');
 
-            if (!($actors = $cache-&gt;load('ALL_ACTORS'))) {
+        $actors = $cache-&gt;load('ALL_ACTORS');
+        if ($actors === false) {
             $actors_db = new Application_Model_Actor();
-            $actors = $actors_db-&gt;fetchAll($actors_db-&gt;select());
+            $actors = $actors_db-&gt;fetchAll()-&gt;toArray();
             $cache-&gt;save($actors, 'ALL_ACTORS');
         }
 
-            $this-&gt;view-&gt;actors = $actors;
+        $this-&gt;view-&gt;actors = $actors;
     }
 }
 </code></pre>

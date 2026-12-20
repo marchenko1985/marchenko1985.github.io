@@ -1,6 +1,8 @@
-# Zend Partial
+# Rendering a table with partialLoop in Zend Framework 1
 
-[Zend view helpers](http://framework.zend.com/manual/ru/zend.view.helpers.html)
+The controller fetches the actor list once. The table partial owns the header and delegates each row to `partialLoop`. Inside the row partial, `$this->first_name` refers to the current actor's field.
+
+The example assumes a configured `file` cache and an `Application_Model_Actor` table. Use a strict cache-miss check so an empty result remains cacheable. Invalidate `ALL_ACTORS` after a write or configure an appropriate lifetime.
 
 **Controller (controllers/IndexController.php)**
 
@@ -14,13 +16,14 @@ class IndexController extends Zend_Controller_Action {
                         ->getCacheManager()
                         ->getCache('file');
 
-            if (!($actors = $cache->load('ALL_ACTORS'))) {
+        $actors = $cache->load('ALL_ACTORS');
+        if ($actors === false) {
             $actors_db = new Application_Model_Actor();
-            $actors = $actors_db->fetchAll($actors_db->select());
+            $actors = $actors_db->fetchAll()->toArray();
             $cache->save($actors, 'ALL_ACTORS');
         }
 
-            $this->view->actors = $actors;
+        $this->view->actors = $actors;
     }
 }
 ```

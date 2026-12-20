@@ -3,40 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>php gettext · Notes</title>
+  <title>Preparing PHP page titles for translation with gettext · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/php-gettext/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="php-gettext">php gettext</h1>
-<p>При создании сайтов, которые в последствии, возможно будет необходимо перевести на другой язык, либо добавить еще пару языков, встает вопрос о том как сделать так, чтобы когда этот момент настанет перевести сайт без особых затруднений.</p>
-<p>Тут поможет <a href="http://php.net/manual/en/book.gettext.php">gettext</a>.Для того чтобы эта штука заработала необходимо по всюду на сайте, где есть вывод какого либо текста, окружать текст вот таким кодом: <code>_()</code>.</p>
-<p>Например если где либо на странице было вот такое:</p>
-<pre><code class="language-php">&lt;h1&gt;Header for page&lt;?php echo $pagetitle?&gt;&lt;/h1&gt;
-</code></pre>
-<p>Необходимо переделать вот так:</p>
-<pre><code class="language-php">&lt;h1&gt;&lt;?php echo _('Header for page').' '.$pagetitle?&gt;&lt;/h1&gt;
-</code></pre>
-<p>Эта функция и будет заниматься переводом всех строк в будущем.</p>
-<p>Теперь необходимо в корне проекта создать следующие папки:</p>
-<pre><code>/locale/ru_RU/LC_MESSAGES
-</code></pre>
-<p>Теперь можно запускать <a href="http://www.poedit.net/">Poedit</a>, в котором необходимо создать новый каталог, он создаст необходимые PO файлы, которые в нем же можно и перевести.</p>
-<p>Пример кода:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="preparing-php-page-titles-for-translation-with-gettext">Preparing PHP page titles for translation with gettext</h1>
+<p>Mark a complete phrase for translation and leave a placeholder for the variable part. Concatenating a translated prefix with a page title forces every language to use the same word order.</p>
+<p>With the PHP gettext extension and a Russian UTF-8 locale installed on a Unix host, put the catalog beside the application under <code>locale/ru_RU/LC_MESSAGES/</code>. In <a href="https://poedit.net/">Poedit</a>, extract strings marked with <code>_()</code>, translate them in <code>default.po</code> and compile <code>default.mo</code>. The domain name must match the filename without its extension.</p>
 <pre><code class="language-php">&lt;?php
-define('LOCALES_FOLDER_PATH', $_SERVER['DOCUMENT_ROOT'].DIRECTORY_SEPARATOR.'gettext'.DIRECTORY_SEPARATOR.'locale');
-define('PO_FILE_NAME', 'default');
-$locale = 'ru_RU';
-putenv('LANG='.$locale);
-setlocale (LC_ALL, $locale);
-bindtextdomain (PO_FILE_NAME, LOCALES_FOLDER_PATH);
-textdomain (PO_FILE_NAME);
-bind_textdomain_codeset(PO_FILE_NAME, 'UTF-8');
+if (setlocale(LC_MESSAGES, 'ru_RU.UTF-8', 'ru_RU.utf8') === false) {
+    throw new RuntimeException('Russian locale is unavailable');
+}
+bindtextdomain('default', __DIR__ . '/locale');
+bind_textdomain_codeset('default', 'UTF-8');
+textdomain('default');
 
-echo _(&quot;Hello world!&quot;);
+$pagetitle = 'Reports';
+$heading = sprintf(_('Header for page %s'), $pagetitle);
+?&gt;
+&lt;h1&gt;&lt;?= htmlspecialchars($heading, ENT_QUOTES, 'UTF-8') ?&gt;&lt;/h1&gt;
 </code></pre>
+<p>If the English text still appears, check the selected locale, the domain, the compiled catalog and the exact source string, including spaces and punctuation. <code>_()</code> is an alias of <a href="https://www.php.net/manual/en/function.gettext.php">gettext</a>. It returns the original message when no translation matches.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

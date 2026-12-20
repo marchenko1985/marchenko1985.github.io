@@ -1,6 +1,10 @@
-# Regex for div and it content
+# Replacing a div with one nested div in C#, PHP and JavaScript
 
-![screenshot](image03.png)
+This was a test of three regex engines on the same small fixture. Replace the middle `div.s`, including its nested “world” div, while leaving both siblings untouched. A lazy match through the first closing tag leaves the outer closing tag behind.
+
+The expressions below recognize one nested level for this exact layout. They are fragile with deeper nesting, quoted attributes and class lists. For a real browser document, use `document.querySelector('div.s')?.replaceWith('XXXX')`. That also avoids rebuilding the entire body and losing event listeners.
+
+![Original nested div replacement result](image03.png)
 
 ## C#
 

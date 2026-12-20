@@ -1,56 +1,35 @@
-# php DOMDocument print tree
+# Printing an HTML node tree with PHP DOMDocument
 
-Небольшой скрипт для вывода дерева элементов документа:
+I wanted to see the hierarchy of a page without printing the text of every element. The original version fetched Google's home page. This fixed input shows which node owns each ID and class, and makes the output reproducible.
 
 ```php
 <?php
-$html = file_get_contents('http://google.com');
-
 $doc = new DOMDocument();
-@$doc->loadHTML($html);
+$doc->loadHTML('<html><body><div id="ghead"><a class="nav active">Home</a></div></body></html>');
 $body = $doc->getElementsByTagName('body')->item(0);
+printNodes($body);
 
-printnodes($body);
-
-function printnodes(DOMNode $node, $level = 0) {
+function printNodes(DOMNode $node, $depth = 0) {
     foreach ($node->childNodes as $child) {
-        $id = '';
-        $class = '';
-        if (method_exists($child, 'getAttribute')) {
-            $id = $node->getAttribute('id');
-            $class = $node->getAttribute('class');
+        $label = $child->nodeName;
+        if ($child instanceof DOMElement) {
+            $id = $child->getAttribute('id');
+            $classes = trim($child->getAttribute('class'));
+            if ($id !== '') $label .= '#' . $id;
+            if ($classes !== '') $label .= '.' . preg_replace('/\s+/', '.', $classes);
         }
-        if(!empty($id)) $id = '#'.$id;
-        if(!empty($class)) $class = '.'.$class;
-        $attr = '';
-        if(!empty($id) || !empty($class)) $attr = ' ['.$id.$class.']';
-
-        for($i = 0; $i < $level; $i++) {
-            echo '&nbsp;';
-        }
-        echo $child->nodeName . $attr . '<br />';
-        if($child->hasChildNodes()) printnodes($child, $level + 4);
+        echo str_repeat('    ', $depth), $label, PHP_EOL;
+        if ($child->hasChildNodes()) printNodes($child, $depth + 1);
     }
 }
 ```
 
-на выходе получится что то вроде такого:
+Run it in a terminal with the PHP DOM extension.
 
+```text
+div#ghead
+    a.nav.active
+        #text
 ```
-textarea
-div
-    div [#ghead]
-        div [#gog]
-            nobr [#gbar]
-                b
-                    #text
-                #text
-                a
-                    #text
-                #text
-                a
-                    #text
-                #text
-                a
-                ...
-```
+
+The detail that matters is `$child->getAttribute()`. Reading from `$node` instead puts the parent's ID on its children. Whitespace in a formatted document can produce extra `#text` rows.

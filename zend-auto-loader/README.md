@@ -1,56 +1,43 @@
-# Zend Auto Loader
+# Loading application classes and choosing a layout in Zend Framework 1
 
-Неободимо сделать так чтобы папка Zend была доступна из `include_path`.
-
-В примерах используют следующее:
+PHP must find `Zend/Loader/Autoloader.php` before Zend can register its own autoloader. Add the directory **containing** `Zend` to the include path. In my XAMPP setup that parent was already on the path as `C:\xampp\php\PEAR`.
 
 ```php
 set_include_path(implode(PATH_SEPARATOR, array(
     realpath(APPLICATION_PATH . '/../library'),
     get_include_path(),
 )));
-```
 
-Если используется **xampp** это дело можно пропустить, так как Zend лежит в `C:\xampp\php\PEAR` который виден для php.
-
-TODO: ссылка на доку по обновлению PEAR
-
-Использование автозагрузчика сводиться к следующему:
-
-```php
 require_once 'Zend/Loader/Autoloader.php';
 $autoloader = Zend_Loader_Autoloader::getInstance();
 $autoloader->registerNamespace('Application_');
 ```
 
-После этого можно загружать любые классы Zend’а, плюс свои классы из пространства имен Application
+The prefix `Application_` lets the loader map `Application_Model_Actor` to `Application/Model/Actor.php` under a configured library root. This is Zend Framework 1's underscore convention.
 
-Подробнее:
+## Selecting the layout by module
 
-[Zend loader autoloader](http://framework.zend.com/manual/ru/zend.loader.autoloader.html)
-
-**Application.ini**
+For separate `admin` and `default` modules, put their controllers and views under `application/modules/admin` and `application/modules/default`. Register the plugin prefix and layout directory in `application.ini`.
 
 ```ini
-;resources.frontController.controllerDirectory = APPLICATION_PATH "/controllers"
-resources.moduleController.controllerDirectory = APPLICATION_PATH "/modules"
+resources.frontController.moduleDirectory = APPLICATION_PATH "/modules"
 autoloaderNamespaces.zc = "ZC_"
-resources.frontController.plugins.AssetGrabber = "ZC_Controller_Plugin_AssetsGrabber"
-
-;move controllers and views folders to /modules/default/ folder, also we can create, for example admin direcotry, with its own controllers and views
-
-resources.layout.layoutpath = APPLICATION_PATH "/layouts"
-resources.layout.layout = default
-
+resources.layout.layoutPath = APPLICATION_PATH "/layouts"
+resources.layout.layout = "default"
 resources.frontController.plugins.LayoutPicker = "ZC_Controller_Plugin_LayoutPicker"
 ```
 
-need `/layouts/admin.phtml` and `layouts/default.phtml`
+Save the class in `library/ZC/Controller/Plugin/LayoutPicker.php`. The original example registered `ZC_` but declared `ZF_`, which prevented the loader from finding the class.
 
 ```php
-ZF_Controller_Plugin_LayoutPicker extends Zend_Controller_Plugin_Abstract {
-    public function preDispatch(Zend_Controller_Request_Abstract $request) {
-        Zend_Layout::getMvcInstance()->setLayout($request->getModuleName());
+class ZC_Controller_Plugin_LayoutPicker extends Zend_Controller_Plugin_Abstract
+{
+    public function preDispatch(Zend_Controller_Request_Abstract $request)
+    {
+        $layout = $request->getModuleName() === 'admin' ? 'admin' : 'default';
+        Zend_Layout::getMvcInstance()->setLayout($layout);
     }
 }
 ```
+
+This selects either `application/layouts/admin.phtml` or `application/layouts/default.phtml`. Unknown modules use the default layout.

@@ -3,63 +3,41 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>php DOMDocument print tree · Notes</title>
+  <title>Printing an HTML node tree with PHP DOMDocument · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/php-domdocument-print-tree/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="php-domdocument-print-tree">php DOMDocument print tree</h1>
-<p>Небольшой скрипт для вывода дерева элементов документа:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="printing-an-html-node-tree-with-php-domdocument">Printing an HTML node tree with PHP DOMDocument</h1>
+<p>I wanted to see the hierarchy of a page without printing the text of every element. The original version fetched Google's home page. This fixed input shows which node owns each ID and class, and makes the output reproducible.</p>
 <pre><code class="language-php">&lt;?php
-$html = file_get_contents('http://google.com');
-
 $doc = new DOMDocument();
-@$doc-&gt;loadHTML($html);
+$doc-&gt;loadHTML('&lt;html&gt;&lt;body&gt;&lt;div id=&quot;ghead&quot;&gt;&lt;a class=&quot;nav active&quot;&gt;Home&lt;/a&gt;&lt;/div&gt;&lt;/body&gt;&lt;/html&gt;');
 $body = $doc-&gt;getElementsByTagName('body')-&gt;item(0);
+printNodes($body);
 
-printnodes($body);
-
-function printnodes(DOMNode $node, $level = 0) {
+function printNodes(DOMNode $node, $depth = 0) {
     foreach ($node-&gt;childNodes as $child) {
-        $id = '';
-        $class = '';
-        if (method_exists($child, 'getAttribute')) {
-            $id = $node-&gt;getAttribute('id');
-            $class = $node-&gt;getAttribute('class');
+        $label = $child-&gt;nodeName;
+        if ($child instanceof DOMElement) {
+            $id = $child-&gt;getAttribute('id');
+            $classes = trim($child-&gt;getAttribute('class'));
+            if ($id !== '') $label .= '#' . $id;
+            if ($classes !== '') $label .= '.' . preg_replace('/\s+/', '.', $classes);
         }
-        if(!empty($id)) $id = '#'.$id;
-        if(!empty($class)) $class = '.'.$class;
-        $attr = '';
-        if(!empty($id) || !empty($class)) $attr = ' ['.$id.$class.']';
-
-        for($i = 0; $i &lt; $level; $i++) {
-            echo '&amp;nbsp;';
-        }
-        echo $child-&gt;nodeName . $attr . '&lt;br /&gt;';
-        if($child-&gt;hasChildNodes()) printnodes($child, $level + 4);
+        echo str_repeat('    ', $depth), $label, PHP_EOL;
+        if ($child-&gt;hasChildNodes()) printNodes($child, $depth + 1);
     }
 }
 </code></pre>
-<p>на выходе получится что то вроде такого:</p>
-<pre><code>textarea
-div
-    div [#ghead]
-        div [#gog]
-            nobr [#gbar]
-                b
-                    #text
-                #text
-                a
-                    #text
-                #text
-                a
-                    #text
-                #text
-                a
-                ...
+<p>Run it in a terminal with the PHP DOM extension.</p>
+<pre><code class="language-text">div#ghead
+    a.nav.active
+        #text
 </code></pre>
+<p>The detail that matters is <code>$child-&gt;getAttribute()</code>. Reading from <code>$node</code> instead puts the parent's ID on its children. Whitespace in a formatted document can produce extra <code>#text</code> rows.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

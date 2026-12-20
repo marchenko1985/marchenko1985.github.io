@@ -1,14 +1,14 @@
-# .net simple &#171;Did You mean&#187; corrector
+# Generating “Did you mean?” suggestions one edit away in C#
 
-http://www.phpclasses.org/package/4859-PHP-Suggest-corrected-spelling-text-in-pure-PHP.html
+The original ASP.NET experiment compared a misspelled word with names in a `Synonymous` table. The candidate list comes from four operations on the input. Delete a character, replace one, transpose two neighbors or insert a character, including after the last one.
+
+This version separates candidate generation from lookup. A set collapses repeated candidates, and removing the original skips no-op replacements.
 
 ```csharp
-protected void btnGo_Click(object sender, EventArgs e)
+static HashSet<string> Candidates(string word)
 {
-    string word = txBxKeyWord.Text;
-    string alphabet = "abcdefghijklmnopqrstuvwxyz"; // add cyrillyc letters
-    int n = word.Length;
-    System.Collections.Generic.List<string> edits = new System.Collections.Generic.List<string>();
+    const string alphabet = "abcdefghijklmnopqrstuvwxyz";
+    var edits = new HashSet<string>(StringComparer.Ordinal);
 
     for (int i = 0; i < word.Length; i++)
     {
@@ -34,22 +34,21 @@ protected void btnGo_Click(object sender, EventArgs e)
         }
     }
 
-    for (int i = 0; i < edits.Count; i++)
-    {
-        edits[i] = "'" + edits[i] + "'";
-    }
-
-    string where = string.Join(",", edits.ToArray());
-
-    System.Data.SqlClient.SqlConnection con = new System.Data.SqlClient.SqlConnection(System.Configuration.ConfigurationManager.ConnectionStrings["RabotaUA"].ToString());
-    con.Open();
-
-    System.Data.SqlClient.SqlCommand cmd = new System.Data.SqlClient.SqlCommand("SELECT TOP 1 Name FROM Synonymous WHERE Name IN (" + where + ")", con);
-
-    string suggest = (string)cmd.ExecuteScalar();
-
-    con.Close();
-
-    ltRes.Text = string.Format("Did You mean: <b style=\"color:red\">{0}</b>?",suggest);
+    edits.Remove(word);
+    return edits;
 }
 ```
+
+For `teh`, swapping the last two letters produces `the`. Given a dictionary of lowercase words and their frequencies, a deterministic suggestion is:
+
+```csharp
+var suggestion = Candidates("teh")
+    .Where(frequency.ContainsKey)
+    .OrderByDescending(w => frequency[w])
+    .ThenBy(w => w, StringComparer.Ordinal)
+    .FirstOrDefault();
+```
+
+The old query concatenated candidates into `IN (...)` and selected `TOP 1` without an ordering. If the dictionary lives in SQL Server, pass the candidates as data, for example through a table-valued parameter. Rank the matches explicitly and HTML-encode the suggestion before displaying it.
+
+The alphabet here is lowercase ASCII. Normalize the dictionary and input consistently. A Cyrillic dictionary needs its own alphabet for insertions and replacements.

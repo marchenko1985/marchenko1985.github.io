@@ -1,11 +1,15 @@
-# php zend gdata analytics
+# Reading browser versions and page views from the Zend GData feed
+
+The legacy Google Analytics query grouped page views by browser and version, filtered to four browser families and sorted by descending page views. Both dates were inclusive, so the sample includes November 1 as well as October 2010.
+
+This code documents the old feed format. ClientLogin and this Google Analytics endpoint have been retired. The indices in `extensionElements` depend on requesting the two dimensions before the metric.
 
 ```php
 <?php
 
 $email = "LOGIN@gmail.com";
 $pass = "PASSWORD";
-$siteId = "ga:2266524";
+$siteId = "ga:PROFILE_ID";
 
 require_once("Zend/Loader.php");
 Zend_Loader::loadClass('Zend_Gdata');
@@ -41,9 +45,8 @@ try {
     var_dump($data);
 }
 catch (Zend_Exception $e) {
-    echo "<h3>Caught exception:</h3>" . get_class($e) . "<br />";
-    echo "<h3>Message:</h3>" . $e->getMessage() . "<br />";
+    throw new RuntimeException('Analytics request failed', 0, $e);
 }
 ```
 
-В примере выдирается инфа по использованию браузеров, для работы необходима либа Zend Gdata
+The example processes only the first page. See [following the next feed link](../zend-gdata-analytics-get-next-results-set/README.md) for larger reports.

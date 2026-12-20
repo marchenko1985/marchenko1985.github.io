@@ -3,21 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DokuWiki YouTube plugin · Notes</title>
+  <title>How a DokuWiki syntax plugin recognized YouTube links · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dokuwiki-youtube-plugin/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dokuwiki-youtube-plugin">DokuWiki YouTube plugin</h1>
-<p>Плагин подменяющий ссылки на ютуб на собственно ролики</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="how-a-dokuwiki-syntax-plugin-recognized-youtube-links">How a DokuWiki syntax plugin recognized YouTube links</h1>
+<p>The 2010 plugin recognized a bracketed watch URL such as <code>[[http://www.youtube.com/watch?v=VIDEO_ID]]</code>. The lexer called <code>handle</code>, which passed the match to <code>render</code>. Only the XHTML renderer produced output.</p>
+<p>The original renderer interpolated the entire query suffix into a Flash object. Flash has been retired, and a query suffix can contain more than the video ID. This excerpt keeps the old plugin structure but limits the input and emits a regular video link. The spelling <code>substition</code> comes from the historical DokuWiki API.</p>
 <pre><code class="language-php">&lt;?php
 /**
     * YouTubeLink Plugin: Converts youtube links
     *
     * @license    GPL 2 (http://www.gnu.org/licenses/gpl.html)
-    * @author     Marchenko Alexandr &lt;marchenko.alexandr@gmail.com&gt;
+    * @author     Marchenko Alexandr &lt;author@example.com&gt;
     */
 
 // must be run within Dokuwiki
@@ -37,7 +38,7 @@ class syntax_plugin_my extends DokuWiki_Syntax_Plugin {
     function getInfo(){
         return array(
             'author' =&gt; 'Marchenko Alexandr',
-            'email'  =&gt; 'marchenko.alexandr@gmail.com',
+            'email'  =&gt; 'author@example.com',
             'date'   =&gt; '2010-04-16',
             'name'   =&gt; 'YouTubeLink Plugin',
             'desc'   =&gt; 'Converts youtube links',
@@ -66,35 +67,27 @@ class syntax_plugin_my extends DokuWiki_Syntax_Plugin {
         return 285;
     }
 
-    /**
-        * Connect pattern to lexer
-        */
     function connectTo($mode) {
-        $this-&gt;Lexer-&gt;addSpecialPattern('\[\[http:\/\/www\.youtube\.com\/watch\?v=[^\]]+\]\]',$mode,'plugin_my');
+        $this-&gt;Lexer-&gt;addSpecialPattern(
+            '\[\[https?://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}\]\]',
+            $mode, 'plugin_my'
+        );
     }
 
-    /**
-        * Handle the match
-        */
     function handle($match, $state, $pos, &amp;$handler) {
-        return array($match, $state, $pos);
+        return substr($match, -13, 11);
     }
 
-    /**
-        * Create output
-        */
-    function render($format, &amp;$renderer, $data) {
-    if($format == 'xhtml') {
-        $v = $data[0];
-        $v = trim(str_replace('http://www.youtube.com/watch?v=','',$v),'[]');
-            $v = '&lt;object width=&quot;560&quot; height=&quot;340&quot;&gt;&lt;param name=&quot;movie&quot; value=&quot;http://www.youtube.com/v/'.$v.'&amp;hl=ru_RU&amp;fs=1&amp;&quot;&gt;&lt;/param&gt;&lt;param name=&quot;allowFullScreen&quot; value=&quot;true&quot;&gt;&lt;/param&gt;&lt;param name=&quot;allowscriptaccess&quot; value=&quot;always&quot;&gt;&lt;/param&gt;&lt;embed src=&quot;http://www.youtube.com/v/'.$v.'&amp;hl=ru_RU&amp;fs=1&amp;&quot; type=&quot;application/x-shockwave-flash&quot; allowscriptaccess=&quot;always&quot; allowfullscreen=&quot;true&quot; width=&quot;560&quot; height=&quot;340&quot;&gt;&lt;/embed&gt;&lt;/object&gt;';
-        $renderer-&gt;doc .= date('r').'&lt;br /&gt;'.$v;
-            return true;
-        }
-        return false;
+    function render($format, &amp;$renderer, $id) {
+        if ($format !== 'xhtml') return false;
+        if (!preg_match('/^[A-Za-z0-9_-]{11}$/D', $id)) return false;
+        $renderer-&gt;doc .= '&lt;a href=&quot;https://www.youtube.com/watch?v='
+            . $id . '&quot;&gt;Watch on YouTube&lt;/a&gt;';
+        return true;
     }
 }
 </code></pre>
+<p>The ID extraction depends on the closing <code>]]</code> and the exact eleven-character match. Short links, timestamps and extra parameters fall outside this syntax.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

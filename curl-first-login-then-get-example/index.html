@@ -3,44 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Curl first login then get example · Notes</title>
+  <title>Keeping a PHP cURL session between a login POST and a GET · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/curl-first-login-then-get-example/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="curl-first-login-then-get-example">Curl first login then get example</h1>
-<p>Curl login</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="keeping-a-php-curl-session-between-a-login-post-and-a-get">Keeping a PHP cURL session between a login POST and a GET</h1>
+<p>Reuse the handle and enable its cookie engine before the first request. The original example set <code>CURLOPT_POSTFIELDS</code>, then changed only the URL. That can send the original login fields to the second URL. Switch back to GET explicitly.</p>
+<p>This example assumes a test service that accepts form credentials, returns a session cookie and exposes a protected notes page on the same host.</p>
 <pre><code class="language-php">&lt;?php
-header(&quot;Content-Type: text/html; charset=windows-1251&quot;);
+$ch = curl_init('https://example.com/login');
+curl_setopt_array($ch, [
+    CURLOPT_COOKIEFILE =&gt; '',
+    CURLOPT_RETURNTRANSFER =&gt; true,
+    CURLOPT_TIMEOUT =&gt; 30,
+    CURLOPT_POSTFIELDS =&gt; http_build_query([
+        'login' =&gt; $login,
+        'pass' =&gt; $password,
+    ]),
+]);
+if (curl_exec($ch) === false || curl_getinfo($ch, CURLINFO_HTTP_CODE) &gt;= 400) {
+    throw new RuntimeException('Login request failed');
+}
 
-$cookie=&quot;cookie.txt&quot;;
-
-$postdata = &quot;login=LOGIN&amp;pass=PASSWORD&quot;;
-$ch = curl_init();
-curl_setopt ($ch, CURLOPT_URL, &quot;http://example.com&quot;);
-
-curl_setopt ($ch, CURLOPT_SSL_VERIFYPEER, FALSE);
-curl_setopt ($ch, CURLOPT_USERAGENT, &quot;Mozilla/5.0 (Windows; U; Windows NT 5.1; en-US; rv:1.8.1.6) Gecko/20070725 Firefox/2.0.0.6&quot;);
-curl_setopt ($ch, CURLOPT_TIMEOUT, 60);
-curl_setopt ($ch, CURLOPT_FOLLOWLOCATION, 1);
-curl_setopt ($ch, CURLOPT_RETURNTRANSFER, 0);
-curl_setopt ($ch, CURLOPT_COOKIEJAR, $cookie);
-curl_setopt ($ch, CURLOPT_REFERER, &quot;http://www.marketing.vc/view_markets.php?num=15825&quot;);
-
-curl_setopt ($ch, CURLOPT_POSTFIELDS, $postdata);
-curl_setopt ($ch, CURLOPT_POST, 1);
-$result = curl_exec ($ch);
-
-curl_setopt($ch, CURLOPT_URL, 'http://www.marketing.vc/view_notes.php?num=88193');
-
-// EXECUTE 2nd REQUEST (FILE DOWNLOAD)
-$content = curl_exec ($ch);
-
+curl_setopt($ch, CURLOPT_HTTPGET, true);
+curl_setopt($ch, CURLOPT_URL, 'https://example.com/notes');
+$content = curl_exec($ch);
+if ($content === false || curl_getinfo($ch, CURLINFO_HTTP_CODE) !== 200) {
+    throw new RuntimeException('Could not fetch notes');
+}
 curl_close($ch);
-echo $content;
 </code></pre>
+<p>The empty cookie filename enables in-memory cookies. No shared cookie file is required. Keep TLS verification enabled. Check the application's success marker too, since a failed login can return a 200 response containing the login form.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

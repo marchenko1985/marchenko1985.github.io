@@ -3,15 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Regex for div and it content · Notes</title>
+  <title>Replacing a div with one nested div in C#, PHP and JavaScript · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/regex-for-div-and-it-content/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="regex-for-div-and-it-content">Regex for div and it content</h1>
-<p><img src="image03.png" alt="screenshot" /></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="replacing-a-div-with-one-nested-div-in-c-php-and-javascript">Replacing a div with one nested div in C#, PHP and JavaScript</h1>
+<p>This was a test of three regex engines on the same small fixture. Replace the middle <code>div.s</code>, including its nested “world” div, while leaving both siblings untouched. A lazy match through the first closing tag leaves the outer closing tag behind.</p>
+<p>The expressions below recognize one nested level for this exact layout. They are fragile with deeper nesting, quoted attributes and class lists. For a real browser document, use <code>document.querySelector('div.s')?.replaceWith('XXXX')</code>. That also avoids rebuilding the entire body and losing event listeners.</p>
+<p><img src="image03.png" alt="Original nested div replacement result" /></p>
 <h2 id="c">C#</h2>
 <pre><code class="language-csharp">string html = @&quot;&lt;div class=&quot;&quot;ddd&quot;&quot;&gt;ddd&lt;/div&gt;
 

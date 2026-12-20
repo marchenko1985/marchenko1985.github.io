@@ -1,12 +1,8 @@
-# Drupal theming
+# Rendering different block regions for Drupal 6 pages and stories
 
-[Guides and videos on Drupal 6 theming](http://drupal.org/node/587366)
+I wanted blocks above a page node to be independent of the ones above a story. In Drupal 6, declaring regions in the theme's `.info` file makes them available for block assignment. A node template still needs the rendered region passed to it.
 
-As example, we have 2 content types: _page_ and _story_
-
-Create new theme and define regions in its info file:
-
-```
+```ini
 regions[left] = Left sidebar
 regions[right] = Right sidebar
 regions[content] = Content
@@ -22,26 +18,23 @@ regions[storybottom] = Story bottom
 regions[storyleft] = Story left
 ```
 
-Then in `template.php` add
+In `template.php` replace `THEMENAME` with the theme's machine name. Pass both node types the same template variable and select the region in one place.
 
 ```php
 function THEMENAME_preprocess_node(&$variables) {
-    if($variables['type'] == 'page') {
-        $variables['pagetop'] = theme('blocks', 'pagetop');
+    $type = $variables['node']->type;
+    if ($type == 'page' || $type == 'story') {
+        $variables['top_blocks'] = theme('blocks', $type . 'top');
     }
 }
 ```
 
-Then create files `node-page.tpl.php` and `node-story.tpl.php` and insert in them somethins like this:
+In both `node-page.tpl.php` and `node-story.tpl.php`, omit the wrapper when the region is empty.
 
 ```php
-<?php if ($pagetop): ?>
-<div style="background:#999;padding:1em;">
-    <?php print $pagetop ?>
-</div>
+<?php if (!empty($top_blocks)): ?>
+  <div class="top-blocks"><?php print $top_blocks; ?></div>
 <?php endif; ?>
 ```
 
-[Imagecache: dynamic image manipulation](http://drupal.org/node/163561)
-
-[Theming CCK fields within a content type](http://drupal.org/node/807330)
+Clear the theme registry after changing templates and assign a different block to each top region. On a listing this code runs for each node, so check teaser output too. These hooks and template names are specific to [Drupal 6 theming](https://www.drupal.org/node/587366).

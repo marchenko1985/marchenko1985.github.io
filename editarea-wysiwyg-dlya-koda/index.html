@@ -3,22 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Editarea – wysiwyg для кода · Notes</title>
+  <title>Adding syntax highlighting to a CMS textarea with EditArea · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/editarea-wysiwyg-dlya-koda/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="editarea-wysiwyg">Editarea – wysiwyg для кода</h1>
-<p>В таких CMS, как ModX, редактирование внутренностей создаваемого сайта редактируется прямо в вебе из админки сайта, что иногда весьма не удобно, особенно с их темой и мелким шрифтом.</p>
-<p>Случайно наткнулся на проект <a href="http://www.cdolivet.com/index.php?page=editArea">EditArea</a>, который в состоянии решить подобные проблемы.EditArea – эдакий TinyMCE, только для правки кода (HTML, CSS и т.п.).</p>
-<p><img src="editareascreenshot.png" alt="screenshot" /></p>
-<p>Как видно из скриншота (<a href="http://www.cdolivet.com/editarea/editarea/exemples/exemple_full.html">больше примеров</a> на сайте разработчиков), эта штуковина нормально воспринимает Tab’ы, делает подсветку синтаксиса, может менять размер шрифтов и тип редактируемого файла.</p>
-<p>Вобщем все чего душа может пожелать.</p>
-<p>Использование так же очень простое, для этого необходимо <a href="http://sourceforge.net/projects/editarea/files/">скачать</a> исходники редактора.</p>
-<p>Пример простенько страницы:</p>
-<pre><code class="language-php">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="adding-syntax-highlighting-to-a-cms-textarea-with-editarea">Adding syntax highlighting to a CMS textarea with EditArea</h1>
+<p>The MODX manager's small textarea made editing HTML and CSS difficult. EditArea 0.8.2 added syntax highlighting, tab handling, font selection and resizing while keeping the existing form field.</p>
+<p><img src="editareascreenshot.png" alt="EditArea toolbar and highlighted source" /></p>
+<p>The important connection is the matching <code>id</code>. The change callback copies the editor buffer back to the textarea that the CMS submits. This historical demo assumes the <a href="https://sourceforge.net/projects/editarea/files/">EditArea distribution</a> is unpacked beside a static HTML file.</p>
+<pre><code class="language-html">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
 &lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
 &lt;head&gt;
 &lt;meta http-equiv=&quot;Content-Type&quot; content=&quot;text/html; charset=utf-8&quot; /&gt;
@@ -27,12 +23,12 @@
         editAreaLoader.init({
             id:'example_1',
             change_callback:'onEditAreaChanged',
-            language:'ru',
+            language:'en',
             start_highlight:true,
             allow_resize:'y',
             allow_toggle:true,
             word_wrap:true,
-            syntax:'html',
+            syntax:'php',
             toolbar:'undo, redo, |, select_font, |, syntax_selection, |, change_smooth_selection, highlight, reset_highlight',
             syntax_selection_allow:'css,html,js,php,xml,sql'
         });
@@ -44,13 +40,12 @@
 &lt;/head&gt;
 &lt;body&gt;
 &lt;textarea id=&quot;example_1&quot; style=&quot;height: 150px; width: 100%;&quot; name=&quot;test_1&quot;&gt;
-&lt;?php
-    echo 'Hello world!';
-?&gt;
+&amp;lt;?php echo 'Hello world!'; ?&amp;gt;
 &lt;/textarea&gt;
 &lt;/body&gt;
 &lt;/html&gt;
 </code></pre>
+<p>Serve the page as HTML. Escaping the PHP delimiters keeps them in the editor as source. The <a href="/plagin-editarea-dlya-modx/">MODX plugin</a> applied the same technique to manager fields.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

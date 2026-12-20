@@ -3,51 +3,44 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Zend Auto Loader · Notes</title>
+  <title>Loading application classes and choosing a layout in Zend Framework 1 · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/zend-auto-loader/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="zend-auto-loader">Zend Auto Loader</h1>
-<p>Неободимо сделать так чтобы папка Zend была доступна из <code>include_path</code>.</p>
-<p>В примерах используют следующее:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="loading-application-classes-and-choosing-a-layout-in-zend-framework-1">Loading application classes and choosing a layout in Zend Framework 1</h1>
+<p>PHP must find <code>Zend/Loader/Autoloader.php</code> before Zend can register its own autoloader. Add the directory <strong>containing</strong> <code>Zend</code> to the include path. In my XAMPP setup that parent was already on the path as <code>C:\xampp\php\PEAR</code>.</p>
 <pre><code class="language-php">set_include_path(implode(PATH_SEPARATOR, array(
     realpath(APPLICATION_PATH . '/../library'),
     get_include_path(),
 )));
-</code></pre>
-<p>Если используется <strong>xampp</strong> это дело можно пропустить, так как Zend лежит в <code>C:\xampp\php\PEAR</code> который виден для php.</p>
-<p>TODO: ссылка на доку по обновлению PEAR</p>
-<p>Использование автозагрузчика сводиться к следующему:</p>
-<pre><code class="language-php">require_once 'Zend/Loader/Autoloader.php';
+
+require_once 'Zend/Loader/Autoloader.php';
 $autoloader = Zend_Loader_Autoloader::getInstance();
 $autoloader-&gt;registerNamespace('Application_');
 </code></pre>
-<p>После этого можно загружать любые классы Zend’а, плюс свои классы из пространства имен Application</p>
-<p>Подробнее:</p>
-<p><a href="http://framework.zend.com/manual/ru/zend.loader.autoloader.html">Zend loader autoloader</a></p>
-<p><strong>Application.ini</strong></p>
-<pre><code class="language-ini">;resources.frontController.controllerDirectory = APPLICATION_PATH &quot;/controllers&quot;
-resources.moduleController.controllerDirectory = APPLICATION_PATH &quot;/modules&quot;
+<p>The prefix <code>Application_</code> lets the loader map <code>Application_Model_Actor</code> to <code>Application/Model/Actor.php</code> under a configured library root. This is Zend Framework 1's underscore convention.</p>
+<h2 id="selecting-the-layout-by-module">Selecting the layout by module</h2>
+<p>For separate <code>admin</code> and <code>default</code> modules, put their controllers and views under <code>application/modules/admin</code> and <code>application/modules/default</code>. Register the plugin prefix and layout directory in <code>application.ini</code>.</p>
+<pre><code class="language-ini">resources.frontController.moduleDirectory = APPLICATION_PATH &quot;/modules&quot;
 autoloaderNamespaces.zc = &quot;ZC_&quot;
-resources.frontController.plugins.AssetGrabber = &quot;ZC_Controller_Plugin_AssetsGrabber&quot;
-
-;move controllers and views folders to /modules/default/ folder, also we can create, for example admin direcotry, with its own controllers and views
-
-resources.layout.layoutpath = APPLICATION_PATH &quot;/layouts&quot;
-resources.layout.layout = default
-
+resources.layout.layoutPath = APPLICATION_PATH &quot;/layouts&quot;
+resources.layout.layout = &quot;default&quot;
 resources.frontController.plugins.LayoutPicker = &quot;ZC_Controller_Plugin_LayoutPicker&quot;
 </code></pre>
-<p>need <code>/layouts/admin.phtml</code> and <code>layouts/default.phtml</code></p>
-<pre><code class="language-php">ZF_Controller_Plugin_LayoutPicker extends Zend_Controller_Plugin_Abstract {
-    public function preDispatch(Zend_Controller_Request_Abstract $request) {
-        Zend_Layout::getMvcInstance()-&gt;setLayout($request-&gt;getModuleName());
+<p>Save the class in <code>library/ZC/Controller/Plugin/LayoutPicker.php</code>. The original example registered <code>ZC_</code> but declared <code>ZF_</code>, which prevented the loader from finding the class.</p>
+<pre><code class="language-php">class ZC_Controller_Plugin_LayoutPicker extends Zend_Controller_Plugin_Abstract
+{
+    public function preDispatch(Zend_Controller_Request_Abstract $request)
+    {
+        $layout = $request-&gt;getModuleName() === 'admin' ? 'admin' : 'default';
+        Zend_Layout::getMvcInstance()-&gt;setLayout($layout);
     }
 }
 </code></pre>
+<p>This selects either <code>application/layouts/admin.phtml</code> or <code>application/layouts/default.phtml</code>. Unknown modules use the default layout.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

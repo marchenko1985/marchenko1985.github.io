@@ -3,19 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>php zend gdata analytics · Notes</title>
+  <title>Reading browser versions and page views from the Zend GData feed · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/php-zend-gdata-analytics/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="php-zend-gdata-analytics">php zend gdata analytics</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="reading-browser-versions-and-page-views-from-the-zend-gdata-feed">Reading browser versions and page views from the Zend GData feed</h1>
+<p>The legacy Google Analytics query grouped page views by browser and version, filtered to four browser families and sorted by descending page views. Both dates were inclusive, so the sample includes November 1 as well as October 2010.</p>
+<p>This code documents the old feed format. ClientLogin and this Google Analytics endpoint have been retired. The indices in <code>extensionElements</code> depend on requesting the two dimensions before the metric.</p>
 <pre><code class="language-php">&lt;?php
 
 $email = &quot;LOGIN@gmail.com&quot;;
 $pass = &quot;PASSWORD&quot;;
-$siteId = &quot;ga:2266524&quot;;
+$siteId = &quot;ga:PROFILE_ID&quot;;
 
 require_once(&quot;Zend/Loader.php&quot;);
 Zend_Loader::loadClass('Zend_Gdata');
@@ -51,11 +53,10 @@ try {
     var_dump($data);
 }
 catch (Zend_Exception $e) {
-    echo &quot;&lt;h3&gt;Caught exception:&lt;/h3&gt;&quot; . get_class($e) . &quot;&lt;br /&gt;&quot;;
-    echo &quot;&lt;h3&gt;Message:&lt;/h3&gt;&quot; . $e-&gt;getMessage() . &quot;&lt;br /&gt;&quot;;
+    throw new RuntimeException('Analytics request failed', 0, $e);
 }
 </code></pre>
-<p>В примере выдирается инфа по использованию браузеров, для работы необходима либа Zend Gdata</p>
+<p>The example processes only the first page. See <a href="/zend-gdata-analytics-get-next-results-set/">following the next feed link</a> for larger reports.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,18 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal theming · Notes</title>
+  <title>Rendering different block regions for Drupal 6 pages and stories · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-theming/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-theming">Drupal theming</h1>
-<p><a href="http://drupal.org/node/587366">Guides and videos on Drupal 6 theming</a></p>
-<p>As example, we have 2 content types: <em>page</em> and <em>story</em></p>
-<p>Create new theme and define regions in its info file:</p>
-<pre><code>regions[left] = Left sidebar
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="rendering-different-block-regions-for-drupal-6-pages-and-stories">Rendering different block regions for Drupal 6 pages and stories</h1>
+<p>I wanted blocks above a page node to be independent of the ones above a story. In Drupal 6, declaring regions in the theme's <code>.info</code> file makes them available for block assignment. A node template still needs the rendered region passed to it.</p>
+<pre><code class="language-ini">regions[left] = Left sidebar
 regions[right] = Right sidebar
 regions[content] = Content
 regions[header] = Header
@@ -28,22 +26,20 @@ regions[storytop] = Story top
 regions[storybottom] = Story bottom
 regions[storyleft] = Story left
 </code></pre>
-<p>Then in <code>template.php</code> add</p>
+<p>In <code>template.php</code> replace <code>THEMENAME</code> with the theme's machine name. Pass both node types the same template variable and select the region in one place.</p>
 <pre><code class="language-php">function THEMENAME_preprocess_node(&amp;$variables) {
-    if($variables['type'] == 'page') {
-        $variables['pagetop'] = theme('blocks', 'pagetop');
+    $type = $variables['node']-&gt;type;
+    if ($type == 'page' || $type == 'story') {
+        $variables['top_blocks'] = theme('blocks', $type . 'top');
     }
 }
 </code></pre>
-<p>Then create files <code>node-page.tpl.php</code> and <code>node-story.tpl.php</code> and insert in them somethins like this:</p>
-<pre><code class="language-php">&lt;?php if ($pagetop): ?&gt;
-&lt;div style=&quot;background:#999;padding:1em;&quot;&gt;
-    &lt;?php print $pagetop ?&gt;
-&lt;/div&gt;
+<p>In both <code>node-page.tpl.php</code> and <code>node-story.tpl.php</code>, omit the wrapper when the region is empty.</p>
+<pre><code class="language-php">&lt;?php if (!empty($top_blocks)): ?&gt;
+  &lt;div class=&quot;top-blocks&quot;&gt;&lt;?php print $top_blocks; ?&gt;&lt;/div&gt;
 &lt;?php endif; ?&gt;
 </code></pre>
-<p><a href="http://drupal.org/node/163561">Imagecache: dynamic image manipulation</a></p>
-<p><a href="http://drupal.org/node/807330">Theming CCK fields within a content type</a></p>
+<p>Clear the theme registry after changing templates and assign a different block to each top region. On a listing this code runs for each node, so check teaser output too. These hooks and template names are specific to <a href="https://www.drupal.org/node/587366">Drupal 6 theming</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

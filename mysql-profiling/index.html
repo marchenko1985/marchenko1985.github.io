@@ -3,38 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MySql profiling · Notes</title>
+  <title>Profiling a slow XAMPP page with Xdebug, Webgrind and MySQL · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mysql-profiling/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mysql-profiling">MySql profiling</h1>
-<p><a href="http://code.google.com/p/webgrind/wiki/Installation">http://code.google.com/p/webgrind/wiki/Installation</a></p>
-<p><a href="http://anantgarg.com/2009/03/10/php-xdebug-webgrind-installation/">http://anantgarg.com/2009/03/10/php-xdebug-webgrind-installation/</a></p>
-<ul>
-<li>Put webgrind into <code>C:\xampp\htdocs</code></li>
-<li>Create <code>C:\xampp\htdocs\webgrind\tmp</code> folder and allow full access to it for everyone</li>
-<li>Modify <code>C:\xampp\php\php.ini</code> file:</li>
-</ul>
-<pre><code class="language-ini">xdebug.profiler_output_dir = &quot;C:\xampp\htdocs\webgrind\tmp&quot;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="profiling-a-slow-xampp-page-with-xdebug-webgrind-and-mysql">Profiling a slow XAMPP page with Xdebug, Webgrind and MySQL</h1>
+<p>For a slow PHP request I wanted two views. The PHP profile showed which call paths took time. MySQL logs showed the statements that actually reached the database. Many fast queries can add up even when the slow query log is empty.</p>
+<h2 id="php-call-graph">PHP call graph</h2>
+<p>The 2010 setup used Webgrind in <code>C:\xampp\htdocs\webgrind</code> and Xdebug 2. A safer variation keeps profiles outside the document root. Create <code>C:\xampp\profiles</code>, give the Apache account write access and point Webgrind at the same directory.</p>
+<pre><code class="language-ini">xdebug.profiler_output_dir = &quot;C:\xampp\profiles&quot;
 xdebug.profiler_output_name = &quot;cachegrind.out.%t.%p&quot;
 xdebug.profiler_enable = 1
 </code></pre>
-<ul>
-<li>Restart apache</li>
-<li>Open page that you want to profile, then open <code>http://localhost/webgrind</code></li>
-</ul>
-<h2 id="mysql">MySQL</h2>
-<p>For mysql logs change <code>C:\xampp\mysql\bin\my.ini</code></p>
-<pre><code class="language-ini">general_log = 1
+<p>After editing Apache's <code>php.ini</code>, restart Apache, request the page once, then open <code>http://localhost/webgrind</code>. Compare the time spent in a function itself with the time including its callees. Keep the viewer local. Xdebug 3 replaced these settings with <a href="https://xdebug.org/docs/profiler">profiling mode and output settings</a>.</p>
+<h2 id="sql-statements">SQL statements</h2>
+<p>In the local MySQL configuration at <code>C:\xampp\mysql\bin\my.ini</code>, the original switches were:</p>
+<pre><code class="language-ini">[mysqld]
+general_log = 1
 slow_query_log = 1
 </code></pre>
-<p>Logs will be written to</p>
-<pre><code>C:/xampp/mysql/data/mysql.log
-C:/xampp/mysql/data/mysql-slow.log
+<p>Restart MySQL after changing the file. My logs were under <code>C:\xampp\mysql\data</code>, but filenames depend on the server configuration. Check the actual destinations and slow-query threshold.</p>
+<pre><code class="language-sql">SHOW VARIABLES WHERE Variable_name IN
+  ('log_output', 'general_log_file', 'slow_query_log_file', 'long_query_time');
 </code></pre>
+<p>Reproduce the request with test data and restore the previous logging and profiling settings. General logging can capture sensitive values and fill the disk quickly.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

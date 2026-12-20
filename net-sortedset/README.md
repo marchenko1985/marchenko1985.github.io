@@ -1,62 +1,47 @@
-# .Net SortedSet
+# How SortedSet decides whether two C# objects are duplicates
 
-[Новая коллекция SortedSet в .Net 4.0](http://habrahabr.ru/blogs/net/102697/#habracut)
-
-http://www.codeproject.com/KB/cs/SortedSet_T__Collection.aspx
-
-## User type example
+In .NET 4, `SortedSet<T>` uses its ordering comparison to decide membership. If two different objects compare as zero, the second insertion returns `false`. This example treats the user ID as the identity.
 
 ```csharp
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 
-namespace SortedSetTest
+public class User : IComparable<User>
 {
-    public class User : IComparable<User>
+    public int Id { get; private set; }
+    public string Name { get; private set; }
+
+    public User(int id, string name)
     {
-        public int id { get; set; }
-        public string name { get; set; }
-
-        public User(int Id, string Name)
-        {
-            id = Id;
-            name = Name;
-        }
-
-        public int CompareTo(User other)
-        {
-            if (id < other.id) return -1;
-            if (id > other.id) return 1;
-            return 0;
-        }
+        Id = id;
+        Name = name;
     }
 
-    class Program
+    public int CompareTo(User other)
     {
-        static void Main(string[] args)
-        {
-            var u1 = new User(1, "user1");
-            var u2 = new User(2, "user2");
-            var u3 = new User(3, "user3");
-            var u4 = new User(4, "user4");
-            var u5 = new User(5, "user5");
-            var u6 = new User(6, "user6");
-
-            var elements1 = new SortedSet<User>() {u1,u2,u1,u3};
-
-            var elements2 = new SortedSet<User>() {u1,u3,u4,u1,u3};
-
-            var union = elements1.Union(elements2);
-
-            foreach (User u in union)
-            {
-                Console.WriteLine(string.Format("{0,-4} {1}", u.id, u.name));
-            }
-
-            Console.ReadKey();
-        }
+        return other == null ? 1 : Id.CompareTo(other.Id);
     }
 }
 ```
+
+Keep the ID stable while an object is in the set. Inside a console application's `Main` method:
+
+```csharp
+var users = new SortedSet<User> {
+    new User(2, "user2"), new User(1, "user1"), new User(3, "user3")
+};
+Console.WriteLine(users.Add(new User(1, "duplicate")));
+users.UnionWith(new[] { new User(3, "other"), new User(4, "user4") });
+foreach (var user in users)
+    Console.WriteLine("{0} {1}", user.Id, user.Name);
+```
+
+```text
+False
+1 user1
+2 user2
+3 user3
+4 user4
+```
+
+The old example used LINQ `Union` and reused the same object references in both sets. That hid the distinction. LINQ's default equality for this class is reference equality, whereas `UnionWith` mutates the set using its ID comparison.
