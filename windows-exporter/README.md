@@ -1,75 +1,11 @@
-# Kubernetes Windows node exporter
+# Correlate Windows exporter metrics with Kubernetes containers
 
-here is an example of working node exporter for windows server in kubernetes
+I ran [windows_exporter](https://github.com/prometheus-community/windows_exporter) as a DaemonSet on Windows nodes. The container metrics gave me a runtime ID. To recover the pod and namespace, first find the same ID in kube-state-metrics.
 
-`kube.yml`
-
-```yaml
-apiVersion: apps/v1
-kind: DaemonSet
-metadata:
-  labels:
-    app: windows-exporter
-  name: windows-exporter
-  # namespace: dev
-spec:
-  selector:
-    matchLabels:
-      app: windows-exporter
-  template:
-    metadata:
-      labels:
-        app: windows-exporter
-    spec:
-      nodeSelector:
-        kubernetes.io/os: windows
-      securityContext:
-        windowsOptions:
-          hostProcess: true
-          runAsUserName: "NT AUTHORITY\\system"
-      hostNetwork: true
-      containers:
-      - name: windows-exporter
-        image: ghcr.io/prometheus-community/windows-exporter:latest
-        imagePullPolicy: Always
-        args:
-          - --config.file=%CONTAINER_SANDBOX_MOUNT_POINT%/config.yml
-        ports:
-        - containerPort: 9182
-        volumeMounts:
-        - name:  windows-exporter
-          mountPath: /config.yml
-          subPath: config.yml
-      volumes:
-      - name: windows-exporter
-        configMap:
-          name: windows-exporter
----
-kind: ConfigMap
-apiVersion: v1
-metadata:
-  name: windows-exporter
-  namespace: dev
-  labels:
-    app: windows-exporter
-data:
-  config.yml: |
-    collectors:
-      enabled: 'cpu,cs,container,logical_disk,net,os,service,system'
-    collector:
-      service:
-        services-where: "Name='containerd' or Name='kubelet'"
-```
-
-note that metrics will have only containerd identifier, you can join them with container info metric
-
-```
+```promql
 kube_pod_container_info{container="my-app", container_id=~"containerd://.+"}
 ```
 
-## Links
+Normalize the `containerd://` prefix on both sides before joining. Inspect the actual exporter labels and check for duplicate IDs before using a PromQL many-to-one match.
 
-- https://github.com/prometheus-community/windows_exporter
-- https://github.com/prometheus-community/windows_exporter/blob/master/kubernetes/kubernetes.md
-- https://github.com/prometheus-community/windows_exporter/blob/master/README.md#using-a-configuration-file
-- https://github.com/prometheus-community/windows_exporter/blob/master/kubernetes/windows-exporter-daemonset.yaml
+The [historical manifest](kube.yml) uses host networking and a Windows HostProcess running as SYSTEM. This gives it privileged access to the node. Pin a reviewed image version, restrict access to port 9182 and check the collector names for your version. The DaemonSet and its mounted ConfigMap must share a namespace.

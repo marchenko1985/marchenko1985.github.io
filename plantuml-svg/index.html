@@ -3,38 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>plantuml render to svg · Notes</title>
+  <title>Render a PlantUML sequence diagram to SVG from stdin · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/plantuml-svg/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="plantuml-render-to-svg">plantuml render to svg</h1>
-<p>from what i can see <a href="https://github.com/baerrach/gatsby-remark-plantuml/blob/master/index.js">gatsby-remark-plantuml</a> underneath uses java to render uml diagrams</p>
-<p>in short it works in following way</p>
-<ol>
-<li>we gonna need jar</li>
-</ol>
-<pre><code class="language-bash">wget https://github.com/plantuml/plantuml/releases/download/v1.2022.12/plantuml-1.2022.12.jar
-</code></pre>
-<ol start="2">
-<li>some sample uml diagram <code>demo.puml</code></li>
-</ol>
-<pre><code>@startuml
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="render-a-plantuml-sequence-diagram-to-svg-from-stdin">Render a PlantUML sequence diagram to SVG from stdin</h1>
+<p>I traced the old Gatsby plugin down to the Java renderer. To reproduce the diagram independently, save this illustrative sequence as <code>demo.puml</code>.</p>
+<pre><code class="language-plantuml">@startuml
 kubelet -&gt; docker : GET /info
 kubelet &lt;- docker : cpu: 4, ram: 6
 kubelet -&gt; docker : POST /containers?name=nginx
 kubelet &lt;- docker : id: 234df23
 @enduml
 </code></pre>
-<ol start="3">
-<li>render</li>
-</ol>
+<pre><code class="language-bash">wget https://github.com/plantuml/plantuml/releases/download/v1.2022.12/plantuml-1.2022.12.jar
+</code></pre>
 <pre><code class="language-bash">cat demo.puml | java -jar plantuml-1.2022.12.jar -tsvg -pipe &gt; demo.svg
 </code></pre>
-<p>will result into:</p>
-<p><img src="demo.svg" alt="result" /></p>
+<p><code>-pipe</code> reads the diagram from stdin and emits the SVG on stdout. The commands retain the archive version. For new work use a supported PlantUML release. The arrows illustrate the old Docker analogy. Modern kubelets use the Container Runtime Interface.</p>
+<p><img src="demo.svg" alt="Illustrative info and container creation calls" /></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

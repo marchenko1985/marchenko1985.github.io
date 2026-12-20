@@ -3,14 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Split traffic between two services with ingress-nginx · Notes</title>
+  <title>Sample a weighted canary rollout with ingress-nginx · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ingress-ab-test/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="split-traffic-between-two-services-with-ingress-nginx">Split traffic between two services with ingress-nginx</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sample-a-weighted-canary-rollout-with-ingress-nginx">Sample a weighted canary rollout with ingress-nginx</h1>
+<p>For 100 independent requests at 50% weight, the expected count for B is 50 with a standard deviation of about five. Count successful responses first. A failed request or an unexpected response body disappears from the filter below.</p>
 <p>In this experiment, two Ingress resources matched the same host and path. The second one marked service B as the canary. A weight of 50 tells the controller to send roughly half the requests to B. A single user could see either version on successive requests.</p>
 <pre><code class="language-text">                  ┌─ ~50% → ingress A → service A → pod A
 request to / ─────┤

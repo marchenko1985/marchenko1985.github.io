@@ -3,116 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Grafana Loki API · Notes</title>
+  <title>Read every log entry in a Loki range query · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/grafana-loki-api/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="grafana-loki-api">Grafana Loki API</h1>
-<p>In my case I wanted to periodically check logs and notify teammates about problems before user does</p>
-<p>Here are few samples</p>
-<pre><code class="language-bash">kubectl port-forward loki-0 3100:3100
-
-curl -vv -G -s  &quot;http://localhost:3100/loki/api/v1/query&quot; \
-  --data-urlencode \
-  'query={app=&quot;dracula&quot;} |= `Error trying to resolve field`' | jq
-</code></pre>
-<p>which will return something like</p>
-<pre><code class="language-json">{
-  &quot;status&quot;: &quot;success&quot;,
-  &quot;data&quot;: {
-    &quot;resultType&quot;: &quot;streams&quot;,
-    &quot;result&quot;: [
-      {
-        &quot;stream&quot;: {
-          &quot;container&quot;: &quot;contoso&quot;,
-          &quot;filename&quot;: &quot;/var/log/pods/production_contoso-xxxxxxxx/contoso/0.log&quot;,
-          &quot;job&quot;: &quot;production/contoso&quot;,
-          &quot;namespace&quot;: &quot;production&quot;,
-          &quot;node_name&quot;: &quot;node001&quot;,
-          &quot;pod&quot;: &quot;contoso-xxxxxxx-yyyyyy&quot;,
-          &quot;stream&quot;: &quot;stdout&quot;,
-          &quot;app&quot;: &quot;contoso&quot;
-        },
-        &quot;values&quot;: [
-          [
-            &quot;1667069275158472827&quot;,
-            &quot;{\&quot;level\&quot;:\&quot;warn\&quot;,\&quot;operation\&quot;:\&quot;query\&quot;,\&quot;name\&quot;:\&quot;sayHi\&quot;}&quot;
-          ]
-        ]
-      }
-    ]
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="read-every-log-entry-in-a-loki-range-query">Read every log entry in a Loki range query</h1>
+<p>I wanted to detect failed notebook jobs before the first support ticket. The original poller looked back five minutes but parsed only <code>values[0]</code> in each stream. A busy stream could contain many failures.</p>
+<pre><code class="language-javascript">const end = Date.now()
+const url = new URL('/loki/api/v1/query_range', 'http://localhost:3100')
+url.searchParams.set('query', '{app=&quot;dracula&quot;} | json | __error__=&quot;&quot; | isEmployer=&quot;1&quot;')
+url.searchParams.set('start', new Date(end - 300000).toISOString())
+url.searchParams.set('end', new Date(end).toISOString())
+const response = await fetch(url)
+if (!response.ok) throw Error(String(response.status))
+const { data } = await response.json()
+for (const stream of data.result) {
+  for (const [timestamp, line] of stream.values) {
+    const event = JSON.parse(line)
+    if (event.email &amp;&amp; event.notebook &amp;&amp; event.error &amp;&amp; event.name)
+      console.log(timestamp, 'notebook operation failed')
   }
 }
 </code></pre>
-<p>with that in place we can wirte some kind of demo:</p>
-<p><code>demo.js</code></p>
-<pre><code class="language-javascript">const http = require('http')
-const https = require('https')
-
-const url = new URL('/loki/api/v1/query_range', 'http://localhost:3100')
-url.searchParams.set('query', &quot;{app=\&quot;dracula\&quot;} |= `\&quot;isEmployer\&quot;:\&quot;1\&quot;` | json | __error__ != `JSONParserErr`&quot;)
-// url.searchParams.set('query', &quot;{app=\&quot;dracula\&quot;} | json | __error__ != `JSONParserErr`&quot;)
-// url.searchParams.set('start', '2022-10-03T09:00:00.0Z') // Math.round(new Date(2022, 10, 3, 9, 0, 0) / 1000))
-// url.searchParams.set('end', '2022-10-03T10:00:00.0Z') // , Math.round(new Date(2022, 10, 3, 11, 0, 0) / 1000))
-
-url.searchParams.set('start', new Date(Date.now() - 5 * 60 * 1000).toISOString()) // Math.round(new Date(2022, 10, 3, 9, 0, 0) / 1000))
-url.searchParams.set('end', new Date().toISOString()) // , Math.round(new Date(2022, 10, 3, 11, 0, 0) / 1000))
-
-
-// 1664756200
-
-let counter = 0
-http.get(url.toString(), res =&gt; {
-    let body = ''
-    res.on('data', chunk =&gt; body += chunk)
-    res.on('end', () =&gt; {
-        const { data: { result } } = JSON.parse(body)
-        const events = result.map(r =&gt; JSON.parse(r.values[0][1]))
-        const items = events
-        .map(e =&gt; ({
-            email: e?.token?.email,
-            notebook: e?.token?.notebookId,
-            error: e?.error,
-            name: e?.name,
-        }))
-        .filter(e =&gt; !!e.email &amp;&amp; !!e.notebook &amp;&amp; !!e.error &amp;&amp; !!e.name)
-        // console.log(items)
-        for(const item of items) {
-            // console.log(item)
-            // counter++
-            // if (counter &lt; 2) {
-            //     continue
-            // }
-
-            const text = `User ${item.email} (${item.notebook}) had troubles while executing '${item.name}' because of '${item.error}' (details are in monitoring) and there is a chance he will complain to CC`
-
-            // https.request('https://slack.com/api/chat.postMessage', {
-            //     method: 'POST',
-            //     headers: {
-            //         'Content-Type': 'application/json',
-            //         'Authorization': 'Bearer xoxb-xxxxxxx'
-            //     }
-            // }).end(JSON.stringify({
-            //     channel: '@mac',
-            //     text
-            // }))
-            console.log(text)
-            // if (counter++&gt;5) {
-            //     break
-            // }
-            break
-        }
-        // console.log(response.status, rest)
-        // console.log(status, result.map(r =&gt; Object.keys(r)))
-        // console.log(result.map(r =&gt; JSON.parse(r.values[0][1])).filter(r =&gt; !!r.token))
-    })
-})
-
-console.log(url.toString())
-</code></pre>
+<p>Run as a Node.js module with fetch support. Loki returns nanosecond timestamp strings. Preserve them as strings. Account for the result limit by narrowing time windows and deduplicate overlaps before alerting. Keep user addresses, query text and raw errors out of shared messages.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -1,13 +1,14 @@
-# docker hub api list image tags
+# List all public Docker Hub image tags across pages
 
-get image tags from docker hub can be done like so:
+The first page of `grafana/grafana` tags stopped at 100 entries. Follow `next` until it is null. Public repositories can be queried without putting a Docker password in the script.
 
 ```bash
-username=mac2000
-password=*******
-token=$(curl -s -X POST -H 'Content-Type: application/json' https://hub.docker.com/v2/users/login -d '{"username": "'${username}'", "password": "'${password}'"}' | jq -r .token)
-
-curl -s -H "Authorization: JWT $token" "https://hub.docker.com/v2/repositories/grafana/grafana/tags?page_size=100" | jq -r '.results|.[]|.name'
-
-# https://hub.docker.com/v2/repositories/library/nginx
+url='https://hub.docker.com/v2/namespaces/grafana/repositories/grafana/tags?page_size=100'
+while [ -n "$url" ]; do
+  page=$(curl -fsS "$url") || exit 1
+  printf '%s\n' "$page" | jq -r '.results[].name' || exit 1
+  url=$(printf '%s\n' "$page" | jq -r '.next // empty') || exit 1
+done
 ```
+
+For the official nginx image use namespace `library` and repository `nginx`. Tags can move. Record a digest if the goal is to reproduce a build.

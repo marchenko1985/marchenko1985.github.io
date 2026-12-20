@@ -1,90 +1,45 @@
-# Producing and consuming chunked ndjson
+# Stream search results as newline-delimited JSON
 
-Imagine you have some kind of long running endpoint and instead of waiting for it to finish and return all data you my do it on the go
+Searching every repository in an organization took long enough that I wanted to display each hit immediately. With NDJSON, the record boundary is the newline. A network read can contain several records or just part of one multibyte character.
 
-In my case it was custom app to search accross all github repositories in org, and as you can imagine such search may take some time, but whenever we find next item we may return it immediately so client may refresh itself
+Here is the Express route assuming `search` is an async iterable. Node handles HTTP framing. For a high-volume stream, also respect backpressure when `write` returns false and cancel work on disconnect.
 
-Here is an example of backend part:
-
-```js
-app.get('/search', async (req, res) => {
-  const log = payload => {
-    const message = JSON.stringify(payload)
-    console.log(message)
-    res.write(`${message}\n`)
+```javascript
+app.get('/search', async (req, res, next) => {
+  res.type('application/x-ndjson')
+  try {
+    for await (const hit of search(req.query.term)) {
+      res.write(JSON.stringify(hit) + '\n')
+    }
+    res.end()
+  } catch (error) {
+    next(error)
   }
-
-  // res.setHeader('Content-Type', 'application/x-ndjson')
-  res.setHeader('Content-Type', 'text/event-stream') // chrome likes that more
-  res.setHeader('Transfer-Encoding', 'chunked') // tell client that we are going to return chunked response
-
-  const timer = Date.now()
-  const term = req.query.term
-
-  log({ message: `search for '${term}' started` })
-
-  someLongRunningSearchThatYieldsResults(term, result => {
-    log({ message: `result found`, result })
-  })
-
-  log({ message: `search for '${term}' ended`, took: Date.now() - timer })
-
-  return res.end() // because response is chunked we need to close it manually
 })
 ```
 
-If you try to call this method (no matter how, via browser or curl) you will see hor results appearing on the go, it will be something like:
+In the browser, decode UTF-8 incrementally and keep the incomplete suffix until the next read.
 
-```
-{"message":"search for 'hello' started"}
-{"message":"result found","result":{}}
-{"message":"result found","result":{}}
-{"message":"result found","result":{}}
-{"message":"search for 'hello' ended","took":15000}
-```
-
-To consume such response on a cliend side we gonna neede following function
-
-```js
-async function ndjson(response, cb) {
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder()
-  let result = await reader.read()
-  let buffer = ''
-  while (!result.done) {
-    buffer += decoder.decode(result.value)
-
-    let idx = buffer.indexOf("\n")
-    while(idx !== -1) {
-      const text = buffer.substring(0, idx)
-      try {
-        const message = JSON.parse(text)
-        // console.log(message)
-        cb(message)
-      } catch(error) {
-        console.warn(text)
-      }
-      buffer = buffer.substring(idx + 1)
-      idx = buffer.indexOf("\n")
+```javascript
+async function consume(response, show) {
+  if (!response.ok || !response.body) throw Error(String(response.status))
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let pending = ''
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      const lines = (pending + value).split('\n')
+      pending = lines.pop()
+      for (const line of lines) if (line.trim()) show(JSON.parse(line))
     }
-
-    result = await reader.read()
+    if (pending.trim()) show(JSON.parse(pending))
+  } finally {
+    await reader.cancel()
   }
 }
 ```
 
-and we can use it like so:
+Check with `curl -N` at the service and again through the proxy to spot buffering. The old demo used `text/event-stream` to influence Chrome buffering. Actual server-sent events require their own framing.
 
-```js
-const url = new URL('/search', window.origin)
-url.searchParams.set('term', event.target.elements.term.value)
-
-const response = await fetch(url)
-await ndjson(response, message => {
-  console.log(message)
-})
-```
-
-with that in place we may consume chunked response, and because it is new line delimited json we are transfering machine readable data
-
-![demo](demo.gif)
+![Search results arriving while the query is still running](demo.gif)

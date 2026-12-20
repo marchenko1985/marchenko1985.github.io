@@ -1,4 +1,6 @@
-# Split traffic between two services with ingress-nginx
+# Sample a weighted canary rollout with ingress-nginx
+
+For 100 independent requests at 50% weight, the expected count for B is 50 with a standard deviation of about five. Count successful responses first. A failed request or an unexpected response body disappears from the filter below.
 
 In this experiment, two Ingress resources matched the same host and path. The second one marked service B as the canary. A weight of 50 tells the controller to send roughly half the requests to B. A single user could see either version on successive requests.
 

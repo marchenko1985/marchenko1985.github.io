@@ -1,76 +1,26 @@
-# kubectl cheatsheet
+# Check kubectl context and change a deployment
 
-https://kubernetes.io/docs/reference/kubectl/cheatsheet/
-
-## clusters and namespaces
-
-list clusters
+Start by checking the context, namespace and container names. `use-context` and `set-context` persist across commands.
 
 ```bash
-kubectl config get-contexts -o=name
-```
-
-show current cluster
-
-```bash
+kubectl config get-contexts -o name
 kubectl config current-context
-```
-
-switch cluster
-
-```bash
 kubectl config use-context my-cluster-name
-```
-
-change default namespace
-
-```bash
 kubectl config set-context --current --namespace=dev
+kubectl get deployment acme -o yaml
 ```
 
-## deployments
-
-restart deployment
+These are independent examples. Each pod template change can start a rollout. Preview edits with `--dry-run=server -o yaml` where supported.
 
 ```bash
-kubectl rollout restart deployment acme
-```
-
-rollback deployment
-
-```bash
-kubectl rollout undo deployment acme
-```
-
-update image
-
-```bash
-# kubectl set image deployment/[DEPLOYMENT_NAME] [CONTAINER_NAME]=[IMAGE]:[TAG]
-kubectl set image deployment/acme acme=gcr.io/majestic-123/foo:2.0.3-master
-```
-
-change env variable
-
-```bash
+kubectl set image deployment/acme acme=registry.example.org/foo:2.0.3
 kubectl set env deployment/acme MY_VAR=foo
+kubectl set resources deployment/acme -c acme --limits=memory=100Mi
+kubectl scale deployment/acme --replicas=2
+kubectl rollout restart deployment/acme
+kubectl rollout status deployment/acme
+kubectl rollout history deployment/acme
+kubectl rollout undo deployment/acme
 ```
 
-change resources
-
-```bash
-kubectl set resources deployment -l app=acme --limits memory=100Mi
-```
-
-manual scale
-
-```bash
-kubectl scale deployment foo --replicas=2
-```
-
-## other
-
-run ubuntu
-
-```bash
-kubectl run my-shell --rm -it --image ubuntu -- bash
-```
+Rollback restores an earlier pod template. It does not undo manual scaling. For a temporary shell in the current namespace run `kubectl run my-shell --rm -it --restart=Never --image=ubuntu -- bash`. [kubectl reference](https://kubernetes.io/docs/reference/kubectl/quick-reference/)

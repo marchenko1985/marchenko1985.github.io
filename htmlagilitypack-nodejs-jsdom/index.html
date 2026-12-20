@@ -3,18 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HTML Agility Pack nodejs alternative jsdom · Notes</title>
+  <title>Edit an HTML file in Node.js with jsdom · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/htmlagilitypack-nodejs-jsdom/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="html-agility-pack-nodejs-alternative-jsdom">HTML Agility Pack nodejs alternative jsdom</h1>
-<p>In the world of powershell and dotnet there is <a href="https://html-agility-pack.net/">HtmlAgilityPack</a> library which allows to perform all possible tricks around HTML</p>
-<p>The same is true for nodejs world, there is <a href="https://github.com/jsdom/jsdom">jsdom</a></p>
-<p>Here is a short example of how it looks like:</p>
-<pre><code class="language-js">const { JSDOM } = require(&quot;jsdom&quot;)
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="edit-an-html-file-in-node.js-with-jsdom">Edit an HTML file in Node.js with jsdom</h1>
+<p>I wanted a Node.js equivalent of HTML Agility Pack for changing a saved page. Install <code>jsdom</code> and run the CommonJS script beside <code>index.html</code>.</p>
+<pre><code class="language-javascript">const { JSDOM } = require(&quot;jsdom&quot;)
 const {readFileSync} = require('fs')
 
 const dom = new JSDOM(readFileSync('index.html', 'utf-8'))
@@ -26,11 +24,12 @@ for(const s of Array.from(document.querySelectorAll('script'))) {
 
 const x = document.createElement('SCRIPT')
 x.setAttribute('foo', 'bar')
-x.innerHTML = &quot;console.log('hello')&quot;
+x.textContent = &quot;console.log('hello')&quot;
 document.body.appendChild(x)
 
 console.log(dom.serialize())
 </code></pre>
+<p>An inline script has no <code>src</code>, so the first loop can print <code>null</code>. The new script is serialized into the HTML. jsdom leaves scripts disabled by default, but opening the output in a browser can execute them. Send diagnostics to stderr if redirecting the HTML to a file.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

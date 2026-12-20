@@ -3,52 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>kubectl cheatsheet · Notes</title>
+  <title>Check kubectl context and change a deployment · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/kubectl-cheatsheet/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="kubectl-cheatsheet">kubectl cheatsheet</h1>
-<p><a href="https://kubernetes.io/docs/reference/kubectl/cheatsheet/">https://kubernetes.io/docs/reference/kubectl/cheatsheet/</a></p>
-<h2 id="clusters-and-namespaces">clusters and namespaces</h2>
-<p>list clusters</p>
-<pre><code class="language-bash">kubectl config get-contexts -o=name
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="check-kubectl-context-and-change-a-deployment">Check kubectl context and change a deployment</h1>
+<p>Start by checking the context, namespace and container names. <code>use-context</code> and <code>set-context</code> persist across commands.</p>
+<pre><code class="language-bash">kubectl config get-contexts -o name
+kubectl config current-context
+kubectl config use-context my-cluster-name
+kubectl config set-context --current --namespace=dev
+kubectl get deployment acme -o yaml
 </code></pre>
-<p>show current cluster</p>
-<pre><code class="language-bash">kubectl config current-context
+<p>These are independent examples. Each pod template change can start a rollout. Preview edits with <code>--dry-run=server -o yaml</code> where supported.</p>
+<pre><code class="language-bash">kubectl set image deployment/acme acme=registry.example.org/foo:2.0.3
+kubectl set env deployment/acme MY_VAR=foo
+kubectl set resources deployment/acme -c acme --limits=memory=100Mi
+kubectl scale deployment/acme --replicas=2
+kubectl rollout restart deployment/acme
+kubectl rollout status deployment/acme
+kubectl rollout history deployment/acme
+kubectl rollout undo deployment/acme
 </code></pre>
-<p>switch cluster</p>
-<pre><code class="language-bash">kubectl config use-context my-cluster-name
-</code></pre>
-<p>change default namespace</p>
-<pre><code class="language-bash">kubectl config set-context --current --namespace=dev
-</code></pre>
-<h2 id="deployments">deployments</h2>
-<p>restart deployment</p>
-<pre><code class="language-bash">kubectl rollout restart deployment acme
-</code></pre>
-<p>rollback deployment</p>
-<pre><code class="language-bash">kubectl rollout undo deployment acme
-</code></pre>
-<p>update image</p>
-<pre><code class="language-bash"># kubectl set image deployment/[DEPLOYMENT_NAME] [CONTAINER_NAME]=[IMAGE]:[TAG]
-kubectl set image deployment/acme acme=gcr.io/majestic-123/foo:2.0.3-master
-</code></pre>
-<p>change env variable</p>
-<pre><code class="language-bash">kubectl set env deployment/acme MY_VAR=foo
-</code></pre>
-<p>change resources</p>
-<pre><code class="language-bash">kubectl set resources deployment -l app=acme --limits memory=100Mi
-</code></pre>
-<p>manual scale</p>
-<pre><code class="language-bash">kubectl scale deployment foo --replicas=2
-</code></pre>
-<h2 id="other">other</h2>
-<p>run ubuntu</p>
-<pre><code class="language-bash">kubectl run my-shell --rm -it --image ubuntu -- bash
-</code></pre>
+<p>Rollback restores an earlier pod template. It does not undo manual scaling. For a temporary shell in the current namespace run <code>kubectl run my-shell --rm -it --restart=Never --image=ubuntu -- bash</code>. <a href="https://kubernetes.io/docs/reference/kubectl/quick-reference/">kubectl reference</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

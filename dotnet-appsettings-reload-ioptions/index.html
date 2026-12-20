@@ -3,90 +3,49 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dotnet appsettings reload · Notes</title>
+  <title>Which .NET options change when a JSON file reloads? · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dotnet-appsettings-reload-ioptions/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dotnet-appsettings-reload">dotnet appsettings reload</h1>
-<p>following demo shows how appsettings properties can be reloaded</p>
-<p>the important thing here is that settings them selves are not something critical</p>
-<p>the question is what to do with all singletones that may depend on them and even worthe those registered dynamicaly</p>
-<p><code>Program.cs</code></p>
-<pre><code class="language-csharp">using System.Text.Json;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
-
-var builder = WebApplication.CreateBuilder(args);
-
-// i'm here only for demo purposes to create separate file, it might be something like appsettings.foo.json instead
-File.WriteAllText(&quot;demo.json&quot;, JsonSerializer.Serialize(new { demo = new Demo { Number = 42 } }));
-
-// add one more configuration file side by side with appsettings.json
-builder.Configuration.AddJsonFile(&quot;demo.json&quot;, optional: true, reloadOnChange: true);
-
-// how we are usualy registering settings
-builder.Services.AddSingleton&lt;Demo&gt;(p =&gt; p.GetRequiredService&lt;IConfiguration&gt;().GetSection(nameof(Demo)).Get&lt;Demo&gt;());
-
-// alternative approach, it can live side by side with previous one, it does not registers `Demo` but instead adds IOptions, IOptionsSnapshot and IOptionsMonitor
-builder.Services.Configure&lt;Demo&gt;(builder.Configuration.GetSection(nameof(Demo)));
-
-
-var app = builder.Build();
-
-app.MapGet(&quot;/&quot;, () =&gt; &quot;Hello World!&quot;);
-
-// how we are usualy working with configs
-// i wont be refreshed
-app.MapGet(&quot;/singleton&quot;, ([FromServices]Demo demo) =&gt; demo);
-// curl localhost:5000/singleton
-// {&quot;number&quot;:42}
-
-// alternative approach with IOptions
-// technicaly works same way as previous and wont be refreshed
-app.MapGet(&quot;/options&quot;, ([FromServices]IOptions&lt;Demo&gt; demo) =&gt; demo.Value);
-// curl localhost:5000/options
-// {&quot;number&quot;:42}
-
-// alternative approach with IOptionsSnapshot
-// i will be refreshed, BUT i will add some perf because computing on each request
-app.MapGet(&quot;/snapshot&quot;, ([FromServices]IOptionsSnapshot&lt;Demo&gt; demo) =&gt; demo.Value);
-// curl localhost:5000/snapshot
-// {&quot;number&quot;:42}
-
-// alternative approach with IOptionsSnapshot
-// i will be refreshed
-app.MapGet(&quot;/monitor&quot;, ([FromServices]IOptionsMonitor&lt;Demo&gt; demo) =&gt; demo.CurrentValue);
-// curl localhost:5000/monitor
-// {&quot;number&quot;:42}
-
-app.Run();
-
-/*
-
-curl -s localhost:5000/singleton | jq
-curl -s localhost:5000/options | jq
-curl -s localhost:5000/snapshot | jq
-curl -s localhost:5000/monitor | jq
-
-echo -n '{&quot;demo&quot;:{&quot;Number&quot;:5}}' &gt; demo.json
-
-# last two will be updated
-# https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/options
-*/
-
-public class Demo {
-    public int Number { get; set; }
-}
-</code></pre>
-<p>after running this program we can check that all endpoints return expected response</p>
-<p>and then change settings file and see what and how endpoints responses will be changed</p>
-<p>all this was done on top of <a href="https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/options">options</a> documentation</p>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="which.net-options-change-when-a-json-file-reloads">Which .NET options change when a JSON file reloads?</h1>
+<p>Run the <a href="Program.cs">demo</a> in a scratch directory. It writes <code>demo.json</code> with <code>Number</code> set to 42 on startup. Request all four paths once, edit the file while the app is running, then repeat the requests after the file watcher fires.</p>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Source</th>
+<th>After the edit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/singleton</code></td>
+<td>Object bound once</td>
+<td>Original value</td>
+</tr>
+<tr>
+<td><code>/options</code></td>
+<td><code>IOptions&lt;Demo&gt;.Value</code></td>
+<td>Original value</td>
+</tr>
+<tr>
+<td><code>/snapshot</code></td>
+<td><code>IOptionsSnapshot&lt;Demo&gt;.Value</code></td>
+<td>New value on a new request</td>
+</tr>
+<tr>
+<td><code>/monitor</code></td>
+<td><code>IOptionsMonitor&lt;Demo&gt;.CurrentValue</code></td>
+<td>New value on the next read</td>
+</tr>
+</tbody>
+</table>
+<p>The file provider uses <code>reloadOnChange: true</code>. The harder problem is a singleton built from the settings. Inject the monitor and read <code>CurrentValue</code> when needed. Capturing it in the constructor freezes that object. If a change requires rebuilding a connection, plan how in-flight users finish before disposing the old one.</p>
+<p><a href="https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/options">Options documentation</a> · <a href="dependencies.txt">Project settings</a></p>
+</article>
   </main>
 </body>
 </html>

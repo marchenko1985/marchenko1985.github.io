@@ -1,6 +1,8 @@
-# Cytoscape.js library to render graphs
+# Build an interactive node and edge diagram with Cytoscape.js
 
-https://js.cytoscape.org/
+Start with `simple`. An edge connects the node IDs in `data.source` and `data.target`. Keep those IDs stable when changing labels, then compare `highlight` for interaction and `icon` for image-backed nodes.
+
+[Cytoscape.js documentation](https://js.cytoscape.org/)
 
 The examples share a [stylesheet](styles.css.txt). Save the source files without the final `.txt` extension in the same directory. The icon example also uses [Virtual-Machine.png](Virtual-Machine.png).
 

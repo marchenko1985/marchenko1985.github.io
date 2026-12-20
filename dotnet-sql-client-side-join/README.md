@@ -1,33 +1,15 @@
-# dotnet client side sql join
+# Merge three ordered SQL result streams by résumé ID
 
-the most efficient way to transfer big amount of rows from any relational database to somewhere is not to compute everything in database but instead perform simples possible sequential reads from tables
+After a Spark SQL export I tried a .NET version. The idea was to avoid multiplying education rows by experience rows in a large join. Read the three tables separately in the same key order.
 
-with that cpu usage and traffic on database server will dramaticaly decreate
+```text
+résumé       1 2 3 4 5
+experience     2 2 4 5 5
+education    1 2 2   5
+```
 
-we had succesfull experience with spark sql, and here is an attempt to do somthing similar with dotnet
+For résumé 2, consume both experience rows until the next key is 4. Leave 4 buffered. Read education until 5. Now emit résumé 2. For 3, both streams are already ahead, so emit two empty lists. At EOF flush the final group even if one stream ended earlier.
 
-here is our domain: we have `Resume` entity which may have zero or infinite `Experiences` and `Educations`
+A single merge loop needs only one lookahead per stream plus the current group. Use compatible ordering, consistent snapshots and indexes on the merge keys. Compare the cost of sorting and moving three streams with the [EF Core split query](../as-split-query/README.md).
 
-we are reding all three tables in parallel, ordered by resume identifier, from database perspective it is simples possible operation
-
-on our side we have buffers for all of them and whenever we read next row from any table we are checking if we got all required data for next resume and if so call `Push` method
-
-idea here is as simple as following, imagine we have a stream of (where numbers are representing resume identifier):
-
-- resume: 1, 2, 3, 4, 5
-- experiences: 2, 2, 4, 5, 5
-- education: 1, 2, 2, 5
-
-because we are ordering by resume identifier, while reading each table, we can answer the question if all data for concrete resume was retrieved, e.g. if we jumped from 2 to 4 while reading experiences we can definitely say that we have retvieved all experiences for resume 2
-
-with that in place we can detect when we read all data for concrete resume
-
-and thanks to that we wont utilize too much memory (only holding current ongoing data)
-
-here is an example
-
-[Full example `Program.cs`](Program.cs)
-
-> unfortunately it does not seems to be possible to do it in some kind of usable generic way
-
-[Original dependencies and project settings](dependencies.txt)
+The [original concurrent prototype](Program.cs) recreates tables in `hello.db`. Use a throwaway directory. It illustrates why I did not generalize it. `ConcurrentDictionary.Keys.LastOrDefault()` cannot tell how far an ordered reader has progressed, independent readers can buffer without bound, and `ReadExperience` checks the education dictionary at EOF. Removing several keys also has no atomic rollback. A sequential merge avoids these races. [Dependencies](dependencies.txt)

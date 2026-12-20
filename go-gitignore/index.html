@@ -3,69 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>go gitignore · Notes</title>
+  <title>Compare a Go directory walk with Git ignore rules · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/go-gitignore/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="go-gitignore">go gitignore</h1>
-<p>golang gitignore recursive walk</p>
-<p><code>main.go</code></p>
-<pre><code class="language-go">package main
-
-import (
-	&quot;fmt&quot;
-	&quot;log&quot;
-	&quot;os&quot;
-	&quot;path/filepath&quot;
-
-	ignore &quot;github.com/sabhiram/go-gitignore&quot;
-)
-
-func main() {
-	// recursive iteration over `os.Args[1]` path
-	filepath.Walk(os.Args[1], func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			log.Println(err)
-		}
-
-		// path == &quot;/Users/mac/Desktop/demo/obj/Debug/net6.0/logging.AssemblyInfo.cs&quot;
-		// info.Name() == &quot;logging.AssemblyInfo.cs&quot;
-
-		// inner, walk up till root or found gitignore
-		var gitignore *ignore.GitIgnore
-		parent := path
-		for {
-			gitignore, _ = ignore.CompileIgnoreFile(filepath.Join(parent, &quot;.gitignore&quot;))
-			if gitignore != nil {
-				// gitignore found, breaking loop
-				break
-			}
-			if parent == filepath.Dir(parent) {
-				// we are at root and there is no more parents, breaking loop
-				break
-			} else {
-				parent = filepath.Dir(parent)
-			}
-		}
-
-		ignored := false
-		if gitignore != nil {
-			ignored = gitignore.MatchesPath(path)
-		} else {
-		}
-		fmt.Printf(&quot;%v %s\n&quot;, ignored, path)
-		return nil
-	})
-}
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="compare-a-go-directory-walk-with-git-ignore-rules">Compare a Go directory walk with Git ignore rules</h1>
+<p>While investigating <a href="https://github.com/trufflesecurity/trufflehog/issues/865">TruffleHog issue 865</a>, I tried walking up to the nearest <code>.gitignore</code> with <code>github.com/sabhiram/go-gitignore</code>. Matching absolute filenames against one file misses inherited rules, nested overrides and negations.</p>
+<pre><code class="language-bash">git check-ignore -v --no-index -- src/build/output.txt
+git ls-files --cached --others --exclude-standard -z
 </code></pre>
-<p>can be used as:</p>
-<pre><code class="language-bash">go run main.go /Users/mac/github.com/mac2000/notes/
-</code></pre>
-<p>was discovered for <a href="https://github.com/trufflesecurity/trufflehog/issues/865">trufflehog</a></p>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p>The first command explains which pattern would apply even to a tracked file. The second lists tracked files plus untracked files Git would normally offer to add. Consume the NUL-separated names in Go with <code>bytes.Split</code> and skip the trailing empty field. A tracked file stays in this list even if a later ignore rule matches. <a href="dependencies.txt">Original Go dependencies</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

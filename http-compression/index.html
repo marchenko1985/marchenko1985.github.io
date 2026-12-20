@@ -3,403 +3,81 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HTTP Compression · Notes</title>
+  <title>Where does gzip happen between Nginx and ASP.NET Core? · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/http-compression/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="http-compression">HTTP Compression</h1>
-<p>here is an &quot;usual&quot; request flow:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="where-does-gzip-happen-between-nginx-and-asp.net-core">Where does gzip happen between Nginx and ASP.NET Core?</h1>
+<p>After <a href="/compress-me/">testing the service directly</a>, I put Nginx in front of two copies of the app. One returned 2,048 plain bytes. The other enabled response compression when <code>ENABLE_COMPRESSION</code> was set.</p>
 <pre class="mermaid">flowchart TD
     User --> Cloudflare --> Nginx --> GraphQL
     GraphQL --> JavaScript --> api[REST API] --> db[SQL Server]
     GraphQL --> net[.NET] --> Python --> Elasticsearch
     net --> Redis
 </pre>
-<p>lets start from the back</p>
-<p>we have some service and it returns 200kb of data</p>
-<p>it does not matter how fast our service is, even if it will return all data from memory, there will be some time taken to transmit bytes over the wire</p>
-<p>for a reference we have something like this:</p>
-<pre><code class="language-csharp">var builder = WebApplication.CreateBuilder(args);
-var app = builder.Build();
-app.MapGet(&quot;/kb/{kb:int}&quot;, (int kb) =&gt; new String('a', kb * 1024));
-app.Run();
+<p>For each port, compare a request without <code>Accept-Encoding</code> with one requesting gzip. Inspect the headers as well as the body size.</p>
+<pre><code class="language-bash">for port in {8081..8086}; do
+  url=&quot;http://localhost:$port/kb/2&quot;
+  echo &quot;$url&quot;
+  curl -fsS -D - -o /dev/null -w '%{size_download}\n' &quot;$url&quot;
+  curl -fsS -D - -o /dev/null -H 'Accept-Encoding: gzip' -w '%{size_download}\n' &quot;$url&quot;
+done
 </code></pre>
-<p>so we have some endpoint to perform tests</p>
-<p>at beginning we are going to check if thats work at al:</p>
-<pre><code class="language-bash">curl localhost:5000/kb/2
-</code></pre>
-<p>it should return us a bunch of <code>a</code> letters</p>
-<p>now lets check the response size:</p>
-<pre><code class="language-bash">curl -s -o /dev/null localhost:5000/kb/2 -w '%{size_download}\n'
-</code></pre>
-<p>this one will print <code>2048</code>, exactly the number of bytes we have asked for</p>
-<p>now lets check the same thing but also measure total time:</p>
-<pre><code class="language-bash">curl -s -o /dev/null localhost:5000/kb/2 -w 'bytes: %{size_download} took: %{time_total}\n'
-</code></pre>
-<p>in my case it returned:</p>
-<pre><code class="language-log">bytes: 2048 took: 0.009286
-</code></pre>
-<p>so we can say that localy we have downloaded 2kb of data in 9ms</p>
-<p>next we are going to introduce compression</p>
-<pre><code class="language-csharp">var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddResponseCompression(); // POI
-var app = builder.Build();
-app.UseResponseCompression(); // POI
-app.MapGet(&quot;/kb/{kb:int}&quot;, (int kb) =&gt; new String('a', kb * 1024));
-app.Run();
-</code></pre>
-<p>next measurement, but now we are going to request 200kb of data:</p>
-<pre><code class="language-bash">curl -s -o /dev/null localhost:5000/kb/200 -w 'bytes: %{size_download} took: %{time_total}\n'
-</code></pre>
-<p>and we receive:</p>
-<pre><code class="language-log">bytes: 204800 took: 0.176370
-</code></pre>
-<p>what is interesting, concretely in this case it took 176ms, localy</p>
-<p>now lets try the same, but with compression:</p>
-<pre><code class="language-bash">curl -H 'Accept-Encoding: gzip' -s -o /dev/null localhost:5000/kb/200 -w 'bytes: %{size_download} took: %{time_total}\n'
-</code></pre>
-<p>and we got</p>
-<pre><code class="language-log">bytes: 935 took: 0.075951
-</code></pre>
-<p>we can not say that it is a dealbreaker, but traffic reduced houndrets of times, and that affected not only overall response time which took x2 times less, but also it will affect traffic consts</p>
-<h2 id="how-does-it-work">How does it work</h2>
-<p>If client can work with compressed responses, he will add <code>Accept-Encoding</code> header to requests with comma separated list of supported compression algorithms.</p>
-<p>The server will add <code>Content-Encoding</code> header to response notifying client about choosen compressim algorithm</p>
-<p>Actualy it works the same way as &quot;content negotiation&quot; but for compression</p>
-<p>In practice it looks like this:</p>
-<p>If we are sending requests without asking for compression we will receive raw response (response does not contain <code>Content-Encoding</code> header and response body is raw/readable)</p>
-<pre><code class="language-bash">curl -s -i localhost:5000/kb/1
-</code></pre>
-<pre><code class="language-log">HTTP/1.1 200 OK
-Content-Type: text/plain; charset=utf-8
-Date: Sun, 16 Oct 2022 12:14:57 GMT
-Server: Kestrel
-Transfer-Encoding: chunked
-
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...
-</code></pre>
-<p>If in request we will say that we may work with zip by adding <code>Accept-Encoding</code> header with <code>gzip</code> value</p>
-<pre><code class="language-bash">curl -i localhost:5000/kb/1 -H 'Accept-Encoding: gzip'
-</code></pre>
-<p>we will receive something like that:</p>
-<pre><code class="language-log">HTTP/1.1 200 OK
-Content-Type: text/plain; charset=utf-8
-Date: Sun, 16 Oct 2022 12:17:21 GMT
-Server: Kestrel
-Content-Encoding: gzip
-Transfer-Encoding: chunked
-Vary: Accept-Encoding
-
-Warning: Binary output can mess up your terminal. Use &quot;--output -&quot; to tell
-Warning: curl to output it to your terminal anyway, or consider &quot;--output
-Warning: &lt;FILE&gt;&quot; to save to a file.
-</code></pre>
-<p>From one side, we can tell that response is compressed because there is <code>Content-Encoding: gzip</code> header, but what is event more interesting, curl warns us that response seems to be some binary data and it can not be handled.</p>
-<p>To &quot;fix&quot; this, we can add <code>--compressed</code> flag to cul command</p>
-<pre><code class="language-bash">curl -i localhost:5000/kb/1 -H 'Accept-Encoding: gzip' --compressed
-</code></pre>
-<pre><code class="language-log">HTTP/1.1 200 OK
-Content-Type: text/plain; charset=utf-8
-Date: Sun, 16 Oct 2022 12:19:57 GMT
-Server: Kestrel
-Content-Encoding: gzip
-Transfer-Encoding: chunked
-Vary: Accept-Encoding
-
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa....
-</code></pre>
-<p>Novadays brotly is more prefered compression algorithms:</p>
-<pre><code class="language-bash">curl -i localhost:5000/kb/1 -H 'Accept-Encoding: br' --compressed
-</code></pre>
-<pre><code class="language-log">HTTP/1.1 200 OK
-Content-Type: text/plain; charset=utf-8
-Date: Sun, 16 Oct 2022 12:24:57 GMT
-Server: Kestrel
-Content-Encoding: br
-Transfer-Encoding: chunked
-Vary: Accept-Encoding
-
-curl: (61) Unrecognized content encoding type. libcurl understands deflate, gzip content encodings.
-</code></pre>
-<p>From a response we can tell that server successfully processed request and responded with response compressed with brotly, but curl can not handle it</p>
-<h2 id="offtopic-how-can-we-check-if-server-uses-compression">Offtopic: how can we check if server uses compression?</h2>
-<pre><code class="language-csharp">using Microsoft.AspNetCore.HttpLogging;
-
-var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddResponseCompression();
-builder.Services.AddHttpLogging(options =&gt; options.LoggingFields = HttpLoggingFields.All); // POI
-var app = builder.Build();
-app.UseHttpLogging(); // POI // FIXME: I should go after compression, left here by intent to observe compressed response bodies
-app.UseResponseCompression();
-app.MapGet(&quot;/kb/{kb:int}&quot;, (int kb) =&gt; new String('a', kb * 1024));
-app.Run();
-</code></pre>
-<p>By adding http logging we will see somethin like:</p>
-<pre><code class="language-log">info: Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware[1]
-      Request:
-      Protocol: HTTP/1.1
-      Method: GET
-      Scheme: http
-      PathBase:
-      Path: /kb/1
-      Accept: */*
-      Host: localhost:5000
-      User-Agent: curl/7.79.1
-      Accept-Encoding: gzip
-info: Microsoft.AspNetCore.Routing.EndpointMiddleware[0]
-      Executing endpoint 'HTTP: GET /kb/{kb:int}'
-info: Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware[2]
-      Response:
-      StatusCode: 200
-      Content-Type: text/plain; charset=utf-8
-      Content-Encoding: [Redacted]
-      Vary: [Redacted]
-info: Microsoft.AspNetCore.Routing.EndpointMiddleware[1]
-      Executed endpoint 'HTTP: GET /kb/{kb:int}'
-info: Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware[4]
-      ResponseBody: JL�!0#5����U|
-</code></pre>
-<p>Note: by intent i have added middleware in a wrong order, because it is realy obvious if compression is used or not by observing all that crappy <code>���������</code></p>
-<h2 id="why-do-it-need-all-that-theoretic-part">Why do it need all that theoretic part?</h2>
-<p>The key thing here is that it is not possible to enable compression only by doing something on server or client sides, both need to be prepared for this.</p>
-<p>In the simples case from client side we need something like:</p>
-<pre><code class="language-csharp">builder.Services
-    .AddHttpClient(&quot;Api&quot;, client =&gt;
-    {
-        client.Timeout = TimeSpan.FromSeconds(2);
-        client.DefaultRequestHeaders.AcceptEncoding.Add(new System.Net.Http.Headers.StringWithQualityHeaderValue(&quot;gzip&quot;));
-        client.DefaultRequestHeaders.AcceptEncoding.Add(new System.Net.Http.Headers.StringWithQualityHeaderValue(&quot;deflate&quot;));
-    })
-    .ConfigurePrimaryHttpMessageHandler(_ =&gt; new HttpClientHandler
-    {
-        AutomaticDecompression = DecompressionMethods.All
-    });
-</code></pre>
-<p>Here we are enabling decompression (do not know why, but from my experiments it seems that it is not enabled by default) and also we are adding <code>Accept-Encoding</code> to all outgoing requests</p>
-<h2 id="nginx">nginx</h2>
-<p>To see what nginx can give us lets prepare following setup</p>
-<p><strong>Program.cs</strong></p>
-<p><code>Program.cs</code></p>
-<pre><code class="language-csharp">using Microsoft.AspNetCore.HttpLogging;
-using Microsoft.AspNetCore.ResponseCompression;
-using Microsoft.Net.Http.Headers;
-
-var builder = WebApplication.CreateBuilder(args);
-
-builder.Services.AddHttpLogging(options =&gt;
-{
-    options.RequestHeaders.Add(&quot;X-Forwarded-For&quot;);
-    options.RequestHeaders.Add(&quot;True-Client-IP&quot;);
-    options.RequestHeaders.Add(&quot;CF-RAY&quot;);
-    // X-Request-ID
-    // X-Real-IP
-    // X-Forwarded-For
-    // X-Forwarded-Host
-    // X-Forwarded-Port
-    // X-Forwarded-Proto
-    // X-Forwarded-Scheme
-    // X-Scheme
-    // X-Original-Forwarded-For
-    // CF-RAY
-    // CF-Visitor
-    // CF-Connecting-IP
-    // True-Client-IP
-    // CF-IPCountry
-    // CDN-Loop
-
-    options.ResponseHeaders.Add(HeaderNames.ContentEncoding);
-    options.ResponseHeaders.Add(HeaderNames.Vary);
-
-    options.LoggingFields = HttpLoggingFields.All;
-});
-if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(&quot;ENABLE_COMPRESSION&quot;))) {
-    builder.Services.AddResponseCompression(options =&gt; {
-        options.EnableForHttps = true;
-        options.Providers.Add&lt;BrotliCompressionProvider&gt;();
-        options.Providers.Add&lt;GzipCompressionProvider&gt;();
-        options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(new[] { &quot;image/svg+xml&quot; });
-    });
-}
-
-var app = builder.Build();
-
-app.UseHttpLogging();
-if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(&quot;ENABLE_COMPRESSION&quot;))) {
-    app.UseResponseCompression();
-}
-
-app.MapGet(&quot;/&quot;, () =&gt; &quot;Hello World!&quot;);
-
-/*
-curl -s -i -o /dev/null localhost:5000/kb/2 -w '%{size_download}\n' # 2048
-curl -H 'Accept-Encoding: gzip' -s -i -o /dev/null localhost:5000/kb/2 -w '%{size_download}\n' # 48
-
-
-# without compressions we received 200kb in 35ms
-curl -s -i -o /dev/null localhost:5000/kb/200 -w 'Connect: %{time_connect} TTFB: %{time_starttransfer} Total time: %{time_total} Bytes: %{size_download}\n'
-# with compression we received 0.9kb in 11ms
-curl -H 'Accept-Encoding: gzip' -s -i -o /dev/null localhost:5000/kb/200 -w 'Connect: %{time_connect} TTFB: %{time_starttransfer} Total time: %{time_total} Bytes: %{size_download}\n'
-*/
-app.MapGet(&quot;/kb/{kb:int}&quot;, (int kb) =&gt; new String('a', kb * 1024));
-
-app.Run();
-
-
-/*
-curl -s -i -o /dev/null localhost:5000/kb/200 -w 'took: %{time_total} bytes: %{size_download}\n'
-curl -H 'Accept-Encoding: gzip' -s -i -o /dev/null localhost:5000/kb/200 -w 'took: %{time_total} bytes: %{size_download}\n'
-
-*/
-</code></pre>
-<p>in this demo app, depending on <code>ENABLE_COMPRESSION</code> we will enable or disable compression support</p>
-<p><strong>Dockerfile</strong></p>
-<p><code>Dockerfile</code></p>
-<pre><code class="language-dockerfile">FROM mcr.microsoft.com/dotnet/sdk:6.0 AS builder
-WORKDIR /app
-
-COPY demo.csproj .
-RUN dotnet restore
-
-COPY . .
-RUN dotnet publish -c Release -o publish
-
-FROM mcr.microsoft.com/dotnet/aspnet:6.0 AS runner
-WORKDIR /app
-COPY --from=builder /app/publish .
-ENV ASPNETCORE_ENVIRONMENT Production
-EXPOSE 80
-ENTRYPOINT [&quot;dotnet&quot;, &quot;demo.dll&quot;]
-
-# export DOCKER_DEFAULT_PLATFORM=linux/amd64
-# docker build -t demo .
-# docker run -it --rm -p 8080:80 demo
-</code></pre>
-<p><strong>docker-compose.yml</strong></p>
-<p><code>docker-compose.yml</code></p>
-<pre><code class="language-yaml">version: &quot;3.9&quot;
-services:
-  raw:
-    container_name: raw
-    hostname: raw
-    build: .
-    ports:
-      - &quot;8081:80&quot;
-  zip:
-    container_name: zip
-    hostname: zip
-    build: .
-    ports:
-      - &quot;8082:80&quot;
-    environment:
-      - ENABLE_COMPRESSION=true
-
-  # no compression
-  nginx-defaults-to-raw:
-    image: nginx
-    ports:
-      - &quot;8083:80&quot;
-    volumes:
-      - ./nginx-defaults-to-raw.config:/etc/nginx/conf.d/default.conf
-
-  # compressed response proxied if &quot;acccep-encoding: gzip&quot; passed
-  nginx-defaults-to-zip:
-    image: nginx
-    ports:
-      - &quot;8084:80&quot;
-    volumes:
-      - ./nginx-defaults-to-zip.config:/etc/nginx/conf.d/default.conf
-
-  nginx-proxy_set_header-to-zip:
-    image: nginx
-    ports:
-      - &quot;8085:80&quot;
-    volumes:
-      - ./nginx-proxy_set_header-to-zip.config:/etc/nginx/conf.d/default.conf
-
-  nginx-gzip-to-raw:
-    image: nginx
-    ports:
-      - &quot;8086:80&quot;
-    volumes:
-      - ./nginx-gzip-to-raw.config:/etc/nginx/conf.d/default.conf
-</code></pre>
-<p>and nginx configs</p>
-<p><strong>nginx-defaults-to-raw.config</strong></p>
-<p><code>nginx-defaults-to-raw.config</code></p>
-<pre><code class="language-xml">server {
-  location / {
-    proxy_pass   http://raw:80;
-  }
-}
-</code></pre>
-<p><strong>nginx-defaults-to-zip.config</strong></p>
-<p><code>nginx-defaults-to-zip.config</code></p>
-<pre><code class="language-xml">server {
-  location / {
-    proxy_pass   http://zip:80;
-  }
-}
-</code></pre>
-<p><strong>nginx-gzip-to-raw.config</strong></p>
-<p><code>nginx-gzip-to-raw.config</code></p>
-<pre><code class="language-xml">server {
-  gzip on;
-
-  location / {
-    proxy_pass   http://raw:80;
-  }
-}
-</code></pre>
-<p><strong>nginx-proxy_set_header-to-zip.config</strong></p>
-<p><code>nginx-proxy_set_header-to-zip.config</code></p>
-<pre><code class="language-xml">server {
-  location / {
+<table>
+<thead>
+<tr>
+<th>Port</th>
+<th>Route</th>
+<th>Result in the experiment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>8081</td>
+<td>Raw app</td>
+<td>2,048 bytes either way</td>
+</tr>
+<tr>
+<td>8082</td>
+<td>Compression enabled</td>
+<td>48 bytes with gzip</td>
+</tr>
+<tr>
+<td>8083</td>
+<td>Default proxy to raw app</td>
+<td>2,048 bytes even with gzip requested</td>
+</tr>
+<tr>
+<td>8084</td>
+<td>Default proxy to compression-enabled app</td>
+<td>48 bytes with gzip requested</td>
+</tr>
+<tr>
+<td>8085</td>
+<td>Force gzip upstream</td>
+<td>48 bytes even without a client request for gzip before enabling gunzip</td>
+</tr>
+<tr>
+<td>8086</td>
+<td>Nginx gzip over raw app</td>
+<td>48 bytes with gzip, 2,048 without</td>
+</tr>
+</tbody>
+</table>
+<p>Two settings are easy to confuse. <code>gzip on</code> lets Nginx compress eligible responses. <code>proxy_set_header Accept-Encoding &quot;gzip&quot;</code> asks the upstream to compress even when the client did not. In the latter case I added the gunzip module directive to decompress for clients that cannot accept gzip.</p>
+<pre><code class="language-nginx">location / {
     proxy_set_header Accept-Encoding &quot;gzip&quot;;
     gunzip on;
-    proxy_pass   http://zip:80;
-  }
+    proxy_pass http://zip:80;
 }
 </code></pre>
-<p>now if we start all this <code>docker compose up</code> we can check follwoing cases</p>
-<pre><code class="language-bash">curl localhost:8081/kb/2
-</code></pre>
-<p>it works</p>
-<pre><code class="language-bash">curl -H 'Accept-Encoding: gzip' -s -i -o /dev/null localhost:8081/kb/2 -w '%{size_download}\n' # 2048
-curl -s -i -o /dev/null localhost:8081/kb/2 -w '%{size_download}\n' # 2048
-</code></pre>
-<p>in both cases we receive 2kb because 8081 has disabled compression</p>
-<pre><code class="language-bash">curl -s -i -o /dev/null localhost:8082/kb/2 -w '%{size_download}\n' # 2048
-curl -H 'Accept-Encoding: gzip' -s -i -o /dev/null localhost:8082/kb/2 -w '%{size_download}\n' # 48
-</code></pre>
-<p>in contrast 8082 has enabled compression, thats why we receiving only 48 bytes instead of 2048</p>
-<pre><code class="language-bash">curl -H 'Accept-Encoding: gzip' -s -i -o /dev/null localhost:8083/kb/2 -w '%{size_download}\n' # 2048
-</code></pre>
-<p>nginx by default does not compress responses, aka - expectation was that even so we are talking to a service without compression, nginx will compress response</p>
-<pre><code class="language-bash">curl -H 'Accept-Encoding: gzip' -s -i -o /dev/null localhost:8084/kb/2 -w '%{size_download}\n' # 48
-</code></pre>
-<p>but if compression is configured on a downstream service nginx will proxy everything as is if accept encoding passed</p>
-<pre><code class="language-bash">curl -H 'Accept-Encoding: gzip' -s -i -o /dev/null localhost:8085/kb/2 -w '%{size_download}\n' # 48
-curl -s -i -o /dev/null localhost:8085/kb/2 -w '%{size_download}\n' # 48
-</code></pre>
-<p>with <code>proxy_set_header</code> no matter if we asking for compressed response or not - we will receive it, may be problematic for clients that can not work with compressed responses</p>
-<p>but with <code>gunzip on;</code> nginx starts respecting client request and takes care about compression</p>
-<pre><code class="language-bash">curl -H 'Accept-Encoding: gzip' -s -i -o /dev/null localhost:8086/kb/2 -w '%{size_download}\n' # 48
-curl -s -i -o /dev/null localhost:8086/kb/2 -w '%{size_download}\n' # 2048
-</code></pre>
-<p>now we are zipping responses from raw service on nginx</p>
-<h2 id="kubernetes-ingress">kubernetes ingress</h2>
-<p>short note for kubernetes ingress, in its config map we may want to add</p>
-<pre><code>use-gzip: &quot;true&quot;
-</code></pre>
-<p><a href="https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/configmap/#use-gzip">documentation</a></p>
-<h2 id="apollo-garphql-gateway">apollo garphql gateway</h2>
-<p>note that apollo gateway by default does send all requests to downstream services with compression</p>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p>The saved 8085 configuration already contains <code>gunzip on</code>, while the two 48-byte readings describe the earlier configuration. Check the module is present in your build. With ingress-nginx the corresponding controller setting for compression was <code>use-gzip: &quot;true&quot;</code>. Direct service calls bypass that setting. Inspect each hop separately and check <code>Vary: Accept-Encoding</code> when caches are involved.</p>
+<p><a href="dependencies.txt">Original .NET project settings</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/dockerfile.min.js" integrity="sha384-hly+Rz036+A3/domxShxHoja13X3lfx8nyG3V8aMeOe7Efwu6gUaSrDxq9BKwYk4" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/nginx.min.js" integrity="sha384-CppArOy5YFkx1rJ0ZUWNnkF+CAV5OO9pHj3Fk7Kox4p/9H581UDmEck1buzehnjF" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.12.2/dist/mermaid.min.js" integrity="sha384-1ggI9FC3CkghppRD/XCR4aD+jp4DxwXlJIW0wxhyTLNKuiZEW3c4BwcjKXl0iVAJ" crossorigin="anonymous"></script>
   </main>

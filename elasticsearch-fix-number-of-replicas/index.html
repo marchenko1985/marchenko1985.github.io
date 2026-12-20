@@ -3,25 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ElasticSearch fix number of replicas · Notes</title>
+  <title>Diagnose yellow Elasticsearch indices before reducing replicas · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/elasticsearch-fix-number-of-replicas/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="elasticsearch-fix-number-of-replicas">ElasticSearch fix number of replicas</h1>
-<p><strong>problem:</strong> some service was configured in a such way that its index number of replicas was bigger than number of servers, because of that cluster become &quot;yellow&quot;</p>
-<p>to prevent such things and autome its healing following script may be used:</p>
-<pre><code class="language-powershell">$max = 2
-$hostname = $env:ES_HOSTNAME
-$headers = @{Authorization = &quot;Basic &quot; + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes(&quot;$($env:ES_USERNAME):$($env:ES_PASSWORD)&quot;))}
-$indices = Invoke-RestMethod &quot;https://$hostname/_cat/indices?v&amp;health=yellow&amp;h=index,rep&quot; -Headers $headers | ForEach-Object { $_ -replace ' +', &quot;`t&quot; } | ConvertFrom-Csv -Delimiter &quot;`t&quot; | Where-Object rep -GT $max | Select-Object -ExpandProperty index
-foreach($index in $indices) {
-    Invoke-RestMethod -Method Put &quot;https://$hostname/$index/_settings&quot; -ContentType 'application/json' -Headers $headers -Body (@{number_of_replicas = $max} | ConvertTo-Json)
-    Invoke-RestMethod -Method Post &quot;https://slack.com/api/chat.postMessage&quot; -ContentType 'application/json' -Headers @{ Authorization = &quot;Bearer $($env:SLACK_TOKEN)&quot; } -Body (@{channel = '#demo'; text = &quot;fixed number_of_replicas for $index index in $hostname elastic&quot;} | ConvertTo-Json)
-}
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="diagnose-yellow-elasticsearch-indices-before-reducing-replicas">Diagnose yellow Elasticsearch indices before reducing replicas</h1>
+<p>One service requested more shard copies than there were eligible nodes. Elasticsearch will not put a replica on the same node as its primary. On two eligible nodes the maximum is one replica per primary.</p>
+<pre><code class="language-powershell">$base = 'https://example.org'
+$indices = Invoke-RestMethod &quot;$base/_cat/indices?format=json&amp;health=yellow&amp;h=index,rep&quot; -Headers $headers
+$indices | Select-Object index, rep
+Invoke-RestMethod &quot;$base/_cluster/allocation/explain&quot; -Headers $headers
 </code></pre>
+<p>Supply authenticated headers privately. A yellow index has all primaries assigned but some replicas unassigned. Check the allocation explanation for disk thresholds, tier filters or recovery first. The default explanation covers one unassigned shard. If the replica count is the cause, adjust <code>index.number_of_replicas</code> only on the affected index and correct its template for future indices. Zero replicas removes redundancy.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

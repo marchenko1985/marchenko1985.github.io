@@ -3,44 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>How HTTP compression works across a web application · Notes</title>
+  <title>Measure ASP.NET Core response compression with curl · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/compress-me/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="how-http-compression-works-across-a-web-application">How HTTP compression works across a web application</h1>
-<p><img src="image-20221017-083543.png" alt="screenshot" /></p>
-<blockquote>
-<p>Вот так выглядит среднестатистический запрос от пользователя, дело не в каком то конкретном запросе, а в масштабе происходящего, плюс что бы подсветить сколько мест передачи байтиков имеется.</p>
-</blockquote>
-<p>Начинаем распутывать клубок с конца.</p>
-<p>Предположим есть у нас некий сервис и он возвращает 200кб данных.</p>
-<p>Каким бы быстрым ни был сервис, даже если там все отдается прямо из памяти, основное время займет именно передача байтиков по сети.</p>
-<p>Делаем референс для проверки:</p>
-<pre><code class="language-csharp">var builder = WebApplication.CreateBuilder(args);
-var app = builder.Build();
-app.MapGet(&quot;/kb/{kb:int}&quot;, (int kb) =&gt; new String('a', kb * 1024));
-app.Run();
-</code></pre>
-<p>Таким образом у нас есть эндпоинт для проверки гипотез.</p>
-<p>Для начала проверяем что оно в принципе работает:</p>
-<pre><code class="language-bash">curl localhost:5000/kb/2
-</code></pre>
-<p>Вернет целую кучу буковок <code>а</code>.</p>
-<p>Далее делаем замер по объему:</p>
-<pre><code class="language-bash">curl -s -o /dev/null localhost:5000/kb/2 -w 'bytes: %{size_download} took: %{time_total}\n'
-</code></pre>
-<p>Вернет нам это дело ровно <code>2048</code>, собственно сколько и запрашивали.</p>
-<p>Теперь то же самое только с замером времени:</p>
-<pre><code class="language-bash">curl -s -o /dev/null localhost:5000/kb/2 -w 'bytes: %{size_download} took: %{time_total}\n'
-</code></pre>
-<p>В моем случае вернуло вот такое:</p>
-<pre><code>bytes: 2048 took: 0.009286
-</code></pre>
-<p>То есть, локально, мы выгрузили 2kb данных за 9ms</p>
-<p>Далее в приложение добавляем компрессию</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="measure-asp.net-core-response-compression-with-curl">Measure ASP.NET Core response compression with curl</h1>
+<p>I served a string of repeated ASCII letters so I could predict the exact uncompressed size. This deliberately favors compression. The endpoint is for local measurements only.</p>
 <pre><code class="language-csharp">var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddResponseCompression(); // POI
 var app = builder.Build();
@@ -48,146 +19,41 @@ app.UseResponseCompression(); // POI
 app.MapGet(&quot;/kb/{kb:int}&quot;, (int kb) =&gt; new String('a', kb * 1024));
 app.Run();
 </code></pre>
-<p>Делаем запрос как и прежде, только на этот раз уже 200кб:</p>
-<pre><code class="language-bash">curl -s -o /dev/null localhost:5000/kb/200 -w 'bytes: %{size_download} took: %{time_total}\n'
+<p>Run the app on <code>http://localhost:5000</code>. Check that <code>/kb/2</code> gives 2,048 bytes. Then compare the same 200 KiB response with and without a gzip request.</p>
+<pre><code class="language-bash">for encoding in identity gzip; do
+  curl -fsS -D - -o /dev/null -H &quot;Accept-Encoding: $encoding&quot; \
+    -w 'bytes: %{size_download} took: %{time_total}\n' http://localhost:5000/kb/200
+done
 </code></pre>
-<p>и получаем:</p>
-<pre><code>bytes: 204800 took: 0.176370
-</code></pre>
-<p>любопытно, 176ms, локально, при том что сервер то по сути ничегошеньки не делает 🤷‍♂️</p>
-<p>Теперь пробуем точно то же самое, но на этот раз говорим о том что мы готовы принимать сжатый ответ:</p>
-<pre><code class="language-bash">curl -H 'Accept-Encoding: gzip' -s -o /dev/null localhost:5000/kb/200 -w 'bytes: %{size_download} took: %{time_total}\n'
-</code></pre>
-<p>и получаем:</p>
-<pre><code>bytes: 935 took: 0.075951
-</code></pre>
-<p>не сказать что бы прямо космолет, но трафик сокращен в сотни раз, а это повлияло не только на время ответа которое на ровном месте стало х2 быстрее, но еще и повлияет на денюжку за трафик.</p>
-<h2 id="section">Как это все работает</h2>
-<p>Если клиент умеет работать с сжатыми ответами, в заголовках запроса он передает <code>Accept-Encoding</code> заголовок, который перечисляет все виды компрессии с которыми умеет работать клиент</p>
-<p>Сервер в свою очередь, в случае использования компрессии в ответе передает заголовок <code>Content-Encoding</code> с указанием архиватора которым было сжато тело ответа.</p>
-<p>По сути это то же самое что и content negotiation, только для сжатия.</p>
-<p>На деле это выглядит так:</p>
-<p>Передаем запрос без указания поддерживаемых архиваторов, в ответ получаем сырой ответ (в ответе нет заголовка <code>Content-Encoding</code> и данные &quot;читаемые&quot;):</p>
-<pre><code class="language-bash">curl -s -i localhost:5000/kb/1
-</code></pre>
-<pre><code>HTTP/1.1 200 OK
-Content-Type: text/plain; charset=utf-8
-Date: Sun, 16 Oct 2022 12:14:57 GMT
-Server: Kestrel
-Transfer-Encoding: chunked
-
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...
-</code></pre>
-<p>Передаем запрос с указанием того что мы умеем работать с zip:</p>
-<pre><code class="language-bash">curl -i localhost:5000/kb/1 -H 'Accept-Encoding: gzip'
-</code></pre>
-<p>В ответ мы получим вот такое:</p>
-<pre><code>HTTP/1.1 200 OK
-Content-Type: text/plain; charset=utf-8
-Date: Sun, 16 Oct 2022 12:17:21 GMT
-Server: Kestrel
-Content-Encoding: gzip
-Transfer-Encoding: chunked
-Vary: Accept-Encoding
-
-Warning: Binary output can mess up your terminal. Use &quot;--output -&quot; to tell
-Warning: curl to output it to your terminal anyway, or consider &quot;--output
-Warning: &lt;FILE&gt;&quot; to save to a file.
-</code></pre>
-<p>С одной стороны по заголовку <code>Content-Encoding</code> в ответе мы можем подтвердить что нам передали <code>gzip</code>, но что еще любопытнее curl предупреждаем о том что ему в ответ передали какие то байтики с которыми он не знает что делать и предлагает их сохранить в файл.</p>
-<p>Что бы побороть это дело достаточно добавить аргумент <code>--compressed</code> после чего curl попробует распаковать ответ</p>
-<pre><code class="language-bash">curl -i localhost:5000/kb/1 -H 'Accept-Encoding: gzip' --compressed
-</code></pre>
-<pre><code>HTTP/1.1 200 OK
-Content-Type: text/plain; charset=utf-8
-Date: Sun, 16 Oct 2022 12:19:57 GMT
-Server: Kestrel
-Content-Encoding: gzip
-Transfer-Encoding: chunked
-Vary: Accept-Encoding
-
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa....
-</code></pre>
-<p>В современном мире популярен архиватор brotli, пробуем с ним:</p>
-<pre><code class="language-bash">curl -i localhost:5000/kb/1 -H 'Accept-Encoding: br' --compressed
-</code></pre>
-<pre><code>HTTP/1.1 200 OK
-Content-Type: text/plain; charset=utf-8
-Date: Sun, 16 Oct 2022 12:24:57 GMT
-Server: Kestrel
-Content-Encoding: br
-Transfer-Encoding: chunked
-Vary: Accept-Encoding
-
-curl: (61) Unrecognized content encoding type. libcurl understands deflate, gzip content encodings.
-</code></pre>
-<p>Как видно из сообщения, сервер, из коробки с ним работает, а вот curl не умеет.</p>
-<h2 id="offtopic">Offtopic: как понять используется ли сжатие со стороны сервера?</h2>
-<pre><code class="language-csharp">using Microsoft.AspNetCore.HttpLogging;
-
-var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddResponseCompression();
-builder.Services.AddHttpLogging(options =&gt; options.LoggingFields = HttpLoggingFields.All); // POI
-var app = builder.Build();
-app.UseHttpLogging(); // POI // FIXME: I should go after compression, left here by intent to observe compressed response bodies
-app.UseResponseCompression();
-app.MapGet(&quot;/kb/{kb:int}&quot;, (int kb) =&gt; new String('a', kb * 1024));
-app.Run();
-</code></pre>
-<p>Добавив логирование запросов мы будем видеть вот такое:</p>
-<pre><code>info: Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware[1]
-      Request:
-      Protocol: HTTP/1.1
-      Method: GET
-      Scheme: http
-      PathBase:
-      Path: /kb/1
-      Accept: */*
-      Host: localhost:5000
-      User-Agent: curl/7.79.1
-      Accept-Encoding: gzip
-info: Microsoft.AspNetCore.Routing.EndpointMiddleware[0]
-      Executing endpoint 'HTTP: GET /kb/{kb:int}'
-info: Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware[2]
-      Response:
-      StatusCode: 200
-      Content-Type: text/plain; charset=utf-8
-      Content-Encoding: [Redacted]
-      Vary: [Redacted]
-info: Microsoft.AspNetCore.Routing.EndpointMiddleware[1]
-      Executed endpoint 'HTTP: GET /kb/{kb:int}'
-info: Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware[4]
-      ResponseBody: JL�!0#5����U|
-</code></pre>
-<blockquote>
-<p>Примечание: я намерянно добавил мидлварь не в том порядке, что бы в логах были “крякозяблы” оно прям супер наглядно показывает когда ответ сжатый, плюс тут же в логах видно когда в ответе указывается заголовок content encoding говорящий о том что применено сжатие.</p>
-</blockquote>
-<h2 id="section-1">Ок, а зачем мне понимать эту теорию?</h2>
-<p>Дело в том что даже если мы включим сжатие в самом сервисе, или накрутим его в ingress или будем ходить по “наружке” через cloudflare (где это дело есть из коробки) самого сжатия не будет, т.к. по умолчанию клиент не передает заголовок accept encoding, а как следствие гоняются не сжатые байтики.</p>
-<p>В самом простом случае, что бы все это дело заработало нужно что то типа:</p>
-<pre><code class="language-csharp">builder.Services
-    .AddHttpClient(&quot;Api&quot;, client =&gt;
-    {
-        client.Timeout = TimeSpan.FromSeconds(2);
-        client.DefaultRequestHeaders.AcceptEncoding.Add(new System.Net.Http.Headers.StringWithQualityHeaderValue(&quot;gzip&quot;));
-        client.DefaultRequestHeaders.AcceptEncoding.Add(new System.Net.Http.Headers.StringWithQualityHeaderValue(&quot;deflate&quot;));
-    })
-    .ConfigurePrimaryHttpMessageHandler(_ =&gt; new HttpClientHandler
-    {
-        AutomaticDecompression = DecompressionMethods.All
-    });
-</code></pre>
-<p>Тут мы включаем поддержку декомпресии (уж не знаю почему, но из эксперимента, она вроде как не включена по умолчанию), а так же к каждому запросу подсовываем нужный заголовок.</p>
-<h2 id="section-2">Что нужно сделать?</h2>
-<p>Рассклад такой что nginx (в нашем случае это cloudflare и ingress в кубере) умеет автоматом сжимать</p>
-<p>Так вот - в текущей имплементации ingress эта фича выключена, но что еще важнее - мы ж переключились на “внутрянку”, а как следствие запросы идут напрямую.</p>
-<p>Выглядит так что нам нужно не только внести правки в конфигурацию клиентов но и добавить сжатие ответов на уровне сервисов.</p>
-<h2 id="section-3">Какие альтернативы?</h2>
-<p>Предпологаеться что мы будем прикручивать internal ingress</p>
-<p>По мимо базовых метрик которые появятся из коробки для любого сервиса</p>
-<p>Мы так же, могли бы включить сжатие ответов на нем</p>
-<p>Тогда не нужно было бы настраивать сжатие в самих сервисах и оно бы применилось всюду</p>
-<p>Но, в любом случае, что там, что там, нужно будет все перенастраивать все на свете, как минимум клиенты, а как следствие, вероятно, есть смысл сделать сразу в сервисах, т.к. это будет работать всегда и всюду, все зависимости от того как будет устроено в будущем.</p>
+<table>
+<thead>
+<tr>
+<th>Request</th>
+<th style="text-align: right;">Body bytes</th>
+<th style="text-align: right;">Seconds in one run</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Plain, 2 KiB</td>
+<td style="text-align: right;">2,048</td>
+<td style="text-align: right;">0.009286</td>
+</tr>
+<tr>
+<td>Plain, 200 KiB</td>
+<td style="text-align: right;">204,800</td>
+<td style="text-align: right;">0.176370</td>
+</tr>
+<tr>
+<td>Gzip, 200 KiB</td>
+<td style="text-align: right;">935</td>
+<td style="text-align: right;">0.075951</td>
+</tr>
+</tbody>
+</table>
+<p>Check <code>Content-Encoding: gzip</code> in the response. <code>Transfer-Encoding: chunked</code> describes framing and appeared in both cases. Use <code>curl --compressed</code> to decode the body for reading. My curl 7.79.1 build returned error 61 for <code>br</code> even though the server could produce Brotli. Check <code>curl --version</code> for decoder support.</p>
+<p><img src="image-20221017-083543.png" alt="Request path through several services" /></p>
+<p>An edge proxy can compress the last hop while service-to-service calls still transfer the full body. For .NET clients, configure <code>HttpClientHandler.AutomaticDecompression</code> with the supported encodings so the client both advertises and decodes them. Compare bytes on each hop with a representative response. See the <a href="/http-compression/">Nginx experiment</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

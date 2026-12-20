@@ -3,46 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dotnet http logging · Notes</title>
+  <title>Enable ASP.NET Core HTTP logging without recording authorization headers · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dotnet-http-logging/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dotnet-http-logging">dotnet http logging</h1>
-<p>out of the box we can have detailed logs for each and every http request</p>
-<p><code>Program.cs</code></p>
-<pre><code class="language-csharp">using System.Net;
-using System.Net.Http.Headers;
-using Microsoft.Net.Http.Headers;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="enable-asp.net-core-http-logging-without-recording-authorization-headers">Enable ASP.NET Core HTTP logging without recording authorization headers</h1>
+<p>I needed to see whether the server received <code>Accept-Encoding</code> and returned <code>Content-Encoding</code>. Register HTTP logging before building the app and place the middleware before the endpoint.</p>
+<pre><code class="language-csharp">using Microsoft.AspNetCore.HttpLogging;
 
 var builder = WebApplication.CreateBuilder(args);
-
-builder.Services.AddHttpLogging(options =&gt; {
-    options.LoggingFields = Microsoft.AspNetCore.HttpLogging.HttpLoggingFields.All;
-    options.RequestHeaders.Add(HeaderNames.Authorization);
+builder.Services.AddHttpLogging(options =&gt;
+{
+    options.LoggingFields = HttpLoggingFields.RequestMethod |
+        HttpLoggingFields.RequestHeaders | HttpLoggingFields.ResponseStatusCode |
+        HttpLoggingFields.ResponseHeaders;
+    options.RequestHeaders.Add(&quot;Accept-Encoding&quot;);
+    options.ResponseHeaders.Add(&quot;Content-Encoding&quot;);
 });
-
 var app = builder.Build();
-
 app.UseHttpLogging();
-
 app.MapGet(&quot;/&quot;, () =&gt; &quot;Hello World!&quot;);
-
 app.Run();
 </code></pre>
-<p>but make sure that your appsettings files has something like:</p>
-<pre><code class="language-json">{
-  &quot;Logging&quot;: {
-    &quot;LogLevel&quot;: {
-      &quot;Default&quot;: &quot;Information&quot;,
-      &quot;Microsoft.AspNetCore&quot;: &quot;Information&quot;
-    }
-  }
-}
-</code></pre>
-<p>or you can be more concrete and leave everything as is but define log level for http logs like so:</p>
+<p>In <code>appsettings.json</code>, override the middleware category so other Microsoft logs can stay quiet.</p>
 <pre><code class="language-json">{
   &quot;Logging&quot;: {
     &quot;LogLevel&quot;: {
@@ -53,28 +39,7 @@ app.Run();
   }
 }
 </code></pre>
-<p>if everything is done right you will see following for requests:</p>
-<pre><code class="language-log">info: Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware[1]
-      Request:
-      Protocol: HTTP/1.1
-      Method: GET
-      Scheme: http
-      PathBase: 
-      Path: /
-      Accept: */*
-      Host: localhost:5000
-      User-Agent: curl/7.84.0
-</code></pre>
-<p>and this one for responses:</p>
-<pre><code class="language-log">info: Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware[2]
-      Response:
-      StatusCode: 200
-      Content-Type: text/plain; charset=utf-8
-</code></pre>
-<p>also consider that library by default does not pring all header and perform some kind of anonymisation, so you may see <code>[Redacted]</code> use something like:</p>
-<pre><code class="language-csharp">options.RequestHeaders.Add(HeaderNames.Authorization);
-</code></pre>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p>Check for request and response events under <code>Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware</code>. A header printed as <code>[Redacted]</code> reached the middleware. Its value was withheld. Leave credentials and cookies redacted and avoid logging bodies by default. <a href="dependencies.txt">Project settings</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

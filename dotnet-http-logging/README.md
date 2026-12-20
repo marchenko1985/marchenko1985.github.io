@@ -1,44 +1,26 @@
-# dotnet http logging
+# Enable ASP.NET Core HTTP logging without recording authorization headers
 
-out of the box we can have detailed logs for each and every http request
-
-`Program.cs`
+I needed to see whether the server received `Accept-Encoding` and returned `Content-Encoding`. Register HTTP logging before building the app and place the middleware before the endpoint.
 
 ```csharp
-using System.Net;
-using System.Net.Http.Headers;
-using Microsoft.Net.Http.Headers;
+using Microsoft.AspNetCore.HttpLogging;
 
 var builder = WebApplication.CreateBuilder(args);
-
-builder.Services.AddHttpLogging(options => {
-    options.LoggingFields = Microsoft.AspNetCore.HttpLogging.HttpLoggingFields.All;
-    options.RequestHeaders.Add(HeaderNames.Authorization);
+builder.Services.AddHttpLogging(options =>
+{
+    options.LoggingFields = HttpLoggingFields.RequestMethod |
+        HttpLoggingFields.RequestHeaders | HttpLoggingFields.ResponseStatusCode |
+        HttpLoggingFields.ResponseHeaders;
+    options.RequestHeaders.Add("Accept-Encoding");
+    options.ResponseHeaders.Add("Content-Encoding");
 });
-
 var app = builder.Build();
-
 app.UseHttpLogging();
-
 app.MapGet("/", () => "Hello World!");
-
 app.Run();
 ```
 
-but make sure that your appsettings files has something like:
-
-```json
-{
-  "Logging": {
-    "LogLevel": {
-      "Default": "Information",
-      "Microsoft.AspNetCore": "Information"
-    }
-  }
-}
-```
-
-or you can be more concrete and leave everything as is but define log level for http logs like so:
+In `appsettings.json`, override the middleware category so other Microsoft logs can stay quiet.
 
 ```json
 {
@@ -52,34 +34,4 @@ or you can be more concrete and leave everything as is but define log level for 
 }
 ```
 
-if everything is done right you will see following for requests:
-
-```log
-info: Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware[1]
-      Request:
-      Protocol: HTTP/1.1
-      Method: GET
-      Scheme: http
-      PathBase: 
-      Path: /
-      Accept: */*
-      Host: localhost:5000
-      User-Agent: curl/7.84.0
-```
-
-and this one for responses:
-
-```log
-info: Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware[2]
-      Response:
-      StatusCode: 200
-      Content-Type: text/plain; charset=utf-8
-```
-
-also consider that library by default does not pring all header and perform some kind of anonymisation, so you may see `[Redacted]` use something like:
-
-```csharp
-options.RequestHeaders.Add(HeaderNames.Authorization);
-```
-
-[Original dependencies and project settings](dependencies.txt)
+Check for request and response events under `Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware`. A header printed as `[Redacted]` reached the middleware. Its value was withheld. Leave credentials and cookies redacted and avoid logging bodies by default. [Project settings](dependencies.txt)

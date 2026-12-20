@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>docker hub api list image tags · Notes</title>
+  <title>List all public Docker Hub image tags across pages · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/docker-hub-api-v2-list-tags/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="docker-hub-api-list-image-tags">docker hub api list image tags</h1>
-<p>get image tags from docker hub can be done like so:</p>
-<pre><code class="language-bash">username=mac2000
-password=*******
-token=$(curl -s -X POST -H 'Content-Type: application/json' https://hub.docker.com/v2/users/login -d '{&quot;username&quot;: &quot;'${username}'&quot;, &quot;password&quot;: &quot;'${password}'&quot;}' | jq -r .token)
-
-curl -s -H &quot;Authorization: JWT $token&quot; &quot;https://hub.docker.com/v2/repositories/grafana/grafana/tags?page_size=100&quot; | jq -r '.results|.[]|.name'
-
-# https://hub.docker.com/v2/repositories/library/nginx
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="list-all-public-docker-hub-image-tags-across-pages">List all public Docker Hub image tags across pages</h1>
+<p>The first page of <code>grafana/grafana</code> tags stopped at 100 entries. Follow <code>next</code> until it is null. Public repositories can be queried without putting a Docker password in the script.</p>
+<pre><code class="language-bash">url='https://hub.docker.com/v2/namespaces/grafana/repositories/grafana/tags?page_size=100'
+while [ -n &quot;$url&quot; ]; do
+  page=$(curl -fsS &quot;$url&quot;) || exit 1
+  printf '%s\n' &quot;$page&quot; | jq -r '.results[].name' || exit 1
+  url=$(printf '%s\n' &quot;$page&quot; | jq -r '.next // empty') || exit 1
+done
 </code></pre>
+<p>For the official nginx image use namespace <code>library</code> and repository <code>nginx</code>. Tags can move. Record a digest if the goal is to reproduce a build.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

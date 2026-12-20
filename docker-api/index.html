@@ -3,87 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>docker api · Notes</title>
+  <title>Query the Docker Engine API through its Unix socket · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/docker-api/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="docker-api">docker api</h1>
-<p>whenever you run something like <code>docker run ...</code> underneath it just performs rest api call to local docker daemon</p>
-<p>by default on macos daemon listens not for some port as we used to but for <code>/var/run/docker.sock</code> unix socket</p>
-<p><a href="https://sleeplessbeastie.eu/2021/12/13/how-to-query-docker-socket-using-curl/">here</a> you can find bunch of useful examples and here is few of them</p>
-<p>print version and info</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="query-the-docker-engine-api-through-its-unix-socket">Query the Docker Engine API through its Unix socket</h1>
+<p>On my Mac the Docker CLI reached the daemon through <code>/var/run/docker.sock</code>. Check <code>docker context inspect</code> first. Docker Desktop and rootless installations can use a different socket.</p>
 <pre><code class="language-bash">curl -s --unix-socket /var/run/docker.sock http://localhost/version | jq
 curl -s --unix-socket /var/run/docker.sock http://localhost/info | jq
 </code></pre>
-<p>create container (<a href="https://docs.docker.com/engine/api/v1.41/#tag/Container/operation/ContainerCreate">docs</a>)</p>
-<pre><code class="language-bash">curl -s -X POST --unix-socket /var/run/docker.sock -d '{&quot;Image&quot;:&quot;nginx:latest&quot;}' -H 'Content-Type: application/json' http://localhost/containers/create?name=nginx | jq
+<p>The hostname in the URL supplies the HTTP Host header. The socket selects the daemon. List running containers and inspect one by ID.</p>
+<pre><code class="language-bash">socket=/var/run/docker.sock
+curl -fsS --unix-socket &quot;$socket&quot; http://localhost/containers/json | jq
+curl -fsS --unix-socket &quot;$socket&quot; &quot;http://localhost/containers/$id/json&quot; | jq
 </code></pre>
-<p>start container</p>
-<pre><code class="language-bash">curl -s -X POST --unix-socket /var/run/docker.sock -H 'Content-Type: application/json' http://localhost/containers/543d296c04eb16287dead09077592e1cb321f26fce50547618f87c74b0d449f5/start
-</code></pre>
-<p>list containers</p>
-<pre><code class="language-bash">curl -s --unix-socket /var/run/docker.sock -H 'Content-Type: application/json' http://localhost/containers/json | jq
-</code></pre>
-<p>container details</p>
-<pre><code class="language-bash">curl -s --unix-socket /var/run/docker.sock -H 'Content-Type: application/json' http://localhost/containers/543d296c04eb16287dead09077592e1cb321f26fce50547618f87c74b0d449f5/json | jq
-</code></pre>
-<p>with that in place we can have something like:</p>
-<p><code>docker.js</code></p>
-<pre><code class="language-javascript">const http = require('http')
-
-const request = (path, body = null, method = 'GET') =&gt; new Promise((resolve) =&gt; http.request({
-    socketPath: '/var/run/docker.sock',
-    headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json'
-    },
-    method: body &amp;&amp; method === 'GET' ? 'POST' : method,
-    path
-}, response =&gt; {
-    let body = ''
-    response.setEncoding('utf-8')
-    response.on('data', chunk =&gt; body += chunk)
-    response.on('end', () =&gt; resolve(body ? JSON.parse(body) : null))
-}).end(body ? JSON.stringify(body) : undefined))
-
-module.exports = {
-    version: () =&gt; request('/version'),
-    info: () =&gt; request('/info'),
-    create: (name, image) =&gt; request(`/containers/create?name=${name}`, {Image: image}),
-    start: (id) =&gt; request(`/containers/${id}/start`, null, 'POST'),
-    list: () =&gt; request(`/containers/json`),
-    details: (id) =&gt; request(`/containers/${id}/json`),
-    stats: (id) =&gt; request(`/containers/${id}/stats?stream=false`),
-    stop: (id) =&gt; request(`/containers/${id}/stop`, null, 'POST'),
-    remove: (id) =&gt; request(`/containers/${id}`, null, 'DELETE'),
-}
-</code></pre>
-<p>which will allow us to do something like:</p>
-<pre><code class="language-js">const docker = require('./docker')
-
-docker.create('nginx', 'nginx').then(({Id}) =&gt; {
-    docker.start(Id).then(() =&gt; {
-        docker.details(Id).then(details =&gt; {
-            console.log(details)
-            docker.stop(Id).then(() =&gt; {
-                docker.remove(Id).then(() =&gt; {
-                    console.log('done')
-                })
-            })
-        })
-    })
-})
-</code></pre>
-<h2 id="kubernetes-resourses-note">Kubernetes Resourses Note</h2>
-<p>All this note is quite usefull to describe how Kubernetes resources requests and limits works</p>
-<p>At the very end, each server has not only docker but also kubelet (aka our simplified api)</p>
-<p>With help of such api kubernetes scheduler can understand how much of resources available/used on each server</p>
-<p>And whenver we as users ask kubernetes to create new pods in cluster it will look for server that has enought free resourses to fit our requests</p>
-<p>Kubernetes resourses requests themselves DO NOT affect actual usage it is just a hint for scheduler to do it work</p>
-<p>It is a bad idea to lie about resources usage and requests should be as close as possible to actual usage to avoid OOM or throttles</p>
+<p>The original Node.js wrapper used <code>http.request({ socketPath, path, method })</code>. To reproduce the lifecycle of <code>docker run</code> with an existing local image, POST <code>{&quot;Image&quot;:&quot;nginx:latest&quot;}</code> as JSON to <code>/containers/create?name=nginx</code>, then POST to <code>/containers/&lt;Id&gt;/start</code> using the returned ID. Start can succeed with an empty 204 body. Check status before parsing JSON. Socket access gives broad control over the host.</p>
+<p>The Kubernetes analogy has limits. Kubelet can use a different runtime via CRI. The scheduler compares requests with node allocatable resources and existing commitments. CPU requests also influence runtime shares under contention. CPU limits can throttle a container and memory limits can lead to an OOM kill.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

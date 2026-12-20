@@ -1,17 +1,12 @@
-# ElasticSearch fix number of replicas
+# Diagnose yellow Elasticsearch indices before reducing replicas
 
-**problem:** some service was configured in a such way that its index number of replicas was bigger than number of servers, because of that cluster become "yellow"
-
-to prevent such things and autome its healing following script may be used:
-
+One service requested more shard copies than there were eligible nodes. Elasticsearch will not put a replica on the same node as its primary. On two eligible nodes the maximum is one replica per primary.
 
 ```powershell
-$max = 2
-$hostname = $env:ES_HOSTNAME
-$headers = @{Authorization = "Basic " + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("$($env:ES_USERNAME):$($env:ES_PASSWORD)"))}
-$indices = Invoke-RestMethod "https://$hostname/_cat/indices?v&health=yellow&h=index,rep" -Headers $headers | ForEach-Object { $_ -replace ' +', "`t" } | ConvertFrom-Csv -Delimiter "`t" | Where-Object rep -GT $max | Select-Object -ExpandProperty index
-foreach($index in $indices) {
-    Invoke-RestMethod -Method Put "https://$hostname/$index/_settings" -ContentType 'application/json' -Headers $headers -Body (@{number_of_replicas = $max} | ConvertTo-Json)
-    Invoke-RestMethod -Method Post "https://slack.com/api/chat.postMessage" -ContentType 'application/json' -Headers @{ Authorization = "Bearer $($env:SLACK_TOKEN)" } -Body (@{channel = '#demo'; text = "fixed number_of_replicas for $index index in $hostname elastic"} | ConvertTo-Json)
-}
+$base = 'https://example.org'
+$indices = Invoke-RestMethod "$base/_cat/indices?format=json&health=yellow&h=index,rep" -Headers $headers
+$indices | Select-Object index, rep
+Invoke-RestMethod "$base/_cluster/allocation/explain" -Headers $headers
 ```
+
+Supply authenticated headers privately. A yellow index has all primaries assigned but some replicas unassigned. Check the allocation explanation for disk thresholds, tier filters or recovery first. The default explanation covers one unassigned shard. If the replica count is the cause, adjust `index.number_of_replicas` only on the affected index and correct its template for future indices. Zero replicas removes redundancy.

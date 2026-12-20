@@ -3,17 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ingress external ip · Notes</title>
+  <title>Route Kubernetes Ingress to an external HTTP server · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ingress-external-ip/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ingress-external-ip">ingress external ip</h1>
-<p>in kubernetes our ingress is looking at service and it looks at endpoint</p>
-<p>technically we can craete endpoint manualy by defining target ip address</p>
-<p>and if there is connectivity between we can accomplish something like that</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="route-kubernetes-ingress-to-an-external-http-server">Route Kubernetes Ingress to an external HTTP server</h1>
+<p>The backend was outside the cluster. I created a Service without a selector and a matching Endpoints object by hand. The Ingress still references a Service port. The controller must be able to reach the external address.</p>
 <pre class="mermaid">flowchart LR
     Request --> ingress
     subgraph Kubernetes
@@ -21,62 +19,10 @@
     end
     endpoint --> ip[External IP]
 </pre>
-<p>by applying</p>
-<p><code>kube.yml</code></p>
-<pre><code class="language-yaml">---
-# Note: we are creating endpoint manualy, usualy it is done by defauly by kubernetes, whenever we create service
-apiVersion: v1
-kind: Endpoints
-metadata:
-  name: my-awesome-app
-subsets:
-  - addresses:
-      - ip: 10.53.10.3 # ip address accessible from kuberenetes
-    ports:
-      - port: 80
----
-# Note: we are not defining any selectors for pods
-apiVersion: v1
-kind: Service
-metadata:
-  name: my-awesome-app
-spec:
-  ports:
-    - protocol: TCP
-      port: 80
-# Note: alternative approach with dns cname instead of ip address
-# ---
-# apiVersion: v1
-# kind: Service
-# metadata:
-#   name: my-awesome-app
-# spec:
-#   type: ExternalName
-#   externalName: my-awesome-app.rabota.ua
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: my-awesome-app
-spec:
-  ingressClassName: external
-  rules:
-    - host: my-awesome-app.marchenko1985.github.io
-      http:
-        paths:
-          - backend:
-              service:
-                name: my-awesome-app
-                port:
-                  number: 80
-            path: /
-            pathType: ImplementationSpecific
+<p>In the <a href="kube.yml">2022 manifest</a> replace the documentation IP, host and ingress class. For new clusters use a managed-by-you EndpointSlice with the <code>kubernetes.io/service-name</code> label matching the Service. The older Endpoints API is deprecated. An ExternalName Service is a DNS alternative where the controller supports it. Verify the backend Host header and TLS name.</p>
+<pre><code class="language-bash">curl --resolve &quot;app.example.org:80:$INGRESS_IP&quot; http://app.example.org/login.aspx
 </code></pre>
-<p>note that we can have two options - by defining ip addresses or dns names</p>
-<p>and to check if thats working we may do something like</p>
-<pre><code class="language-bash">kubectl exec some-pod-in-kube-xxxx -- curl -s --resolve my-awesome-app.marchenko1985.github.io:80:20.12.178.67 http://my-awesome-app.marchenko1985.github.io/login.aspx
-curl -s --resolve my-awesome-app.marchenko1985.github.io:80:20.12.178.67 http://my-awesome-app.marchenko1985.github.io/login.aspx
-</code></pre>
+<p>Set <code>INGRESS_IP</code> to the controller address. Using the backend IP here would bypass the route you want to test.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.12.2/dist/mermaid.min.js" integrity="sha384-1ggI9FC3CkghppRD/XCR4aD+jp4DxwXlJIW0wxhyTLNKuiZEW3c4BwcjKXl0iVAJ" crossorigin="anonymous"></script>

@@ -1,18 +1,8 @@
-# plantuml render to svg
+# Render a PlantUML sequence diagram to SVG from stdin
 
-from what i can see [gatsby-remark-plantuml](https://github.com/baerrach/gatsby-remark-plantuml/blob/master/index.js) underneath uses java to render uml diagrams
+I traced the old Gatsby plugin down to the Java renderer. To reproduce the diagram independently, save this illustrative sequence as `demo.puml`.
 
-in short it works in following way
-
-1. we gonna need jar
-
-```bash
-wget https://github.com/plantuml/plantuml/releases/download/v1.2022.12/plantuml-1.2022.12.jar
-```
-
-2. some sample uml diagram `demo.puml`
-
-```
+```plantuml
 @startuml
 kubelet -> docker : GET /info
 kubelet <- docker : cpu: 4, ram: 6
@@ -21,12 +11,14 @@ kubelet <- docker : id: 234df23
 @enduml
 ```
 
-3. render
+```bash
+wget https://github.com/plantuml/plantuml/releases/download/v1.2022.12/plantuml-1.2022.12.jar
+```
 
 ```bash
 cat demo.puml | java -jar plantuml-1.2022.12.jar -tsvg -pipe > demo.svg
 ```
 
-will result into:
+`-pipe` reads the diagram from stdin and emits the SVG on stdout. The commands retain the archive version. For new work use a supported PlantUML release. The arrows illustrate the old Docker analogy. Modern kubelets use the Container Runtime Interface.
 
-![result](demo.svg)
+![Illustrative info and container creation calls](demo.svg)

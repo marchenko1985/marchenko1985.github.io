@@ -3,29 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>node.js read non utf-8 http response · Notes</title>
+  <title>Decode a Windows-1251 HTTP response in Node.js · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/node-http-read-non-utf-response/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="node.js-read-non-utf-8-http-response">node.js read non utf-8 http response</h1>
-<p>Hello from past, if you gonna need to read something like <code>windows-1251</code> from the web following snippet may be helpful</p>
-<pre><code class="language-js">import https from 'https'
-import fs from 'fs'
-import {Iconv} from 'iconv'
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="decode-a-windows-1251-http-response-in-node.js">Decode a Windows-1251 HTTP response in Node.js</h1>
+<p>The page was encoded as Windows-1251. Decoding the response as UTF-8 first lost characters. The original used iconv on a concatenated Buffer. A Node.js build with full ICU support also has a native decoder.</p>
+<pre><code class="language-javascript">import { writeFile } from 'node:fs/promises'
 
-https.get('https://some-old-website.com/foo/bar', res =&gt; {
-    res.setEncoding('binary')
-    let chunks = []
-    res.on('data', chunk =&gt; chunks.push(Buffer.from(chunk, 'binary')))
-    res.on('end', () =&gt; {
-        const html = Iconv('windows-1251', 'utf8').convert(Buffer.concat(chunks)).toString()
-        fs.writeFileSync('list.html', html, 'utf-8')
-    })
-})
+const response = await fetch('https://example.org/legacy')
+if (!response.ok) throw Error(String(response.status))
+const bytes = await response.arrayBuffer()
+const html = new TextDecoder('windows-1251').decode(bytes)
+await writeFile('list.html', html, 'utf8')
 </code></pre>
+<p>Run as an ES module with fetch support. Confirm the source charset first. If the saved page declares Windows-1251 in a meta tag, update that declaration to UTF-8 as well.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,36 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dotnet client side sql join · Notes</title>
+  <title>Merge three ordered SQL result streams by résumé ID · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dotnet-sql-client-side-join/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dotnet-client-side-sql-join">dotnet client side sql join</h1>
-<p>the most efficient way to transfer big amount of rows from any relational database to somewhere is not to compute everything in database but instead perform simples possible sequential reads from tables</p>
-<p>with that cpu usage and traffic on database server will dramaticaly decreate</p>
-<p>we had succesfull experience with spark sql, and here is an attempt to do somthing similar with dotnet</p>
-<p>here is our domain: we have <code>Resume</code> entity which may have zero or infinite <code>Experiences</code> and <code>Educations</code></p>
-<p>we are reding all three tables in parallel, ordered by resume identifier, from database perspective it is simples possible operation</p>
-<p>on our side we have buffers for all of them and whenever we read next row from any table we are checking if we got all required data for next resume and if so call <code>Push</code> method</p>
-<p>idea here is as simple as following, imagine we have a stream of (where numbers are representing resume identifier):</p>
-<ul>
-<li>resume: 1, 2, 3, 4, 5</li>
-<li>experiences: 2, 2, 4, 5, 5</li>
-<li>education: 1, 2, 2, 5</li>
-</ul>
-<p>because we are ordering by resume identifier, while reading each table, we can answer the question if all data for concrete resume was retrieved, e.g. if we jumped from 2 to 4 while reading experiences we can definitely say that we have retvieved all experiences for resume 2</p>
-<p>with that in place we can detect when we read all data for concrete resume</p>
-<p>and thanks to that we wont utilize too much memory (only holding current ongoing data)</p>
-<p>here is an example</p>
-<p><a href="Program.cs">Full example <code>Program.cs</code></a></p>
-<blockquote>
-<p>unfortunately it does not seems to be possible to do it in some kind of usable generic way</p>
-</blockquote>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
-</article>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="merge-three-ordered-sql-result-streams-by-resume-id">Merge three ordered SQL result streams by résumé ID</h1>
+<p>After a Spark SQL export I tried a .NET version. The idea was to avoid multiplying education rows by experience rows in a large join. Read the three tables separately in the same key order.</p>
+<pre><code class="language-text">résumé       1 2 3 4 5
+experience     2 2 4 5 5
+education    1 2 2   5
+</code></pre>
+<p>For résumé 2, consume both experience rows until the next key is 4. Leave 4 buffered. Read education until 5. Now emit résumé 2. For 3, both streams are already ahead, so emit two empty lists. At EOF flush the final group even if one stream ended earlier.</p>
+<p>A single merge loop needs only one lookahead per stream plus the current group. Use compatible ordering, consistent snapshots and indexes on the merge keys. Compare the cost of sorting and moving three streams with the <a href="/as-split-query/">EF Core split query</a>.</p>
+<p>The <a href="Program.cs">original concurrent prototype</a> recreates tables in <code>hello.db</code>. Use a throwaway directory. It illustrates why I did not generalize it. <code>ConcurrentDictionary.Keys.LastOrDefault()</code> cannot tell how far an ordered reader has progressed, independent readers can buffer without bound, and <code>ReadExperience</code> checks the education dictionary at EOF. Removing several keys also has no atomic rollback. A sequential merge avoids these races. <a href="dependencies.txt">Dependencies</a></p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>
