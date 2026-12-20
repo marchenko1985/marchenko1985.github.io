@@ -1,29 +1,10 @@
-# fail2ban
+# Read the Fail2ban counters for the SSH jail
 
-```bash
-sudo apt install -y fail2ban
-```
-
-and in few hours
+After installing `fail2ban` on Ubuntu, I checked which jails actually ran. The first command listed only `sshd`. The second gave the filter and action counters for that jail.
 
 ```bash
 sudo fail2ban-client status
-
-# Status
-# |- Number of jail:	1
-# `- Jail list:	sshd
-```
-
-```bash
 sudo fail2ban-client status sshd
-
-# Status for the jail: sshd
-# |- Filter
-# |  |- Currently failed:	1
-# |  |- Total failed:	194
-# |  `- File list:	/var/log/auth.log
-# `- Actions
-#    |- Currently banned:	0
-#    |- Total banned:	15
-#    `- Banned IP list:
 ```
+
+After a few hours the jail watching `/var/log/auth.log` showed **194 total failures** and **15 total bans**, but only one current failure and zero active bans. Expired bans disappear from the current list. Totals count events, so 15 bans need not mean 15 different addresses. Check the configured log source and jail status on the installed distribution.

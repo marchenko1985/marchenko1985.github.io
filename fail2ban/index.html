@@ -3,35 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>fail2ban · Notes</title>
+  <title>Read the Fail2ban counters for the SSH jail · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/fail2ban/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="fail2ban">fail2ban</h1>
-<pre><code class="language-bash">sudo apt install -y fail2ban
-</code></pre>
-<p>and in few hours</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="read-the-fail2ban-counters-for-the-ssh-jail">Read the Fail2ban counters for the SSH jail</h1>
+<p>After installing <code>fail2ban</code> on Ubuntu, I checked which jails actually ran. The first command listed only <code>sshd</code>. The second gave the filter and action counters for that jail.</p>
 <pre><code class="language-bash">sudo fail2ban-client status
-
-# Status
-# |- Number of jail:	1
-# `- Jail list:	sshd
+sudo fail2ban-client status sshd
 </code></pre>
-<pre><code class="language-bash">sudo fail2ban-client status sshd
-
-# Status for the jail: sshd
-# |- Filter
-# |  |- Currently failed:	1
-# |  |- Total failed:	194
-# |  `- File list:	/var/log/auth.log
-# `- Actions
-#    |- Currently banned:	0
-#    |- Total banned:	15
-#    `- Banned IP list:
-</code></pre>
+<p>After a few hours the jail watching <code>/var/log/auth.log</code> showed <strong>194 total failures</strong> and <strong>15 total bans</strong>, but only one current failure and zero active bans. Expired bans disappear from the current list. Totals count events, so 15 bans need not mean 15 different addresses. Check the configured log source and jail status on the installed distribution.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

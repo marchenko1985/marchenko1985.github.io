@@ -1,58 +1,38 @@
-# Wordpress Webhooks to Sync Posts
+# Send rendered WordPress post content to a webhook
 
-Suppose you decided to sync Wordpress with externaly system
+I tested WP Webhooks against an HTTP echo service behind a temporary ngrok tunnel. The plugin delivered raw `post_content`. My external system needed the HTML produced by WordPress content filters.
 
-Here is a quick and easy way to do so without touchind Wordpress internals
+![WP Webhooks configuration and test delivery, step 1](image1.png)
 
-```bash
-# docker network rm my
+![WP Webhooks configuration and test delivery, step 2](image2.png)
 
-# all containers will be in same network for connectivity
-docker network create my
+![WP Webhooks configuration and test delivery, step 3](image3.png)
 
-# sample echo server
-docker run -it --rm --name=hook --network=my -p 8000:80 mendhak/http-https-echo
-
-# because of Wordpress plugin does not want to work with ports and non https
-docker run --rm -it --name=ngrok --network=my wernight/ngrok ngrok http hook:80
-
-# database
-docker run -it --rm --name=db --network=my -e MYSQL_DATABASE=demo -e MYSQL_USER=demo -e MYSQL_PASSWORD=demo -e MYSQL_RANDOM_ROOT_PASSWORD=1 mysql:5.7
-
-# wordpress
-docker run -it --rm --name=wp -p 8080:80 --network=my -e WORDPRESS_DB_HOST=db -e WORDPRESS_DB_USER=demo -e WORDPRESS_DB_PASSWORD=demo -e WORDPRESS_DB_NAME=demo wordpress
-```
-
-Navigate to [localhost:8080](http://localhost:8080), setup wordpress by pressing next, next, finish. Then go to its plugin wind and install wp webhooks, activate it and put ngrock link into it
-
-![image](image1.png)
-
-![image](image2.png)
-
-![image](image3.png)
-
-The main lack of this plugin is that it sends raw content without processing it, so were forced to figure out how to write my own and it was pretty easy
+This version of the plugin sends only the post ID and filtered content to a configured HTTPS receiver. It skips revisions, private posts and password-protected content. Define `POST_WEBHOOK_URL` in private configuration.
 
 ```php
 <?php
 /*
-Plugin Name: machook
+Plugin Name: Rendered post webhook
 */
-function machook($post_ID) {
-    $post = get_post($post_ID);
-    $html = apply_filters('the_content', $post->post_content);
-    $context = stream_context_create([
-        'http' => [
-            'method' => 'POST',
-            'content' => json_encode([
-                'post' => $post,
-                'html' => $html
-            ]),
-            'header' => 'Content-Type: application/json'
-        ]
+add_action('post_updated', function ($id, $post) {
+    if ($post->post_type !== 'post' || $post->post_status !== 'publish'
+        || $post->post_password !== '' || wp_is_post_revision($id)
+        || !defined('POST_WEBHOOK_URL')) {
+        return;
+    }
+    $response = wp_safe_remote_post(POST_WEBHOOK_URL, [
+        'headers' => ['Content-Type' => 'application/json'],
+        'body' => wp_json_encode([
+            'id' => $id,
+            'html' => apply_filters('the_content', $post->post_content),
+        ]),
+        'timeout' => 5,
     ]);
-    $result = file_get_contents('http://ee1e-178-150-44-191.ngrok.io/', false, $context);
-    // $response = json_decode($result); // who cares 🤷‍♂️
-}
-add_action('post_updated', 'machook');
+    if (is_wp_error($response) || wp_remote_retrieve_response_code($response) >= 300) {
+        error_log('Post webhook failed for ID ' . $id);
+    }
+}, 10, 2);
 ```
+
+Filters can depend on the current request and theme. Compare output for a post containing a shortcode. `post_updated` alone misses initial inserts and this example sends no deletion event. A full sync also needs authenticated delivery, retry handling and a way to remove unpublished content.

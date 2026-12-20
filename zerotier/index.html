@@ -3,31 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ZeroTier · Notes</title>
+  <title>Join a ZeroTier network and list every assigned member address · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/zerotier/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="zerotier">ZeroTier</h1>
-<h2 id="joining">Joining</h2>
-<pre><code class="language-bash">zerotier-cli join xxxxxxxxxxxxxxx
-zerotier-cli listnetworks
-zerotier-cli get xxxxxxxxxxxxxxx ip | grep 192.168.191
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="join-a-zerotier-network-and-list-every-assigned-member-address">Join a ZeroTier network and list every assigned member address</h1>
+<p>Joining from the local client and authorizing the member in the controller are separate steps. With the ZeroTier service running, substitute the network ID and check the status after approving the device in <a href="https://my.zerotier.com/">Central</a>.</p>
+<pre><code class="language-bash">sudo zerotier-cli join NETWORK_ID
+sudo zerotier-cli listnetworks
 </code></pre>
-<p>Note: after joining need to be approved via UI at <a href="https://my.zerotier.com/network/xxxxxxxxxxxxxxx">https://my.zerotier.com/network/xxxxxxxxxxxxxxx</a></p>
-<h2 id="api">Api</h2>
-<p><strong>Token</strong></p>
-<p>url: <a href="https://my.zerotier.com/account">https://my.zerotier.com/account</a>
-name: zero-manage
-token: yyyyyyyyyyyyyyyyyyyy</p>
-<pre><code class="language-bash">curl -X GET -H &quot;Authorization: bearer yyyyyyyyyyyyyyyyyyyy&quot; https://my.zerotier.com/api/v1/network
+<p>The <a href="https://docs.zerotier.com/central/v1/">Central v1 API</a> uses an account API token. Keep it separate from the local service token. With <code>ZT_TOKEN</code> and <code>NETWORK_ID</code> supplied privately, list the networks and members.</p>
+<pre><code class="language-bash">api=https://api.zerotier.com/api/v1
+curl -fsS -H &quot;Authorization: Bearer $ZT_TOKEN&quot; &quot;$api/network&quot; | jq '.[].id'
+curl -fsS -H &quot;Authorization: Bearer $ZT_TOKEN&quot; &quot;$api/network/$NETWORK_ID/member&quot; |
+  jq '.[] | {name, authorized: .config.authorized, ips: (.config.ipAssignments // [])}'
 </code></pre>
-<p>List network members</p>
-<p><a href="https://docs.zerotier.com/central/v1/#operation/getNetworkMember">https://docs.zerotier.com/central/v1/#operation/getNetworkMember</a></p>
-<pre><code class="language-bash">curl -s -X GET -H &quot;Authorization: bearer yyyyyyyyyyyyyyyyyyyy&quot; &quot;https://my.zerotier.com/api/v1/network/xxxxxxxxxxxxxxx/member&quot; | jq &quot;.[] | { name: .name, ip: .config.ipAssignments[0] }&quot;
-</code></pre>
+<p>The first version displayed only <code>ipAssignments[0]</code>. Returning the array keeps extra addresses and distinguishes a member with no assignment from one omitted by the query.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

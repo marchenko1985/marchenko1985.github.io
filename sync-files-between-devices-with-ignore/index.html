@@ -3,43 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sync Files Between Devices With Ignore List · Notes</title>
+  <title>Sync a desktop and laptop while ignoring node_modules · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/sync-files-between-devices-with-ignore/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sync-files-between-devices-with-ignore-list">Sync Files Between Devices With Ignore List</h1>
-<p>OneDrive, iCloud, Dropbox all them lack ability to ignore folders like node_modules, but there is <a href="https://www.resilio.com/individuals/">Resilio Sync</a> which has <a href="https://help.resilio.com/hc/en-us/articles/205458165-Ignoring-files-in-Sync-Ignore-List-">IgnoreList</a> feature which might solve that issue</p>
-<p>In my case I'm syncing between desktop PC and macbook, so most of the time one of them is turned off, which makes things little bit harden</p>
-<p>Sync can be run as a docker container described <a href="https://hub.docker.com/r/resilio/sync/">here</a></p>
-<p>Which allows me to have something like:</p>
-<p>When everyone online:</p>
-<pre class="mermaid">flowchart LR
-    Server --> Laptop --> Desktop
-    Server --> Desktop
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sync-a-desktop-and-laptop-while-ignoring-node_modules">Sync a desktop and laptop while ignoring node_modules</h1>
+<p>My desktop and MacBook were rarely online together. I ran a third <a href="https://www.resilio.com/individuals/">Resilio Sync</a> peer on an always-on server. It could receive changes from the laptop and pass them to the desktop later.</p>
+<pre class="mermaid">sequenceDiagram
+    Laptop->>Server: Upload changes while the desktop is offline
+    Server->>Desktop: Sync when the desktop comes online
+    Desktop->>Server: Return later edits
+    Server->>Laptop: Catch up on reconnect
 </pre>
-<p>And usually when just one device is online:</p>
-<pre class="mermaid">flowchart LR
-    Server --> Laptop
-    Desktop
-</pre>
-<p>But when desktop will be turned on it will catch up all changes.</p>
-<p>Whenever you are adding directory to sync inside it there is <code>.sync/IgnoreList</code> <strong>note</strong> that it is <strong>not synced</strong> and should be edited on each machine</p>
-<p>So if you wish to ignore <code>node_modules</code> from being synced you need to add it to all thre machines</p>
-<p>And here is what I ended up with for deployment:</p>
-<p><a href="sync.yml">Full example <code>sync.yml</code></a></p>
-<p>Notes for deployment:</p>
-<ul>
-<li>was forced to change everywhere <code>55555</code> to <code>30555</code> because of given constraints, make sure for this port to be the same everywhere because it is being used by torrent procol underneath</li>
-<li>if you provide <code>shared_folders</code> it will automatically disable UI and ability to add/remove them</li>
-<li><code>secret</code> can be generated like so <code>docker run -it --rm resilio/sync rslync --generate-secret</code></li>
-<li>if you can use persistence volume instead of <code>hostPath</code></li>
-<li>be sure to have same <code>nodePort</code> in service as <code>listening_port</code> in config</li>
-</ul>
-<p>So from now on my desktop mess is synced between machines</p>
-<p><img src="sync.png" alt="sync" /></p>
+<p>The easy detail to miss was that <code>.sync/IgnoreList</code> is <strong>local to each peer</strong>. I added <code>node_modules</code> on all three machines. Review the <a href="https://help.resilio.com/hc/en-us/articles/205458165-Ignoring-files-in-Sync-Ignore-List-">ignore rules</a> before syncing an existing project.</p>
+<p>The <a href="sync.yml">Kubernetes deployment</a> used Resilio Sync 2.7.2. I changed the default 55555 to 30555 to fit the NodePort range. The service port, pod port and <code>listening_port</code> had to agree. Defining <code>shared_folders</code> in the configuration disabled interactive folder management in that setup.</p>
+<p>The manifest illustrates the layout with a placeholder share key. Keep the real configuration in a Secret. A host path ties the server copy to one node. Use persistent storage if the pod can move. Replicating deletions between peers is also a reason to keep separate backups.</p>
+<p><img src="sync.png" alt="The synchronized folder in Resilio Sync" /></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.12.2/dist/mermaid.min.js" integrity="sha384-1ggI9FC3CkghppRD/XCR4aD+jp4DxwXlJIW0wxhyTLNKuiZEW3c4BwcjKXl0iVAJ" crossorigin="anonymous"></script>
   </main>
 </body>

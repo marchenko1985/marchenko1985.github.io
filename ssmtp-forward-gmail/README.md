@@ -1,33 +1,17 @@
-# ssmtp - simple mail forward
+# How a Bash script relayed mail through Gmail with sSMTP
 
-Wish to sent email from bash scripts without dealing with things like postfix, dkim and all other fancy stuff
+I wanted to send notifications from a Linux job without operating a mail server. In the old setup `mailutils` supplied the `mail` command and sSMTP forwarded the message to Gmail. These were the transport settings in `/etc/ssmtp/ssmtp.conf`.
 
-```bash
-sudo apt install -y ssmtp
-
-sudo tee /etc/ssmtp/ssmtp.conf > /dev/null <<EOT
-root=marchenko.alexandr@gmail.com
+```ini
 mailhub=smtp.gmail.com:587
-hostname=smtp.gmail.com:587
-FromLineOverride=YES
-UseTLS=YES
 UseSTARTTLS=YES
-AuthUser=marchenko.alexandr@gmail.com
-AuthPass=***********
-EOT
-
-sudo tee /etc/ssmtp/revaliases > /dev/null <<EOT
-root:marchenko.alexandr@gmail.com:smtp.gmail.com:587
-mac:marchenko.alexandr@gmail.com:smtp.gmail.com:587
-EOT
+FromLineOverride=YES
 ```
 
-If 2FA enabled `AuthPass` should be obtained from [app passwords page](https://myaccount.google.com/apppasswords)
-
-Test how it works
+The local user mapping in `/etc/ssmtp/revaliases` selected a sender. The authenticated account still had to be allowed to send as that address. I tested the sendmail-compatible interface with a single message.
 
 ```bash
-sudo apt install mailutils
-
-echo "direct to myself" | mail -s "direct to myself" marchenko.alexandr@gmail.com
+printf '%s\n' 'Job finished' | mail -s 'Relay test' recipient@example.org
 ```
+
+This is a record of the old routing setup. sSMTP is obsolete and Gmail’s sign-in requirements have changed. Use a maintained relay client with supported authentication and keep credentials out of scripts. See also [the PHP mail configuration](../../../2018/12/ssmtp/README.md).

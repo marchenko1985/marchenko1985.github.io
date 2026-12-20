@@ -3,39 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ssmtp - simple mail forward · Notes</title>
+  <title>How a Bash script relayed mail through Gmail with sSMTP · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ssmtp-forward-gmail/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ssmtp-simple-mail-forward">ssmtp - simple mail forward</h1>
-<p>Wish to sent email from bash scripts without dealing with things like postfix, dkim and all other fancy stuff</p>
-<pre><code class="language-bash">sudo apt install -y ssmtp
-
-sudo tee /etc/ssmtp/ssmtp.conf &gt; /dev/null &lt;&lt;EOT
-root=marchenko.alexandr@gmail.com
-mailhub=smtp.gmail.com:587
-hostname=smtp.gmail.com:587
-FromLineOverride=YES
-UseTLS=YES
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="how-a-bash-script-relayed-mail-through-gmail-with-ssmtp">How a Bash script relayed mail through Gmail with sSMTP</h1>
+<p>I wanted to send notifications from a Linux job without operating a mail server. In the old setup <code>mailutils</code> supplied the <code>mail</code> command and sSMTP forwarded the message to Gmail. These were the transport settings in <code>/etc/ssmtp/ssmtp.conf</code>.</p>
+<pre><code class="language-ini">mailhub=smtp.gmail.com:587
 UseSTARTTLS=YES
-AuthUser=marchenko.alexandr@gmail.com
-AuthPass=***********
-EOT
-
-sudo tee /etc/ssmtp/revaliases &gt; /dev/null &lt;&lt;EOT
-root:marchenko.alexandr@gmail.com:smtp.gmail.com:587
-mac:marchenko.alexandr@gmail.com:smtp.gmail.com:587
-EOT
+FromLineOverride=YES
 </code></pre>
-<p>If 2FA enabled <code>AuthPass</code> should be obtained from <a href="https://myaccount.google.com/apppasswords">app passwords page</a></p>
-<p>Test how it works</p>
-<pre><code class="language-bash">sudo apt install mailutils
-
-echo &quot;direct to myself&quot; | mail -s &quot;direct to myself&quot; marchenko.alexandr@gmail.com
+<p>The local user mapping in <code>/etc/ssmtp/revaliases</code> selected a sender. The authenticated account still had to be allowed to send as that address. I tested the sendmail-compatible interface with a single message.</p>
+<pre><code class="language-bash">printf '%s\n' 'Job finished' | mail -s 'Relay test' recipient@example.org
 </code></pre>
+<p>This is a record of the old routing setup. sSMTP is obsolete and Gmail’s sign-in requirements have changed. Use a maintained relay client with supported authentication and keep credentials out of scripts. See also <a href="/ssmtp/">the PHP mail configuration</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

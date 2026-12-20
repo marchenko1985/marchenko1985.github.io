@@ -3,24 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Keras train chatbot · Notes</title>
+  <title>Train a small Keras intent classifier for canned replies · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/chatbot-keras/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="keras-train-chatbot">Keras train chatbot</h1>
-<p><a href="https://towardsdatascience.com/how-to-build-your-own-chatbot-using-deep-learning-bb41f970e281">Original</a> posts describes spet by step what needs to be done to train a chat bot, and what is cools its language independend and all you need is good enough dataset.</p>
-<pre><code class="language-bash">sudo apt install python3-pip
-pip install tensorflow nltk numpy scikit_learn
-</code></pre>
-<p>Here is combinedd train script:</p>
-<p><a href="train.py">Full example <code>train.py</code></a></p>
-<p>And demo script:</p>
-<p><code>embde:chat.py</code></p>
-<p>Bot can answer on few simple phrases from</p>
-<p><code>intents.json</code></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="train-a-small-keras-intent-classifier-for-canned-replies">Train a small Keras intent classifier for canned replies</h1>
+<p>I wanted to see whether a bot could answer routine Slack messages for me. This <a href="https://towardsdatascience.com/how-to-build-your-own-chatbot-using-deep-learning-bb41f970e281">tutorial experiment</a> recognized a few familiar phrases. It selected an intent and picked one of its stored responses at random. I did not integrate it with Slack.</p>
+<p>Save the sample as <code>intents.json</code> beside <a href="train.py">train.py</a> and <a href="chat.py">chat.py</a>.</p>
 <pre><code class="language-json">{
   &quot;intents&quot;: [
     { &quot;tag&quot;: &quot;greeting&quot;, &quot;patterns&quot;: [&quot;Hi&quot;, &quot;Hey&quot;, &quot;Is anyone there?&quot;, &quot;Hello&quot;, &quot;Hay&quot;], &quot;responses&quot;: [&quot;Hello&quot;, &quot;Hi&quot;, &quot;Hi there&quot;] },
@@ -82,15 +74,8 @@ pip install tensorflow nltk numpy scikit_learn
   ]
 }
 </code></pre>
-<p>Unfortunatelly there is no way to use it in Slack, original idea was to answer on behalf of me to some messages</p>
-<p>But still after short Googling it seems that there are some datasets available for such projects, like:</p>
-<ul>
-<li><a href="https://hackernoon.com/top-15-chatbot-datasets-for-nlp-projects-8k2f3zqc">Top 15 Chatbot Datasets for NLP Projects</a></li>
-<li><a href="https://www.analyticsinsight.net/top-10-chatbot-datasets-assisting-in-ml-and-nlp-projects/">TOP 10 chatbot datasets assisting in ml and nlp projects</a></li>
-</ul>
-<p>And it is so cool, there is an <a href="https://www.kaggle.com/rtatman/ubuntu-dialogue-corpus">archive of Ubuntu support chats</a> imagining a bot which can answer how to write a bash script :)</p>
-<p>Or <a href="https://www.cs.cornell.edu/%7Ecristian/Cornell_Movie-Dialogs_Corpus.html">this one</a> with phrases from movies</p>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p>With the <a href="dependencies.txt">historical dependencies</a>, including TensorFlow 2.7.2, run <code>python train.py</code> followed by <code>python chat.py</code> in that directory. Type <code>quit</code> to exit. Both scripts truncate and pad sequences to length 20. Training used 550 epochs and saved <code>chat_model</code>, <code>tokenizer.pickle</code> and <code>label_encoder.pickle</code>. Keep the three outputs from the same training run. Only load locally generated pickle files.</p>
+<p>There is no confidence threshold in the demo. An unfamiliar message can still produce a confident-looking canned reply. That matters much more for answering on someone’s behalf than for a local demo. I considered the <a href="https://www.kaggle.com/rtatman/ubuntu-dialogue-corpus">Ubuntu Dialogue Corpus</a> and <a href="https://www.cs.cornell.edu/%7Ecristian/Cornell_Movie-Dialogs_Corpus.html">Cornell Movie Dialogs</a>, but raw dialogue would still need conversion into labeled patterns and responses for this model.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,35 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ubuntu extend disk · Notes</title>
+  <title>Grow an Ubuntu VM disk with and without LVM · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ubuntu-extend-disk/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ubuntu-extend-disk">Ubuntu extend disk</h1>
-<p>Created two servers, both have disks of 32gb, one with lvm second without</p>
-<p>After installing, added 32gb to the disks</p>
-<p><code>lsblk</code> does not see anything</p>
-<p>after runing this (we are asking system to rescan devices)</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="grow-an-ubuntu-vm-disk-with-and-without-lvm">Grow an Ubuntu VM disk with and without LVM</h1>
+<p>I increased two virtual disks from 32 to 64 GB. The hypervisor showed the larger disks but <code>lsblk</code> still reported 32 GB until I asked the guest to rescan the SCSI disk.</p>
 <pre><code class="language-bash">echo 1 | sudo tee /sys/class/block/sda/device/rescan
 </code></pre>
-<p>now <code>lsblk</code> sees 64gb</p>
-<p>install util to manage disks</p>
-<pre><code class="language-bash">sudo apt-get install -y cloud-utils
-</code></pre>
-<p>next, extend partition</p>
-<p>on vm without lvm</p>
+<p>Check <code>lsblk -f</code>, <code>findmnt /</code> and the partition layout. The examples assume a backup, a disk named <code>sda</code>, an ext4 filesystem and free space directly after the partition. Install <code>cloud-guest-utils</code> for <code>growpart</code>. Choose only the path matching the guest.</p>
+<h2 id="plain-ext4-on-partition-2">Plain ext4 on partition 2</h2>
 <pre><code class="language-bash">sudo growpart /dev/sda 2
 sudo resize2fs /dev/sda2
 </code></pre>
-<p>on vm with lvm</p>
+<h2 id="lvm-physical-volume-on-partition-3">LVM physical volume on partition 3</h2>
 <pre><code class="language-bash">sudo growpart /dev/sda 3
 sudo pvresize /dev/sda3
 sudo lvdisplay
 sudo lvextend -r -l +100%FREE /dev/ubuntu-vg/ubuntu-lv
 </code></pre>
+<p><code>pvresize</code> makes the newly available space visible to LVM. <code>-r</code> grows the filesystem with the logical volume. <code>+100%FREE</code> consumes all free extents in the volume group, including any previously unused capacity. Use an explicit increment to keep space for other volumes. Verify both cases with <code>df -h /</code>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

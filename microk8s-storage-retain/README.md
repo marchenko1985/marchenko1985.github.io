@@ -1,20 +1,10 @@
-# Microk8s Storage Retain Policy
+# Keep MicroK8s host data after deleting a volume claim
 
-By defaul Microk8s storage plugin creates persistent volumes with delete policy, which means that whenever you delete your claims you will loose your data
+The default hostpath class in my cluster had reclaim policy `Delete`. When I recreated a claim, Kubernetes left the original volume `Released` and provisioned a second one. The old files were still on the host. The new claim did not own them.
 
-To keep your data you gonna need to create storage class and persisten volume before hand
+For this single-node test I pre-created `/data/demo/index.html` containing `Hello`. Set `Retain` on the **actual PV** and pre-bind the claim with `volumeName`. The storage class alone is insufficient for a statically created volume. My original MicroK8s version also had a [reported issue with dynamic retention](https://github.com/ubuntu/microk8s/issues/290).
 
-So for example on a Microk8s server:
-
-```bash
-sudo mkdir -p /data/demo
-echo 'Hello' | sudo tee /data/demo/index.html
-cat /data/demo/index.html
-```
-
-Then create **storage class**:
-
-```yml
+```yaml
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:
@@ -24,17 +14,7 @@ provisioner: microk8s.io/hostpath
 reclaimPolicy: Retain
 ```
 
-now if we ran `kubectl get storage class` should see:
-
-```
-NAME                          PROVISIONER            RECLAIMPOLICY
-microk8s-hostpath (default)   microk8s.io/hostpath   Delete
-demo                          microk8s.io/hostpath   Retain
-```
-
-Now it is time for **persisten-volume**:
-
-```yml
+```yaml
 apiVersion: v1
 kind: PersistentVolume
 metadata:
@@ -42,6 +22,7 @@ metadata:
 spec:
   # Here we are asking to use our custom storage class
   storageClassName: demo
+  persistentVolumeReclaimPolicy: Retain
   capacity:
     storage: 100M
   accessModes:
@@ -51,11 +32,7 @@ spec:
     path: '/data/demo'
 ```
 
-If everything fine we should see it by running `kubectl get pv`
-
-Last piece is a **persisten-volume-claim**:
-
-```yml
+```yaml
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -66,94 +43,12 @@ spec:
   storageClassName: demo
   accessModes:
     - ReadWriteOnce
+  volumeName: demo
   resources:
     requests:
       storage: 100M
 ```
 
-Take a note, that if you gonna create/delete claim few time, Kubernetes will not give volume for a second claim and will create one with delete policy and mark previous as released, so `kubectl get pv` will show you two rows instead of expected one. To fix this you need also delete and recreate persisten volume.
+Apply the resources in order. Inspect `kubectl get pv demo` and `kubectl get pvc demo` for a bound claim and the intended policy. This [nginx Deployment](nginx.yaml) mounts the claim at `/usr/share/nginx/html`. Read `index.html` inside the pod to verify which volume was mounted.
 
-And now we can use our volume:
-
-```yml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: demo
-  namespace: default
-  labels:
-    app: demo
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: demo
-  template:
-    metadata:
-      labels:
-        app: demo
-    spec:
-      containers:
-        - name: demo
-          image: nginx:alpine
-          ports:
-            - containerPort: 80
-          volumeMounts:
-            - name: demo
-              mountPath: /usr/share/nginx/html
-      volumes:
-        - name: demo
-          persistentVolumeClaim:
-            claimName: demo
-```
-
-## Host path alternative
-
-Also there is a workaround without husling at all with all this volumes, we can mount host path directly, like so:
-
-```yml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: demo
-  namespace: default
-  labels:
-    app: demo
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: demo
-  template:
-    metadata:
-      labels:
-        app: demo
-    spec:
-      containers:
-        - name: demo
-          image: nginx:alpine
-          ports:
-            - containerPort: 80
-          volumeMounts:
-            - name: demo
-              mountPath: /usr/share/nginx/html
-      volumes:
-        - name: demo
-          # instead of volume claim
-          hostPath:
-            path: /data/demo
-            type: DirectoryOrCreate
-```
-
-Which technically will work same way as with retain policy
-
-From github [issue](https://github.com/ubuntu/microk8s/issues/290) it seems that:
-
-- used storage provisioner not only not recommended but also not developed anymore
-- there is an [alternative](https://github.com/rancher/local-path-provisioner) by ranches which also used in [deckhouse](https://github.com/deckhouse/deckhouse/tree/main/modules/031-local-path-provisioner)
-
-## Links
-
-- [Configure a Pod to Use a PersistentVolume for Storage](https://kubernetes.io/docs/tasks/configure-pod-container/configure-persistent-volume-storage/)
-- [microk8s hostpath provisioner ignores "reclaimPolicy: Retain" for dynamic volume provisioning](https://github.com/ubuntu/microk8s/issues/290)
-- [rancher local-path-provisioner](https://github.com/rancher/local-path-provisioner)
+When a claim is deleted, the retained PV still records the former claim identity. Stop writers, back up the directory and check the old claim UID before manually reclaiming the volume. Reusing the same claim name does not restore ownership. A direct `hostPath` mount bypasses the lifecycle entirely. Neither approach moves files between nodes or protects against disk loss.

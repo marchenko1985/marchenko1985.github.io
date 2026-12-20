@@ -1,157 +1,44 @@
-# SharePoint REST API PowerShell Update Page Content
+# Update a SharePoint page with a Kubernetes node table from PowerShell
 
-[Watch the SharePoint page update demo on YouTube](https://www.youtube.com/watch?v=eEV0V-tcEo0)
+I wanted a scheduled job to regenerate a SharePoint page showing node name, Deckhouse group and allocatable resources. Updating the Site Pages item saved the draft. Publishing the corresponding file was a separate request. [Video walkthrough](https://www.youtube.com/watch?v=eEV0V-tcEo0)
 
-**Goal:** Ability to update SharePoint page content via REST API
+The original `appregnew.aspx`, `appinv.aspx` and Azure ACS token flow belonged to the retired SharePoint Add-In model. Use a supported Microsoft Entra identity for new work. The example assumes `$headers` already contains authorized headers for SharePoint REST and requests minimal or no OData metadata.
 
-## Prerequisites
+## Identify the page
 
-Set Azure `$tenant_id` (can be retrieved from Azure Active Directory) and `$sharepoint` website subdomain
-
-```powershell
-$tenant_id='xxxxxxxxxxxx'
-$sharepoint='YOUR_SHAREPOINT_SITE'
-```
-
-## App registration
-
-https://YOUR_SHAREPOINT_SITE.sharepoint.com/_layouts/15/appregnew.aspx
-
-> set `$client_id` and `$client_secret` somewhere
+I enumerated `/_api/web/lists` first. The title of the Site Pages library depends on the site language. I saved the library GUID and selected the item ID instead of hard-coding a localized title.
 
 ```powershell
-$client_id='xxxxxxxxxxxx'
-$client_secret='xxxxxxxxxxxx'
-```
-
-Notes:
-
-- generate both client identifier and secret
-- links for web site and callback url does not matter
-
-## App invitation
-
-https://YOUR_SHAREPOINT_SITE.sharepoint.com/_layouts/15/appinv.aspx
-
-```xml
-<AppPermissionRequests AllowAppOnlyPolicy="true">
-<AppPermissionRequest Scope="http://sharepoint/content/sitecollection" Right="FullControl"/>
-</AppPermissionRequests>
-```
-
-Notes:
-
-- put your client identifier and press lookup button whole form should be filled in automatically
-- modify permissions request to desired one
-
-## PowerShell
-
-### Retrieve Access Token
-
-Before moving further we need to exchange our application credentials to access token which will be used in all subsequent requests
-
-```powershell
-$res = Invoke-RestMethod -Method Post -Uri "https://accounts.accesscontrol.windows.net/$tenant_id/tokens/OAuth/2" -ContentType "application/x-www-form-urlencoded" -Body @{
-    grant_type="client_credentials"
-    client_id="$client_id@$tenant_id"
-    client_secret=$client_secret
-    resource="00000003-0000-0ff1-ce00-000000000000/$sharepoint.sharepoint.com@$tenant_id"
-}
-
-$headers = @{
-    Authorization = "Bearer $($res.access_token)"
-    Accept = "application/json;odata=verbose"
-}
-```
-
-### Enumerate Lists
-
-SharePoint site consists of lists of items, there are lists of files, documents, forms, what ever else and desired website pages
-
-```powershell
-Invoke-RestMethod "https://$sharepoint.sharepoint.com/_api/web/lists" -Headers $headers | Select-Object -ExpandProperty d | Select-Object -ExpandProperty results | Select-Object Id, Title
-
-# 976b19d8-52db-489d-a6e3-2557a1520c79 Сторінки сайту # Site Pages
-$guid='976b19d8-52db-489d-a6e3-2557a1520c79'
-```
-
-Note that depending on your locale titles may differ, thats why we are going to use GUID instead
-
-### Enumerate List Items
-
-Each list consists of items
-
-```powershell
-(Invoke-RestMethod "https://$sharepoint.sharepoint.com/_api/Web/Lists(guid'$guid')/Items?select=Id,Title" -Headers $headers | ConvertFrom-Json -AsHashtable).d.results | Select-Object id, title
-
-# 1 Home page
-# 2 mac
-$id=2
-```
-
-### Get List Item By Id
-
-```powershell
-$page = Invoke-RestMethod "https://$sharepoint.sharepoint.com/_api/Web/Lists(guid'$guid')/items($id)" -Headers $headers | ConvertFrom-Json -AsHashtable
-$page = $page.d
+$items = "$site/_api/web/lists(guid'$guid')/items"
+$page = Invoke-RestMethod -Uri "$items($id)?`$select=Id,Title,FileRef,CanvasContent1" -Headers $headers
 $page.Title
-$page.CanvasContent1
+$page.FileRef
 ```
 
-`CanvasContent1` holds page content, take a note that it is usual HTML enriched by SharePoint metadata, to avoid broken pages create template first, save it, and then update content from it
+With the older verbose JSON response the item was under `.d`. Preserve the current page content and ETag before preparing a change.
 
-### Update Page Content
+## Generate the table
 
 ```powershell
-$h = @{
-    "Authorization" = "Bearer $($res.access_token)"
-    "Accept"        = "application/json;odata=verbose"
-    "Content-Type"  = "application/json"
-    "If-Match"      = "*"
+$json = kubectl get nodes -o json
+if ($LASTEXITCODE -ne 0) { throw 'Cannot read cluster nodes' }
+$nodes = ($json | ConvertFrom-Json).items
+if (!$nodes) { throw 'No node data' }
+$rows = foreach ($node in $nodes) {
+    [pscustomobject]@{
+        Name = $node.metadata.name
+        Group = $node.metadata.labels.'node.deckhouse.io/group'
+        CPU = $node.status.allocatable.cpu
+        Memory = $node.status.allocatable.memory
+    }
 }
-
-Invoke-RestMethod -Method Patch "https://$sharepoint.sharepoint.com/_api/Web/Lists(guid'$guid')/items($id)" -Headers $h -Body (@{ CanvasContent1 = @"
-<div>
-<div data-sp-canvascontrol="" data-sp-canvasdataversion="1.0" data-sp-controldata='&#123;"controlType"&#58;4,"id"&#58;"9db886a5-6767-498a-856a-76852dfb4a42","position"&#58;&#123;"zoneIndex"&#58;2,"sectionIndex"&#58;1,"controlIndex"&#58;1,"layoutIndex"&#58;1&#125;,"emphasis"&#58;&#123;&#125;,"zoneGroupMetadata"&#58;&#123;"type"&#58;0&#125;,"addedFromPersistedData"&#58;true&#125;'>
-<p>mac was here</p>
-</div>
-</div>
-"@} | ConvertTo-Json)
+$table = ($rows | ConvertTo-Html -Fragment) -join [Environment]::NewLine
 ```
 
-Here we can start building our page by replacing `<p>mac was here</p>` with almost anything we want
+I kept Kubernetes quantities intact. The first script divided a string such as `8192Ki` by `1GB` as though it were a number of bytes. CPU quantities can also end in `m`.
 
-### Publish Page
+## Save and publish
 
-```powershell
-Invoke-RestMethod -Method Post "https://$sharepoint.sharepoint.com/_api/web/GetFileByServerRelativeUrl('/SitePages/mac.aspx')/Publish()" -Headers $headers
-```
+The 2021 prototype wrapped the fragment in a text control and sent `CanvasContent1` in a PATCH to the list item. That field represents the entire canvas. Preserve unrelated controls, use the current ETag in `If-Match` and stop on conflicts. Read the draft back before publishing.
 
-Note that after modifying content you also need to publish page, also did not bother of finding a way to do it via page identifier and just used relative url found somethere in internet
-
-### Demo
-
-Here is an use case, suppose we want page describing Kubernetes cluster, and want it to be always up to date
-
-So we need to prepare some cronjob which will grab data about cluster, form HTML from it and update page in SharePoint - profit
-
-```powershell
-$nodes = kubectl get no -o json | ConvertFrom-Json | Select-Object -ExpandProperty items | Select-Object @{n='name';e={ $_.metadata.name }}, @{n='group';e={ $_.metadata.labels.'node.deckhouse.io/group' }}, @{n='cpu';e={ $_.status.allocatable.cpu }}, @{n='ram';e={ [Math]::Ceiling($_.status.allocatable.memory / 1Gb) }}
-
-$nodes # array of nodes (name, role, cpu, ram)
-
-$table = $nodes | ConvertTo-Html -Fragment # create html table from a given array
-
-$table = $table.Replace('<table', '<table width="100%"') # make our table fill whole page
-
-Invoke-RestMethod -Method Patch "https://$sharepoint.sharepoint.com/_api/Web/Lists(guid'$guid')/items($id)" -Headers $h -Body (@{ CanvasContent1 = @"
-<div>
-<div data-sp-canvascontrol="" data-sp-canvasdataversion="1.0" data-sp-controldata='&#123;"controlType"&#58;4,"id"&#58;"9db886a5-6767-498a-856a-76852dfb4a42","position"&#58;&#123;"zoneIndex"&#58;2,"sectionIndex"&#58;1,"controlIndex"&#58;1,"layoutIndex"&#58;1&#125;,"emphasis"&#58;&#123;&#125;,"zoneGroupMetadata"&#58;&#123;"type"&#58;0&#125;,"addedFromPersistedData"&#58;true&#125;'>
-<h1>Kubernetes Cluster Nodes</h1>
-$table
-</div>
-</div>
-"@} | ConvertTo-Json)
-
-Invoke-RestMethod -Method Post "https://$sharepoint.sharepoint.com/_api/web/GetFileByServerRelativeUrl('/SitePages/mac.aspx')/Publish()" -Headers $headers
-```
+I used `POST /_api/web/GetFileByServerRelativeUrl('/SitePages/mac.aspx')/Publish()` for the final step. Use the actual server-relative file path and check the library’s approval and checkout rules. Limit access to the page since node names and capacity describe internal infrastructure.

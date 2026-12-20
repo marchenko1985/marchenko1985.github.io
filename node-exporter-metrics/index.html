@@ -3,185 +3,68 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>node_exporter metrics · Notes</title>
+  <title>Choose node_exporter collectors for a single Kafka VM · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/node-exporter-metrics/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="node_exporter-metrics">node_exporter metrics</h1>
-<p>node_exporter has bazillion of metrics, most of then wont be used, so why collect them, did tried to go thrue all of them and make some notes</p>
-<p>in my case I'm on single virtual machine with kafka, so no docker, kubernetes etc, good old plain virtual machine</p>
-<p>actual version - <a href="https://github.com/prometheus/node_exporter/releases">https://github.com/prometheus/node_exporter/releases</a> (looking for <code>node_exporter-*.linux-amd64.tar.gz</code>, at moment <code>1.3.1</code>)</p>
-<pre><code class="language-bash">sudo wget -O /opt/node_exporter-1.3.1.linux-amd64.tar.gz https://github.com/prometheus/node_exporter/releases/download/v1.3.1/node_exporter-1.3.1.linux-amd64.tar.gz
-sudo tar -xzf /opt/node_exporter-1.3.1.linux-amd64.tar.gz -C /opt
-sudo rm /opt/node_exporter-1.3.1.linux-amd64.tar.gz
-sudo ln -s /opt/node_exporter-1.3.1.linux-amd64 /opt/node_exporter
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="choose-node_exporter-collectors-for-a-single-kafka-vm">Choose node_exporter collectors for a single Kafka VM</h1>
+<p>I was monitoring a Linux VM running Kafka, ZooKeeper, Schema Registry and REST Proxy directly under systemd. I wanted to separate host pressure from <a href="/kafka-prometheus/">JVM activity</a>. I used <a href="https://github.com/prometheus/node_exporter/releases">node_exporter</a> 1.3.1 with an explicit collector list.</p>
+<p>Start as a dedicated unprivileged account. Check <code>node_exporter --help</code> for flag names in the installed release. This reduced example assumes a local Prometheus scraper.</p>
+<pre><code class="language-bash">node_exporter --web.listen-address=127.0.0.1:9100 \
+  --collector.disable-defaults \
+  --collector.cpu --collector.loadavg --collector.stat \
+  --collector.meminfo --collector.pressure \
+  --collector.filesystem --collector.diskstats --collector.filefd \
+  --collector.netdev --collector.netdev.device-include='ens160' \
+  --collector.processes --collector.systemd \
+  --collector.systemd.unit-include='(ssh|zookeeper|kafka|schema-registry|kafka-rest)\.service'
 </code></pre>
-<p>add it to path</p>
-<pre><code class="language-bash">sudo tee /etc/environment &gt; /dev/null &lt;&lt;EOT
-PATH=&quot;/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/opt/node_exporter&quot;
-EOT
-source /etc/environment
+<p>Replace <code>ens160</code> and the unit names with the actual ones. Inspect <code>/metrics</code> and <code>node_scrape_collector_success</code> before removing defaults permanently. A missing series may mean the kernel lacks support or the account cannot query systemd.</p>
+<h2 id="queries-i-would-start-with">Queries I would start with</h2>
+<pre><code class="language-promql">100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode=&quot;idle&quot;}[5m])))
 </code></pre>
-<p>from now we can simply run <code>node_exporter</code> and open <code>http://localhost:9100/metrics</code></p>
-<p>to see available options run <code>node_exporter --help</code></p>
-<p>to run as a service:</p>
-<pre><code class="language-bash">sudo tee /etc/systemd/system/node_exporter.service &gt; /dev/null &lt;&lt;EOT
-[Unit]
-After=network.target
-
-[Service]
-Type=simple
-User=root
-ExecStart=/opt/node_exporter/node_exporter --collector.disable-defaults --web.max-requests=10 --web.disable-exporter-metrics
-
-[Install]
-WantedBy=multi-user.target
-EOT
+<p>This counts time outside idle, including I/O wait. Compare with <code>node_load1</code>, <code>node_procs_blocked</code> and the rate of <code>node_pressure_cpu_waiting_seconds_total</code>. Load includes some tasks stalled on I/O. A high load alone does not prove CPU saturation.</p>
+<pre><code class="language-promql">100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)
 </code></pre>
-<p>notes:</p>
-<ul>
-<li>it should not be ran as root user, but for sacke of simplicity it leaved as is</li>
-<li>if no commandline arguments passed all default collectors enabled, to run it without everything use <code>--collector.disable-defaults --web.disable-exporter-metrics</code></li>
-</ul>
-<h2 id="chrome-prometheus-formatter-extension">chrome prometheus formatter extension</h2>
-<p>for easier discovery of what available there is <a href="https://chrome.google.com/webstore/detail/prometheus-formatter/jhfbpphccndhifmpfbnpobpclhedckbb/related">prometheus formatter</a> chrome extension which will colorize endpoint output</p>
-<p><img src="https://raw.githubusercontent.com/fhemberger/prometheus-formatter/master/_images/after.png" alt="prometheus formatter" /></p>
-<p>sources can be found <a href="https://github.com/fhemberger/prometheus-formatter">here</a></p>
-<h2 id="collector.cpu">collector.cpu</h2>
-<p>in most tutorials used to calculate cpu usage percentage</p>
-<pre><code>--collector.cpu
-</code></pre>
-<pre><code>node_cpu_seconds_total{cpu=&quot;0&quot;,mode=&quot;idle&quot;} 418594.7
-node_cpu_seconds_total{cpu=&quot;0&quot;,mode=&quot;iowait&quot;} 569.35
-node_cpu_seconds_total{cpu=&quot;0&quot;,mode=&quot;irq&quot;} 0
-node_cpu_seconds_total{cpu=&quot;0&quot;,mode=&quot;nice&quot;} 10.64
-node_cpu_seconds_total{cpu=&quot;0&quot;,mode=&quot;softirq&quot;} 892.53
-node_cpu_seconds_total{cpu=&quot;0&quot;,mode=&quot;steal&quot;} 0
-node_cpu_seconds_total{cpu=&quot;0&quot;,mode=&quot;system&quot;} 4018.45
-node_cpu_seconds_total{cpu=&quot;0&quot;,mode=&quot;user&quot;} 11230.68
-</code></pre>
-<h2 id="collector.filesystem">collector.filesystem</h2>
-<p>watch for disk space</p>
-<pre><code>--collector.filesystem
---path.rootfs=&quot;/&quot;
---path.sysfs=&quot;/sys&quot;
---path.procfs=&quot;/proc&quot;
---collector.filesystem.fs-types-exclude=&quot;^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs)$&quot;
-</code></pre>
-<pre><code>node_filesystem_avail_bytes{device=&quot;/dev/sda1&quot;,fstype=&quot;ext4&quot;,mountpoint=&quot;/&quot;} 7.015657472e+09
-node_filesystem_size_bytes{device=&quot;/dev/sda1&quot;,fstype=&quot;ext4&quot;,mountpoint=&quot;/&quot;} 1.0222829568e+10
-</code></pre>
-<h2 id="collector.diskstats">collector.diskstats</h2>
-<p>unfortunatelly there is no queue metrics, but still we can watch for current io operations or measure reads vs writes count, bytes, time</p>
-<pre><code>--collector.diskstats
---collector.diskstats.ignored-devices=&quot;^(ram|loop|fd|(h|s|v|xv)d[a-z]|nvme\\d+n\\d+p)\\d+$&quot;
-</code></pre>
-<pre><code>node_disk_io_now{device=&quot;sda&quot;} 0
-</code></pre>
-<h2 id="collector.filefd">collector.filefd</h2>
-<p>technically if file descriptors will be bigger than maximum system will die, but not sure how big app should be</p>
-<pre><code>--collector.filefd
-</code></pre>
-<pre><code>node_filefd_allocated 2656
-node_filefd_maximum 9.223372036854776e+18
-</code></pre>
-<h2 id="collector.loadavg">collector.loadavg</h2>
-<p>cpu usage</p>
-<pre><code>--collector.loadavg
-</code></pre>
-<pre><code>node_load1 0.06
-node_load5 0.03
-node_load15 0
-</code></pre>
-<h2 id="collector.logind">collector.logind</h2>
-<p>technically can be used to watch for ssh sessions, e.g. imagine that you are paranoic and want alert if there is ssh connection being established</p>
-<pre><code>--collector.logind
-</code></pre>
-<pre><code>node_logind_sessions{class=&quot;user&quot;,remote=&quot;true&quot;,seat=&quot;&quot;,type=&quot;tty&quot;} 2
-</code></pre>
-<h2 id="collector.meminfo">collector.meminfo</h2>
-<p>all memory related stuff, at least to watch for memory not to become bottleneck</p>
-<pre><code>--collector.meminfo
-</code></pre>
-<pre><code>node_memory_MemFree_bytes 1.54710016e+08
-node_memory_MemTotal_bytes 3.108298752e+09
-
-</code></pre>
-<h2 id="collector.netdev">collector.netdev</h2>
-<p>can be used to watch for incomming and ongoing traffic</p>
-<pre><code>--collector.netdev
---collector.netdev.device-include=ens160
-</code></pre>
-<pre><code>node_network_receive_bytes_total{device=&quot;ens160&quot;} 5.79413802e+09
-node_network_transmit_bytes_total{device=&quot;ens160&quot;} 8.744797443e+09
-</code></pre>
-<h2 id="collector.os">collector.os</h2>
-<p>theoretically if you have bazillion servers can be useful to watch for outdated ones</p>
-<pre><code>--collector.os
-</code></pre>
-<pre><code>node_os_info{build_id=&quot;&quot;,id=&quot;ubuntu&quot;,id_like=&quot;debian&quot;,image_id=&quot;&quot;,image_version=&quot;&quot;,name=&quot;Ubuntu&quot;,pretty_name=&quot;Ubuntu 20.04.3 LTS&quot;,variant=&quot;&quot;,variant_id=&quot;&quot;,version=&quot;20.04.3 LTS (Focal Fossa)&quot;,version_codename=&quot;focal&quot;,version_id=&quot;20.04&quot;} 1
-node_os_version{id=&quot;ubuntu&quot;,id_like=&quot;debian&quot;,name=&quot;Ubuntu&quot;} 20.04
-</code></pre>
-<h2 id="collector.pressure">collector.pressure</h2>
-<p>can be used to watch for lack of server resources</p>
-<pre><code>--collector.pressure
-</code></pre>
-<pre><code># counter Total time in seconds that processes have waited for CPU time
-node_pressure_cpu_waiting_seconds_total 5063.650201
-# counter Total time in seconds no process could make progress due to IO congestion
-node_pressure_io_stalled_seconds_total 586.542031
-# counter Total time in seconds that processes have waited due to IO congestion
-node_pressure_io_waiting_seconds_total 633.69588
-# counter Total time in seconds no process could make progress due to memory congestion
-node_pressure_memory_stalled_seconds_total 0.08806399999999999
-# counter Total time in seconds that processes have waited for memory
-node_pressure_memory_waiting_seconds_total 0.589262
-</code></pre>
-<h2 id="collector.processes">collector.processes</h2>
-<p>from <code>man ps</code></p>
-<blockquote>
-<p>D uninterruptible sleep (usually IO)
-I Idle kernel thread
-R running or runnable (on run queue)
-S interruptible sleep (waiting for an event to complete)
-T stopped by job control signal
-t stopped by debugger during the tracing
-W paging (not valid since the 2.6.xx kernel)
-X dead (should never be seen)
-Z defunct (&quot;zombie&quot;) process, terminated but not reaped by its parent</p>
-</blockquote>
-<p>can be seen <code>ps -o pid,state,command</code></p>
-<p>technically can be used for spikes of processes, also for a zoombie processes</p>
-<pre><code>--collector.processes
-</code></pre>
-<pre><code>node_processes_state{state=&quot;I&quot;} 70
-node_processes_state{state=&quot;R&quot;} 1
-node_processes_state{state=&quot;S&quot;} 120
-
-node_processes_threads_state{thread_state=&quot;I&quot;} 70
-node_processes_threads_state{thread_state=&quot;R&quot;} 1
-node_processes_threads_state{thread_state=&quot;S&quot;} 315
-</code></pre>
-<h2 id="collector.stat">collector.stat</h2>
-<p>Can be used to watch for services stuck waiting for IO</p>
-<pre><code>--collector.stat
-</code></pre>
-<pre><code>node_procs_blocked 0
-</code></pre>
-<h2 id="collector.systemd">collector.systemd</h2>
-<p>Can be used to monitor that required services are up and running</p>
-<pre><code>--collector.systemd
---collector.systemd.unit-include=&quot;(ssh|zookeeper|kafka|schema-registry|kafka-rest)\\.service&quot;
-</code></pre>
-<pre><code>node_systemd_unit_state{name=&quot;zookeeper.service&quot;,state=&quot;activating&quot;,type=&quot;simple&quot;} 0
-node_systemd_unit_state{name=&quot;zookeeper.service&quot;,state=&quot;active&quot;,type=&quot;simple&quot;} 1
-node_systemd_unit_state{name=&quot;zookeeper.service&quot;,state=&quot;deactivating&quot;,type=&quot;simple&quot;} 0
-node_systemd_unit_state{name=&quot;zookeeper.service&quot;,state=&quot;failed&quot;,type=&quot;simple&quot;} 0
-node_systemd_unit_state{name=&quot;zookeeper.service&quot;,state=&quot;inactive&quot;,type=&quot;simple&quot;} 0
-</code></pre>
+<p>Available memory accounts for reclaimable cache. The pressure counters tell you whether work actually stalled. In my snapshot CPU waiting totaled 5,063.65 seconds and I/O stalled totaled 586.54 seconds. Those numbers accumulate over uptime. Plot <code>rate(node_pressure_io_stalled_seconds_total[5m])</code> to see recent periods where no task could make progress due to I/O.</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Signals</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Disk capacity</td>
+<td>Compare <code>node_filesystem_avail_bytes</code> with <code>node_filesystem_size_bytes</code> by mount. Filter pseudo-filesystems.</td>
+</tr>
+<tr>
+<td>Disk traffic</td>
+<td>Rate of <code>node_disk_read_bytes_total</code> and <code>node_disk_written_bytes_total</code>. Avoid summing a disk and its partitions.</td>
+</tr>
+<tr>
+<td>File handles</td>
+<td>Compare <code>node_filefd_allocated</code> and <code>node_filefd_maximum</code>. Check the process limit separately.</td>
+</tr>
+<tr>
+<td>Network</td>
+<td>Receive and transmit byte counters per interface. Check drops and errors too.</td>
+</tr>
+<tr>
+<td>Process state</td>
+<td><code>node_processes_state{state=&quot;Z&quot;}</code> counts zombies. The separate thread series explains why sleeping thread totals can be much higher.</td>
+</tr>
+<tr>
+<td>Service state</td>
+<td><code>node_systemd_unit_state{name=&quot;zookeeper.service&quot;,state=&quot;active&quot;}</code> should equal one. Check missing scrapes separately.</td>
+</tr>
+</tbody>
+</table>
+<p>I also looked at OS identity and login sessions. Those collectors are optional for a service dashboard. A restricted unit filter reduces series without losing the application state I cared about.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,123 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Alpine Linux as a ESXi Docker host · Notes</title>
+  <title>Use the Alpine Virtual ISO for a small Docker host on ESXi · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/alpine-esxi-docker/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="alpine-linux-as-a-esxi-docker-host">Alpine Linux as a ESXi Docker host</h1>
-<p>Once again realized that Rancher OS is not supported anymore</p>
-<p>After quick &quot;googling&quot; it seems that there is no so much alternatives right now</p>
-<p>Photon OS from VMWare is almost same as Ubuntu and from <a href="https://marchenko1985.github.io/esxi-cloud-init-ubuntu">previous experiments</a> I'm already able to have really small footprint docker host but wondering how much further can it go</p>
-<h2 id="alpine-images">Alpine Images</h2>
-<p>Alpine images can be downloaded <a href="https://alpinelinux.org/downloads/">here</a></p>
-<p>One we are looking for is under &quot;Virtual&quot;</p>
-<p><a href="https://dl-cdn.alpinelinux.org/alpine/v3.15/releases/x86_64/alpine-virt-3.15.0-x86_64.iso">https://dl-cdn.alpinelinux.org/alpine/v3.15/releases/x86_64/alpine-virt-3.15.0-x86_64.iso</a></p>
-<p>ISO size is only 55mb in size which is really promising</p>
-<blockquote>
-<p>Unfortunatelly there is no something like cloud ready vmdk with build in cloud init at moment, but there are already AWS ready images, so hopefully it will be available in future, so unfortunately setup is manual, but because of how simple and small Alpine is it wont take more than few minutes</p>
-</blockquote>
-<h2 id="esxi">ESXi</h2>
-<p>From ESXi perspective nothing fancy, we are going to create simple virtual machine as usual, as a guest system &quot;Other 5.x or later Linux (64-bit)&quot;</p>
-<p><img src="guest.png" alt="Other Linux 64 bit Guest OS" /></p>
-<p>Also make sure that BIOS is used to boot</p>
-<p><img src="bios.png" alt="BIOS boot options" /></p>
-<p>If everything fine, after power on you will be almost immediatelly boot and promted to login (still can not belive how fast it is)</p>
-<p>Default username is &quot;root&quot; with empty password</p>
-<h2 id="alpine-setup">Alpine Setup</h2>
-<p>From a welcome message you cann see that you may use <code>setup-alpine</code> script to actually install OS</p>
-<p>So I give it a go and run <code>setup-alping</code>, and here are answers:</p>
-<ul>
-<li>Select keyboard layout: none</li>
-<li>Enter system hostname: demo.marchenko1985.github.io</li>
-<li>Which one do you want ot initialize?: eth0</li>
-<li>Ip address for eth0: 192.168.106.23</li>
-<li>Netmask: 255.255.255.0</li>
-<li>Gateway: 192.168.106.1</li>
-<li>Do you want to do any manual network configuration: n</li>
-<li>DNS domain name: empty string</li>
-<li>DNS nameservers: 1.1.1.1,8.8.8.8</li>
-<li>New password: HelloWorld</li>
-<li>Retryp password: HelloWorld</li>
-<li>Which timezone are you in: Europe/Kiev</li>
-<li>HTTP proxy URL: none</li>
-<li>Which NTP client to run: chrony</li>
-<li>Enter mirror number: 1</li>
-<li>Which SSH server: openssh</li>
-<li>Which disk(s) would you like to use: sda</li>
-<li>How wold you like to use it: sys</li>
-<li>WARNING: Erase the above disk(s) and continue: y</li>
-</ul>
-<p>Actually it is so straight forward that even does not require any notes</p>
-<p>After setup which happens really really fast, Alpine will ask you to reboot, so run <code>reboot</code> and you are done</p>
-<p>After booting up, it is good time to install open vm tools</p>
-<p>To do this uncomment community link at <code>/etc/apk/repositories</code> so it looks like:</p>
-<pre><code>#/media/cdrom/apks
-http://dl-cdn.alpinelinux.org/alpine/v3.15/main
-http://dl-cdn.alpinelinux.org/alpine/v3.15/community
-#http://dl-cdn.alpinelinux.org/alpine/edge/main
-#http://dl-cdn.alpinelinux.org/alpine/edge/community
-#http://dl-cdn.alpinelinux.org/alpine/edge/testing
-</code></pre>
-<p>Then open vm tools can be installed</p>
-<pre><code class="language-bash">apk add --update open-vm-tools
-/etc/init.d/open-vm-tools start
-rc-update add open-vm-tools
-</code></pre>
-<p>After this ESXi should recognize vm tools are installed</p>
-<p><img src="vmtools.png" alt="vmtools" /></p>
-<p>But still wont show ip addresses</p>
-<p><a href="https://wiki.alpinelinux.org/wiki/Install_Alpine_on_VMware_ESXi">Install Alpine on VMware ESXi</a> - wiki page I started from</p>
-<h2 id="alpine-ssh">Alpine SSH</h2>
-<p>After fresh install for remote connections to work make sure to tune <code>/etc/ssh/sshd_config</code>:</p>
-<pre><code>PermitRootLogin yes
-PasswordAuthentication yes
-</code></pre>
-<p>And restart ssh by running <code>/etc/init.d/sshd restart</code></p>
-<p><a href="https://wiki.alpinelinux.org/wiki/Setting_up_a_SSH_server">Setting up a SSH server</a></p>
-<h2 id="docker">Docker</h2>
-<p>Once again make sure that community packages are uncommented in <code>/etc/apk/repositories</code></p>
-<pre><code class="language-bash">apk add docker
-rc-update add docker boot
-service docker start
-</code></pre>
-<p>Optionally <code>apk add docker-compose</code> (is not needed, in fresh releases docker compose v2 is single binary - <a href="https://docs.docker.com/compose/cli-command/#install-on-linux">docs</a>)</p>
-<p><a href="https://wiki.alpinelinux.org/wiki/Docker">Docker</a></p>
-<h2 id="resize-disk">Resize disk</h2>
-<pre><code class="language-bash">apk add cfdisk
-</code></pre>
-<p>Choose desired disk, resize, and press enter</p>
-<p><img src="cfdisk.png" alt="cfdisk" /></p>
-<p>After that green line with free space should dissapear</p>
-<p>Write changes and quit</p>
-<p>Now we need to resize filesystem</p>
-<pre><code class="language-bash">apk add e2fsprogs-extra
-resize2fs /dev/sda3
-</code></pre>
-<p>Make sure to change <code>sda3</code> to appropriate number</p>
-<p>And check what you have now</p>
-<pre><code class="language-bash">df -h /dev/sda3
-</code></pre>
-<p><a href="https://www.reddit.com/r/linuxquestions/comments/ayzdpr/expanding_disk_in_alpine_linux/">Expanding Disk in Alpine Linux</a></p>
-<h2 id="alpine-install-on-a-single-partition-without-swap">Alpine install on a single partition without swap</h2>
-<ul>
-<li><a href="https://www.alextsang.net/articles/20200921-032859/index.html">Alpine Linux with custom partitions</a></li>
-<li><a href="https://wiki.alpinelinux.org/wiki/Setting_up_disks_manually">Setting up disks manually</a></li>
-</ul>
-<pre><code class="language-bash">apk add e2fsprogs
-mkfs.ext4 -O ^has_journal /dev/sdXY   # the &quot;-O ^has_journal&quot; DISABLES journaling (&quot;^&quot; means &quot;not&quot;)
-mount /dev/sda1 /mnt
-setup-disk /mnt
-</code></pre>
-<p>TODO: wish to have single partition without swap</p>
-<h2 id="upgrading-alpine">Upgrading Alpine</h2>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="use-the-alpine-virtual-iso-for-a-small-docker-host-on-esxi">Use the Alpine Virtual ISO for a small Docker host on ESXi</h1>
+<p>I was looking for a replacement for RancherOS. The <a href="https://alpinelinux.org/downloads/">Alpine Virtual ISO</a> was about 55 MB in 2021. That was the installer size. I did not measure the installed footprint against Ubuntu.</p>
+<p>In ESXi I selected <strong>Other 5.x or later Linux (64-bit)</strong> and BIOS boot.</p>
+<p><img src="guest.png" alt="ESXi guest OS selection" /></p>
+<p><img src="bios.png" alt="BIOS boot setting" /></p>
+<p>I booted the ISO, ran <code>setup-alpine</code>, chose OpenSSH and installed to the disposable VM disk in <code>sys</code> mode. After rebooting from disk, I enabled the community repository matching the installed Alpine release in <code>/etc/apk/repositories</code>.</p>
 <pre><code class="language-bash">apk update
-apk upgrade
+apk add open-vm-tools docker
+rc-update add open-vm-tools default
+rc-service open-vm-tools start
+rc-update add docker default
+rc-service docker start
+docker info
 </code></pre>
-<p><a href="https://wiki.alpinelinux.org/wiki/Tutorials_and_Howtos">Tutorials and Howtos</a></p>
+<p><img src="vmtools.png" alt="ESXi recognizes open-vm-tools" /></p>
+<p>Use a separate account and SSH keys for remote administration. Access to the Docker daemon effectively grants root privileges. Update packages within the configured release with <code>apk update</code> and <code>apk upgrade</code>.</p>
+<h2 id="growing-the-guest-disk">Growing the guest disk</h2>
+<p>After increasing the virtual disk, I used <code>cfdisk</code> to extend the last partition into adjacent free space. Back up before editing the partition table and preserve its starting sector.</p>
+<p><img src="cfdisk.png" alt="Partition layout before extending the filesystem" /></p>
+<p>In my VM the ext4 filesystem was on <code>/dev/sda3</code>. Once the kernel saw the new partition size, I installed <code>e2fsprogs-extra</code>, ran <code>resize2fs /dev/sda3</code> and checked <code>df -h /</code>. The <a href="https://wiki.alpinelinux.org/wiki/Setting_up_disks_manually">single-partition installation without swap</a> remained an idea. I did not verify it.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

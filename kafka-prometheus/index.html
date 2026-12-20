@@ -3,72 +3,62 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kafka Prometheus Exporter · Notes</title>
+  <title>Scrape Kafka, ZooKeeper and Schema Registry with the Prometheus JMX exporter · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/kafka-prometheus/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="kafka-prometheus-exporter">Kafka Prometheus Exporter</h1>
-<p>Kafka exporter for prometheus configuration example</p>
-<p>How it will works:</p>
-<p>In Java there is a way to pass so called javaagent which can modify bytecode before it will be ran by JVM</p>
-<p>Really good explanation is available in this <a href="https://www.youtube.com/watch?v=BjyI93c8ltA&amp;t=740s">video</a> starting from 12:20</p>
-<p>Confluent already <a href="https://github.com/prometheus/jmx_exporter">created</a> and <a href="https://repo1.maven.org/maven2/io/prometheus/jmx/jmx_prometheus_javaagent/">published</a> jmx exporter we need</p>
-<p>Also there are <a href="https://github.com/confluentinc/jmx-monitoring-stacks/tree/6.1.0-post/shared-assets/jmx-exporter">configuration examples</a> that will be used as a starting point</p>
-<h2 id="kafka">Kafka</h2>
-<p>Before anything else lets setup basic kafka (more datailed description can be found <a href="/kafka-sasl-ssl">here</a>)</p>
-<pre><code class="language-bash">sudo wget -O /opt/confluent-community-7.0.1.tar.gz https://packages.confluent.io/archive/7.0/confluent-community-7.0.1.tar.gz
-sudo tar -xzf /opt/confluent-community-7.0.1.tar.gz -C /opt
-sudo rm /opt/confluent-community-7.0.1.tar.gz
-sudo ln -s /opt/confluent-7.0.1 /opt/confluent
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="scrape-kafka-zookeeper-and-schema-registry-with-the-prometheus-jmx-exporter">Scrape Kafka, ZooKeeper and Schema Registry with the Prometheus JMX exporter</h1>
+<p>I wanted to see which metrics were useful on a single development broker. The JVM agent exposes selected JMX beans over HTTP. One instance per process meant I could tell which service a failed scrape belonged to.</p>
+<p>I used Confluent Community 7.0.1, <a href="https://github.com/prometheus/jmx_exporter">JMX Exporter</a> 0.16.1 and <a href="https://github.com/confluentinc/jmx-monitoring-stacks/tree/6.1.0-post/shared-assets">Confluent’s example rules</a>. The same approach applied to the REST proxy. My old startup commands swapped the last two rule filenames. Match each rules file to the process it inspects.</p>
+<table>
+<thead>
+<tr>
+<th>Process</th>
+<th style="text-align: right;">Port</th>
+<th>Rules</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ZooKeeper</td>
+<td style="text-align: right;">9101</td>
+<td><code>zookeeper.yml</code></td>
+</tr>
+<tr>
+<td>Broker</td>
+<td style="text-align: right;">9102</td>
+<td><code>kafka_broker.yml</code></td>
+</tr>
+<tr>
+<td>Schema Registry</td>
+<td style="text-align: right;">9103</td>
+<td><code>confluent_schemaregistry.yml</code></td>
+</tr>
+<tr>
+<td>REST Proxy</td>
+<td style="text-align: right;">9104</td>
+<td><code>confluent_rest.yml</code></td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-bash">base=/opt/confluent-7.0.1
+jar=$base/share/java/prometheus/jmx_prometheus_javaagent-0.16.1.jar
+EXTRA_ARGS=&quot;-javaagent:$jar=9102:/etc/confluent/kafka_broker.yml&quot;   &quot;$base/bin/kafka-server-start&quot; &quot;$base/etc/kafka/server.properties&quot;
 </code></pre>
-<h2 id="jmx-exporter-for-kafka">JMX Exporter for Kafka</h2>
-<pre><code class="language-bash">sudo mkdir /opt/confluent-7.0.1/share/java/prometheus
-sudo wget -O /opt/confluent-7.0.1/share/java/prometheus/jmx_prometheus_javaagent-0.16.1.jar https://repo1.maven.org/maven2/io/prometheus/jmx/jmx_prometheus_javaagent/0.16.1/jmx_prometheus_javaagent-0.16.1.jar
-</code></pre>
-<p>configs</p>
-<pre><code class="language-bash">sudo mkdir /etc/confluent
-
-sudo wget -O /etc/confluent/zookeeper.yml https://raw.githubusercontent.com/confluentinc/jmx-monitoring-stacks/6.1.0-post/shared-assets/jmx-exporter/zookeeper.yml
-
-sudo wget -O /etc/confluent/kafka_broker.yml https://raw.githubusercontent.com/confluentinc/jmx-monitoring-stacks/6.1.0-post/shared-assets/jmx-exporter/kafka_broker.yml
-
-sudo wget -O /etc/confluent/confluent_schemaregistry.yml https://raw.githubusercontent.com/confluentinc/jmx-monitoring-stacks/6.1.0-post/shared-assets/jmx-exporter/confluent_schemaregistry.yml
-
-sudo wget -O /etc/confluent/confluent_rest.yml https://raw.githubusercontent.com/confluentinc/jmx-monitoring-stacks/6.1.0-post/shared-assets/jmx-exporter/confluent_rest.yml
-</code></pre>
-<p>start zookeeper</p>
-<pre><code class="language-bash">EXTRA_ARGS=-javaagent:/opt/confluent-7.0.1/share/java/prometheus/jmx_prometheus_javaagent-0.16.1.jar=9101:/etc/confluent/zookeeper.yml /opt/confluent-7.0.1/bin/zookeeper-server-start /opt/confluent-7.0.1/etc/kafka/zookeeper.properties
-</code></pre>
-<p>start kafka</p>
-<pre><code class="language-bash">EXTRA_ARGS=-javaagent:/opt/confluent-7.0.1/share/java/prometheus/jmx_prometheus_javaagent-0.16.1.jar=9102:/etc/confluent/kafka_broker.yml /opt/confluent-7.0.1/bin/kafka-server-start /opt/confluent-7.0.1/etc/kafka/server.properties
-</code></pre>
-<p>start schema registry</p>
-<pre><code class="language-bash">EXTRA_ARGS=-javaagent:/opt/confluent-7.0.1/share/java/prometheus/jmx_prometheus_javaagent-0.16.1.jar=9103:/etc/confluent/confluent_rest.yml /opt/confluent-7.0.1/bin/schema-registry-start /opt/confluent-7.0.1/etc/schema-registry/schema-registry.properties
-</code></pre>
-<p>start rest proxy</p>
-<pre><code class="language-bash">KAFKAREST_OPTS=-javaagent:/opt/confluent-7.0.1/share/java/prometheus/jmx_prometheus_javaagent-0.16.1.jar=9104:/etc/confluent/confluent_schemaregistry.yml /opt/confluent-7.0.1/bin/kafka-rest-start /opt/confluent-7.0.1/etc/kafka-rest/kafka-rest.properties
-</code></pre>
-<p>for metrics to appear we need to wait few minutes, meanwhile lets do some stuff:</p>
-<pre><code class="language-bash"># create topic
-/opt/confluent-7.0.1/bin/kafka-topics --bootstrap-server localhost:9092 --partitions 1 --create --topic demo
-/opt/confluent-7.0.1/bin/kafka-topics --bootstrap-server localhost:9092 --list
-
-# optionaly start consumer
-/opt/confluent-7.0.1/bin/kafka-console-consumer --bootstrap-server localhost:9092 --topic demo
-
-# start producer and send few messages
-/opt/confluent-7.0.1/bin/kafka-console-producer --bootstrap-server localhost:9092 --topic demo
-</code></pre>
-<p>and if everything fine we should get our metrics:</p>
-<pre><code class="language-bash">curl http://localhost:9101/metrics
-curl http://localhost:9102/metrics
-</code></pre>
-<p>in my case it is single node dev environment, so from one hand I wish not to expose cluster metrics, from another go thrue <a href="https://github.com/confluentinc/jmx-monitoring-stacks/tree/6.1.0-post/jmxexporter-prometheus-grafana/assets/grafana/provisioning/dashboards">grafana dashboards</a> to see what is collected and here are my minimal valuable configs</p>
-<h2 id="zookeeper">Zookeeper</h2>
-<pre><code class="language-yml">---
+<p>The launcher variable depends on the service. The old REST proxy script used <code>KAFKAREST_OPTS</code>. Verify the JVM arguments and keep metrics ports on a trusted network. After startup I created a topic, produced messages and started a consumer so the metrics had activity. Check <code>curl -fsS http://localhost:9102/metrics</code> from the broker.</p>
+<h2 id="what-the-sample-showed">What the sample showed</h2>
+<p>In the <a href="samples.txt">recorded metric excerpts</a> I saw one active controller, zero offline partitions, two topics and 51 partitions. Include internal topics when interpreting those counts. ZooKeeper reported a 512 MiB maximum heap, whereas Kafka reported 1 GiB. Heap usage, non-heap usage and resident memory answer different questions.</p>
+<ul>
+<li>For JVM cost, compare <code>rate(process_cpu_seconds_total[5m])</code> with <code>sum without(gc) (rate(jvm_gc_collection_seconds_sum[5m]))</code>. Both express seconds per second. The first can exceed one on a multicore host.</li>
+<li>For broker health, look at offline and under-replicated partitions, request latency, byte rates and request queue time. A single broker cannot demonstrate replica failover.</li>
+<li>For Schema Registry, watch the <code>_schemas</code> consumer and producer errors. Use <code>rate(kafka_producer_producer_metrics_record_error_total{job=&quot;schema&quot;}[5m])</code> for errors per second. Read <code>connection_count</code> directly because it is a current count.</li>
+<li>For REST, compare requests, HTTP error rates and the Jetty queue. Avoid keeping every per-endpoint series by default.</li>
+</ul>
+<p>I trimmed the ZooKeeper rules to the following. The hard-coded server ID was specific to this test.</p>
+<pre><code class="language-yaml">---
 lowercaseOutputName: true
 lowercaseOutputLabelNames: true
 rules:
@@ -82,394 +72,7 @@ rules:
     name: zookeeper_$2
     type: GAUGE
 </code></pre>
-<pre><code class="language-ini"># 106mb ram usage
-process_resident_memory_bytes 1.21942016E8
-
-# CPU Usage
-process_cpu_seconds_total 2.99
-# irate(process_cpu_seconds_total{job=\&quot;zookeeper\&quot;}[5m])*100
-
-# JVM Memory Used - 34mb
-jvm_memory_bytes_used{area=&quot;heap&quot;,} 2.9829424E7
-jvm_memory_bytes_used{area=&quot;nonheap&quot;,} 2.0637672E7
-; sum without(area)(jvm_memory_bytes_used{job=\&quot;zookeeper\&quot;})
-# JVM Memory Max - 512mb - seems like xmx
-jvm_memory_bytes_max{area=&quot;heap&quot;,} 5.36870912E8
-; jvm_memory_bytes_max{job=\&quot;zookeeper\&quot;,area=\&quot;heap\&quot;}
-
-# Time spent in GC
-jvm_gc_collection_seconds_count{gc=&quot;G1 Young Generation&quot;,} 2.0
-jvm_gc_collection_seconds_sum{gc=&quot;G1 Young Generation&quot;,} 0.018
-jvm_gc_collection_seconds_count{gc=&quot;G1 Old Generation&quot;,} 0.0
-jvm_gc_collection_seconds_sum{gc=&quot;G1 Old Generation&quot;,} 0.0
-; sum without(gc)(rate(jvm_gc_collection_seconds_sum{job=\&quot;zookeeper\&quot;}[5m]))
-
-# For clusters: Quorum Size of Zookeeper ensemble
-# count(zookeeper_status_quorumsize{job=\&quot;zookeeper\&quot;})
-
-# Number of Alive Connections
-zookeeper_numaliveconnections 1.0
-; sum(zookeeper_numaliveconnections{job=\&quot;zookeeper\&quot;})
-
-# Number of queued requests in the server. This goes up when the server receives more requests than it can process
-zookeeper_outstandingrequests 0.0
-; zookeeper_outstandingrequests{job=\&quot;zookeeper\&quot;}
-
-# Number of ZNodes
-zookeeper_inmemorydatatree_nodecount{server_id=&quot;1&quot;,server_name=&quot;StandaloneServer_port2181&quot;,} 134.0
-; avg(zookeeper_inmemorydatatree_nodecount{job=\&quot;zookeeper\&quot;})
-
-# Number of Watchers
-zookeeper_inmemorydatatree_watchcount{server_id=&quot;1&quot;,server_name=&quot;StandaloneServer_port2181&quot;,} 0.0
-; sum(zookeeper_inmemorydatatree_watchcount{job=\&quot;zookeeper\&quot;})
-
-# millisecond Amount of time it takes for the server to respond to a client request
-zookeeper_ticktime 3000.0
-zookeeper_minrequestlatency 0.0
-; zookeeper_minrequestlatency{job=\&quot;zookeeper\&quot;} * zookeeper_ticktime
-; zookeeper_avgrequestlatency{job=\&quot;zookeeper\&quot;} * zookeeper_ticktime
-; zookeeper_maxrequestlatency{job=\&quot;zookeeper\&quot;} * zookeeper_ticktime
-
-# bytes probably
-zookeeper_datadirsize 2.01350043E8
-zookeeper_logdirsize  2.01350043E8
-</code></pre>
-<h2 id="kafka-1">Kafka</h2>
-<p>TODO: config and number of metrics are huge, need more time to figure out what is needed and what isnt</p>
-<p>This one from kafka cluster dashboard</p>
-<pre><code class="language-ini"># Number of active controllers in the cluster
-kafka_controller_kafkacontroller_activecontrollercount 1.0
-# stat: kafka_controller_kafkacontroller_activecontrollercount{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;} &gt; 0
-
-# Online Partitions count
-kafka_server_replicamanager_partitioncount 51.0
-# stat: sum(kafka_server_replicamanager_partitioncount{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;})
-
-# Broker network throughput
-kafka_server_brokertopicmetrics_bytesinpersec 2002.0
-kafka_server_brokertopicmetrics_bytesinpersec{topic=&quot;demo&quot;,} 2002.0
-kafka_server_brokertopicmetrics_bytesoutpersec 0.0
-# sum(rate(kafka_server_brokertopicmetrics_bytesinpersec{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;,topic!=\&quot;\&quot;}[5m]))
-# sum(rate(kafka_server_brokertopicmetrics_bytesoutpersec{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;,topic!=\&quot;\&quot;}[5m]))
-
-# Offline Partitions Count
-kafka_controller_kafkacontroller_offlinepartitionscount 0.0
-# sum(kafka_controller_kafkacontroller_offlinepartitionscount{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;})
-
-# Produce request rate
-kafka_network_requestmetrics_requestspersec{request=&quot;Produce&quot;,version=&quot;9&quot;,} 23.0
-# sum(rate(kafka_network_requestmetrics_requestspersec{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;,request=\&quot;Produce\&quot;}[5m]))
-
-# Consumer Fetch Request Per Sec
-kafka_network_requestmetrics_requestspersec{request=&quot;FetchConsumer&quot;,version=&quot;11&quot;,} 2.0
-# sum(rate(kafka_network_requestmetrics_requestspersec{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;,request=\&quot;FetchConsumer\&quot;}[5m]))
-
-# Broker Fetch Request Per Sec
-# sum(rate(kafka_network_requestmetrics_requestspersec{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;,request=\&quot;Fetch\&quot;}[5m]))
-
-# Offset Commit Request Per Sec
-kafka_network_requestmetrics_requestspersec{request=&quot;OffsetCommit&quot;,version=&quot;11&quot;,} 2.0
-# sum(rate(kafka_network_requestmetrics_requestspersec{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;,request=\&quot;OffsetCommit\&quot;}[5m]))
-
-# CPU usage
-process_cpu_seconds_total 7.67
-# irate(process_cpu_seconds_total{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;}[5m])*100
-
-# JVM Memory Used
-jvm_memory_bytes_used{area=&quot;heap&quot;,} 1.66297072E8
-jvm_memory_bytes_max{area=&quot;heap&quot;,} 1.073741824E9
-# sum without(area)(jvm_memory_bytes_used{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;})
-# jvm_memory_bytes_max{job=\&quot;kafka-broker\&quot;,area=\&quot;heap\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;}
-
-# Time spent in GC (% time in GC, threthold 80%)
-jvm_gc_collection_seconds_sum{gc=&quot;G1 Young Generation&quot;,} 0.052
-# sum without(gc)(rate(jvm_gc_collection_seconds_sum{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;}[5m]))
-
-# Messages In
-kafka_server_brokertopicmetrics_messagesinpersec 69.0
-kafka_server_brokertopicmetrics_messagesinpersec{topic=&quot;demo&quot;,} 69.0
-# sum without(instance,topic)(rate(kafka_server_brokertopicmetrics_messagesinpersec{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,topic!=\&quot;\&quot;}[5m]))
-
-# Network Processor Avg Usage Percent - Average fraction of time the network processor threads are idle. Values are between 0 (all resources are used) and 100 (all resources are available)
-kafka_network_socketserver_networkprocessoravgidlepercent 1.0
-# 1-kafka_network_socketserver_networkprocessoravgidlepercent{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;}
-
-# Zookeeper Request Latency - Latency in millseconds for ZooKeeper requests from broker
-kafka_server_zookeeperclientmetrics_zookeeperrequestlatencyms 108.0
-kafka_server_zookeeperclientmetrics_zookeeperrequestlatencyms{quantile=&quot;0.50&quot;,} 3.0
-kafka_server_zookeeperclientmetrics_zookeeperrequestlatencyms{quantile=&quot;0.95&quot;,} 9.0
-# kafka_server_zookeeperclientmetrics_zookeeperrequestlatencyms{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;,quantile=~\&quot;$percentile\&quot;}
-
-# Log size per Topic
-kafka_log_log_size{partition=&quot;0&quot;,topic=&quot;demo&quot;,} 2898.0
-# sum(kafka_log_log_size{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;}) by (topic)
-
-# Producer - RequestQueueTimeMs - A high value can imply there aren't enough IO threads or the CPU is a bottleneck, or the request queue isnt large enough. The request queue size should match the number of connections.
-kafka_network_requestmetrics_requestqueuetimems{request=&quot;Produce&quot;,} 23.0
-kafka_network_requestmetrics_requestqueuetimems{request=&quot;Produce&quot;,quantile=&quot;0.50&quot;,} 0.0
-# kafka_network_requestmetrics_requestqueuetimems{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;,quantile=~\&quot;$percentile\&quot;,request=\&quot;Produce\&quot;}
-# kafka_network_requestmetrics_requestqueuetimems{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;,quantile=~\&quot;$percentile\&quot;,request=\&quot;Produce\&quot;}
-
-# In most cases, a high value can imply slow local storage or the storage is a bottleneck. One should also investigate LogFlushRateAndTimeMs to know how long page flushes are taking, which will also indicate a slow disk. In the case of FetchFollower requests, time spent in LocalTimeMs can be the result of a ZooKeeper write to change the ISR
-kafka_network_requestmetrics_localtimems{request=&quot;Produce&quot;,} 23.0
-kafka_network_requestmetrics_localtimems{request=&quot;Produce&quot;,quantile=&quot;0.50&quot;,} 1.0
-# kafka_network_requestmetrics_localtimems{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;,quantile=~\&quot;$percentile\&quot;,request=\&quot;Produce\&quot;}
-
-# A high value can imply a slow network connection. For fetch request, if the remote time is high, it could be that there is not enough data to give in a fetch response. This can happen when the consumer or replica is caught up and there is no new incoming data. If this is the case, remote time will be close to the max wait time, which is normal. Max wait time is configured via replica.fetch.wait.max.ms and fetch.max.wait.ms.
-kafka_network_requestmetrics_remotetimems{request=&quot;Produce&quot;,} 23.0
-kafka_network_requestmetrics_remotetimems{request=&quot;Produce&quot;,quantile=&quot;0.50&quot;,} 0.0
-# kafka_network_requestmetrics_remotetimems{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;,quantile=~\&quot;$percentile\&quot;,request=\&quot;Produce\&quot;}
-
-# A high value can imply there aren't enough network threads or the network cant dequeue responses quickly enough, causing back pressure in the response queue.
-kafka_network_requestmetrics_responsequeuetimems{request=&quot;Produce&quot;,} 23.0
-# kafka_network_requestmetrics_responsequeuetimems{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;,quantile=~\&quot;$percentile\&quot;,request=\&quot;Produce\&quot;}
-
-# A high value can imply the zero-copy from disk to the network is slow, or the network is the bottleneck because the network cant dequeue responses of the TCP socket as quickly as theyre being created. If the network buffer gets full, Kafka will block.
-kafka_network_requestmetrics_responsesendtimems{request=&quot;Produce&quot;,} 23.0
-# kafka_network_requestmetrics_responsesendtimems{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,instance=~\&quot;$instance\&quot;,quantile=~\&quot;$percentile\&quot;,request=\&quot;Produce\&quot;}
-
-# Same set for {request=&quot;Fetch&quot;}
-
-# Connections count per listener
-kafka_server_socketservermetrics_connection_count{listener=&quot;PLAINTEXT&quot;,network_processor=&quot;0&quot;,} 1.0
-# sum(kafka_server_socketservermetrics_connection_count{job=\&quot;kafka-broker\&quot;, env=\&quot;$env\&quot;, instance=~\&quot;$instance\&quot;}) by (listener)
-
-# Connections creation rate per listener
-kafka_server_socketservermetrics_connection_creation_rate{listener=&quot;PLAINTEXT&quot;,network_processor=&quot;1&quot;,} 0.0
-# sum(kafka_server_socketservermetrics_connection_creation_rate{job=\&quot;kafka-broker\&quot;, env=\&quot;$env\&quot;, instance=~\&quot;$instance\&quot;}) by (listener)
-
-# Connections close rate per listener
-kafka_server_socketservermetrics_connection_close_rate{listener=&quot;PLAINTEXT&quot;,network_processor=&quot;1&quot;,} 0.0
-# sum(kafka_server_socketservermetrics_connection_close_rate{job=\&quot;kafka-broker\&quot;, env=\&quot;$env\&quot;, instance=~\&quot;$instance\&quot;}) by (listener)
-
-# Connections per client version
-kafka_server_socketservermetrics_connections{client_software_name=&quot;apache-kafka-java&quot;,client_software_version=&quot;7.0.1-ccs&quot;,listener=&quot;PLAINTEXT&quot;,network_processor=&quot;2&quot;,} 0.0
-# sum(kafka_server_socketservermetrics_connections{job=\&quot;kafka-broker\&quot;, env=\&quot;$env\&quot;, instance=~\&quot;$instance\&quot;}) by (client_software_name, client_software_version)
-
-# Number of consumer group per state
-# sum(kafka_coordinator_group_groupmetadatamanager_numgroupsstable{job=\&quot;kafka-broker\&quot;, env=\&quot;$env\&quot;, instance=~\&quot;$instance\&quot;})
-# sum(kafka_coordinator_group_groupmetadatamanager_numgroupspreparingrebalance{job=\&quot;kafka-broker\&quot;, env=\&quot;$env\&quot;, instance=~\&quot;$instance\&quot;})
-# sum(kafka_coordinator_group_groupmetadatamanager_numgroupsdead{job=\&quot;kafka-broker\&quot;, env=\&quot;$env\&quot;, instance=~\&quot;$instance\&quot;})
-# sum(kafka_coordinator_group_groupmetadatamanager_numgroupscompletingrebalance{job=\&quot;kafka-broker\&quot;, env=\&quot;$env\&quot;, instance=~\&quot;$instance\&quot;})
-# sum(kafka_coordinator_group_groupmetadatamanager_numgroupsempty{job=\&quot;kafka-broker\&quot;, env=\&quot;$env\&quot;, instance=~\&quot;$instance\&quot;})
-</code></pre>
-<p>And this is from kafka topics dashboard:</p>
-<pre><code class="language-ini"># Total # of Topics
-kafka_controller_kafkacontroller_globaltopiccount 2.0
-# sum(kafka_controller_kafkacontroller_globaltopiccount)
-
-# Messages In
-kafka_server_brokertopicmetrics_messagesinpersec 69.0
-kafka_server_brokertopicmetrics_messagesinpersec{topic=&quot;demo&quot;,} 69.0
-# sum without(instance) (rate(kafka_server_brokertopicmetrics_messagesinpersec{job=\&quot;kafka-broker\&quot;,topic=~\&quot;$topic\&quot;,env=~\&quot;$env\&quot;}[5m]))
-
-# Log size
-kafka_log_log_size{partition=&quot;0&quot;,topic=&quot;demo&quot;,} 2898.0
-# sum(kafka_log_log_size{job=\&quot;kafka-broker\&quot;,env=\&quot;$env\&quot;,topic=~\&quot;$topic\&quot;}) by (topic)
-
-# Total # of Partitions
-kafka_controller_kafkacontroller_globalpartitioncount 51.0
-# sum(kafka_controller_kafkacontroller_globalpartitioncount)
-
-# Bytes In
-kafka_server_brokertopicmetrics_bytesinpersec{topic=&quot;demo&quot;,} 2002.0
-# sum without(instance) (rate(kafka_server_brokertopicmetrics_bytesinpersec{job=\&quot;kafka-broker\&quot;,topic=~\&quot;$topic\&quot;,env=~\&quot;$env\&quot;}[5m]))
-
-# Bytes Out
-kafka_server_brokertopicmetrics_bytesoutpersec 0.0
-# sum without(instance) (rate(kafka_server_brokertopicmetrics_bytesoutpersec{job=\&quot;kafka-broker\&quot;,topic=~\&quot;$topic\&quot;,env=~\&quot;$env\&quot;}[5m]))
-
-# Produce Request per sec
-kafka_server_brokertopicmetrics_totalproducerequestspersec{topic=&quot;demo&quot;,} 23.0
-# sum(rate(kafka_server_brokertopicmetrics_totalproducerequestspersec{job=\&quot;kafka-broker\&quot;, env=\&quot;$env\&quot;, topic=~\&quot;$topic\&quot;}[5m])) by (topic)
-
-# Fetch Request per sec
-kafka_server_brokertopicmetrics_totalfetchrequestspersec 0.0
-# sum(rate(kafka_server_brokertopicmetrics_totalfetchrequestspersec{job=\&quot;kafka-broker\&quot;, env=\&quot;$env\&quot;,topic=~\&quot;$topic\&quot;}[5m])) by (topic)
-
-# Start Offset
-kafka_log_log_logstartoffset{partition=&quot;0&quot;,topic=&quot;demo&quot;,} 0.0
-# kafka_log_log_logstartoffset{job=\&quot;kafka-broker\&quot;,env=~\&quot;$env\&quot;,topic=~\&quot;$topic\&quot;}
-
-# End Offset
-kafka_log_log_logendoffset{partition=&quot;0&quot;,topic=&quot;demo&quot;,} 86.0
-# kafka_log_log_logendoffset{job=\&quot;kafka-broker\&quot;,env=~\&quot;$env\&quot;,topic=~\&quot;$topic\&quot;}
-</code></pre>
-<h2 id="schema-registry">Schema Registry</h2>
-<pre><code class="language-ini"># Schema Registry Instances
-kafka_schema_registry_registered_count 0.0
-# count(kafka_schema_registry_registered_count{job=\&quot;schema-registry\&quot;,env=\&quot;$env\&quot;})
-
-# CPU Usage
-process_cpu_seconds_total 8.27
-# irate(process_cpu_seconds_total{job=\&quot;schema-registry\&quot;,env=\&quot;$env\&quot;}[5m])*100
-
-# JVM Memory, JVM GC
-# ...
-
-# Active Connections
-kafka_schema_registry_jetty_metrics_connections_active 0.0
-# kafka_schema_registry_jetty_metrics_connections_active{job=\&quot;schema-registry\&quot;,env=\&quot;$env\&quot;}
-
-# Requests Rate
-kafka_schema_registry_jersey_metrics_request_rate 0.05037445007891997
-# kafka_schema_registry_jersey_metrics_request_rate{job=\&quot;schema-registry\&quot;,env=\&quot;$env\&quot;}
-
-# Requests latency 99p
-kafka_schema_registry_jersey_metrics_request_latency_99 50.0
-# kafka_schema_registry_jersey_metrics_request_latency_99{job=\&quot;schema-registry\&quot;,env=\&quot;$env\&quot;}
-</code></pre>
-<p>There is much more interesting metrics, like compatibility check errors, auth errors and so on, need to return back to it after some data will be collected</p>
-<p>The same is true for kafka rest</p>
-<p>Also both have <a href="https://github.com/confluentinc/jmx-monitoring-stacks/blob/6.1.0-post/jmxexporter-prometheus-grafana/assets/grafana/provisioning/dashboards/kafka-consumer.json">consumers</a> and <a href="https://github.com/confluentinc/jmx-monitoring-stacks/blob/6.1.0-post/jmxexporter-prometheus-grafana/assets/grafana/provisioning/dashboards/kafka-producer.json">producers</a></p>
-<p><strong>consumer</strong></p>
-<pre><code># The number of commit calls per second
-kafka_consumer_consumer_coordinator_metrics_commit_rate{job=&quot;schema&quot;}
-
-# The average time in ms a request was throttled by a broker
-kafka_consumer_consumer_fetch_manager_metrics_fetch_throttle_time_avg{job=&quot;schema&quot;}
-
-# Rate of failed authentication attempts
-kafka_consumer_consumer_metrics_failed_authentication_rate{job=&quot;schema&quot;}
-
-# The number of total rebalance events per hour, both successful and unsuccessful rebalance attempts
-kafka_consumer_consumer_coordinator_metrics_rebalance_rate_per_hour{job=&quot;schema&quot;} + kafka_consumer_consumer_coordinator_metrics_failed_rebalance_rate_per_hour{job=&quot;schema&quot;}
-
-# The average number of bytes consumed per second
-rate(kafka_consumer_consumer_fetch_manager_metrics_bytes_consumed_total{job=&quot;schema&quot;,topic=&quot;_schemas&quot;}[1m])
-
-# The average number of records consumed per second
-rate(kafka_consumer_consumer_fetch_manager_metrics_records_consumed_total{job=&quot;schema&quot;,topic=&quot;_schemas&quot;}[1m])
-
-# The number of fetch requests per second
-rate(kafka_consumer_consumer_fetch_manager_metrics_fetch_total{job=&quot;schema&quot;}[1m])
-
-# The average number of bytes fetched per request for a topic
-kafka_consumer_consumer_fetch_manager_metrics_fetch_size_avg{job=&quot;schema&quot;,topic=&quot;_schemas&quot;}
-
-# The average time taken for a fetch request
-kafka_consumer_consumer_fetch_manager_metrics_fetch_latency_avg{job=&quot;schema&quot;}
-
-# The average time taken for a commit request
-kafka_consumer_consumer_coordinator_metrics_commit_latency_avg{job=&quot;schema&quot;}
-
-# The number of commit calls per second
-kafka_consumer_consumer_coordinator_metrics_commit_rate{job=&quot;schema&quot;}
-
-# Number of simultaneous connections
-kafka_consumer_consumer_metrics_connection_count{job=&quot;schema&quot;}
-
-# response rate per node
-kafka_consumer_consumer_node_metrics_response_rate{job=&quot;schema&quot;}
-</code></pre>
-<p><strong>producer</strong></p>
-<pre><code># The average per-second number of retried record sends for a topic. An increase could signal connectivity problems from the application to the broker
-kafka_producer_producer_metrics_record_retry_rate{job=&quot;schema&quot;}
-
-# The average per-second number of record sends that resulted in errors.
-rate(kafka_producer_producer_metrics_record_error_total{job=&quot;schema&quot;}[1m])
-
-# he total amount of buffer memory that is not being used (either unallocated or in the free list)
-kafka_producer_producer_metrics_buffer_available_bytes{job=&quot;schema&quot;}
-
-# The average time in ms a request was throttled by a broker.
-kafka_producer_producer_metrics_produce_throttle_time_avg{job=&quot;schema&quot;}
-
-# The average compression rate of record batches for a topic, defined as the average ratio of the compressed batch size over the uncompressed size.
-kafka_producer_producer_metrics_compression_rate_avg{job=&quot;schema&quot;}
-
-# The average request latency in ms
-kafka_producer_producer_metrics_request_latency_avg{job=&quot;schema&quot;}
-
-# The average time in ms record batches spent in the send buffer
-kafka_producer_producer_metrics_record_queue_time_avg{job=&quot;schema&quot;}
-
-# The rate of failed authentication per seconds
-rate(kafka_producer_producer_metrics_failed_authentication_total{job=&quot;schema&quot;}[1m])
-
-# The average number of bytes sent per second to the broker.
-rate(kafka_producer_producer_metrics_outgoing_byte_total{job=&quot;schema&quot;}[1m])
-
-# The average number of bytes sent per second to the broker per topic.
-sum(rate(kafka_producer_producer_topic_metrics_byte_total{job=&quot;schema&quot;}[1m])) by (instance,topic)
-
-# The average number of messages sent per second to the broker.
-rate(kafka_producer_producer_metrics_record_send_total{job=&quot;schema&quot;}[1m])
-
-# The average number of messages sent per second to the broker per topic.
-sum(rate(kafka_producer_producer_topic_metrics_record_send_total{job=&quot;schema&quot;}[1m])) by (instance, topic)
-
-# The average number of bytes sent per partition per-request.
-kafka_producer_producer_metrics_batch_size_avg{job=&quot;schema&quot;}
-
-# The current number of in-flight requests awaiting a response.
-kafka_producer_producer_metrics_requests_in_flight{job=&quot;schema&quot;}
-
-# The average record size
-kafka_producer_producer_metrics_record_size_avg{job=&quot;schema&quot;}
-
-# The average number of requests sent per second to the broker.
-rate(kafka_producer_producer_metrics_request_total{job=&quot;schema&quot;}[1m])
-
-# The average number of records per request.
-kafka_producer_producer_metrics_request_size_avg{job=&quot;schema&quot;}
-
-# The average number of response received per second to the broker.
-rate(kafka_producer_producer_metrics_response_total{job=&quot;schema&quot;}[1m])
-
-# The current number of active connections.
-rate(kafka_producer_producer_metrics_connection_count{job=&quot;schema&quot;}[1m])
-
-# New connections established per second in the window.
-kafka_producer_producer_metrics_connection_creation_rate{job=&quot;schema&quot;}
-
-# Connections closed per second in the window.
-kafka_producer_producer_metrics_connection_close_rate{job=&quot;schema&quot;}
-
-# The fraction of time the I/O thread spent doing I/O.
-kafka_producer_producer_metrics_io_ratio{job=&quot;schema&quot;}
-
-# The average length of time the I/O thread spent waiting for a socket ready for reads or writes in nanoseconds.
-kafka_producer_producer_metrics_io_wait_time_ns_avg{job=&quot;schema&quot;}
-
-# The average length of time for I/O per select call in nanoseconds.
-kafka_producer_producer_metrics_io_time_ns_avg{job=&quot;schema&quot;}
-
-# The fraction of time the I/O thread spent waiting.
-kafka_producer_producer_metrics_io_wait_ratio{job=&quot;schema&quot;}
-
-# Number of times the I/O layer checked for new I/O to perform per second.
-kafka_producer_producer_metrics_select_rate{job=&quot;schema&quot;}
-</code></pre>
-<p><strong>jetty</strong></p>
-<pre><code># The number of requests in the jetty thread pool queue
-kafka_schema_registry_jetty_metrics_request_queue_size{job=&quot;schema&quot;}
-
-</code></pre>
-<p><strong>jersey</strong></p>
-<pre><code># The average number of HTTP requests per second
-kafka_schema_registry_jersey_metrics_subjects_get_schema_request_rate{job=&quot;schema&quot;}
-
-# The average number of HTTP requests per second.
-kafka_schema_registry_jersey_metrics_subjects_versions_deleteschemaversion_schema_request_rate
-
-# The average number of HTTP responses per second.
-kafka_schema_registry_jersey_metrics_schemas_get_schemas_response_rate
-
-# The average number of requests per second that resulted in HTTP error responses
-kafka_schema_registry_jersey_metrics_metadata_id_request_error_rate
-
-# bazillion of metrics per endpoint to measure number of requests, timing, error rate
-</code></pre>
-<p>Links:</p>
-<ul>
-<li><a href="https://www.confluent.io/blog/monitor-kafka-clusters-with-prometheus-grafana-and-confluent/">Monitoring Your Event Streams: Integrating Confluent with Prometheus and Grafana</a></li>
-<li><a href="https://repo1.maven.org/maven2/io/prometheus/jmx/jmx_prometheus_javaagent/">io.prometheus.jmx.jmx_prometheus_javaagent actual versions</a></li>
-<li><a href="/kafka-sasl-ssl">kafka sasl_ssl</a></li>
-<li><a href="https://github.com/prometheus/jmx_exporter">jmx exporter sources</a></li>
-<li><a href="https://github.com/confluentinc/jmx-monitoring-stacks/tree/6.1.0-post/shared-assets/jmx-exporter">jmx configuration examples</a></li>
-<li><a href="https://github.com/confluentinc/jmx-monitoring-stacks/blob/6.1.0-post/jmxexporter-prometheus-grafana/docker-compose.override.yml">example of docker compose with environment variables</a></li>
-</ul>
+<p>See <a href="/node-exporter-metrics/">host metrics on the same VM</a> for the operating system side.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -1,0 +1,65 @@
+process_resident_memory_bytes 1.21942016E8
+process_cpu_seconds_total 2.99
+jvm_memory_bytes_used{area="heap"} 2.9829424E7
+jvm_memory_bytes_used{area="nonheap"} 2.0637672E7
+jvm_memory_bytes_max{area="heap"} 5.36870912E8
+jvm_gc_collection_seconds_count{gc="G1 Young Generation"} 2.0
+jvm_gc_collection_seconds_sum{gc="G1 Young Generation"} 0.018
+jvm_gc_collection_seconds_count{gc="G1 Old Generation"} 0.0
+jvm_gc_collection_seconds_sum{gc="G1 Old Generation"} 0.0
+zookeeper_numaliveconnections 1.0
+zookeeper_outstandingrequests 0.0
+zookeeper_inmemorydatatree_nodecount{server_id="1",server_name="StandaloneServer_port2181"} 134.0
+zookeeper_inmemorydatatree_watchcount{server_id="1",server_name="StandaloneServer_port2181"} 0.0
+zookeeper_ticktime 3000.0
+zookeeper_minrequestlatency 0.0
+zookeeper_datadirsize 2.01350043E8
+zookeeper_logdirsize  2.01350043E8
+kafka_controller_kafkacontroller_activecontrollercount 1.0
+kafka_server_replicamanager_partitioncount 51.0
+kafka_server_brokertopicmetrics_bytesinpersec 2002.0
+kafka_server_brokertopicmetrics_bytesinpersec{topic="demo"} 2002.0
+kafka_server_brokertopicmetrics_bytesoutpersec 0.0
+kafka_controller_kafkacontroller_offlinepartitionscount 0.0
+kafka_network_requestmetrics_requestspersec{request="Produce",version="9"} 23.0
+kafka_network_requestmetrics_requestspersec{request="FetchConsumer",version="11"} 2.0
+kafka_network_requestmetrics_requestspersec{request="OffsetCommit",version="11"} 2.0
+process_cpu_seconds_total 7.67
+jvm_memory_bytes_used{area="heap"} 1.66297072E8
+jvm_memory_bytes_max{area="heap"} 1.073741824E9
+jvm_gc_collection_seconds_sum{gc="G1 Young Generation"} 0.052
+kafka_server_brokertopicmetrics_messagesinpersec 69.0
+kafka_server_brokertopicmetrics_messagesinpersec{topic="demo"} 69.0
+kafka_network_socketserver_networkprocessoravgidlepercent 1.0
+kafka_server_zookeeperclientmetrics_zookeeperrequestlatencyms 108.0
+kafka_server_zookeeperclientmetrics_zookeeperrequestlatencyms{quantile="0.50"} 3.0
+kafka_server_zookeeperclientmetrics_zookeeperrequestlatencyms{quantile="0.95"} 9.0
+kafka_log_log_size{partition="0",topic="demo"} 2898.0
+kafka_network_requestmetrics_requestqueuetimems{request="Produce"} 23.0
+kafka_network_requestmetrics_requestqueuetimems{request="Produce",quantile="0.50"} 0.0
+kafka_network_requestmetrics_localtimems{request="Produce"} 23.0
+kafka_network_requestmetrics_localtimems{request="Produce",quantile="0.50"} 1.0
+kafka_network_requestmetrics_remotetimems{request="Produce"} 23.0
+kafka_network_requestmetrics_remotetimems{request="Produce",quantile="0.50"} 0.0
+kafka_network_requestmetrics_responsequeuetimems{request="Produce"} 23.0
+kafka_network_requestmetrics_responsesendtimems{request="Produce"} 23.0
+kafka_server_socketservermetrics_connection_count{listener="PLAINTEXT",network_processor="0"} 1.0
+kafka_server_socketservermetrics_connection_creation_rate{listener="PLAINTEXT",network_processor="1"} 0.0
+kafka_server_socketservermetrics_connection_close_rate{listener="PLAINTEXT",network_processor="1"} 0.0
+kafka_server_socketservermetrics_connections{client_software_name="apache-kafka-java",client_software_version="7.0.1-ccs",listener="PLAINTEXT",network_processor="2"} 0.0
+kafka_controller_kafkacontroller_globaltopiccount 2.0
+kafka_server_brokertopicmetrics_messagesinpersec 69.0
+kafka_server_brokertopicmetrics_messagesinpersec{topic="demo"} 69.0
+kafka_log_log_size{partition="0",topic="demo"} 2898.0
+kafka_controller_kafkacontroller_globalpartitioncount 51.0
+kafka_server_brokertopicmetrics_bytesinpersec{topic="demo"} 2002.0
+kafka_server_brokertopicmetrics_bytesoutpersec 0.0
+kafka_server_brokertopicmetrics_totalproducerequestspersec{topic="demo"} 23.0
+kafka_server_brokertopicmetrics_totalfetchrequestspersec 0.0
+kafka_log_log_logstartoffset{partition="0",topic="demo"} 0.0
+kafka_log_log_logendoffset{partition="0",topic="demo"} 86.0
+kafka_schema_registry_registered_count 0.0
+process_cpu_seconds_total 8.27
+kafka_schema_registry_jetty_metrics_connections_active 0.0
+kafka_schema_registry_jersey_metrics_request_rate 0.05037445007891997
+kafka_schema_registry_jersey_metrics_request_latency_99 50.0

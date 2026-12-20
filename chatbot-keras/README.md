@@ -1,23 +1,8 @@
-# Keras train chatbot
+# Train a small Keras intent classifier for canned replies
 
-[Original](https://towardsdatascience.com/how-to-build-your-own-chatbot-using-deep-learning-bb41f970e281) posts describes spet by step what needs to be done to train a chat bot, and what is cools its language independend and all you need is good enough dataset.
+I wanted to see whether a bot could answer routine Slack messages for me. This [tutorial experiment](https://towardsdatascience.com/how-to-build-your-own-chatbot-using-deep-learning-bb41f970e281) recognized a few familiar phrases. It selected an intent and picked one of its stored responses at random. I did not integrate it with Slack.
 
-```bash
-sudo apt install python3-pip
-pip install tensorflow nltk numpy scikit_learn
-```
-
-Here is combinedd train script:
-
-[Full example `train.py`](train.py)
-
-And demo script:
-
-`embde:chat.py`
-
-Bot can answer on few simple phrases from
-
-`intents.json`
+Save the sample as `intents.json` beside [train.py](train.py) and [chat.py](chat.py).
 
 ```json
 {
@@ -82,15 +67,6 @@ Bot can answer on few simple phrases from
 }
 ```
 
-Unfortunatelly there is no way to use it in Slack, original idea was to answer on behalf of me to some messages
+With the [historical dependencies](dependencies.txt), including TensorFlow 2.7.2, run `python train.py` followed by `python chat.py` in that directory. Type `quit` to exit. Both scripts truncate and pad sequences to length 20. Training used 550 epochs and saved `chat_model`, `tokenizer.pickle` and `label_encoder.pickle`. Keep the three outputs from the same training run. Only load locally generated pickle files.
 
-But still after short Googling it seems that there are some datasets available for such projects, like:
-
-- [Top 15 Chatbot Datasets for NLP Projects](https://hackernoon.com/top-15-chatbot-datasets-for-nlp-projects-8k2f3zqc)
-- [TOP 10 chatbot datasets assisting in ml and nlp projects](https://www.analyticsinsight.net/top-10-chatbot-datasets-assisting-in-ml-and-nlp-projects/)
-
-And it is so cool, there is an [archive of Ubuntu support chats](https://www.kaggle.com/rtatman/ubuntu-dialogue-corpus) imagining a bot which can answer how to write a bash script :)
-
-Or [this one](https://www.cs.cornell.edu/~cristian/Cornell_Movie-Dialogs_Corpus.html) with phrases from movies
-
-[Original dependencies and project settings](dependencies.txt)
+There is no confidence threshold in the demo. An unfamiliar message can still produce a confident-looking canned reply. That matters much more for answering on someone’s behalf than for a local demo. I considered the [Ubuntu Dialogue Corpus](https://www.kaggle.com/rtatman/ubuntu-dialogue-corpus) and [Cornell Movie Dialogs](https://www.cs.cornell.edu/~cristian/Cornell_Movie-Dialogs_Corpus.html), but raw dialogue would still need conversion into labeled patterns and responses for this model.

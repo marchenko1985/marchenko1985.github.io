@@ -3,156 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ESXi Cloud Init Bootstrap Ubuntu · Notes</title>
+  <title>Bootstrap an Ubuntu 20.04 cloud image on ESXi with GuestInfo · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/esxi-cloud-init-ubuntu/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="esxi-cloud-init-bootstrap-ubuntu">ESXi Cloud Init Bootstrap Ubuntu</h1>
-<p>How to automatically provision Ubuntu 20.04 in ESXi with help of Cloud Init</p>
-<p><a href="https://www.youtube.com/watch?v=lhWQBz5oj8o">Watch the ESXi walkthrough for Ubuntu cloud-init on YouTube</a></p>
-<h2 id="ubuntu-cloud-image-vmdk">Ubuntu Cloud Image VMDK</h2>
-<p>Ubuntu cloud images are preconfigured distributions to be run as virtual machines and to be bootstraped with cloud init</p>
-<p>Before anything else navigate to:</p>
-<p><a href="https://cloud-images.ubuntu.com/">https://cloud-images.ubuntu.com/</a></p>
-<p>And traverse to desider ubuntu version to download its vmdk file, in my case it is here:</p>
-<p><a href="https://cloud-images.ubuntu.com/focal/current/">https://cloud-images.ubuntu.com/focal/current/</a></p>
-<p><a href="https://cloud-images.ubuntu.com/focal/current/focal-server-cloudimg-amd64.vmdk">vmdk</a> which is only 500mb of size</p>
-<p>After downloading vmdk upload it to esxi server somewhere in storage</p>
-<h2 id="esxi-virtual-machine">ESXi Virtual Machine</h2>
-<p>The next step is to create virtual machine as usual, execpt that we do not need any disks to be created, so remove them and after creating vm attach existing disk and choose uploaded vmdk file</p>
-<p>Notes:</p>
-<ul>
-<li>in my case for experiments I am copying to to vm folder, so original vmdk can be reused many times</li>
-<li>note that vmdk size is 500mb, but disk will be 10gb, thats because by default cloud init has all required modules enabled so guest operating system will expand itself to take all disk space</li>
-<li>disk size can be changed after saving vm and reopening its settings</li>
-</ul>
-<p>If you will try to boot VM it will load but you wont be able to login, because there is no users and\or passwords created, we need to configure at least this to move further</p>
-<h2 id="esxi-cloud-init-guestinfo-userdata">ESXi Cloud Init GuestInfo UserData</h2>
-<p>Now the tricky part, go to virtual machine advanced settings and add two properties:</p>
-<table>
-<thead>
-<tr>
-<th>Key</th>
-<th>Value</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>guestinfo.userdata.encoding</code></td>
-<td><code>base64</code></td>
-</tr>
-<tr>
-<td><code>guestinfo.userdata</code></td>
-<td>base64 userdata.yml</td>
-</tr>
-</tbody>
-</table>
-<p><img src="esxi_advanced_userdata_cloudinit.png" alt="ESXi Advanced Options - set userdata for cloud-init" /></p>
-<p>Note:</p>
-<ul>
-<li>Value is a base64 encoded cloud init file contents</li>
-<li><code>#cloudinit</code> <strong>must</strong> be very first line for everything to work</li>
-<li>cloud init applied once, so if you did something wrong just start from scratch</li>
-<li>there is 500kb limit for this fields if your cloud init is bigger there is a way to pass base64 gzip content just google for it</li>
-</ul>
-<p>Here is a starting point:</p>
-<p><code>minimal.yml</code></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="bootstrap-an-ubuntu-20.04-cloud-image-on-esxi-with-guestinfo">Bootstrap an Ubuntu 20.04 cloud image on ESXi with GuestInfo</h1>
+<p>I used the <a href="https://cloud-images.ubuntu.com/focal/">Ubuntu cloud image</a> VMDK to skip the installer. The download was about 500 MB and the guest saw a 10 GB virtual disk. I kept the downloaded file as a template and attached a fresh clone as the VM’s existing disk. <a href="https://www.youtube.com/watch?v=lhWQBz5oj8o">Video walkthrough</a></p>
+<h2 id="pass-user-data-before-first-boot">Pass user data before first boot</h2>
+<p>The image needs cloud-init with VMware GuestInfo support. ESXi advanced settings take the encoded value and its encoding separately. The user data starts with <strong><code>#cloud-config</code></strong>. The earlier prose misspelled this header.</p>
 <pre><code class="language-yaml">#cloud-config
+hostname: docker-demo
 users:
-  - name: mac
-    # passwd: $6$rounds=4096$4Jh2rwf9h2jM9TbQ$.CTSPJPIoIOUwKVo4A2Er19Deu945m/oD.JXVEGNH9g/piK.motblke/kpyPQ0npNKF.jZjzi61ZSBPGNbJyK/
-    plain_text_passwd: secret
-    groups: sudo
-    sudo: ALL=(ALL) NOPASSWD:ALL
+  - default
+  - name: operator
     shell: /bin/bash
-    lock_passwd: false
-# guestinfo.userdata.encoding: base64
-# guestinfo.userdata: I2Nsb3VkLWNvbmZpZwp1c2VyczoKICAtIG5hbWU6IG1hYwogICAgIyBwYXNzd2Q6ICQ2JHJvdW5kcz00MDk2JDRKaDJyd2Y5aDJqTTlUYlEkLkNUU1BKUElvSU9Vd0tWbzRBMkVyMTlEZXU5NDVtL29ELkpYVkVHTkg5Zy9waUsubW90YmxrZS9rcHlQUTBucE5LRi5qWmp6aTYxWlNCUEdOYkp5Sy8KICAgIHBsYWluX3RleHRfcGFzc3dkOiBzZWNyZXQKICAgIGdyb3Vwczogc3VkbwogICAgc3VkbzogQUxMPShBTEwpIE5PUEFTU1dEOkFMTAogICAgc2hlbGw6IC9iaW4vYmFzaAogICAgbG9ja19wYXNzd2Q6IGZhbHNl
+    ssh_authorized_keys:
+      - &quot;REPLACE_WITH_YOUR_PUBLIC_SSH_KEY&quot;
+packages:
+  - docker.io
 </code></pre>
-<p>And to grab its base64: <code>cat minimal.yml | base64</code></p>
-<p>Now we should be able to at least login to system</p>
-<p>Few useful files:</p>
-<pre><code class="language-bash"># general overview
-cat /var/run/cloud-init/status.json
-
-# in my case was empty
-cat /var/run/cloud-init/result.json
-
-# stdout
-cat /var/log/cloud-init-output.log
-
-# debug
-cat /var/log/cloud-init.log
-</code></pre>
-<h2 id="second-run-of-cloud-init-from-withing-virtual-machine">Second run of cloud init from withing virtual machine</h2>
-<p><a href="https://cloudinit.readthedocs.io/en/latest/topics/debugging.html#running-single-cloud-config-modules">https://cloudinit.readthedocs.io/en/latest/topics/debugging.html#running-single-cloud-config-modules</a></p>
-<p>While we are inside VM it is a good time to configure cloud init further, there is <code>/etc/cloud/cloud.cfg</code> file, where we can append something and after that run something like:</p>
-<pre><code class="language-bash">cloud-init clean --logs
-
-cloud-init single --name cc_ssh --frequency always
-cloud-init single --name cc_package_update_upgrade_install
-cloud-init single --name cc_ntp
-cloud-init single --name cc_timezone
-</code></pre>
-<p>Here you can see that first of all you need to cleanup cloud init state, after that you can rerun concrete module.</p>
-<p>This is how we can prepare our cloud init</p>
-<p>In my case for demo purposes I ended up with:</p>
-<p><a href="userdata.yml">Full example <code>userdata.yml</code></a></p>
-<h2 id="esxi-cloud-init-networking">ESXi Cloud Init Networking</h2>
-<p>To configure networking we need to do almost same steps but now with <code>metadata</code>, so add to VM following:</p>
-<table>
-<thead>
-<tr>
-<th>Key</th>
-<th>Value</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>guestinfo.metadata.encoding</code></td>
-<td><code>base64</code></td>
-</tr>
-<tr>
-<td><code>guestinfo.metadata</code></td>
-<td>base64 metadata.yml</td>
-</tr>
-</tbody>
-</table>
-<p><code>metadata.yml</code></p>
-<pre><code class="language-yaml">network:
+<p>Replace the public key placeholder and validate the YAML. Use <code>openssl base64 -A &lt; userdata.yml</code> for a single line. Set <code>guestinfo.userdata.encoding</code> to <code>base64</code> and <code>guestinfo.userdata</code> to that output. Base64 is readable by anyone with access to the VM settings. Keep private keys and passwords out of it.</p>
+<p><img src="esxi_advanced_userdata_cloudinit.png" alt="ESXi GuestInfo advanced settings" /></p>
+<h2 id="configure-networking-separately">Configure networking separately</h2>
+<p>I saw <code>ens160</code> and <code>ens192</code> on the two adapters. Check <code>ip link</code> in the guest before relying on those names. For a single DHCP adapter my metadata can be reduced to this file. It has no cloud-config header.</p>
+<pre><code class="language-yaml">instance-id: docker-demo-01
+network:
   version: 2
   ethernets:
-    nics:
-      match:
-        name: ens*
-      dhcp4: false
-      dhcp6: false
-      addresses:
-        - 192.168.106.22/24
-      gateway4: 192.168.106.1
-      nameservers:
-        addresses: [8.8.8.8, 1.1.1.1]
-# first ens160, second ens192
-
-# guestinfo.metadata: cat metadata.yml | base64 | pbcopy
-# guestinfo.metadata.encoding: base64
-
-# guestinfo.metadata.encoding: base64
-# guestinfo.metadata: bmV0d29yazoKICB2ZXJzaW9uOiAyCiAgZXRoZXJuZXRzOgogICAgbmljczoKICAgICAgbWF0Y2g6CiAgICAgICAgbmFtZTogZW5zKgogICAgICBkaGNwNDogZmFsc2UKICAgICAgZGhjcDY6IGZhbHNlCiAgICAgIGFkZHJlc3NlczoKICAgICAgICAtIDE5Mi4xNjguMTA2LjIyLzI0CiAgICAgIGdhdGV3YXk0OiAxOTIuMTY4LjEwNi4xCiAgICAgIG5hbWVzZXJ2ZXJzOgogICAgICAgIGFkZHJlc3NlczogWzguOC44LjgsIDEuMS4xLjFdCg==
+    ens160:
+      dhcp4: true
 </code></pre>
-<p>Notes:</p>
-<ul>
-<li>there is no need for any special first line in this file</li>
-<li>there is same 500kb limit as for user data</li>
-<li>seems like first network card is always <code>ens160</code> and second <code>ens192</code></li>
-</ul>
-<p>With all this in please we should have bootstraped docker host</p>
-<p>More info about available modules can be found here:</p>
-<p><a href="https://cloudinit.readthedocs.io/en/latest/topics/modules.html">https://cloudinit.readthedocs.io/en/latest/topics/modules.html</a></p>
-<p>And here is <a href="/esxi-automate-vm-creation">how to automate esxi vm</a></p>
+<p>Encode it separately into <code>guestinfo.metadata</code> and set <code>guestinfo.metadata.encoding</code> to <code>base64</code>. Give new instances distinct IDs. My lab had a roughly 500 KB field limit. Keep the bootstrap small.</p>
+<h2 id="debug-a-second-attempt">Debug a second attempt</h2>
+<p>Check <code>cloud-init status --long</code>, <code>/var/run/cloud-init/result.json</code>, <code>/var/log/cloud-init.log</code> and <code>/var/log/cloud-init-output.log</code>. Editing GuestInfo after first boot does not guarantee per-instance modules rerun. I experimented with <code>cloud-init single</code> for package, timezone and NTP modules. For a clean retry use a new clone. Resetting initialization state can also replace SSH host keys.</p>
+<p>See <a href="https://cloudinit.readthedocs.io/en/latest/topics/modules.html">cloud-init modules</a> and <a href="/esxi-automate-vm-creation/">automating the ESXi side</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
