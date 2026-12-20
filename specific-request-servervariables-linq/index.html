@@ -3,14 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dotnet server request variables linq · Notes</title>
+  <title>Compare selected IIS request variables with LINQ · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/specific-request-servervariables-linq/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dotnet-server-request-variables-linq">dotnet server request variables linq</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="compare-selected-iis-request-variables-with-linq">Compare selected IIS request variables with LINQ</h1>
+<p>I needed to compare paths before and after URL rewriting in a Web Forms diagnostic grid. Substring matching on <code>URL</code> collected unrelated keys. Enumerate the requested names directly and skip missing values.</p>
 <pre><code class="language-csharp">var keys = new String[] {
   &quot;CACHE_URL&quot;,
   &quot;DOCUMENT_ROOT&quot;,
@@ -35,13 +36,12 @@
   &quot;SSI_EXEC_DISABLED&quot;
 };
 
-grd.DataSource = from key in Request.ServerVariables.Cast&lt;String&gt;()
- from value in Request.ServerVariables.GetValues(key)
- where keys.Any(key.Contains)
- select new { key, value };
-
+grd.DataSource = from key in keys
+                 from value in Request.ServerVariables.GetValues(key) ?? Array.Empty&lt;string&gt;()
+                 select new { key, value };
 grd.DataBind();
 </code></pre>
+<p>Keep the grid private and HTML-encode values. Query strings can contain tokens and physical paths reveal deployment details.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

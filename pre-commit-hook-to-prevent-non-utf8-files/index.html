@@ -3,46 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>git pre commit hook to prevent non utf8 files · Notes</title>
+  <title>Reject invalid UTF-8 in staged Markdown files with a Git hook · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/pre-commit-hook-to-prevent-non-utf8-files/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="git-pre-commit-hook-to-prevent-non-utf8-files">git pre commit hook to prevent non utf8 files</h1>
-<pre><code class="language-bash">#!/bin/sh
-
-# Redirect output to stderr.
-exec 1&gt;&amp;2
-
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="reject-invalid-utf-8-in-staged-markdown-files-with-a-git-hook">Reject invalid UTF-8 in staged Markdown files with a Git hook</h1>
+<p>A pre-commit check should inspect the staged blob. My original hook read the working copy and trusted the encoding guessed by <code>file</code>. Partial staging can give the two copies different bytes. This Bash example limits the check to Markdown.</p>
+<pre><code class="language-bash">#!/usr/bin/env bash
+set -eu
+paths=$(mktemp)
+trap 'rm -f &quot;$paths&quot;' EXIT
+git diff --cached --name-only --diff-filter=ACMRT -z -- '*.md' &gt; &quot;$paths&quot;
+set -o pipefail
 result=0
-
-for f in `git diff --cached --name-only`
-do
-    if [[ $OSTYPE = &quot;darwin16&quot; ]]
-    then
-    output=&quot;$(file -I $f)&quot;
-    else
-    output=&quot;$(file -i $f)&quot;
-    fi
-
-    if ! echo $output | grep -E &quot;charset=(utf-8|us-ascii)&quot;
-    then
-        echo &quot;$output - should be utf8&quot;
+while IFS= read -r -d '' file; do
+    if ! git cat-file blob &quot;:$file&quot; | iconv -f UTF-8 -t UTF-8 &gt;/dev/null; then
+        printf 'Cannot read staged file as UTF-8: %s\n' &quot;$file&quot; &gt;&amp;2
         result=1
     fi
-done
-
-exit $result
+done &lt; &quot;$paths&quot;
+exit &quot;$result&quot;
 </code></pre>
-<p>Example of pre commit hook that will prevent commits with non utf8 files</p>
-<p>Notes:</p>
-<ul>
-<li><code>git diff --cached --name-only</code> - check only staged files</li>
-<li><code>file -I</code> and <code>file -I</code> - in macos file utility has different flag</li>
-<li><code>us-ascii</code> - file in ascii and containing only english letters is valid utf8 file</li>
-</ul>
+<p>Make the hook executable in the active hooks directory. NUL separators preserve spaces and newlines in paths. Deletions have no new blob to validate. ASCII is valid UTF-8.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

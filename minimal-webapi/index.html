@@ -3,18 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Minimal WebAPI · Notes</title>
+  <title>Add ASP.NET Web API 2 to a Web Forms application · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/minimal-webapi/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="minimal-webapi">Minimal WebAPI</h1>
-<pre><code class="language-bash">Install-Package Microsoft.AspNet.WebApi
-Install-Package Unity
-Install-Package Unity.WebAPI
-</code></pre>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="add-asp.net-web-api-2-to-a-web-forms-application">Add ASP.NET Web API 2 to a Web Forms application</h1>
+<p>I installed <code>Microsoft.AspNet.WebApi</code>, <code>Unity</code> and <code>Unity.WebAPI</code>. In <code>Global.asax.cs</code> register the dependency resolver, JSON naming policy and conventional route together during startup. The application supplies <code>IGreeter</code> and <code>Greeter</code>.</p>
 <pre><code class="language-csharp">using Core;
 using Microsoft.Practices.Unity;
 using Newtonsoft.Json.Serialization;
@@ -41,11 +38,6 @@ namespace WebForms
     //container.RegisterType&lt;IGreeter, Greeter&gt;();
 
     config.DependencyResolver = new UnityDependencyResolver(container);
-   });
-
-   // Web API
-   GlobalConfiguration.Configure(config =&gt;
-   {
     var jsonFormatter = config.Formatters.OfType&lt;JsonMediaTypeFormatter&gt;().First();
 
     jsonFormatter.SerializerSettings.ContractResolver = new CamelCasePropertyNamesContractResolver();
@@ -56,6 +48,7 @@ namespace WebForms
  }
 }
 </code></pre>
+<p>This uses the classic System.Web pipeline. Requests to <code>/api/hello/1</code> resolve to <code>HelloController</code> with an optional <code>id</code>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,32 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Simple(lite) SMTP for VPS · Notes</title>
+  <title>How PHP selected sSMTP for outgoing mail · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ssmtp/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="simplelite-smtp-for-vps">Simple(lite) SMTP for VPS</h1>
-<p><strong>/etc/ssmtp/ssmtp.conf</strong></p>
-<pre><code>root=marchenko.alexandr@gmail.com
-mailhub=smtp.gmail.com:587
-hostname=marchenko.alexandr@gmail.com
-FromLineOverride=YES
-UseSTARTTLS=Yes
-AuthUser=marchenko.alexandr@gmail.com
-AuthPass=*****
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="how-php-selected-ssmtp-for-outgoing-mail">How PHP selected sSMTP for outgoing mail</h1>
+<p>On this Linux setup, CLI PHP and PHP-FPM loaded different <code>php.ini</code> files. I configured the same sendmail-compatible command in <code>/etc/php5/cli/php.ini</code> and <code>/etc/php5/fpm/php.ini</code>.</p>
+<pre><code class="language-ini">sendmail_path = /usr/sbin/ssmtp -t
 </code></pre>
-<p><strong>/etc/ssmtp/revaliases</strong></p>
-<pre><code>root:marchenko.alexandr@gmail.com:smtp.gmail.com:587
-mac:marchenko.alexandr@gmail.com:smtp.gmail.com:587
-</code></pre>
-<p><strong>/etc/php5/fpm/php.ini</strong>, <strong>/etc/php5/cli/php.ini</strong></p>
-<pre><code>;sendmail_path =
-sendmail_path = /usr/sbin/ssmtp -t
-</code></pre>
-</article>
+<p>The relay was <code>smtp.gmail.com:587</code> with STARTTLS in <code>/etc/ssmtp/ssmtp.conf</code>. <code>/etc/ssmtp/revaliases</code> mapped local service users to sender addresses. Check the effective configuration for each SAPI and reload FPM after changes. PHP 5 and sSMTP are obsolete. For a new setup use a maintained mail client with supported authentication and keep credentials outside the application.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

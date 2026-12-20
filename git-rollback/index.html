@@ -3,45 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Git rollback · Notes</title>
+  <title>Roll back a range of Git commits and retain one change · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/git-rollback/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="git-rollback">Git rollback</h1>
-<pre><code class="language-bash"># git revert changes to specific commit
-
-# cherry pick specific commit
-git revert 06a60ce..master
-
-git revert 43d2f1b..master --no-commit
-
-git commit -m &quot;revert back to 43d2f1b 5 aug&quot;
-
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="roll-back-a-range-of-git-commits-and-retain-one-change">Roll back a range of Git commits and retain one change</h1>
+<p>On a shared branch I wanted a reviewable rollback and one change reapplied. With a clean checkout and a linear history inspect the range first. The left endpoint is excluded.</p>
+<pre><code class="language-bash">git log --oneline 43d2f1b..HEAD
+git revert --no-commit 43d2f1b..HEAD
+git diff --cached
+git commit -m &quot;Restore the state at 43d2f1b&quot;
 git cherry-pick --no-commit e7beaf3
-
-# check changes in sourcetree or something else, revert unwanted
-
-git commit -m &quot;RUA-16410 swap AppFabric to Redis initial&quot;
-git push
-
-# TODO: deploy
-
-git revert #######..master --no-commit   # reverting changes back to master
-
-git commit -m &quot;revert back-forward&quot;
-git push
-
-git pull --rebase origin master
-
-git diff --staged -w Web.config
-
-git reset HEAD Web.config # unstage
-
-git checkout -- Web.config # revert changes
+git diff --cached -w -- Web.config
+git commit -m &quot;Reapply the cache migration&quot;
 </code></pre>
+<p>The selected change must work without the intervening commits. Review the full diff without <code>-w</code> as well. For merge commits decide which parent to retain before reverting. To reverse the rollback later account for the separately reapplied change.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

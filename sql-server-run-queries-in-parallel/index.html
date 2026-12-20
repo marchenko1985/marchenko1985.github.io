@@ -3,82 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SQL Server run queries in parallel · Notes</title>
+  <title>Read four SQL Server result pages concurrently in C# · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/sql-server-run-queries-in-parallel/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sql-server-run-queries-in-parallel">SQL Server run queries in parallel</h1>
-<pre><code class="language-csharp">using System;
-using System.Data.SqlClient;
-using System.Diagnostics;
-using System.Linq;
-using System.Threading.Tasks;
-
-namespace SqlRunMultipleQueriesInParallel
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="read-four-sql-server-result-pages-concurrently-in-c">Read four SQL Server result pages concurrently in C#</h1>
+<p>I tried reading four pages of 20,000 rows on one connection with Multiple Active Result Sets. MARS permits overlapping readers but its operations are not thread-safe. Use a separate pooled connection per worker for concurrent commands.</p>
+<pre><code class="language-csharp">const int pageSize = 20000;
+var counts = new int[4];
+Parallel.For(0, counts.Length, i =&gt;
 {
-  class Program
-  {
-    //IMPORTANT: For parallel queries MultipleActiveResultSets IS REQUIRED!
-
-    //const string connectionString = &quot;Data Source=.;Initial Catalog=Play;Integrated Security=True;MultipleActiveResultSets=True&quot;;
-
-    private static readonly string connectionString = new SqlConnectionStringBuilder { IntegratedSecurity = true, MultipleActiveResultSets = true }.ConnectionString;
-
-    const string query = &quot;SELECT R.* FROM REPORTS.Analytics.dbo.Resume AS R INNER JOIN REPORTS.Analytics.dbo.ResumeExtra AS RE ON R.Id = RE.ResumeId AND RE.IsModerated = 1 AND RE.IsModeratedRubric = 1 WHERE R.State = 1 AND R.IsProfessional = 1&quot;;
-
-    const int limit = 20000;
-
-    const int threads = 4;
-
-    private static int[] stats;
-
-    private static void Main(string[] args)
+    using (var connection = new SqlConnection(connectionString))
+    using (var command = connection.CreateCommand())
     {
-      var timer = new Stopwatch();
-
-      timer.Start();
-
-      stats = new int[threads];
-
-      using (var connection = new SqlConnection(connectionString))
-      {
+        command.CommandText = @&quot;SELECT Id FROM dbo.Items
+            ORDER BY Id OFFSET @offset ROWS FETCH NEXT @size ROWS ONLY&quot;;
+        command.Parameters.Add(&quot;@offset&quot;, SqlDbType.Int).Value = i * pageSize;
+        command.Parameters.Add(&quot;@size&quot;, SqlDbType.Int).Value = pageSize;
         connection.Open();
-
-        Parallel.For(0, threads, i =&gt;
-        {
-          using (var command = new SqlCommand(string.Format(&quot;{0} ORDER BY Id OFFSET {1} ROWS FETCH NEXT {2} ROWS ONLY&quot;, query, i * limit, limit), connection) { CommandTimeout = 0 })
-          {
-            using (var reader = command.ExecuteReader())
-            {
-              if (reader.HasRows)
-              {
-                var current = 0;
-
-                while (reader.Read())
-                {
-                  stats[i] += 1;
-
-                  Console.Write(&quot;{0}\r&quot;, string.Join(&quot;, &quot;, stats.Select(num =&gt; string.Format(&quot;{0:N0}&quot;, num))));
-                }
-              }
-              reader.Close();
-            }
-          }
-        });
-
-        connection.Close();
-      }
-
-      Console.WriteLine(&quot;\nDone in {0:g}&quot;, timer.Elapsed);
-      Console.ReadLine();
-
+        using (var reader = command.ExecuteReader())
+            while (reader.Read()) counts[i]++;
     }
-  }
-}
+});
+Console.WriteLine(string.Join(&quot;, &quot;, counts));
 </code></pre>
+<p>This assumes a unique ordering key and a stable result set. Concurrent changes can shift page boundaries. The original query also joined a second table, so check uniqueness after the join. Compare elapsed time with a single streaming reader before assuming a speedup. <a href="https://learn.microsoft.com/dotnet/framework/data/adonet/sql/enabling-multiple-active-result-sets">MARS considerations</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -1,48 +1,14 @@
-# Join Ubuntu Server to Active Directory
+# Join Ubuntu to Active Directory with PBIS Open
 
-PowerBroker Identity Services Open - product page
-
-[https://www.beyondtrust.com/products/powerbroker-identity-services-open/](https://www.beyondtrust.com/products/powerbroker-identity-services-open/)
-
-Documentation
-
-[http://download1.beyondtrust.com/Products/PowerBroker-Identity-Services-Open-Edition/Resources/Documentation-Library/](http://download1.beyondtrust.com/Products/PowerBroker-Identity-Services-Open-Edition/Resources/Documentation-Library/)
-
-[http://repo.pbis.beyondtrust.com/apt.html](http://repo.pbis.beyondtrust.com/apt.html)
+This machine used PowerBroker Identity Services Open. The original package repository and global `apt-key` setup are obsolete. These commands record the steps after installation. Verify domain DNS and time synchronization first.
 
 ```bash
-wget -O - http://repo.pbis.beyondtrust.com/yum/RPM-GPG-KEY-pbis|sudo apt-key add -
-
-sudo wget -O /etc/apt/sources.list.d/pbiso.list [http://repo.pbis.beyondtrust.com/apt/pbiso.list](http://repo.pbis.beyondtrust.com/apt/pbiso.list)
-
-sudo apt-get update
-
-sudo apt-get install -y pbis-open
+sudo /opt/pbis/bin/domainjoin-cli join example.org join-user
+sudo /opt/pbis/bin/config UserDomainPrefix EXAMPLE
+sudo /opt/pbis/bin/config AssumeDefaultDomain true
+sudo /opt/pbis/bin/config LoginShellTemplate /bin/bash
+sudo /opt/pbis/bin/update-dns
+sudo /opt/pbis/bin/find-user-by-name exampleuser
 ```
 
-Join Domain
-
-```bash
-sudo su
-
-/opt/pbis/bin/domainjoin-cli join rabota.local AlexandrM
-
-reboot
-```
-
-```bash
-sudo su
-
-/opt/pbis/bin/config UserDomainPrefix rabota
-/opt/pbis/bin/config AssumeDefaultDomain true
-/opt/pbis/bin/config LoginShellTemplate /bin/bash
-/opt/pbis/bin/update-dns
-
-reboot
-```
-
-Now you can login with your domain account. Letter case are ignorred, username will be lowercased. (I was not able to login but after yet another reboot or may be few moments all ok)
-
-```bash
-sudo /opt/pbis/bin/find-user-by-name alexandrm
-```
+Enter the join credentials at the prompt. The default domain allowed short login names. I saw lowercase names and could only sign in after a delay and another reboot. I never isolated which mattered. Check directory lookup separately from interactive login.

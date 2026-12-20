@@ -1,71 +1,25 @@
-# SQL Server run queries in parallel
+# Read four SQL Server result pages concurrently in C#
+
+I tried reading four pages of 20,000 rows on one connection with Multiple Active Result Sets. MARS permits overlapping readers but its operations are not thread-safe. Use a separate pooled connection per worker for concurrent commands.
 
 ```csharp
-using System;
-using System.Data.SqlClient;
-using System.Diagnostics;
-using System.Linq;
-using System.Threading.Tasks;
-
-namespace SqlRunMultipleQueriesInParallel
+const int pageSize = 20000;
+var counts = new int[4];
+Parallel.For(0, counts.Length, i =>
 {
-  class Program
-  {
-    //IMPORTANT: For parallel queries MultipleActiveResultSets IS REQUIRED!
-
-    //const string connectionString = "Data Source=.;Initial Catalog=Play;Integrated Security=True;MultipleActiveResultSets=True";
-
-    private static readonly string connectionString = new SqlConnectionStringBuilder { IntegratedSecurity = true, MultipleActiveResultSets = true }.ConnectionString;
-
-    const string query = "SELECT R.* FROM REPORTS.Analytics.dbo.Resume AS R INNER JOIN REPORTS.Analytics.dbo.ResumeExtra AS RE ON R.Id = RE.ResumeId AND RE.IsModerated = 1 AND RE.IsModeratedRubric = 1 WHERE R.State = 1 AND R.IsProfessional = 1";
-
-    const int limit = 20000;
-
-    const int threads = 4;
-
-    private static int[] stats;
-
-    private static void Main(string[] args)
+    using (var connection = new SqlConnection(connectionString))
+    using (var command = connection.CreateCommand())
     {
-      var timer = new Stopwatch();
-
-      timer.Start();
-
-      stats = new int[threads];
-
-      using (var connection = new SqlConnection(connectionString))
-      {
+        command.CommandText = @"SELECT Id FROM dbo.Items
+            ORDER BY Id OFFSET @offset ROWS FETCH NEXT @size ROWS ONLY";
+        command.Parameters.Add("@offset", SqlDbType.Int).Value = i * pageSize;
+        command.Parameters.Add("@size", SqlDbType.Int).Value = pageSize;
         connection.Open();
-
-        Parallel.For(0, threads, i =>
-        {
-          using (var command = new SqlCommand(string.Format("{0} ORDER BY Id OFFSET {1} ROWS FETCH NEXT {2} ROWS ONLY", query, i * limit, limit), connection) { CommandTimeout = 0 })
-          {
-            using (var reader = command.ExecuteReader())
-            {
-              if (reader.HasRows)
-              {
-                var current = 0;
-
-                while (reader.Read())
-                {
-                  stats[i] += 1;
-
-                  Console.Write("{0}\r", string.Join(", ", stats.Select(num => string.Format("{0:N0}", num))));
-                }
-              }
-              reader.Close();
-            }
-          }
-        });
-
-        connection.Close();
-      }
-
-      Console.WriteLine("\nDone in {0:g}", timer.Elapsed);
-      Console.ReadLine();
-
+        using (var reader = command.ExecuteReader())
+            while (reader.Read()) counts[i]++;
     }
-  }
-}
+});
+Console.WriteLine(string.Join(", ", counts));
 ```
+
+This assumes a unique ordering key and a stable result set. Concurrent changes can shift page boundaries. The original query also joined a second table, so check uniqueness after the join. Compare elapsed time with a single streaming reader before assuming a speedup. [MARS considerations](https://learn.microsoft.com/dotnet/framework/data/adonet/sql/enabling-multiple-active-result-sets)

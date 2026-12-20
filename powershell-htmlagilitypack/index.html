@@ -3,28 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PowerShell HTML Agility Pack · Notes</title>
+  <title>Read an HTML definition list inside one card with PowerShell · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-htmlagilitypack/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-html-agility-pack">PowerShell HTML Agility Pack</h1>
-<pre><code class="language-ps1">Add-Type -Path HtmlAgilityPack.dll
-
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="read-an-html-definition-list-inside-one-card-with-powershell">Read an HTML definition list inside one card with PowerShell</h1>
+<p>With Html Agility Pack, <code>//dl</code> starts at the document root even when called on a card. Use <code>.//dl</code> to keep the search inside the selected element.</p>
+<pre><code class="language-powershell">Add-Type -Path .\HtmlAgilityPack.dll
 $doc = New-Object HtmlAgilityPack.HtmlDocument
-
 $doc.LoadHtml((Get-Content $file.FullName -Raw -Encoding UTF8))
-
-$item | Add-Member NoteProperty name ($doc.DocumentNode.SelectSingleNode('//h1[contains(@class, &quot;cut-top&quot;) and contains(@class, &quot;wordwrap&quot;)]').InnerText.Trim())
-
-    $dl = $doc.DocumentNode.SelectSingleNode('//div[contains(@class, &quot;card&quot;)]').SelectSingleNode('//dl[contains(@class, &quot;dl-horizontal&quot;)]')
-
-    $data = $dl.ChildNodes |? NodeType -EQ 'Element' |? OriginalName -In @('dt', 'dd') | select @{n='text';e={ $_.InnerText.Trim().Trim(':').Replace('&amp;nbsp;', ' ').Trim() }} | select -ExpandProperty text
-
-# PowerShello load assembly
+$card = $doc.DocumentNode.SelectSingleNode('//div[contains(concat(&quot; &quot;,normalize-space(@class),&quot; &quot;),&quot; card &quot;)]')
+if ($card) {
+    $list = $card.SelectSingleNode('.//dl[contains(@class,&quot;dl-horizontal&quot;)]')
+    if ($list) {
+        foreach ($node in $list.SelectNodes('./dt|./dd')) {
+            [System.Net.WebUtility]::HtmlDecode($node.InnerText).Trim().TrimEnd(':')
+        }
+    }
+}
 </code></pre>
+<p>Decoding first lets <code>Trim</code> remove nonbreaking spaces. Keep the element names if a term can have more than one definition.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

@@ -1,25 +1,11 @@
-# Git revert file
+# Restore just the project files from before a Git commit
 
-Use case:
-
-We have [commit](https://bitbucket.org/rabotaua/rabota.ua/commits/9657173f88238777370caed2458554eebf4c1287) which broke the build
-
-We suspect that problem appears after edits to csproj files
-
-Task: revert changes to csproj but leave all other changes in place
-
-How:
-
-Take commit hash - `9657173f8`
-
-List of files that we need to rolback - `Rabota4.DAC/Rabota2.DAC.csproj ... RabotaUA/RabotaUA.csproj`
-
-Command:
+I suspected edits to two `.csproj` files broke a build. I wanted to keep the other changes. Start with a clean working tree and compare those paths against the first parent.
 
 ```bash
-git checkout 9657173f8~1 -- file1.csproj file2.csproj
+git diff 9657173f8~1 9657173f8 -- file1.csproj file2.csproj
+git restore --source=9657173f8~1 --staged --worktree -- file1.csproj file2.csproj
+git diff --cached
 ```
 
-Note: `~1` - is kind of delta to previous graph state
-
-Link to original - [Reset or revert a specific file to a specific revision using Git?](https://stackoverflow.com/questions/215718/reset-or-revert-a-specific-file-to-a-specific-revision-using-git)
+The old `git checkout 9657173f8~1 -- file1.csproj file2.csproj` also updated both index and working tree. This restores entire snapshots and removes later edits. Use `git restore --patch` for selected hunks. [Discussion](https://stackoverflow.com/questions/215718/)

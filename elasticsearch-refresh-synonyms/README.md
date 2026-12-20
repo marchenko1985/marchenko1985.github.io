@@ -1,16 +1,12 @@
-# ElasticSearch Refresh Synonyms
+# Reload a file-backed Elasticsearch synonym filter
 
-http://dev.paperlesspost.com/2015/06/30/setting-up-elasticsearch-synonyms/
+The 2018 index used a filter named `synonym`. I updated `synonyms.txt` relative to the configuration directory on each relevant node. Changing static analysis settings required closing the index.
 
-```bash
-curl -XPOST 'localhost:9200/my_index/_close'
-
-curl -XPUT 'localhost:9200/my_index/_settings' -d '
-{
-    "index" : {
-        "analysis.filter.synonym.synonyms_path" : "synonyms.txt"
-    }
-}'
-
-curl -XPOST 'localhost:9200/my_index/\_open'
+```http
+POST /my_index/_close
+PUT /my_index/_settings
+{ "index.analysis.filter.synonym.synonyms_path": "synonyms.txt" }
+POST /my_index/_open
 ```
+
+Closing interrupts reads and writes. For an updateable search-time filter check whether your version supports `_reload_search_analyzers`. Test with [the Analyze API](../elasticsearch-analyze-text/README.md). Index-time synonyms stored in old documents require reindexing.

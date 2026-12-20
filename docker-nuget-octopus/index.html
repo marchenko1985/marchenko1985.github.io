@@ -3,46 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Docker NuGet Octopus · Notes</title>
+  <title>Pack a CSS file for Octopus Deploy with NuGet in Docker · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/docker-nuget-octopus/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="docker-nuget-octopus">Docker NuGet Octopus</h1>
-<pre><code class="language-bash">docker run -it --rm mono bash
-</code></pre>
-<pre><code class="language-bash">mozroots --import --sync
-nuget update -self
-</code></pre>
-<pre><code class="language-bash">cd ~
-mkdir acme
-cd acme
-touch styles.css
-vim styles.css
-touch acme.nuspec
-vim acme.nuspec
-</code></pre>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="pack-a-css-file-for-octopus-deploy-with-nuget-in-docker">Pack a CSS file for Octopus Deploy with NuGet in Docker</h1>
+<p>I used Mono to package static assets without a Visual Studio project. Put <code>styles.css</code> and <code>acme.nuspec</code> in a mounted working directory so the package survives container exit.</p>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
-&lt;package xmlns=&quot;[http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd](http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd)&quot;&gt;
-    &lt;metadata&gt;
-        &lt;id&gt;acme&lt;/id&gt;
-        &lt;version&gt;1.0.0&lt;/version&gt;
-        &lt;title&gt;acme&lt;/title&gt;
-        &lt;authors&gt;AlexandrM&lt;/authors&gt;
-        &lt;requireLicenseAcceptance&gt;false&lt;/requireLicenseAcceptance&gt;
-        &lt;description&gt;sample&lt;/description&gt;
-    &lt;/metadata&gt;
-    &lt;files&gt;
-        &lt;file src=&quot;styles.css&quot; /&gt;
-    &lt;/files&gt;
+&lt;package xmlns=&quot;http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd&quot;&gt;
+    &lt;metadata&gt;
+        &lt;id&gt;acme&lt;/id&gt;
+        &lt;version&gt;1.0.0&lt;/version&gt;
+        &lt;title&gt;acme&lt;/title&gt;
+        &lt;authors&gt;AlexandrM&lt;/authors&gt;
+        &lt;requireLicenseAcceptance&gt;false&lt;/requireLicenseAcceptance&gt;
+        &lt;description&gt;sample&lt;/description&gt;
+    &lt;/metadata&gt;
+    &lt;files&gt;
+        &lt;file src=&quot;styles.css&quot; /&gt;
+    &lt;/files&gt;
 &lt;/package&gt;
 </code></pre>
-<pre><code class="language-bash">nuget pack acme.nuspec # will produce acme.1.0.0.nupkg
-nuget push acme.1.0.0.nupkg -ApiKey API-XXXXXXXXXXXXXX -Source [http://octopus.rabota.ua:58082/nuget/packages](http://octopus.rabota.ua:58082/nuget/packages)
+<pre><code class="language-bash">docker run --rm -it -v &quot;$PWD:/work&quot; -w /work mono bash
+# Inside the container with the NuGet CLI installed
+nuget pack acme.nuspec
+nuget push acme.1.0.0.nupkg -Source &quot;$OCTOPUS_FEED&quot; -ApiKey &quot;$OCTOPUS_API_KEY&quot;
 </code></pre>
-<p>you can replace existing package by adding <code>?replace=true</code> to end of source</p>
+<p>Supply the feed and key inside the container for the push. The Octopus feed I used accepted <code>?replace=true</code> on the source URL. Incrementing the version makes a release easier to reproduce.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

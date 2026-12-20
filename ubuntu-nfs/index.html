@@ -3,31 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mount NFS share to Ubuntu Server · Notes</title>
+  <title>Mount an NFS export temporarily on Ubuntu · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ubuntu-nfs/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mount-nfs-share-to-ubuntu-server">Mount NFS share to Ubuntu Server</h1>
-<pre><code class="language-bash">sudo apt-get update
-sudo apt-get install -y nfs-common
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mount-an-nfs-export-temporarily-on-ubuntu">Mount an NFS export temporarily on Ubuntu</h1>
+<p>Install the client tools and use an empty mount point. Substitute the server and export path.</p>
+<pre><code class="language-bash">sudo apt-get install nfs-common
 sudo mkdir -p /mnt/nfs
+showmount -e files.example.org
+sudo mount -t nfs files.example.org:/nfs /mnt/nfs
+findmnt /mnt/nfs
+sudo umount /mnt/nfs
 </code></pre>
-<h2 id="mount-temporarily">Mount temporarily</h2>
-<pre><code class="language-bash">sudo mount.nfs mac.rabota.local:/nfs /mnt/nfs
-</code></pre>
-<h2 id="list-mounts">List mounts</h2>
-<pre><code class="language-bash">df -H
-</code></pre>
-<h2 id="unmount">Unmount</h2>
-<p>notice that command is unmount without N letter</p>
-<pre><code class="language-bash">sudo umount /mnt/nfs
-</code></pre>
-<h2 id="list-available-shares-on-remote-machine">List available shares on remote machine</h2>
-<pre><code class="language-bash">showmount -e mac.rabota.local
-</code></pre>
+<p>The command is <code>umount</code>. An NFSv4-only server may accept the mount even when <code>showmount</code> cannot enumerate exports.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,26 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ElasticSearch Replicas · Notes</title>
+  <title>Diagnose yellow Elasticsearch cluster health · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/elasticsearch-replica/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="elasticsearch-replicas">ElasticSearch Replicas</h1>
-<p>If cluster is stuck in &quot;Yellow&quot; state, one of the reason might be unassigned pieces of data</p>
-<p>You can check it by calling: <code>GET _cluster/health</code></p>
-<p><code>unassigned_shards</code> not equal to 0 means that there are pieces of data in cluster which can not be assigned anywhere by some reason</p>
-<p>We can try to do following:</p>
-<pre><code>PUT vacancylist6/_settings
-{
-  &quot;number_of_replicas&quot;: 1
-}
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="diagnose-yellow-elasticsearch-cluster-health">Diagnose yellow Elasticsearch cluster health</h1>
+<p>Yellow means all primaries are assigned but at least one replica is missing. Ask why the unassigned copy cannot be allocated.</p>
+<pre><code class="language-http">GET /_cluster/health
+GET /_cat/shards?v
+GET /_cluster/allocation/explain
 </code></pre>
-<p>Reset replicas to zero and then back to one</p>
-<p>Then call <code>_cluster/health</code> look for <code>unasigned_shards</code> - number should go away into <code>relocating_shards</code> and then switch to zero</p>
-</article>
+<p>My workaround toggled the replica count from zero back to one. That discards redundancy and cannot fix missing capacity. Check eligible nodes, disk watermarks and allocation filters. After correcting the constraint watch <code>unassigned_shards</code> and <code>initializing_shards</code> fall to zero. A new replica need not go through <code>relocating_shards</code>.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

@@ -3,16 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>memory usage by process · Notes</title>
+  <title>List Linux processes by resident memory · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/memory-usage-by-process/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="memory-usage-by-process">memory usage by process</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="list-linux-processes-by-resident-memory">List Linux processes by resident memory</h1>
+<p>On Linux with procps, sort by descending RSS. The first line is a header, so <code>head</code> shows nine processes by default.</p>
 <pre><code class="language-bash">ps axo user,pid,%mem,rss,cmd --sort -rss | head
 </code></pre>
+<p>RSS is in KiB. Shared pages can count toward several processes. Avoid publishing raw command lines because they may include credentials.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

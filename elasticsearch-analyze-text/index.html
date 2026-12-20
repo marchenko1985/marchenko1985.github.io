@@ -3,17 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ElasticSearch Analyze Text · Notes</title>
+  <title>Inspect tokenization and stemming with the Elasticsearch Analyze API · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/elasticsearch-analyze-text/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="elasticsearch-analyze-text">ElasticSearch Analyze Text</h1>
-<p>stemm, tokenize</p>
-<pre><code class="language-ps1">Invoke-RestMethod -Uri [http://192.168.5.52:9200/cvlist/\_analyze](http://192.168.5.52:9200/cvlist/_analyze) -Body @{analyzer='my\_analyzer';text='Мама &lt;b&gt;мыла&lt;/b&gt; раму и backup-илась в git-е'} | Select-Object -ExpandProperty tokens | Select-Object token
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="inspect-tokenization-and-stemming-with-the-elasticsearch-analyze-api">Inspect tokenization and stemming with the Elasticsearch Analyze API</h1>
+<p>Use the index endpoint for a custom analyzer. My Russian test sentence (“Mother washed the window frame”) included HTML to check whether the tags survived analysis.</p>
+<pre><code class="language-powershell">$body = @{ analyzer = 'my_analyzer'; text = 'Мама &lt;b&gt;мыла&lt;/b&gt; раму' } | ConvertTo-Json
+$result = Invoke-RestMethod -Method Post -Uri 'http://localhost:9200/cvlist/_analyze' `
+    -ContentType 'application/json; charset=utf-8' -Body $body
+$result.tokens | Select-Object token, position, start_offset, end_offset
 </code></pre>
+<p>Compare with the same sentence without markup. Add <code>&quot;explain&quot;: true</code> to inspect individual stages.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

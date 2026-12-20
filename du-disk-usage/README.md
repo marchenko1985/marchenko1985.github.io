@@ -1,14 +1,9 @@
-# Disk Usage (du)
+# Show disk usage one directory level at a time
+
+With GNU `du` include the current directory total and each immediate subdirectory. Sort human-readable sizes largest first.
 
 ```bash
-du -h --max-depth=1 2> nul
+du -h --max-depth=1 . | sort -hr
 ```
 
-- `-h` - human readable size
-- `--max-depth=1` or `-d 1` - only one level of subfolders
-- `2>null` - do not show erros like Permission denied
-
-```bash
-C:\>du -h --max-depth=5 2> nul | grep '\[0-9\]G'
-C:\>du -h -d 5 2> nul | grep '\[0-9\]G'
-```
+Use `-d 5` for a deeper search. To hide permission errors use `2>/dev/null` in Bash or `2>nul` in Windows CMD. Hidden errors can leave totals incomplete.

@@ -1,7 +1,12 @@
-# Powershell memory usage by process
+# Group Windows processes by total working set in PowerShell
 
-```ps1
-Get-Process | Group-Object -Property ProcessName | Select-Object Name, Count, @{n='RAM';e={ ($\_.Group | Measure-Object WorkingSet -Sum | Select-Object -ExpandProperty Sum) / 1Mb }} | Sort-Object RAM -Descending | Select-Object Name, Count, @{n='RAM';e={ '{0:N0}' -f $\_.RAM }} -First 10
+For a browser running several processes I wanted one row per process name. Sum the bytes before rounding and sort numerically.
 
-Get-Process | Group-Object -Property ProcessName | Select-Object Name, Count, @{n='RAM';e={ ($\_.Group | Measure-Object WorkingSet -Sum | Select-Object -ExpandProperty Sum) / 1Mb }} | Sort-Object RAM -Descending | Measure-Object RAM -Sum | Select-Object -ExpandProperty Sum
+```powershell
+Get-Process | Group-Object ProcessName |
+    Select-Object Name, Count, @{Name='MiB'; Expression={
+        [math]::Round(($_.Group | Measure-Object WorkingSet64 -Sum).Sum / 1MB, 1)
+    }} | Sort-Object MiB -Descending
 ```
+
+Shared pages may be counted in more than one process. Use `PrivateMemorySize64` for private committed memory, which can include nonresident pages.

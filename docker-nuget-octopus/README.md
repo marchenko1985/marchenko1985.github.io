@@ -1,44 +1,29 @@
-# Docker NuGet Octopus
+# Pack a CSS file for Octopus Deploy with NuGet in Docker
 
-```bash
-docker run -it --rm mono bash
-```
-
-```bash
-mozroots --import --sync
-nuget update -self
-```
-
-```bash
-cd ~
-mkdir acme
-cd acme
-touch styles.css
-vim styles.css
-touch acme.nuspec
-vim acme.nuspec
-```
+I used Mono to package static assets without a Visual Studio project. Put `styles.css` and `acme.nuspec` in a mounted working directory so the package survives container exit.
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
-<package xmlns="[http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd](http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd)">
-    <metadata>
-        <id>acme</id>
-        <version>1.0.0</version>
-        <title>acme</title>
-        <authors>AlexandrM</authors>
-        <requireLicenseAcceptance>false</requireLicenseAcceptance>
-        <description>sample</description>
-    </metadata>
-    <files>
-        <file src="styles.css" />
-    </files>
+<package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd">
+    <metadata>
+        <id>acme</id>
+        <version>1.0.0</version>
+        <title>acme</title>
+        <authors>AlexandrM</authors>
+        <requireLicenseAcceptance>false</requireLicenseAcceptance>
+        <description>sample</description>
+    </metadata>
+    <files>
+        <file src="styles.css" />
+    </files>
 </package>
 ```
 
 ```bash
-nuget pack acme.nuspec # will produce acme.1.0.0.nupkg
-nuget push acme.1.0.0.nupkg -ApiKey API-XXXXXXXXXXXXXX -Source [http://octopus.rabota.ua:58082/nuget/packages](http://octopus.rabota.ua:58082/nuget/packages)
+docker run --rm -it -v "$PWD:/work" -w /work mono bash
+# Inside the container with the NuGet CLI installed
+nuget pack acme.nuspec
+nuget push acme.1.0.0.nupkg -Source "$OCTOPUS_FEED" -ApiKey "$OCTOPUS_API_KEY"
 ```
 
-you can replace existing package by adding `?replace=true` to end of source
+Supply the feed and key inside the container for the push. The Octopus feed I used accepted `?replace=true` on the source URL. Incrementing the version makes a release easier to reproduce.

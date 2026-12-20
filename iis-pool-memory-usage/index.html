@@ -3,16 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>IIS Pool Memory Usage · Notes</title>
+  <title>Measure IIS working set by application pool and worker PID · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/iis-pool-memory-usage/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="iis-pool-memory-usage">IIS Pool Memory Usage</h1>
-<pre><code class="language-ps1">gwmi -ComputerName srv09, srv11, srv12, srv14 -NS 'root\WebAdministration' -class 'WorkerProcess' | select PSComputerName, AppPoolName,ProcessId , @{n='RAM';e={ [math]::round((Get-Process -Id $_.ProcessId -ComputerName $_.PSComputerName).WorkingSet / 1Mb) }} | ConvertTo-Json
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="measure-iis-working-set-by-application-pool-and-worker-pid">Measure IIS working set by application pool and worker PID</h1>
+<p>IIS knows the pool name and Windows knows the memory usage. Match them by PID on the same host. Run this on the IIS server with the management scripting tools installed.</p>
+<pre><code class="language-powershell">Get-CimInstance -Namespace root\WebAdministration -ClassName WorkerProcess |
+    ForEach-Object {
+        $worker = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue
+        if ($worker) {
+            [pscustomobject]@{
+                Server = $env:COMPUTERNAME
+                Pool = $_.AppPoolName
+                PID = $worker.Id
+                WorkingSetMiB = [math]::Round($worker.WorkingSet64 / 1MB)
+            }
+        }
+    } | ConvertTo-Json
 </code></pre>
+<p>During recycling two workers can serve one pool and one can disappear between calls. Working set includes shared pages.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

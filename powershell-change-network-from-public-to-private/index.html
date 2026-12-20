@@ -3,45 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Powershell make all networks private · Notes</title>
+  <title>Change one trusted Windows network profile to Private · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-change-network-from-public-to-private/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-make-all-networks-private">Powershell make all networks private</h1>
-<pre><code class="language-ps1">Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="change-one-trusted-windows-network-profile-to-private">Change one trusted Windows network profile to Private</h1>
+<p>My machine had a VirtualBox host-only adapter as well as an Internet connection. Filtering for the first connected adapter could change the wrong firewall profile. Check the alias and substitute the actual index in an elevated session.</p>
+<pre><code class="language-powershell">Get-NetConnectionProfile | Select-Object InterfaceAlias, InterfaceIndex, NetworkCategory
+Set-NetConnectionProfile -InterfaceIndex 12 -NetworkCategory Private
+Get-NetConnectionProfile -InterfaceIndex 12
 </code></pre>
-<p>One liner - change network from public to private:</p>
-<pre><code class="language-ps1">Set-NetConnectionProfile -InterfaceIndex (Get-NetConnectionProfile | Where-Object IPv4Connectivity -eq 'Internet' | Select-Object -First 1 -ExpandProperty InterfaceIndex) -NetworkCategory Private
-</code></pre>
-<pre><code class="language-bash">PS C:\Windows\system32&gt; Get-NetConnectionProfile
-
-Name             : Unidentified network
-InterfaceAlias   : VirtualBox Host-Only Network #2
-InterfaceIndex   : 10
-NetworkCategory  : Public
-IPv4Connectivity : NoTraffic
-IPv6Connectivity : NoTraffic
-
-Name             : Unidentified network
-InterfaceAlias   : VirtualBox Host-Only Network
-InterfaceIndex   : 7
-NetworkCategory  : Public
-IPv4Connectivity : NoTraffic
-IPv6Connectivity : NoTraffic
-
-Name             : Network
-InterfaceAlias   : Ethernet
-InterfaceIndex   : 3
-NetworkCategory  : Private
-IPv4Connectivity : Internet
-IPv6Connectivity : LocalNetwork
-
-
-PS C:\Windows\system32&gt; Set-NetConnectionProfile -InterfaceIndex 7,10 -NetworkCategory Private
-</code></pre>
+<p>Use Private only on a trusted network. Windows manages domain-authenticated profiles automatically.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

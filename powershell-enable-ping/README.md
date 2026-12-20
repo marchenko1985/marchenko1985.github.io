@@ -1,19 +1,12 @@
-# Powershell enable ping
+# Allow inbound IPv4 ping from the local subnet on a private Windows network
 
-List Firewall rules:
+The built-in Echo Request rule can have a localized display name. Check existing ICMP rules before creating a narrow inbound rule in an elevated session.
 
-```ps1
-Get-NetFirewallRule | select DisplayName
+```powershell
+Get-NetFirewallPortFilter -Protocol ICMPv4 | Get-NetFirewallRule
+New-NetFirewallRule -Name AllowLocalPing -DisplayName 'Local IPv4 echo' `
+    -Direction Inbound -Action Allow -Protocol ICMPv4 -IcmpType 8 `
+    -Profile Private -RemoteAddress LocalSubnet
 ```
 
-Enable ping:
-
-```ps1
-Set-NetFirewallRule -DisplayName "File and Printer Sharing (Echo Request - ICMPv4-In)" -enabled True
-```
-
-If there is no rule, you can create one like this:
-
-```ps1
-New-NetFirewallRule -Name Allow\_Ping -DisplayName "Allow Ping"  -Description "Packet Internet Groper ICMPv4" \-Protocol ICMPv4 -IcmpType 8 -Enabled True -Profile Any -Action Allow
-```
+Type 8 is an IPv4 echo request. Check `Get-NetConnectionProfile` if the rule appears to have no effect.

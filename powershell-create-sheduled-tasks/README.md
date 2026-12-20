@@ -1,21 +1,15 @@
-# Powershell create scheduled task
+# Schedule two actions in a single Windows task
 
-```ps1
-# if (Get-ScheduledTask elastic -ErrorAction SilentlyContinue) {
-#     Unregister-ScheduledTask elastic -Confirm
-# }
+I needed the same import tool to run with arguments 1 and 2 every evening. Task Scheduler runs the action array in order. This version uses an interactive account and requires the user to be logged on.
 
-$action1 = New-ScheduledTaskAction -WorkingDirectory 'C:\Program Files\Rabota.UA\ElasticSearchTool' -Execute 'ElasticSearchTool.exe' -Argument '1'
-
-$action2 = New-ScheduledTaskAction -WorkingDirectory 'C:\Program Files\Rabota.UA\ElasticSearchTool' -Execute 'ElasticSearchTool.exe' -Argument '2'
-
+```powershell
+$dir = 'C:\Program Files\Example\Import'
+$actions = foreach ($step in 1, 2) {
+    New-ScheduledTaskAction -WorkingDirectory $dir -Execute "$dir\Import.exe" -Argument "$step"
+}
 $trigger = New-ScheduledTaskTrigger -Daily -At 8pm
-
-# $trigger = New-ScheduledTaskTrigger -Weekly -WeeksInterval 1 -DaysOfWeek Friday -At 8pm
-
-$principal = New-ScheduledTaskPrincipal -UserID "NT AUTHORITY\SYSTEM" -LogonType ServiceAccount -RunLevel Highest
-
-Register-ScheduledTask -Principal $principal -Action $action1, $action2 -Trigger $trigger -TaskName 'elastic' -Description 'import data into elastic'
-
-# Start-ScheduledTask elastic
+$principal = New-ScheduledTaskPrincipal -UserId (whoami) -LogonType Interactive
+Register-ScheduledTask -TaskName 'ExampleImport' -Principal $principal -Action $actions -Trigger $trigger
 ```
+
+For unattended work choose an account with only the required permissions. If step two depends on success, wrap both calls in a script that checks the first exit code.

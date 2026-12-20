@@ -3,26 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Get IP ranges for domain · Notes</title>
+  <title>Why an autonomous system does not define a domain’s IP range · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/get-ip-ranges-for-domain/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="get-ip-ranges-for-domain">Get IP ranges for domain</h1>
-<pre><code class="language-bash">dig +short yandex.ru | xargs -L 1 whois -h whois.radb.net | grep 'origin:' | sed 's/origin:\s\+/!g/' | uniq | xargs -L 1 whois -h whois.radb.net | tr -s ' ' '\012' | tail -n +2 | head -n -1 | sort | uniq
-</code></pre>
-<p>where:</p>
-<ul>
-<li><code>dig +short yandex.ru</code> - retrieve ip addresses for domain</li>
-<li><code>whois -h whois.radb.net</code> - retrieve whois info for ip address</li>
-</ul>
-<p>inside whois info there is &quot;origin: AS13238&quot; where origin is kind of id</p>
-<p><code>whois -h whois.radb.net '!gAS13238'</code> - retrieve registered ip blocks</p>
-<p>bash, nslookup, whois, dig</p>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="why-an-autonomous-system-does-not-define-a-domains-ip-range">Why an autonomous system does not define a domain’s IP range</h1>
+<p>I wanted to go from a domain name to a set of IP ranges. I looked up a DNS address, then an Internet Routing Registry route object and its <code>origin</code> field. In that example the origin was <code>AS13238</code>.</p>
+<p>DNS gives addresses for that lookup at that time. A route object associates a prefix with an origin AS. Other prefixes registered for that AS may serve unrelated customers. A domain can also use multiple networks or a CDN.</p>
+<p>For an allowlist use the provider’s published service ranges when available. An AS-wide list can both allow unrelated hosts and miss valid traffic.</p>
+</article>
   </main>
 </body>
 </html>

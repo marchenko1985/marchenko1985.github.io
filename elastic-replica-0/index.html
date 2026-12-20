@@ -3,19 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ElasticSearch Number of Replicas 0 · Notes</title>
+  <title>Disable replicas for a single Elasticsearch development index · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/elastic-replica-0/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="elasticsearch-number-of-replicas-0">ElasticSearch Number of Replicas 0</h1>
-<pre><code>PUT _settings
-{ &quot;number_of_replicas&quot;: 0 }
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="disable-replicas-for-a-single-elasticsearch-development-index">Disable replicas for a single Elasticsearch development index</h1>
+<p>A single node cannot hold a replica of its own primary shard. An unqualified <code>PUT _settings</code> can affect unrelated indexes.</p>
+<pre><code class="language-http">PUT /demo/_settings
+{ &quot;index&quot;: { &quot;number_of_replicas&quot;: 0 } }
 </code></pre>
-<p>set replica count zero, elasticsearch</p>
-</article>
+<p>Only the primary copy remains. <a href="/elasticsearch-replica/">Check shard allocation</a> before changing redundancy on a multi-node cluster.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

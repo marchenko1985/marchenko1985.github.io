@@ -3,46 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Join Ubuntu Server to Active Directory · Notes</title>
+  <title>Join Ubuntu to Active Directory with PBIS Open · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ubuntu-join-ad/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="join-ubuntu-server-to-active-directory">Join Ubuntu Server to Active Directory</h1>
-<p>PowerBroker Identity Services Open - product page</p>
-<p><a href="https://www.beyondtrust.com/products/powerbroker-identity-services-open/">https://www.beyondtrust.com/products/powerbroker-identity-services-open/</a></p>
-<p>Documentation</p>
-<p><a href="http://download1.beyondtrust.com/Products/PowerBroker-Identity-Services-Open-Edition/Resources/Documentation-Library/">http://download1.beyondtrust.com/Products/PowerBroker-Identity-Services-Open-Edition/Resources/Documentation-Library/</a></p>
-<p><a href="http://repo.pbis.beyondtrust.com/apt.html">http://repo.pbis.beyondtrust.com/apt.html</a></p>
-<pre><code class="language-bash">wget -O - http://repo.pbis.beyondtrust.com/yum/RPM-GPG-KEY-pbis|sudo apt-key add -
-
-sudo wget -O /etc/apt/sources.list.d/pbiso.list [http://repo.pbis.beyondtrust.com/apt/pbiso.list](http://repo.pbis.beyondtrust.com/apt/pbiso.list)
-
-sudo apt-get update
-
-sudo apt-get install -y pbis-open
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="join-ubuntu-to-active-directory-with-pbis-open">Join Ubuntu to Active Directory with PBIS Open</h1>
+<p>This machine used PowerBroker Identity Services Open. The original package repository and global <code>apt-key</code> setup are obsolete. These commands record the steps after installation. Verify domain DNS and time synchronization first.</p>
+<pre><code class="language-bash">sudo /opt/pbis/bin/domainjoin-cli join example.org join-user
+sudo /opt/pbis/bin/config UserDomainPrefix EXAMPLE
+sudo /opt/pbis/bin/config AssumeDefaultDomain true
+sudo /opt/pbis/bin/config LoginShellTemplate /bin/bash
+sudo /opt/pbis/bin/update-dns
+sudo /opt/pbis/bin/find-user-by-name exampleuser
 </code></pre>
-<p>Join Domain</p>
-<pre><code class="language-bash">sudo su
-
-/opt/pbis/bin/domainjoin-cli join rabota.local AlexandrM
-
-reboot
-</code></pre>
-<pre><code class="language-bash">sudo su
-
-/opt/pbis/bin/config UserDomainPrefix rabota
-/opt/pbis/bin/config AssumeDefaultDomain true
-/opt/pbis/bin/config LoginShellTemplate /bin/bash
-/opt/pbis/bin/update-dns
-
-reboot
-</code></pre>
-<p>Now you can login with your domain account. Letter case are ignorred, username will be lowercased. (I was not able to login but after yet another reboot or may be few moments all ok)</p>
-<pre><code class="language-bash">sudo /opt/pbis/bin/find-user-by-name alexandrm
-</code></pre>
+<p>Enter the join credentials at the prompt. The default domain allowed short login names. I saw lowercase names and could only sign in after a delay and another reboot. I never isolated which mattered. Check directory lookup separately from interactive login.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

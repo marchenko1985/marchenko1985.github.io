@@ -3,22 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Enum Get Key String Name · Notes</title>
+  <title>Get an enum member name as a string in C# · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/enum-get-key-string-name/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="enum-get-key-string-name">Enum Get Key String Name</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="get-an-enum-member-name-as-a-string-in-c">Get an enum member name as a string in C#</h1>
+<p>Use <code>nameof(AppStateKeys.INDEX_COUNTER)</code> for a known member. For runtime values use <code>Enum.GetName</code>, which returns null for an unnamed value.</p>
 <pre><code class="language-csharp">public enum AppStateKeys {
   INDEX_COUNTER
 }
 
 // ...
 
-string keyString = Enum.GetName(typeof(AppStateKeys), AppStateKeys.INDEX\_COUNTER);
+string keyString = Enum.GetName(typeof(AppStateKeys), AppStateKeys.INDEX_COUNTER);
 </code></pre>
+<p>Both yield <code>INDEX_COUNTER</code>. Renaming the member changes the application state key.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

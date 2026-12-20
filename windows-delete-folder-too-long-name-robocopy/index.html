@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Windows delete folder too long name robocopy · Notes</title>
+  <title>Remove a deeply nested node_modules directory with Robocopy · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/windows-delete-folder-too-long-name-robocopy/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="windows-delete-folder-too-long-name-robocopy">Windows delete folder too long name robocopy</h1>
-<pre><code class="language-bash">mkdir empty
-robocopy empty node_modules /mir
-rmdir node_modules
-rmdir empty
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="remove-a-deeply-nested-node_modules-directory-with-robocopy">Remove a deeply nested node_modules directory with Robocopy</h1>
+<p>Windows Explorer reported “The source file name(s) are larger than is supported by the file system.” I used an empty directory as the mirror source. <strong>Mirroring deletes destination entries missing from the source.</strong> Start in the project directory and check the full destination path. Use a new empty source and preview first.</p>
+<pre><code class="language-bat">mkdir empty
+dir /a empty
+robocopy empty node_modules /MIR /XJ /L
 </code></pre>
-<p>The source file name(s) are larger than is supported by the file system. Try moving to a location which has a shorter path name, or try renaming to shorter name(s) before attempting this operation.</p>
+<p>If <code>empty</code> already existed, stop and choose a fresh directory. After verifying the preview, remove <code>/L</code> to apply it. <code>/XJ</code> excludes junctions. Check for remaining entries before removing either empty directory with <code>rmdir</code>. A Robocopy exit code of 8 or higher indicates a failure.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,20 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Powershell Enable Remote Connections · Notes</title>
+  <title>Open a PowerShell remoting session with Kerberos · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-enable-remote-connections/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-enable-remote-connections">Powershell Enable Remote Connections</h1>
-<pre><code class="language-ps1">Enable-PSRemoting
-
-set-item wsman:\\localhost\\client\\trustedhosts \*
-
-Enter-PSSession -ComputerName Server01 -Port 90 -Credential Domain01\\User01
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="open-a-powershell-remoting-session-with-kerberos">Open a PowerShell remoting session with Kerberos</h1>
+<p>On a managed Windows domain network, enable remoting on the target from an elevated prompt with <code>Enable-PSRemoting</code> if policy permits. From the client use the server name so Kerberos can authenticate it.</p>
+<pre><code class="language-powershell">Test-WSMan -ComputerName Server01 -Authentication Kerberos
+Enter-PSSession -ComputerName Server01 -Authentication Kerberos
 </code></pre>
+<p>I had used port 90 on a custom listener. Specify <code>-Port 90</code> only if the server and firewall are configured for it. A wildcard TrustedHosts entry is unnecessary here. Outside a domain use a validated HTTPS listener.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

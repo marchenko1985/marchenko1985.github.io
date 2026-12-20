@@ -1,27 +1,9 @@
-# Simple(lite) SMTP for VPS
+# How PHP selected sSMTP for outgoing mail
 
-**/etc/ssmtp/ssmtp.conf**
+On this Linux setup, CLI PHP and PHP-FPM loaded different `php.ini` files. I configured the same sendmail-compatible command in `/etc/php5/cli/php.ini` and `/etc/php5/fpm/php.ini`.
 
-```
-root=marchenko.alexandr@gmail.com
-mailhub=smtp.gmail.com:587
-hostname=marchenko.alexandr@gmail.com
-FromLineOverride=YES
-UseSTARTTLS=Yes
-AuthUser=marchenko.alexandr@gmail.com
-AuthPass=*****
-```
-
-**/etc/ssmtp/revaliases**
-
-```
-root:marchenko.alexandr@gmail.com:smtp.gmail.com:587
-mac:marchenko.alexandr@gmail.com:smtp.gmail.com:587
-```
-
-**/etc/php5/fpm/php.ini**, **/etc/php5/cli/php.ini**
-
-```
-;sendmail_path =
+```ini
 sendmail_path = /usr/sbin/ssmtp -t
 ```
+
+The relay was `smtp.gmail.com:587` with STARTTLS in `/etc/ssmtp/ssmtp.conf`. `/etc/ssmtp/revaliases` mapped local service users to sender addresses. Check the effective configuration for each SAPI and reload FPM after changes. PHP 5 and sSMTP are obsolete. For a new setup use a maintained mail client with supported authentication and keep credentials outside the application.

@@ -3,26 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Git revert file · Notes</title>
+  <title>Restore just the project files from before a Git commit · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/gir-revert-file/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="git-revert-file">Git revert file</h1>
-<p>Use case:</p>
-<p>We have <a href="https://bitbucket.org/rabotaua/rabota.ua/commits/9657173f88238777370caed2458554eebf4c1287">commit</a> which broke the build</p>
-<p>We suspect that problem appears after edits to csproj files</p>
-<p>Task: revert changes to csproj but leave all other changes in place</p>
-<p>How:</p>
-<p>Take commit hash - <code>9657173f8</code></p>
-<p>List of files that we need to rolback - <code>Rabota4.DAC/Rabota2.DAC.csproj ... RabotaUA/RabotaUA.csproj</code></p>
-<p>Command:</p>
-<pre><code class="language-bash">git checkout 9657173f8~1 -- file1.csproj file2.csproj
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="restore-just-the-project-files-from-before-a-git-commit">Restore just the project files from before a Git commit</h1>
+<p>I suspected edits to two <code>.csproj</code> files broke a build. I wanted to keep the other changes. Start with a clean working tree and compare those paths against the first parent.</p>
+<pre><code class="language-bash">git diff 9657173f8~1 9657173f8 -- file1.csproj file2.csproj
+git restore --source=9657173f8~1 --staged --worktree -- file1.csproj file2.csproj
+git diff --cached
 </code></pre>
-<p>Note: <code>~1</code> - is kind of delta to previous graph state</p>
-<p>Link to original - <a href="https://stackoverflow.com/questions/215718/reset-or-revert-a-specific-file-to-a-specific-revision-using-git">Reset or revert a specific file to a specific revision using Git?</a></p>
+<p>The old <code>git checkout 9657173f8~1 -- file1.csproj file2.csproj</code> also updated both index and working tree. This restores entire snapshots and removes later edits. Use <code>git restore --patch</code> for selected hunks. <a href="https://stackoverflow.com/questions/215718/">Discussion</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

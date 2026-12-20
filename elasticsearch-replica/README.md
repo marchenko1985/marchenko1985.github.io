@@ -1,20 +1,11 @@
-# ElasticSearch Replicas
+# Diagnose yellow Elasticsearch cluster health
 
-If cluster is stuck in "Yellow" state, one of the reason might be unassigned pieces of data
+Yellow means all primaries are assigned but at least one replica is missing. Ask why the unassigned copy cannot be allocated.
 
-You can check it by calling: `GET _cluster/health`
-
-`unassigned_shards` not equal to 0 means that there are pieces of data in cluster which can not be assigned anywhere by some reason
-
-We can try to do following:
-
-```
-PUT vacancylist6/_settings
-{
-  "number_of_replicas": 1
-}
+```http
+GET /_cluster/health
+GET /_cat/shards?v
+GET /_cluster/allocation/explain
 ```
 
-Reset replicas to zero and then back to one
-
-Then call `_cluster/health` look for `unasigned_shards` - number should go away into `relocating_shards` and then switch to zero
+My workaround toggled the replica count from zero back to one. That discards redundancy and cannot fix missing capacity. Check eligible nodes, disk watermarks and allocation filters. After correcting the constraint watch `unassigned_shards` and `initializing_shards` fall to zero. A new replica need not go through `relocating_shards`.

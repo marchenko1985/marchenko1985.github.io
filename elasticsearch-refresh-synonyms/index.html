@@ -3,27 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ElasticSearch Refresh Synonyms · Notes</title>
+  <title>Reload a file-backed Elasticsearch synonym filter · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/elasticsearch-refresh-synonyms/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="elasticsearch-refresh-synonyms">ElasticSearch Refresh Synonyms</h1>
-<p><a href="http://dev.paperlesspost.com/2015/06/30/setting-up-elasticsearch-synonyms/">http://dev.paperlesspost.com/2015/06/30/setting-up-elasticsearch-synonyms/</a></p>
-<pre><code class="language-bash">curl -XPOST 'localhost:9200/my_index/_close'
-
-curl -XPUT 'localhost:9200/my_index/_settings' -d '
-{
-    &quot;index&quot; : {
-        &quot;analysis.filter.synonym.synonyms_path&quot; : &quot;synonyms.txt&quot;
-    }
-}'
-
-curl -XPOST 'localhost:9200/my_index/\_open'
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="reload-a-file-backed-elasticsearch-synonym-filter">Reload a file-backed Elasticsearch synonym filter</h1>
+<p>The 2018 index used a filter named <code>synonym</code>. I updated <code>synonyms.txt</code> relative to the configuration directory on each relevant node. Changing static analysis settings required closing the index.</p>
+<pre><code class="language-http">POST /my_index/_close
+PUT /my_index/_settings
+{ &quot;index.analysis.filter.synonym.synonyms_path&quot;: &quot;synonyms.txt&quot; }
+POST /my_index/_open
 </code></pre>
+<p>Closing interrupts reads and writes. For an updateable search-time filter check whether your version supports <code>_reload_search_analyzers</code>. Test with <a href="/elasticsearch-analyze-text/">the Analyze API</a>. Index-time synonyms stored in old documents require reindexing.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

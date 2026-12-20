@@ -3,24 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Powershell write to eventlog · Notes</title>
+  <title>Register an event source and write to the Windows Application log · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-write-to-eventlog/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-write-to-eventlog">Powershell write to eventlog</h1>
-<p><a href="http://blogs.technet.com/b/heyscriptingguy/archive/2013/06/20/how-to-use-powershell-to-write-to-event-logs.aspx">http://blogs.technet.com/b/heyscriptingguy/archive/2013/06/20/how-to-use-powershell-to-write-to-event-logs.aspx</a></p>
-<p>Step 1: Create event source which will be used to write events:</p>
-<pre><code class="language-ps1">New-EventLog -LogName Application -Source &quot;Acme&quot;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="register-an-event-source-and-write-to-the-windows-application-log">Register an event source and write to the Windows Application log</h1>
+<p>In Windows PowerShell register <code>Acme</code> once from an elevated prompt. Then write and query a test event.</p>
+<pre><code class="language-powershell">New-EventLog -LogName Application -Source &quot;Acme&quot;
+
+Write-EventLog -LogName Application -Source &quot;Acme&quot; -EntryType Information -EventId 1 -Message &quot;Hello World&quot;
+
+Get-EventLog -LogName Application -Source &quot;Acme&quot;
 </code></pre>
-<p>Step 2: Write events</p>
-<pre><code class="language-ps1">Write-EventLog -LogName Application -Source &quot;Acme&quot; -EntryType Information -EventId 1 -Message &quot;Hello World&quot;
-</code></pre>
-<p>Step 3: Check logs</p>
-<pre><code class="language-ps1">Get-EventLog -LogName Application -Source &quot;Acme&quot;
-</code></pre>
+<p>If the source already exists, check which log owns it before registering it again. These classic EventLog cmdlets target Windows PowerShell 5.1.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

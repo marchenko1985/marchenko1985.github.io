@@ -1,39 +1,11 @@
-# Powershell make all networks private
+# Change one trusted Windows network profile to Private
 
-```ps1
-Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private
+My machine had a VirtualBox host-only adapter as well as an Internet connection. Filtering for the first connected adapter could change the wrong firewall profile. Check the alias and substitute the actual index in an elevated session.
+
+```powershell
+Get-NetConnectionProfile | Select-Object InterfaceAlias, InterfaceIndex, NetworkCategory
+Set-NetConnectionProfile -InterfaceIndex 12 -NetworkCategory Private
+Get-NetConnectionProfile -InterfaceIndex 12
 ```
 
-One liner - change network from public to private:
-
-```ps1
-Set-NetConnectionProfile -InterfaceIndex (Get-NetConnectionProfile | Where-Object IPv4Connectivity -eq 'Internet' | Select-Object -First 1 -ExpandProperty InterfaceIndex) -NetworkCategory Private
-```
-
-```bash
-PS C:\Windows\system32> Get-NetConnectionProfile
-
-Name             : Unidentified network
-InterfaceAlias   : VirtualBox Host-Only Network #2
-InterfaceIndex   : 10
-NetworkCategory  : Public
-IPv4Connectivity : NoTraffic
-IPv6Connectivity : NoTraffic
-
-Name             : Unidentified network
-InterfaceAlias   : VirtualBox Host-Only Network
-InterfaceIndex   : 7
-NetworkCategory  : Public
-IPv4Connectivity : NoTraffic
-IPv6Connectivity : NoTraffic
-
-Name             : Network
-InterfaceAlias   : Ethernet
-InterfaceIndex   : 3
-NetworkCategory  : Private
-IPv4Connectivity : Internet
-IPv6Connectivity : LocalNetwork
-
-
-PS C:\Windows\system32> Set-NetConnectionProfile -InterfaceIndex 7,10 -NetworkCategory Private
-```
+Use Private only on a trusted network. Windows manages domain-authenticated profiles automatically.

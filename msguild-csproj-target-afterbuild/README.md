@@ -1,51 +1,19 @@
-# Remove pdb, xml of dll files, merge dlls into exe
+# Stage a merged .NET Framework executable after a Release build
+
+For a console tool using NEST, the executable has to precede the managed assemblies passed to [ILMerge](../../../2016/05/merge-console-application-into-single-executable/README.md). Quote each path separately in the MSBuild item transform.
 
 ```xml
-<Target Name="AfterBuild" Condition="'$(Configuration)' == 'Release'">
-
-    <!--
-    <Delete Files="$(OutputPath)Elasticsearch.Net.pdb" />
-    <Delete Files="$(OutputPath)Nest.pdb" />
-    -->
-
-    <!--
-    <ItemGroup>
-      <FilesToDelete Include="$(OutputPath)*.pdb"/>
-      <FilesToDelete Include="$(OutputPath)*.xml"/>
-    </ItemGroup>
-    <Message Text="Cleaningup: @(FilesToDelete, ', ')" Importance="High" />
-    <Delete Files="@(FilesToDelete)" />
-    -->
-    <ConvertToAbsolutePath Paths="$(OutputPath)">
-      <Output TaskParameter="AbsolutePaths" PropertyName="OutputFullPath"/>
-    </ConvertToAbsolutePath>
-    <ItemGroup>
-      <MergeAssemblies Include="$(OutputPath)Recreate.exe" />
-      <MergeAssemblies Include="$(OutputPath)Elasticsearch.Net.dll" />
-      <MergeAssemblies Include="$(OutputPath)Nest.dll" />
-      <MergeAssemblies Include="$(OutputPath)Newtonsoft.Json.dll" />
-    </ItemGroup>
-    <PropertyGroup>
-      <OutputAssembly>$(OutputFullPath)Recreate.exe</OutputAssembly>
-      <Merger>$(SolutionDir)packages\ILMerge.2.14.1208\tools\ILMerge.exe</Merger>
-    </PropertyGroup>
-    <Message Text="Merge -> $(OutputAssembly)" Importance="High" />
-    <Message Text="         &quot;$(Merger)&quot; /out:&quot;$(OutputAssembly)&quot; @(MergeAssemblies->'&quot;%(FullPath)&quot;', ' ')" Importance="High" />
-    <Exec Command="&quot;$(Merger)&quot; /out:&quot;$(OutputAssembly)&quot; @(MergeAssemblies->'&quot;%(FullPath)&quot;', ' ')" />
-    <ItemGroup>
-      <FilesToDelete Include="$(OutputPath)*.pdb"/>
-      <FilesToDelete Include="$(OutputPath)*.xml"/>
-      <FilesToDelete Include="$(OutputPath)*.dll"/>
-    </ItemGroup>
-    <Message Text="Cleanup -> @(FilesToDelete, ', ')" Importance="High" />
-    <Delete Files="@(FilesToDelete)" />
-  </Target>
+<Target Name="MergeRelease" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+  <PropertyGroup>
+    <Merger>$(SolutionDir)packages\ILMerge.2.14.1208\tools\ILMerge.exe</Merger>
+  </PropertyGroup>
+  <MakeDir Directories="$(TargetDir)standalone" />
+  <ItemGroup>
+    <MergeAssemblies Include="$(TargetPath)" />
+    <MergeAssemblies Include="$(TargetDir)Elasticsearch.Net.dll;$(TargetDir)Nest.dll;$(TargetDir)Newtonsoft.Json.dll" />
+  </ItemGroup>
+  <Exec Command="&quot;$(Merger)&quot; /out:&quot;$(TargetDir)standalone\$(TargetFileName)&quot; @(MergeAssemblies->'&quot;%(FullPath)&quot;', ' ')" />
+</Target>
 ```
 
-## Force NuGet package update before build
-
-```xml
-<Target Name="BeforeBuild" Condition="Exists('$(SolutionDir)packages\OctoPack.3.0.60\tools\NuGet.exe')">
-  <Exec Command="&quot;$(SolutionDir)packages\OctoPack.3.0.60\tools\NuGet.exe&quot; update -Source &quot;http://tc.rabota.local/httpAuth/app/nuget/v1/FeedService.svc/&quot; -Id &quot;CVBuilder.Templates&quot; -NonInteractive &quot;$(MSBuildProjectDirectory)\packages.config&quot;" />
-  </Target>
-```
+The old target deleted every DLL, XML and PDB in the output directory. Staging keeps those files for diagnostics. I also experimented with NuGet update before every build. Restore pinned packages during builds and update versions separately for reproducibility.

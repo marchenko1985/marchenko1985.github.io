@@ -1,26 +1,9 @@
-# ElasticSearch update by query example
+# Update anonymous and signed-in Elasticsearch profiles together
+
+The anonymous profile had `cid=1`. The signed-in profile had both `cid=1` and `uid=1`. Elasticsearch generated the document IDs. Match either business identifier to mark the same vacancy as disliked in both profiles.
 
 ```http
-DELETE /mac
-
-# POI: let elastic handle document _id
-POST /mac/profile
-{
-  "cid": "1",
-  "name": "unknown",
-  "vacancies_disliked": {}
-}
-
-POST /mac/profile
-{
-  "cid": "1",
-  "uid": "1",
-  "name": "alex",
-  "vacancies_disliked": {}
-}
-
-# POI: partialy update 1 to 2 documents via script in single request
-POST /mac/profile/_update_by_query
+POST /profiles/_update_by_query
 {
   "query": {
     "bool": {
@@ -36,22 +19,17 @@ POST /mac/profile/_update_by_query
           }
         }
       ],
-      "minimum_number_should_match": 1
+      "minimum_should_match": 1
     }
   },
   "script": {
-    "inline": "ctx._source.vacancies_disliked[params.vid.toString()] = true",
+    "source": "ctx._source.vacancies_disliked[params.vid.toString()] = true",
     "lang": "painless",
     "params": {
       "vid": 123
     }
   }
 }
-
-POST /mac/_search
-{
-  "query": {
-    "match_all": {}
-  }
-}
 ```
+
+This assumes exact-match IDs and an existing `vacancies_disliked` object. Preview the query with `_search`. Every match gets updated, even if more than two profiles share these IDs. The old request used a profile type in the path and `inline` for the script.

@@ -3,47 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ubuntu SMB · Notes</title>
+  <title>Mount an SMB share on Ubuntu using a protected credentials file · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ubuntu-smb/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ubuntu-smb">Ubuntu SMB</h1>
-<h2 id="install-required-software">Install required software</h2>
-<pre><code class="language-bash">sudo apt-get install cifs-utils
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mount-an-smb-share-on-ubuntu-using-a-protected-credentials-file">Mount an SMB share on Ubuntu using a protected credentials file</h1>
+<p>Install <code>cifs-utils</code> and create an empty mount point at <code>/mnt/desktop</code>. Use <code>sudoedit</code> to put <code>username=</code>, <code>password=</code> and, if required, <code>domain=</code> on separate lines in a root-owned <code>/root/.smbcredentials</code> with mode 0600. Keep the password out of the command line and <code>/etc/fstab</code>. For a persistent mount add one line to <code>/etc/fstab</code>.</p>
+<pre><code class="language-text">//files.example.org/desktop /mnt/desktop cifs credentials=/root/.smbcredentials,uid=1000,iocharset=utf8,_netdev,nofail 0 0
 </code></pre>
-<h2 id="create-folders-where-mounting-will-happen">Create folders where mounting will happen</h2>
-<pre><code class="language-bash">sudo mkdir /root/desktop
-sudo mkdir /root/d
-mkdir ~/desktop
-mkdir ~/d
-</code></pre>
-<h2 id="credentials">Credentials</h2>
-<pre><code class="language-bash">cat &lt;&lt; EOF | sudo tee /root/.smbcredentials
-username=AlexandrM
-password=xxxxxxxxxx
-EOF
-
-sudo chmod 600 /root/.smbcredentials
-</code></pre>
-<h2 id="configure-persistent-mounting">Configure persistent mounting</h2>
-<pre><code class="language-bash">echo //mac.rabota.local/C$/Users/AlexandrM/Desktop /home/local/RABOTA/alexandrm/desktop cifs uid=alexandrm,credentials=/root/.smbcredentials,iocharset=utf8,sec=ntlm 0 0 | sudo tee -a /etc/fstab
-
-echo //mac.rabota.local/C$/Users/AlexandM/Desktop /root/desktop cifs credentials=/root/.smbcredentials,iocharset=utf8,sec=ntlm 0 0 | sudo tee -a /etc/fstab
-
-echo //mac.rabota.local/D$ /home/local/RABOTA/alexandrm/d cifs uid=alexandrm,credentials=/root/.smbcredentials,iocharset=utf8,sec=ntlm 0 0 | sudo tee -a /etc/fstab
-
-echo //mac.rabota.local/D$ /root/d cifs credentials=/root/.smbcredentials,iocharset=utf8,sec=ntlm 0 0 | sudo tee -a /etc/fstab
-</code></pre>
-<h2 id="mount-everything">Mount everything</h2>
-<pre><code class="language-bash">sudo mount -a
-</code></pre>
-<h2 id="unmount-share">Unmount share</h2>
-<pre><code class="language-bash">sudo umount /root/desktop
-sudo umount /home/local/RABOTA/alexandrm/desktop
-</code></pre>
+<p>Replace 1000 with the local user ID from <code>id -u</code>. Use <code>sudo mount /mnt/desktop</code> to test this entry and <code>sudo umount /mnt/desktop</code> to detach. The old configuration forced legacy NTLM and mounted drive-wide administrative shares. Let the client negotiate with the server and limit access to the required share.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

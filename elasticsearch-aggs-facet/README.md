@@ -1,73 +1,8 @@
-# ElasticSearch Aggregations Facet
+# Keep all color facets when filtering Elasticsearch hits by color
 
-Example of "extending" facet for elastic
+I indexed Audi, BMW and ZAZ cars in red, blue and green, one per combination. Filtering both fields in the query leaves just green in the facet. Move color to `post_filter` so the aggregation sees all three ZAZ cars.
 
-```
-DELETE cars
-
-POST cars/car
-{
-  "title": "red audi",
-  "manufacturer": "audi",
-  "color": "red"
-}
-
-POST cars/car
-{
-  "title": "red bmw",
-  "manufacturer": "bmw",
-  "color": "red"
-}
-
-POST cars/car
-{
-  "title": "red zaz",
-  "manufacturer": "zaz",
-  "color": "red"
-}
-
-POST cars/car
-{
-  "title": "blue audi",
-  "manufacturer": "audi",
-  "color": "blue"
-}
-
-POST cars/car
-{
-  "title": "blue bmw",
-  "manufacturer": "bmw",
-  "color": "blue"
-}
-
-POST cars/car
-{
-  "title": "blue zaz",
-  "manufacturer": "zaz",
-  "color": "blue"
-}
-
-POST cars/car
-{
-  "title": "green audi",
-  "manufacturer": "audi",
-  "color": "green"
-}
-
-POST cars/car
-{
-  "title": "green bmw",
-  "manufacturer": "bmw",
-  "color": "green"
-}
-
-POST cars/car
-{
-  "title": "green zaz",
-  "manufacturer": "zaz",
-  "color": "green"
-}
-
+```http
 POST cars/_search
 {
   "query": {
@@ -89,3 +24,5 @@ POST cars/_search
     }
 }
 ```
+
+The hits contain one green ZAZ. The `all_colors` buckets contain one red, one blue and one green. Moving the manufacturer into `post_filter` as well would count all nine cars.

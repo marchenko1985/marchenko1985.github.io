@@ -1,10 +1,6 @@
-# Minimal WebAPI
+# Add ASP.NET Web API 2 to a Web Forms application
 
-```bash
-Install-Package Microsoft.AspNet.WebApi
-Install-Package Unity
-Install-Package Unity.WebAPI
-```
+I installed `Microsoft.AspNet.WebApi`, `Unity` and `Unity.WebAPI`. In `Global.asax.cs` register the dependency resolver, JSON naming policy and conventional route together during startup. The application supplies `IGreeter` and `Greeter`.
 
 ```csharp
 using Core;
@@ -33,11 +29,6 @@ namespace WebForms
     //container.RegisterType<IGreeter, Greeter>();
 
     config.DependencyResolver = new UnityDependencyResolver(container);
-   });
-
-   // Web API
-   GlobalConfiguration.Configure(config =>
-   {
     var jsonFormatter = config.Formatters.OfType<JsonMediaTypeFormatter>().First();
 
     jsonFormatter.SerializerSettings.ContractResolver = new CamelCasePropertyNamesContractResolver();
@@ -48,3 +39,5 @@ namespace WebForms
  }
 }
 ```
+
+This uses the classic System.Web pipeline. Requests to `/api/hello/1` resolve to `HelloController` with an optional `id`.

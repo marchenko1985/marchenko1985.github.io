@@ -1,8 +1,10 @@
-# ElasticSearch Number of Replicas 0
+# Disable replicas for a single Elasticsearch development index
 
-```
-PUT _settings
-{ "number_of_replicas": 0 }
+A single node cannot hold a replica of its own primary shard. An unqualified `PUT _settings` can affect unrelated indexes.
+
+```http
+PUT /demo/_settings
+{ "index": { "number_of_replicas": 0 } }
 ```
 
-set replica count zero, elasticsearch
+Only the primary copy remains. [Check shard allocation](../elasticsearch-replica/README.md) before changing redundancy on a multi-node cluster.

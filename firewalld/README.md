@@ -1,112 +1,39 @@
-# FirewallD
+# Scope Redis and Sentinel access to a firewalld zone
 
-## Start/enable firewalld
+Redis listens on TCP 6379 and Sentinel on TCP 26379 by default. Define separate [firewalld services](https://firewalld.org/documentation/man-pages/firewalld.service) so a client can use one without the other.
 
-```bash
-systemctl start firewalld
-systemctl enable firewalld
-```
-
-## Reload
-
-To changes take effect run:
-
-```bash
-firewall-cmd --reload
-```
-
-## List current rules
-
-```bash
-firewall-cmd --list-all
-```
-
-## Services
-
-[docs](https://firewalld.org/documentation/man-pages/firewalld.service)
-
-**/etc/firewalld/services/redis.xml**
+Save these as `/etc/firewalld/services/redis.xml` and `/etc/firewalld/services/sentinel.xml` if the definitions are absent.
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
 <service>
-  <short>redis</short>
-  <description>redis</description>
-  <port protocol="tcp" port="6379"/>
+  <short>redis</short>
+  <description>redis</description>
+  <port protocol="tcp" port="6379"/>
 </service>
 ```
-
-**/etc/firewalld/services/sentinel.xml**
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
 <service>
-  <short>sentinel</short>
-  <description>sentinel</description>
-  <port protocol="tcp" port="26379"/>
+  <short>sentinel</short>
+  <description>sentinel</description>
+  <port protocol="tcp" port="26379"/>
 </service>
 ```
 
-```bash
-firewall-cmd --reload
-firewall-cmd --get-services
-```
-
-**Alternative way with CLI**
+Review active zones and preserve management access before changing source assignments. This example uses a documentation subnet.
 
 ```bash
-firewall-cmd --permanent --new-service=http
-firewall-cmd --permanent --service=http --add-port=80/tcp
-firewall-cmd --permanent --service=http --add-port=443/tcp
-firewall-cmd --permanent --service=http --set-description=nginx
-firewall-cmd --permanent --service=http --set-short=nginx
+sudo firewall-cmd --get-active-zones
+sudo firewall-cmd --permanent --new-zone=demo
+sudo firewall-cmd --reload
+sudo firewall-cmd --permanent --zone=demo --add-source=192.0.2.0/29
+sudo firewall-cmd --permanent --zone=demo --add-service=redis
+sudo firewall-cmd --permanent --zone=demo --add-service=sentinel
+sudo firewall-cmd --check-config
+sudo firewall-cmd --reload
+sudo firewall-cmd --zone=demo --list-all
 ```
 
-## Allow access to certain service from concrete IP address
-
-```bash
-firewall-cmd --permanent --add-rich-rule 'rule family="ipv4" source address="217.20.165.109/32" service name="redis" accept'
-firewall-cmd --reload
-```
-
-## Zones
-
-### List available zones
-
-```bash
-firewall-cmd --list-all-zones
-```
-
-### Create zone
-
-```bash
-firewall-cmd --permanent --new-zone=demo
-firewall-cmd --permanent --zone=demo --add-source="178.150.44.191/32"
-firewall-cmd --permanent --zone=demo --add-source="217.20.165.104/29"
-firewall-cmd --reload
-firewall-cmd --get-active-zones
-firewall-cmd --zone=demo --list-services
-firewall-cmd --permanent --zone=demo --add-service=ssh
-firewall-cmd --reload
-firewall-cmd --zone=demo --list-services
-```
-
-### Demo - disallow ssh from public, allow from certain IP
-
-```bash
-firewall-cmd --permanent --new-zone=demo
-firewall-cmd --permanent --zone=demo --add-source="178.150.44.191/32"
-firewall-cmd --permanent --zone=demo --add-source="217.20.165.104/29" --set-short="office"
-firewall-cmd --permanent --zone=demo --list-sources
-firewall-cmd --permanent --zone=demo --add-service=ssh
-firewall-cmd --permanent --zone=public --remove-service=ssh
-firewall-cmd --reload
-```
-
-### Demo - trusted IP
-
-```bash
-firewall-cmd --permanent --zone=demo --remove-source="217.20.165.104/29"
-firewall-cmd --permanent --zone=trusted --add-source="217.20.165.104/29"
-firewall-cmd --reload
-```
+Reloading applies permanent changes and can discard runtime-only rules. Verify access before ending the management session.

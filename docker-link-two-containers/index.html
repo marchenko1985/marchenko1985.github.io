@@ -3,22 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Docker link two containers · Notes</title>
+  <title>Resolve Docker containers by name in both directions · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/docker-link-two-containers/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="docker-link-two-containers">Docker link two containers</h1>
-<p><a href="http://stackoverflow.com/questions/25324860/how-to-create-a-bidirectional-link-between-containers">http://stackoverflow.com/questions/25324860/how-to-create-a-bidirectional-link-between-containers</a></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="resolve-docker-containers-by-name-in-both-directions">Resolve Docker containers by name in both directions</h1>
+<p>Create one user-defined bridge. Run the interactive containers in separate terminals.</p>
 <pre><code class="language-bash">docker network create glusternet
-docker run -it --rm --net=glusternet --net-alias g1 ubuntu bash
-docker run -it --rm --net=glusternet --net-alias g2 ubuntu bash
+docker run -it --rm --net=glusternet --network-alias g1 ubuntu bash
+docker run -it --rm --net=glusternet --network-alias g2 ubuntu bash
 </code></pre>
-<pre><code class="language-bash">apt-get install iputils-ping
-ping g1 # or g2 - works
-</code></pre>
+<p>Inside <code>g1</code> try <code>getent hosts g2</code> and reverse the names inside <code>g2</code>. My original test used <code>ping</code> from <code>iputils-ping</code>. Neither test needs published ports. <a href="https://stackoverflow.com/questions/25324860/">Original discussion</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

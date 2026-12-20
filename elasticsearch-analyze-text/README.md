@@ -1,7 +1,12 @@
-# ElasticSearch Analyze Text
+# Inspect tokenization and stemming with the Elasticsearch Analyze API
 
-stemm, tokenize
+Use the index endpoint for a custom analyzer. My Russian test sentence (“Mother washed the window frame”) included HTML to check whether the tags survived analysis.
 
-```ps1
-Invoke-RestMethod -Uri [http://192.168.5.52:9200/cvlist/\_analyze](http://192.168.5.52:9200/cvlist/_analyze) -Body @{analyzer='my\_analyzer';text='Мама <b>мыла</b> раму и backup-илась в git-е'} | Select-Object -ExpandProperty tokens | Select-Object token
+```powershell
+$body = @{ analyzer = 'my_analyzer'; text = 'Мама <b>мыла</b> раму' } | ConvertTo-Json
+$result = Invoke-RestMethod -Method Post -Uri 'http://localhost:9200/cvlist/_analyze' `
+    -ContentType 'application/json; charset=utf-8' -Body $body
+$result.tokens | Select-Object token, position, start_offset, end_offset
 ```
+
+Compare with the same sentence without markup. Add `"explain": true` to inspect individual stages.

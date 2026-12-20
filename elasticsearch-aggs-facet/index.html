@@ -3,81 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ElasticSearch Aggregations Facet · Notes</title>
+  <title>Keep all color facets when filtering Elasticsearch hits by color · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/elasticsearch-aggs-facet/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="elasticsearch-aggregations-facet">ElasticSearch Aggregations Facet</h1>
-<p>Example of &quot;extending&quot; facet for elastic</p>
-<pre><code>DELETE cars
-
-POST cars/car
-{
-  &quot;title&quot;: &quot;red audi&quot;,
-  &quot;manufacturer&quot;: &quot;audi&quot;,
-  &quot;color&quot;: &quot;red&quot;
-}
-
-POST cars/car
-{
-  &quot;title&quot;: &quot;red bmw&quot;,
-  &quot;manufacturer&quot;: &quot;bmw&quot;,
-  &quot;color&quot;: &quot;red&quot;
-}
-
-POST cars/car
-{
-  &quot;title&quot;: &quot;red zaz&quot;,
-  &quot;manufacturer&quot;: &quot;zaz&quot;,
-  &quot;color&quot;: &quot;red&quot;
-}
-
-POST cars/car
-{
-  &quot;title&quot;: &quot;blue audi&quot;,
-  &quot;manufacturer&quot;: &quot;audi&quot;,
-  &quot;color&quot;: &quot;blue&quot;
-}
-
-POST cars/car
-{
-  &quot;title&quot;: &quot;blue bmw&quot;,
-  &quot;manufacturer&quot;: &quot;bmw&quot;,
-  &quot;color&quot;: &quot;blue&quot;
-}
-
-POST cars/car
-{
-  &quot;title&quot;: &quot;blue zaz&quot;,
-  &quot;manufacturer&quot;: &quot;zaz&quot;,
-  &quot;color&quot;: &quot;blue&quot;
-}
-
-POST cars/car
-{
-  &quot;title&quot;: &quot;green audi&quot;,
-  &quot;manufacturer&quot;: &quot;audi&quot;,
-  &quot;color&quot;: &quot;green&quot;
-}
-
-POST cars/car
-{
-  &quot;title&quot;: &quot;green bmw&quot;,
-  &quot;manufacturer&quot;: &quot;bmw&quot;,
-  &quot;color&quot;: &quot;green&quot;
-}
-
-POST cars/car
-{
-  &quot;title&quot;: &quot;green zaz&quot;,
-  &quot;manufacturer&quot;: &quot;zaz&quot;,
-  &quot;color&quot;: &quot;green&quot;
-}
-
-POST cars/_search
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="keep-all-color-facets-when-filtering-elasticsearch-hits-by-color">Keep all color facets when filtering Elasticsearch hits by color</h1>
+<p>I indexed Audi, BMW and ZAZ cars in red, blue and green, one per combination. Filtering both fields in the query leaves just green in the facet. Move color to <code>post_filter</code> so the aggregation sees all three ZAZ cars.</p>
+<pre><code class="language-http">POST cars/_search
 {
   &quot;query&quot;: {
     &quot;term&quot;: {
@@ -98,7 +33,10 @@ POST cars/_search
     }
 }
 </code></pre>
-</article>
+<p>The hits contain one green ZAZ. The <code>all_colors</code> buckets contain one red, one blue and one green. Moving the manufacturer into <code>post_filter</code> as well would count all nine cars.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

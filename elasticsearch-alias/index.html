@@ -3,29 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Setting and replacing Elasticsearch index aliases · Notes</title>
+  <title>Switch an Elasticsearch alias to a rebuilt index · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/elasticsearch-alias/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="setting-and-replacing-elasticsearch-index-aliases">Setting and replacing Elasticsearch index aliases</h1>
-<h2 id="set-alias">Set alias</h2>
-<pre><code>POST _aliases
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="switch-an-elasticsearch-alias-to-a-rebuilt-index">Switch an Elasticsearch alias to a rebuilt index</h1>
+<p>After verifying the rebuilt index check <code>GET /_alias/vaclist</code>. If it targets <code>vacancylist4</code> submit both changes together to avoid an interval with no target.</p>
+<pre><code class="language-http">POST /_aliases
 {
-  &quot;actions&quot;: [
-    {
-      &quot;add&quot;: {
-        &quot;index&quot;: &quot;vacancylist6&quot;,
-        &quot;alias&quot;: &quot;vaclist&quot;
-      }
-    }
-  ]
-}
-</code></pre>
-<h2 id="replace-alias">Replace alias</h2>
-<pre><code>{
   &quot;actions&quot;: [
     {
       &quot;remove&quot;: {
@@ -42,7 +30,10 @@
   ]
 }
 </code></pre>
-</article>
+<p>For a new alias send only the <code>add</code> action. Check the response and query the alias again. Switching the alias does not copy writes that arrived during the rebuild.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

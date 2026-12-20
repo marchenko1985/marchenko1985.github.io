@@ -1,15 +1,12 @@
-# Powersell test mail messages
+# Send an HTML test message with Windows PowerShell
 
-```ps1
-# file
+I tested the same email template from a saved file and from the HTML returned by a preview endpoint. Read the file as one string to preserve line breaks.
 
+```powershell
 $html = Get-Content 'test.html' -Encoding UTF8 -Raw
-
-Send-MailMessage -To igorR@rabota.ua -From alexandrm@rabota.ua -Subject test -Body $html -BodyAsHtml -SmtpServer 192.168.5.2 -Encoding UTF8
-
-# url
-
-$html = (Invoke-WebRequest -UseBasicParsing -Uri http://admin9.anastasiya.rabota.ua/pages/mailer/hotvacancyexpired.aspx).Content
-
-Send-MailMessage -From alexandrm@rabota.ua -To marchenko.alexandr@gmail.com -Subject test -Body $html -BodyAsHtml -Encoding utf8 -SmtpServer 192.168.5.2
+Send-MailMessage -To 'recipient@example.org' -From 'sender@example.org' `
+    -Subject 'Template preview' -Body $html -BodyAsHtml -Encoding UTF8 `
+    -SmtpServer 'smtp.example.org'
 ```
+
+For a trusted preview endpoint use `(Invoke-WebRequest -Uri $previewUrl -UseBasicParsing).Content` as the body. Relative image links can break in email. `Send-MailMessage` is obsolete and cannot guarantee a secure connection. Use a supported mail client for new integrations.

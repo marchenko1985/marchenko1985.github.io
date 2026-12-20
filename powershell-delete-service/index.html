@@ -3,18 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Powershell uninstall service · Notes</title>
+  <title>Remove a retired Windows service by its service name · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-delete-service/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-uninstall-service">Powershell uninstall service</h1>
-<pre><code class="language-ps1">$service = Get-WmiObject -Class Win32\_Service -Filter &quot;Name='redissentinel'&quot;
-
-$service.delete()
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="remove-a-retired-windows-service-by-its-service-name">Remove a retired Windows service by its service name</h1>
+<p>After retiring a Redis Sentinel instance I needed to remove the service registration. Check the machine and service name first. Use an elevated PowerShell 6 or later session on Windows.</p>
+<pre><code class="language-powershell">$env:COMPUTERNAME
+Get-Service -Name redissentinel
+Remove-Service -Name redissentinel -WhatIf
 </code></pre>
+<p>Only after confirming the service is stopped and no longer needed, repeat the last command without <code>-WhatIf</code>. In Windows PowerShell the original equivalent was the <code>Delete</code> method of <code>Win32_Service</code>. Removal does not uninstall the executable.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

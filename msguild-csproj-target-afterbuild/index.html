@@ -3,59 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Remove pdb, xml of dll files, merge dlls into exe · Notes</title>
+  <title>Stage a merged .NET Framework executable after a Release build · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/msguild-csproj-target-afterbuild/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="remove-pdb-xml-of-dll-files-merge-dlls-into-exe">Remove pdb, xml of dll files, merge dlls into exe</h1>
-<pre><code class="language-xml">&lt;Target Name=&quot;AfterBuild&quot; Condition=&quot;'$(Configuration)' == 'Release'&quot;&gt;
-
-    &lt;!--
-    &lt;Delete Files=&quot;$(OutputPath)Elasticsearch.Net.pdb&quot; /&gt;
-    &lt;Delete Files=&quot;$(OutputPath)Nest.pdb&quot; /&gt;
-    --&gt;
-
-    &lt;!--
-    &lt;ItemGroup&gt;
-      &lt;FilesToDelete Include=&quot;$(OutputPath)*.pdb&quot;/&gt;
-      &lt;FilesToDelete Include=&quot;$(OutputPath)*.xml&quot;/&gt;
-    &lt;/ItemGroup&gt;
-    &lt;Message Text=&quot;Cleaningup: @(FilesToDelete, ', ')&quot; Importance=&quot;High&quot; /&gt;
-    &lt;Delete Files=&quot;@(FilesToDelete)&quot; /&gt;
-    --&gt;
-    &lt;ConvertToAbsolutePath Paths=&quot;$(OutputPath)&quot;&gt;
-      &lt;Output TaskParameter=&quot;AbsolutePaths&quot; PropertyName=&quot;OutputFullPath&quot;/&gt;
-    &lt;/ConvertToAbsolutePath&gt;
-    &lt;ItemGroup&gt;
-      &lt;MergeAssemblies Include=&quot;$(OutputPath)Recreate.exe&quot; /&gt;
-      &lt;MergeAssemblies Include=&quot;$(OutputPath)Elasticsearch.Net.dll&quot; /&gt;
-      &lt;MergeAssemblies Include=&quot;$(OutputPath)Nest.dll&quot; /&gt;
-      &lt;MergeAssemblies Include=&quot;$(OutputPath)Newtonsoft.Json.dll&quot; /&gt;
-    &lt;/ItemGroup&gt;
-    &lt;PropertyGroup&gt;
-      &lt;OutputAssembly&gt;$(OutputFullPath)Recreate.exe&lt;/OutputAssembly&gt;
-      &lt;Merger&gt;$(SolutionDir)packages\ILMerge.2.14.1208\tools\ILMerge.exe&lt;/Merger&gt;
-    &lt;/PropertyGroup&gt;
-    &lt;Message Text=&quot;Merge -&gt; $(OutputAssembly)&quot; Importance=&quot;High&quot; /&gt;
-    &lt;Message Text=&quot;         &amp;quot;$(Merger)&amp;quot; /out:&amp;quot;$(OutputAssembly)&amp;quot; @(MergeAssemblies-&gt;'&amp;quot;%(FullPath)&amp;quot;', ' ')&quot; Importance=&quot;High&quot; /&gt;
-    &lt;Exec Command=&quot;&amp;quot;$(Merger)&amp;quot; /out:&amp;quot;$(OutputAssembly)&amp;quot; @(MergeAssemblies-&gt;'&amp;quot;%(FullPath)&amp;quot;', ' ')&quot; /&gt;
-    &lt;ItemGroup&gt;
-      &lt;FilesToDelete Include=&quot;$(OutputPath)*.pdb&quot;/&gt;
-      &lt;FilesToDelete Include=&quot;$(OutputPath)*.xml&quot;/&gt;
-      &lt;FilesToDelete Include=&quot;$(OutputPath)*.dll&quot;/&gt;
-    &lt;/ItemGroup&gt;
-    &lt;Message Text=&quot;Cleanup -&gt; @(FilesToDelete, ', ')&quot; Importance=&quot;High&quot; /&gt;
-    &lt;Delete Files=&quot;@(FilesToDelete)&quot; /&gt;
-  &lt;/Target&gt;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="stage-a-merged.net-framework-executable-after-a-release-build">Stage a merged .NET Framework executable after a Release build</h1>
+<p>For a console tool using NEST, the executable has to precede the managed assemblies passed to <a href="/merge-console-application-into-single-executable/">ILMerge</a>. Quote each path separately in the MSBuild item transform.</p>
+<pre><code class="language-xml">&lt;Target Name=&quot;MergeRelease&quot; AfterTargets=&quot;Build&quot; Condition=&quot;'$(Configuration)' == 'Release'&quot;&gt;
+  &lt;PropertyGroup&gt;
+    &lt;Merger&gt;$(SolutionDir)packages\ILMerge.2.14.1208\tools\ILMerge.exe&lt;/Merger&gt;
+  &lt;/PropertyGroup&gt;
+  &lt;MakeDir Directories=&quot;$(TargetDir)standalone&quot; /&gt;
+  &lt;ItemGroup&gt;
+    &lt;MergeAssemblies Include=&quot;$(TargetPath)&quot; /&gt;
+    &lt;MergeAssemblies Include=&quot;$(TargetDir)Elasticsearch.Net.dll;$(TargetDir)Nest.dll;$(TargetDir)Newtonsoft.Json.dll&quot; /&gt;
+  &lt;/ItemGroup&gt;
+  &lt;Exec Command=&quot;&amp;quot;$(Merger)&amp;quot; /out:&amp;quot;$(TargetDir)standalone\$(TargetFileName)&amp;quot; @(MergeAssemblies-&gt;'&amp;quot;%(FullPath)&amp;quot;', ' ')&quot; /&gt;
+&lt;/Target&gt;
 </code></pre>
-<h2 id="force-nuget-package-update-before-build">Force NuGet package update before build</h2>
-<pre><code class="language-xml">&lt;Target Name=&quot;BeforeBuild&quot; Condition=&quot;Exists('$(SolutionDir)packages\OctoPack.3.0.60\tools\NuGet.exe')&quot;&gt;
-  &lt;Exec Command=&quot;&amp;quot;$(SolutionDir)packages\OctoPack.3.0.60\tools\NuGet.exe&amp;quot; update -Source &amp;quot;http://tc.rabota.local/httpAuth/app/nuget/v1/FeedService.svc/&amp;quot; -Id &amp;quot;CVBuilder.Templates&amp;quot; -NonInteractive &amp;quot;$(MSBuildProjectDirectory)\packages.config&amp;quot;&quot; /&gt;
-  &lt;/Target&gt;
-</code></pre>
+<p>The old target deleted every DLL, XML and PDB in the output directory. Staging keeps those files for diagnostics. I also experimented with NuGet update before every build. Restore pinned packages during builds and update versions separately for reproducibility.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,86 +3,42 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>FirewallD · Notes</title>
+  <title>Scope Redis and Sentinel access to a firewalld zone · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/firewalld/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="firewalld">FirewallD</h1>
-<h2 id="startenable-firewalld">Start/enable firewalld</h2>
-<pre><code class="language-bash">systemctl start firewalld
-systemctl enable firewalld
-</code></pre>
-<h2 id="reload">Reload</h2>
-<p>To changes take effect run:</p>
-<pre><code class="language-bash">firewall-cmd --reload
-</code></pre>
-<h2 id="list-current-rules">List current rules</h2>
-<pre><code class="language-bash">firewall-cmd --list-all
-</code></pre>
-<h2 id="services">Services</h2>
-<p><a href="https://firewalld.org/documentation/man-pages/firewalld.service">docs</a></p>
-<p><strong>/etc/firewalld/services/redis.xml</strong></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="scope-redis-and-sentinel-access-to-a-firewalld-zone">Scope Redis and Sentinel access to a firewalld zone</h1>
+<p>Redis listens on TCP 6379 and Sentinel on TCP 26379 by default. Define separate <a href="https://firewalld.org/documentation/man-pages/firewalld.service">firewalld services</a> so a client can use one without the other.</p>
+<p>Save these as <code>/etc/firewalld/services/redis.xml</code> and <code>/etc/firewalld/services/sentinel.xml</code> if the definitions are absent.</p>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
 &lt;service&gt;
-  &lt;short&gt;redis&lt;/short&gt;
-  &lt;description&gt;redis&lt;/description&gt;
-  &lt;port protocol=&quot;tcp&quot; port=&quot;6379&quot;/&gt;
+  &lt;short&gt;redis&lt;/short&gt;
+  &lt;description&gt;redis&lt;/description&gt;
+  &lt;port protocol=&quot;tcp&quot; port=&quot;6379&quot;/&gt;
 &lt;/service&gt;
 </code></pre>
-<p><strong>/etc/firewalld/services/sentinel.xml</strong></p>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
 &lt;service&gt;
-  &lt;short&gt;sentinel&lt;/short&gt;
-  &lt;description&gt;sentinel&lt;/description&gt;
-  &lt;port protocol=&quot;tcp&quot; port=&quot;26379&quot;/&gt;
+  &lt;short&gt;sentinel&lt;/short&gt;
+  &lt;description&gt;sentinel&lt;/description&gt;
+  &lt;port protocol=&quot;tcp&quot; port=&quot;26379&quot;/&gt;
 &lt;/service&gt;
 </code></pre>
-<pre><code class="language-bash">firewall-cmd --reload
-firewall-cmd --get-services
+<p>Review active zones and preserve management access before changing source assignments. This example uses a documentation subnet.</p>
+<pre><code class="language-bash">sudo firewall-cmd --get-active-zones
+sudo firewall-cmd --permanent --new-zone=demo
+sudo firewall-cmd --reload
+sudo firewall-cmd --permanent --zone=demo --add-source=192.0.2.0/29
+sudo firewall-cmd --permanent --zone=demo --add-service=redis
+sudo firewall-cmd --permanent --zone=demo --add-service=sentinel
+sudo firewall-cmd --check-config
+sudo firewall-cmd --reload
+sudo firewall-cmd --zone=demo --list-all
 </code></pre>
-<p><strong>Alternative way with CLI</strong></p>
-<pre><code class="language-bash">firewall-cmd --permanent --new-service=http
-firewall-cmd --permanent --service=http --add-port=80/tcp
-firewall-cmd --permanent --service=http --add-port=443/tcp
-firewall-cmd --permanent --service=http --set-description=nginx
-firewall-cmd --permanent --service=http --set-short=nginx
-</code></pre>
-<h2 id="allow-access-to-certain-service-from-concrete-ip-address">Allow access to certain service from concrete IP address</h2>
-<pre><code class="language-bash">firewall-cmd --permanent --add-rich-rule 'rule family=&quot;ipv4&quot; source address=&quot;217.20.165.109/32&quot; service name=&quot;redis&quot; accept'
-firewall-cmd --reload
-</code></pre>
-<h2 id="zones">Zones</h2>
-<h3 id="list-available-zones">List available zones</h3>
-<pre><code class="language-bash">firewall-cmd --list-all-zones
-</code></pre>
-<h3 id="create-zone">Create zone</h3>
-<pre><code class="language-bash">firewall-cmd --permanent --new-zone=demo
-firewall-cmd --permanent --zone=demo --add-source=&quot;178.150.44.191/32&quot;
-firewall-cmd --permanent --zone=demo --add-source=&quot;217.20.165.104/29&quot;
-firewall-cmd --reload
-firewall-cmd --get-active-zones
-firewall-cmd --zone=demo --list-services
-firewall-cmd --permanent --zone=demo --add-service=ssh
-firewall-cmd --reload
-firewall-cmd --zone=demo --list-services
-</code></pre>
-<h3 id="demo-disallow-ssh-from-public-allow-from-certain-ip">Demo - disallow ssh from public, allow from certain IP</h3>
-<pre><code class="language-bash">firewall-cmd --permanent --new-zone=demo
-firewall-cmd --permanent --zone=demo --add-source=&quot;178.150.44.191/32&quot;
-firewall-cmd --permanent --zone=demo --add-source=&quot;217.20.165.104/29&quot; --set-short=&quot;office&quot;
-firewall-cmd --permanent --zone=demo --list-sources
-firewall-cmd --permanent --zone=demo --add-service=ssh
-firewall-cmd --permanent --zone=public --remove-service=ssh
-firewall-cmd --reload
-</code></pre>
-<h3 id="demo-trusted-ip">Demo - trusted IP</h3>
-<pre><code class="language-bash">firewall-cmd --permanent --zone=demo --remove-source=&quot;217.20.165.104/29&quot;
-firewall-cmd --permanent --zone=trusted --add-source=&quot;217.20.165.104/29&quot;
-firewall-cmd --reload
-</code></pre>
+<p>Reloading applies permanent changes and can discard runtime-only rules. Verify access before ending the management session.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

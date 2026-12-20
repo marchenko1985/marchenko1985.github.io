@@ -1,7 +1,17 @@
-# Powershell Write Progress
+# Report file processing progress without searching the array
 
-```ps1
-Write-Progress -Activity 'Title' -Status $file.FullName -PercentComplete ( [Array]::IndexOf($files, $file) / $files.Count * 100 )
+My original `Array.IndexOf` call searched the array on every iteration and repeated the same percentage for duplicate entries. Keep a counter instead.
+
+```powershell
+$files = @(Get-ChildItem -File)
+$done = 0
+foreach ($file in $files) {
+    # Process the file here.
+    $done++
+    Write-Progress -Activity 'Processing files' -Status $file.Name `
+        -PercentComplete (100 * $done / $files.Count)
+}
+Write-Progress -Activity 'Processing files' -Completed
 ```
 
-http://www.spjeff.com/2014/08/20/estimated-arrival-time-eta-for-powershell/
+An empty directory skips the division. The final call clears the progress display.

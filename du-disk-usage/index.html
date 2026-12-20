@@ -3,24 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Disk Usage (du) · Notes</title>
+  <title>Show disk usage one directory level at a time · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/du-disk-usage/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="disk-usage-du">Disk Usage (du)</h1>
-<pre><code class="language-bash">du -h --max-depth=1 2&gt; nul
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="show-disk-usage-one-directory-level-at-a-time">Show disk usage one directory level at a time</h1>
+<p>With GNU <code>du</code> include the current directory total and each immediate subdirectory. Sort human-readable sizes largest first.</p>
+<pre><code class="language-bash">du -h --max-depth=1 . | sort -hr
 </code></pre>
-<ul>
-<li><code>-h</code> - human readable size</li>
-<li><code>--max-depth=1</code> or <code>-d 1</code> - only one level of subfolders</li>
-<li><code>2&gt;null</code> - do not show erros like Permission denied</li>
-</ul>
-<pre><code class="language-bash">C:\&gt;du -h --max-depth=5 2&gt; nul | grep '\[0-9\]G'
-C:\&gt;du -h -d 5 2&gt; nul | grep '\[0-9\]G'
-</code></pre>
+<p>Use <code>-d 5</code> for a deeper search. To hide permission errors use <code>2&gt;/dev/null</code> in Bash or <code>2&gt;nul</code> in Windows CMD. Hidden errors can leave totals incomplete.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

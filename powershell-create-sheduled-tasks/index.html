@@ -3,32 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Powershell create scheduled task · Notes</title>
+  <title>Schedule two actions in a single Windows task · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-create-sheduled-tasks/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-create-scheduled-task">Powershell create scheduled task</h1>
-<pre><code class="language-ps1"># if (Get-ScheduledTask elastic -ErrorAction SilentlyContinue) {
-#     Unregister-ScheduledTask elastic -Confirm
-# }
-
-$action1 = New-ScheduledTaskAction -WorkingDirectory 'C:\Program Files\Rabota.UA\ElasticSearchTool' -Execute 'ElasticSearchTool.exe' -Argument '1'
-
-$action2 = New-ScheduledTaskAction -WorkingDirectory 'C:\Program Files\Rabota.UA\ElasticSearchTool' -Execute 'ElasticSearchTool.exe' -Argument '2'
-
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="schedule-two-actions-in-a-single-windows-task">Schedule two actions in a single Windows task</h1>
+<p>I needed the same import tool to run with arguments 1 and 2 every evening. Task Scheduler runs the action array in order. This version uses an interactive account and requires the user to be logged on.</p>
+<pre><code class="language-powershell">$dir = 'C:\Program Files\Example\Import'
+$actions = foreach ($step in 1, 2) {
+    New-ScheduledTaskAction -WorkingDirectory $dir -Execute &quot;$dir\Import.exe&quot; -Argument &quot;$step&quot;
+}
 $trigger = New-ScheduledTaskTrigger -Daily -At 8pm
-
-# $trigger = New-ScheduledTaskTrigger -Weekly -WeeksInterval 1 -DaysOfWeek Friday -At 8pm
-
-$principal = New-ScheduledTaskPrincipal -UserID &quot;NT AUTHORITY\SYSTEM&quot; -LogonType ServiceAccount -RunLevel Highest
-
-Register-ScheduledTask -Principal $principal -Action $action1, $action2 -Trigger $trigger -TaskName 'elastic' -Description 'import data into elastic'
-
-# Start-ScheduledTask elastic
+$principal = New-ScheduledTaskPrincipal -UserId (whoami) -LogonType Interactive
+Register-ScheduledTask -TaskName 'ExampleImport' -Principal $principal -Action $actions -Trigger $trigger
 </code></pre>
+<p>For unattended work choose an account with only the required permissions. If step two depends on success, wrap both calls in a script that checks the first exit code.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

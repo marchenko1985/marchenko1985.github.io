@@ -1,14 +1,11 @@
-# Docker link two containers
+# Resolve Docker containers by name in both directions
 
-[http://stackoverflow.com/questions/25324860/how-to-create-a-bidirectional-link-between-containers](http://stackoverflow.com/questions/25324860/how-to-create-a-bidirectional-link-between-containers)
+Create one user-defined bridge. Run the interactive containers in separate terminals.
 
 ```bash
 docker network create glusternet
-docker run -it --rm --net=glusternet --net-alias g1 ubuntu bash
-docker run -it --rm --net=glusternet --net-alias g2 ubuntu bash
+docker run -it --rm --net=glusternet --network-alias g1 ubuntu bash
+docker run -it --rm --net=glusternet --network-alias g2 ubuntu bash
 ```
 
-```bash
-apt-get install iputils-ping
-ping g1 # or g2 - works
-```
+Inside `g1` try `getent hosts g2` and reverse the names inside `g2`. My original test used `ping` from `iputils-ping`. Neither test needs published ports. [Original discussion](https://stackoverflow.com/questions/25324860/)

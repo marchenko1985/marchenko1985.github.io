@@ -1,15 +1,18 @@
-# Powershell Try Catch print inner exception
+# Print the chain of inner exceptions in PowerShell
 
-Iterate over all innerExceptions
+When `ScriptTransfer()` failed, the outer exception only described the method invocation. Walk `InnerException` until it is null to see the underlying message.
 
-```ps1
+```powershell
 try {
-    $transfer.ScriptTransfer()
+    $transfer.ScriptTransfer()
 } catch {
-    $ex = $_.Exception
-    while ($ex) {
-        Write-Host $ex.Message
-        $ex = $ex.InnerException
-    }
+    $ex = $_.Exception
+    while ($ex) {
+        Write-Host $ex.Message
+        $ex = $ex.InnerException
+    }
+    throw
 }
 ```
+
+The bare `throw` preserves the failure for the caller. For cmdlets with nonterminating errors use `-ErrorAction Stop` to enter the catch block.

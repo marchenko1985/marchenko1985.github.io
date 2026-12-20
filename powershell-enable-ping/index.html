@@ -3,23 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Powershell enable ping · Notes</title>
+  <title>Allow inbound IPv4 ping from the local subnet on a private Windows network · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-enable-ping/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-enable-ping">Powershell enable ping</h1>
-<p>List Firewall rules:</p>
-<pre><code class="language-ps1">Get-NetFirewallRule | select DisplayName
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="allow-inbound-ipv4-ping-from-the-local-subnet-on-a-private-windows-network">Allow inbound IPv4 ping from the local subnet on a private Windows network</h1>
+<p>The built-in Echo Request rule can have a localized display name. Check existing ICMP rules before creating a narrow inbound rule in an elevated session.</p>
+<pre><code class="language-powershell">Get-NetFirewallPortFilter -Protocol ICMPv4 | Get-NetFirewallRule
+New-NetFirewallRule -Name AllowLocalPing -DisplayName 'Local IPv4 echo' `
+    -Direction Inbound -Action Allow -Protocol ICMPv4 -IcmpType 8 `
+    -Profile Private -RemoteAddress LocalSubnet
 </code></pre>
-<p>Enable ping:</p>
-<pre><code class="language-ps1">Set-NetFirewallRule -DisplayName &quot;File and Printer Sharing (Echo Request - ICMPv4-In)&quot; -enabled True
-</code></pre>
-<p>If there is no rule, you can create one like this:</p>
-<pre><code class="language-ps1">New-NetFirewallRule -Name Allow\_Ping -DisplayName &quot;Allow Ping&quot;  -Description &quot;Packet Internet Groper ICMPv4&quot; \-Protocol ICMPv4 -IcmpType 8 -Enabled True -Profile Any -Action Allow
-</code></pre>
+<p>Type 8 is an IPv4 echo request. Check <code>Get-NetConnectionProfile</code> if the rule appears to have no effect.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

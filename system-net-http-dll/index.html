@@ -3,23 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>system.net.htt.dll · Notes</title>
+  <title>Resolve conflicting System.Net.Http assembly references in .NET Framework · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/system-net-http-dll/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="system.net.htt.dll">system.net.htt.dll</h1>
-<ol>
-<li>Delete referenced by GAC dll .csproj - (<code>&lt;Reference Include=&quot;System.Net.Http&quot; /&gt;</code>)</li>
-<li>Check assembly binding - must be the same in all projects</li>
-</ol>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="resolve-conflicting-system.net.http-assembly-references-in.net-framework">Resolve conflicting System.Net.Http assembly references in .NET Framework</h1>
+<p>In my solution one project referenced the framework copy directly while others pulled in a package. I removed the conflicting reference and aligned the projects. This was the redirect in the host application configuration.</p>
 <pre><code class="language-xml">&lt;dependentAssembly&gt;
-  &lt;assemblyIdentity name=&quot;System.Net.Http&quot; publicKeyToken=&quot;b03f5f7f11d50a3a&quot; culture=&quot;neutral&quot; /&gt;
-  &lt;bindingRedirect oldVersion=&quot;0.0.0.0-4.2.0.0&quot; newVersion=&quot;4.1.1.2&quot; /&gt;
+  &lt;assemblyIdentity name=&quot;System.Net.Http&quot; publicKeyToken=&quot;b03f5f7f11d50a3a&quot; culture=&quot;neutral&quot; /&gt;
+  &lt;bindingRedirect oldVersion=&quot;0.0.0.0-4.2.0.0&quot; newVersion=&quot;4.1.1.2&quot; /&gt;
 &lt;/dependentAssembly&gt;
 </code></pre>
+<p>The target <code>4.1.1.2</code> is an assembly version. Verify the actual deployed DLL with <code>[Reflection.AssemblyName]::GetAssemblyName($path).Version</code>. This historical redirect also maps newer versions down, which can cause missing methods. Rebuild and check the loaded version before reusing it.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

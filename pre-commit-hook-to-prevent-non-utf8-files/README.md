@@ -1,36 +1,22 @@
-# git pre commit hook to prevent non utf8 files
+# Reject invalid UTF-8 in staged Markdown files with a Git hook
+
+A pre-commit check should inspect the staged blob. My original hook read the working copy and trusted the encoding guessed by `file`. Partial staging can give the two copies different bytes. This Bash example limits the check to Markdown.
 
 ```bash
-#!/bin/sh
-
-# Redirect output to stderr.
-exec 1>&2
-
+#!/usr/bin/env bash
+set -eu
+paths=$(mktemp)
+trap 'rm -f "$paths"' EXIT
+git diff --cached --name-only --diff-filter=ACMRT -z -- '*.md' > "$paths"
+set -o pipefail
 result=0
-
-for f in `git diff --cached --name-only`
-do
-    if [[ $OSTYPE = "darwin16" ]]
-    then
-    output="$(file -I $f)"
-    else
-    output="$(file -i $f)"
-    fi
-
-    if ! echo $output | grep -E "charset=(utf-8|us-ascii)"
-    then
-        echo "$output - should be utf8"
+while IFS= read -r -d '' file; do
+    if ! git cat-file blob ":$file" | iconv -f UTF-8 -t UTF-8 >/dev/null; then
+        printf 'Cannot read staged file as UTF-8: %s\n' "$file" >&2
         result=1
     fi
-done
-
-exit $result
+done < "$paths"
+exit "$result"
 ```
 
-Example of pre commit hook that will prevent commits with non utf8 files
-
-Notes:
-
-- `git diff --cached --name-only` - check only staged files
-- `file -I` and `file -I` - in macos file utility has different flag
-- `us-ascii` - file in ascii and containing only english letters is valid utf8 file
+Make the hook executable in the active hooks directory. NUL separators preserve spaces and newlines in paths. Deletions have no new blob to validate. ASCII is valid UTF-8.

@@ -3,17 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Powershell Write Progress · Notes</title>
+  <title>Report file processing progress without searching the array · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-write-progress/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-write-progress">Powershell Write Progress</h1>
-<pre><code class="language-ps1">Write-Progress -Activity 'Title' -Status $file.FullName -PercentComplete ( [Array]::IndexOf($files, $file) / $files.Count * 100 )
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="report-file-processing-progress-without-searching-the-array">Report file processing progress without searching the array</h1>
+<p>My original <code>Array.IndexOf</code> call searched the array on every iteration and repeated the same percentage for duplicate entries. Keep a counter instead.</p>
+<pre><code class="language-powershell">$files = @(Get-ChildItem -File)
+$done = 0
+foreach ($file in $files) {
+    # Process the file here.
+    $done++
+    Write-Progress -Activity 'Processing files' -Status $file.Name `
+        -PercentComplete (100 * $done / $files.Count)
+}
+Write-Progress -Activity 'Processing files' -Completed
 </code></pre>
-<p><a href="http://www.spjeff.com/2014/08/20/estimated-arrival-time-eta-for-powershell/">http://www.spjeff.com/2014/08/20/estimated-arrival-time-eta-for-powershell/</a></p>
+<p>An empty directory skips the division. The final call clears the progress display.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

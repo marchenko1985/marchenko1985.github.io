@@ -3,18 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Powershell memory usage by process · Notes</title>
+  <title>Group Windows processes by total working set in PowerShell · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-memory-usage-by-process/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-memory-usage-by-process">Powershell memory usage by process</h1>
-<pre><code class="language-ps1">Get-Process | Group-Object -Property ProcessName | Select-Object Name, Count, @{n='RAM';e={ ($\_.Group | Measure-Object WorkingSet -Sum | Select-Object -ExpandProperty Sum) / 1Mb }} | Sort-Object RAM -Descending | Select-Object Name, Count, @{n='RAM';e={ '{0:N0}' -f $\_.RAM }} -First 10
-
-Get-Process | Group-Object -Property ProcessName | Select-Object Name, Count, @{n='RAM';e={ ($\_.Group | Measure-Object WorkingSet -Sum | Select-Object -ExpandProperty Sum) / 1Mb }} | Sort-Object RAM -Descending | Measure-Object RAM -Sum | Select-Object -ExpandProperty Sum
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="group-windows-processes-by-total-working-set-in-powershell">Group Windows processes by total working set in PowerShell</h1>
+<p>For a browser running several processes I wanted one row per process name. Sum the bytes before rounding and sort numerically.</p>
+<pre><code class="language-powershell">Get-Process | Group-Object ProcessName |
+    Select-Object Name, Count, @{Name='MiB'; Expression={
+        [math]::Round(($_.Group | Measure-Object WorkingSet64 -Sum).Sum / 1MB, 1)
+    }} | Sort-Object MiB -Descending
 </code></pre>
+<p>Shared pages may be counted in more than one process. Use <code>PrivateMemorySize64</code> for private committed memory, which can include nonresident pages.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

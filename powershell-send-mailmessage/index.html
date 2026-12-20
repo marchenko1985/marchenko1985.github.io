@@ -3,26 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Powersell test mail messages · Notes</title>
+  <title>Send an HTML test message with Windows PowerShell · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-send-mailmessage/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powersell-test-mail-messages">Powersell test mail messages</h1>
-<pre><code class="language-ps1"># file
-
-$html = Get-Content 'test.html' -Encoding UTF8 -Raw
-
-Send-MailMessage -To igorR@rabota.ua -From alexandrm@rabota.ua -Subject test -Body $html -BodyAsHtml -SmtpServer 192.168.5.2 -Encoding UTF8
-
-# url
-
-$html = (Invoke-WebRequest -UseBasicParsing -Uri http://admin9.anastasiya.rabota.ua/pages/mailer/hotvacancyexpired.aspx).Content
-
-Send-MailMessage -From alexandrm@rabota.ua -To marchenko.alexandr@gmail.com -Subject test -Body $html -BodyAsHtml -Encoding utf8 -SmtpServer 192.168.5.2
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="send-an-html-test-message-with-windows-powershell">Send an HTML test message with Windows PowerShell</h1>
+<p>I tested the same email template from a saved file and from the HTML returned by a preview endpoint. Read the file as one string to preserve line breaks.</p>
+<pre><code class="language-powershell">$html = Get-Content 'test.html' -Encoding UTF8 -Raw
+Send-MailMessage -To 'recipient@example.org' -From 'sender@example.org' `
+    -Subject 'Template preview' -Body $html -BodyAsHtml -Encoding UTF8 `
+    -SmtpServer 'smtp.example.org'
 </code></pre>
+<p>For a trusted preview endpoint use <code>(Invoke-WebRequest -Uri $previewUrl -UseBasicParsing).Content</code> as the body. Relative image links can break in email. <code>Send-MailMessage</code> is obsolete and cannot guarantee a secure connection. Use a supported mail client for new integrations.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

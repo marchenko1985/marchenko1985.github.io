@@ -3,16 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Docker without sudo · Notes</title>
+  <title>Run Docker commands without sudo on Linux · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/docker-without-sudo/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="docker-without-sudo">Docker without sudo</h1>
-<pre><code class="language-bash">sudo usermod -aG docker mac
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="run-docker-commands-without-sudo-on-linux">Run Docker commands without sudo on Linux</h1>
+<p>If the rootful Docker daemon uses the <code>docker</code> group, append the current user to it. The <code>-a</code> preserves existing groups.</p>
+<pre><code class="language-bash">sudo usermod -aG docker &quot;$USER&quot;
 </code></pre>
+<p>Sign out and back in, then check <code>id -nG</code> and <code>docker info</code>. Membership effectively grants root privileges on the host. Consider rootless Docker if that is too much access.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

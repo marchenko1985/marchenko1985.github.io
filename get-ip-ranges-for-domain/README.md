@@ -1,16 +1,7 @@
-# Get IP ranges for domain
+# Why an autonomous system does not define a domain’s IP range
 
-```bash
-dig +short yandex.ru | xargs -L 1 whois -h whois.radb.net | grep 'origin:' | sed 's/origin:\s\+/!g/' | uniq | xargs -L 1 whois -h whois.radb.net | tr -s ' ' '\012' | tail -n +2 | head -n -1 | sort | uniq
-```
+I wanted to go from a domain name to a set of IP ranges. I looked up a DNS address, then an Internet Routing Registry route object and its `origin` field. In that example the origin was `AS13238`.
 
-where:
+DNS gives addresses for that lookup at that time. A route object associates a prefix with an origin AS. Other prefixes registered for that AS may serve unrelated customers. A domain can also use multiple networks or a CDN.
 
-- `dig +short yandex.ru` - retrieve ip addresses for domain
-- `whois -h whois.radb.net` - retrieve whois info for ip address
-
-inside whois info there is "origin: AS13238" where origin is kind of id
-
-`whois -h whois.radb.net '!gAS13238'` - retrieve registered ip blocks
-
-bash, nslookup, whois, dig
+For an allowlist use the provider’s published service ranges when available. An AS-wide list can both allow unrelated hosts and miss valid traffic.

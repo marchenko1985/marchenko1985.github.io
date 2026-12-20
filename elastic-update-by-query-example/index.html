@@ -3,34 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ElasticSearch update by query example · Notes</title>
+  <title>Update anonymous and signed-in Elasticsearch profiles together · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/elastic-update-by-query-example/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="elasticsearch-update-by-query-example">ElasticSearch update by query example</h1>
-<pre><code class="language-http">DELETE /mac
-
-# POI: let elastic handle document _id
-POST /mac/profile
-{
-  &quot;cid&quot;: &quot;1&quot;,
-  &quot;name&quot;: &quot;unknown&quot;,
-  &quot;vacancies_disliked&quot;: {}
-}
-
-POST /mac/profile
-{
-  &quot;cid&quot;: &quot;1&quot;,
-  &quot;uid&quot;: &quot;1&quot;,
-  &quot;name&quot;: &quot;alex&quot;,
-  &quot;vacancies_disliked&quot;: {}
-}
-
-# POI: partialy update 1 to 2 documents via script in single request
-POST /mac/profile/_update_by_query
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="update-anonymous-and-signed-in-elasticsearch-profiles-together">Update anonymous and signed-in Elasticsearch profiles together</h1>
+<p>The anonymous profile had <code>cid=1</code>. The signed-in profile had both <code>cid=1</code> and <code>uid=1</code>. Elasticsearch generated the document IDs. Match either business identifier to mark the same vacancy as disliked in both profiles.</p>
+<pre><code class="language-http">POST /profiles/_update_by_query
 {
   &quot;query&quot;: {
     &quot;bool&quot;: {
@@ -46,25 +28,19 @@ POST /mac/profile/_update_by_query
           }
         }
       ],
-      &quot;minimum_number_should_match&quot;: 1
+      &quot;minimum_should_match&quot;: 1
     }
   },
   &quot;script&quot;: {
-    &quot;inline&quot;: &quot;ctx._source.vacancies_disliked[params.vid.toString()] = true&quot;,
+    &quot;source&quot;: &quot;ctx._source.vacancies_disliked[params.vid.toString()] = true&quot;,
     &quot;lang&quot;: &quot;painless&quot;,
     &quot;params&quot;: {
       &quot;vid&quot;: 123
     }
   }
 }
-
-POST /mac/_search
-{
-  &quot;query&quot;: {
-    &quot;match_all&quot;: {}
-  }
-}
 </code></pre>
+<p>This assumes exact-match IDs and an existing <code>vacancies_disliked</code> object. Preview the query with <code>_search</code>. Every match gets updated, even if more than two profiles share these IDs. The old request used a profile type in the path and <code>inline</code> for the script.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

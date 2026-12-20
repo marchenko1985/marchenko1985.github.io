@@ -1,4 +1,6 @@
-# dotnet server request variables linq
+# Compare selected IIS request variables with LINQ
+
+I needed to compare paths before and after URL rewriting in a Web Forms diagnostic grid. Substring matching on `URL` collected unrelated keys. Enumerate the requested names directly and skip missing values.
 
 ```csharp
 var keys = new String[] {
@@ -25,10 +27,10 @@ var keys = new String[] {
   "SSI_EXEC_DISABLED"
 };
 
-grd.DataSource = from key in Request.ServerVariables.Cast<String>()
- from value in Request.ServerVariables.GetValues(key)
- where keys.Any(key.Contains)
- select new { key, value };
-
+grd.DataSource = from key in keys
+                 from value in Request.ServerVariables.GetValues(key) ?? Array.Empty<string>()
+                 select new { key, value };
 grd.DataBind();
 ```
+
+Keep the grid private and HTML-encode values. Query strings can contain tokens and physical paths reveal deployment details.
