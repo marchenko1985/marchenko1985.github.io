@@ -1,62 +1,24 @@
-# Self signed ssl for nginx
+# Serve localhost over HTTPS with nginx and a self-signed certificate
 
-## Create sertificates
-
-```bash
-openssl req -new -x509 -days 365 -nodes -out /home/mac/nginx.pem -keyout /home/mac/nginx.key
-```
-
-You may create 2048-bit certificate by adding `-newkey rsa:2048` to the previous command like this:
+My original commands wrote the files in one directory and pointed nginx at another. Use the same absolute paths throughout. The following local test uses OpenSSL 1.1.1 or newer and includes the hostname in the subject alternative name.
 
 ```bash
-openssl req -new -x509 -days 365 -nodes -out /srv/ssl/nginx.pem -keyout /srv/ssl/nginx.key -newkey rsa:2048
+umask 077
+openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
+  -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' \
+  -keyout /srv/ssl/nginx.key -out /srv/ssl/nginx.pem
 ```
 
-Openssl will ask you few questions:
+Use an existing private directory and a fresh pair of filenames. The key is unencrypted and must remain readable only by the account that loads it.
 
-```
-Cuntry Name: UK
-State or Province Name: [Empty]
-Locality Name: Kiev
-Organization Name: mac
-Organization Unit Name: Web Services
-Common Name: example.com # <- MUST BE YOUR DOMAIN
-Email Address: marchenko.alexandr@gmail.com
-```
-
-## Configure nginx
-
-Example of my config:
-
-```
+```nginx
 server {
-    listen 80;
-    rewrite ^(.*) https://$host$1 permanent; # redirect all to https
-    root /home/mac/www;
-    index index.html;
+    listen 127.0.0.1:443 ssl;
     server_name localhost;
-
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
-}
-server {
-    listen 443 default_server ssl;
-    root /home/mac/www;
-    index index.html;
-    server_name localhost;
-
-    ssl_certificate /home/mac/nginx.pem;
-    ssl_certificate_key /home/mac/nginx.key;
-    ssl_session_timeout 10m;
-    keepalive_timeout 70;
-
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
+    ssl_certificate /srv/ssl/nginx.pem;
+    ssl_certificate_key /srv/ssl/nginx.key;
+    root /var/www;
 }
 ```
 
-Links:
-
-http://library.linode.com/web-servers/nginx/configuration/ssl http://wiki.nginx.org/HttpSslModule
+Run `nginx -t` before reloading. Test with `curl --cacert /srv/ssl/nginx.pem https://localhost/`. Passing the certificate to curl limits trust to this invocation. A browser will still warn unless it trusts the issuer. [nginx TLS module](https://nginx.org/en/docs/http/ngx_http_ssl_module.html).

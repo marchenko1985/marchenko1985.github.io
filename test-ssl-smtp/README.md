@@ -1,61 +1,20 @@
-# Test SSL SMTP from command line
+# Check an SMTP TLS connection from the command line
 
-To generate auth code use following command:
+I tested `smtp.gmail.com` and `smtp.ukr.net` with implicit TLS on port 465. To inspect the handshake and advertised extensions without sending a message, use the hostname supplied by your provider.
 
 ```bash
-perl -MMIME::Base64 -e 'print encode_base64("\000USERNAME\@gmail.com\000PASSWORD")'
+host=smtp.gmail.com
+openssl s_client -connect "$host:465" -servername "$host" \
+  -verify_hostname "$host" -verify_return_error -crlf
 ```
 
-Do not forget to change `USERNAME` and `PASSWORD`.
+After the `220` greeting, enter these lines one at a time.
 
-Output will be something like this:
-
-    AZ1hcb1oZW5rb25hbGV4Y45kckBn5WFpbC8jb20ADTM0NDk0MA==
-
-**SMTP.GMAIL.COM**
-
-```bash
-openssl s_client -connect smtp.gmail.com:465 -crlf -ign_eof
-
-EHLO localhost
-AUTH PLAIN AZ1hcb1oZW5rb25hbGV4Y45kckBn5WFpbC8jb20ADTM0NDk0MA==
-MAIL FROM: <marchenko.alexandr@gmail.com>
-RCPT TO: <alexandrm@rabota.ua>
-DATA
-Subject: TEST
-
-TEST
-.
+```text
+EHLO client.example
 QUIT
 ```
 
-**SMTP.UKR.NET**
+A `250` response lists capabilities. This checks the TLS connection and SMTP greeting only. On a submission endpoint that requires STARTTLS, use `-starttls smtp` with the documented port, commonly 587.
 
-```bash
-openssl s_client -connect smtp.ukr.net:465 -crlf -ign_eof
-
-EHLO localhost
-AUTH PLAIN AZ1hcb1oZW5rb25hbGV4Y45kckBn5WFpbC8jb20ADTM0NDk0MA==
-MAIL FROM: <mac2000@ukr.net>
-RCPT TO: <alexandrm@rabota.ua>
-DATA
-Subject: TEST
-
-TEST
-.
-QUIT
-```
-
-As to usual smtp:
-
-```bash
-telnet 192.168.5.1 25
-
-EHLO localhost
-MAIL FROM: alexandrm@rabota.ua
-RCPT TO: marchenko.alexandr@gmail.com
-DATA
-TEST
-.
-QUIT
-```
+My old notes included AUTH PLAIN examples. Base64 is reversible, so I removed the encoded values. Never paste a password into a shared terminal transcript or send credentials over a plain Telnet session.

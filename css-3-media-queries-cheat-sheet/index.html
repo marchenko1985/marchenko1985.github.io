@@ -3,14 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CSS 3, Media Queries Cheat Sheet · Notes</title>
+  <title>Compare overlapping CSS breakpoints with width ranges · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/css-3-media-queries-cheat-sheet/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="css-3-media-queries-cheat-sheet">CSS 3, Media Queries Cheat Sheet</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="compare-overlapping-css-breakpoints-with-width-ranges">Compare overlapping CSS breakpoints with width ranges</h1>
+<p>At 980 CSS pixels all three <code>min-width</code> rules match. With equal specificity the later declaration wins for properties it sets. Use a base style for widths below 320 px. Orientation describes the viewport, so resizing a window can change the match.</p>
 <p><strong>Desktop - Tablet - Phone</strong></p>
 <pre><code class="language-html">&lt;!DOCTYPE html&gt;
 &lt;html lang=&quot;en-US&quot;&gt;
@@ -122,8 +123,8 @@
   &lt;/body&gt;
 &lt;/html&gt;
 </code></pre>
-<p>Tested on iPad2, iPhone3(4), HTC Evo 4g, Nokia C6</p>
-<p>Another way, founded at: <a href="http://www.studionashvegas.com/design/responsive-design-media-queries/">http://www.studionashvegas.com/design/responsive-design-media-queries/</a></p>
+<p>My 2012 test devices were an iPad 2, iPhone 3/4, HTC Evo 4G and Nokia C6.</p>
+<p>The <a href="http://www.studionashvegas.com/design/responsive-design-media-queries/">alternative range example</a> uses upper bounds too. Fractional widths can fall between 767 and 768 px.</p>
 <pre><code class="language-html">&lt;!DOCTYPE html&gt;
 &lt;html lang=&quot;en-US&quot;&gt;
   &lt;head&gt;

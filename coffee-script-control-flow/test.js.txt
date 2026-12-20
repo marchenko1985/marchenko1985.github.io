@@ -1,0 +1,21 @@
+var control_flow = require('./control_flow')
+
+function async(arg, callback) {
+  console.log('[>] ' + arg)
+  var random_timeout = 1000 * (Math.floor(Math.random() * 3) + 1)
+  setTimeout(function () {
+    var result = arg * 2
+    console.log('[<] ' + arg)
+    callback(result)
+  }, random_timeout)
+}
+
+function final(results) {
+  'use strict'
+  console.log('[+] DONE')
+  console.log(results)
+}
+
+//control_flow.series([1, 2, 3, 4, 5, 6], async, final);
+//control_flow.parallel([1, 2, 3, 4, 5, 6], async, final);
+control_flow.limited([1, 2, 3, 4, 5, 6], async, final, 2)

@@ -1,16 +1,10 @@
-# IIS combine and minify assets
+# Bundle and minify CSS and JavaScript in ASP.NET Web Forms
 
-Suppose we have simple site with `/css` and `/js` folders which must be minified and combined.
+I installed the ASP.NET Web Optimization Framework through NuGet. `System.Web.Optimization` provided the bundles, the Web Forms assembly integrated them with the site and WebGrease handled minification. My IIS 7 setup also needed `Microsoft.Web.Infrastructure.dll`.
 
-Create empty web forms web site and install `Microsoft ASP.NET Web Optimization Framework` via NuGet package manager.
+## Global.asax
 
-Actually all you need from this package is: _Microsoft.AspNet.Web.Optimization.WebForms.dll_, _System.Web.Optimization.dll_ and _WebGrease.dll_.
-
-First two needed for bundles to work, last one need for minification.
-
-Add `Global.asax` to your project with content like this:
-
-```csharp
+```aspx
 <%@ Application Language="C#" %>
 <%@ Import Namespace="System.Web.Optimization" %>
 
@@ -32,7 +26,9 @@ Add `Global.asax` to your project with content like this:
 </script>
 ```
 
-Add `Bundle.config` to your project (if needed):
+The startup code registers `/bundles/js/all` and `/bundles/css/all`. It forces optimization even when compilation debugging is enabled. Leave out that assignment to follow the debug setting.
+
+## Optional Bundle.config
 
 ```xml
 <?xml version="1.0" encoding="utf-8" ?>
@@ -46,7 +42,9 @@ Add `Bundle.config` to your project (if needed):
 </bundles>
 ```
 
-Make your `Web.config` to look like this:
+This adds the separate `/bundles/css/config` example. Use the bundle URL in the page in place of the constituent files to avoid loading them twice.
+
+## Web.config
 
 ```xml
 <?xml version="1.0"?>
@@ -58,9 +56,3 @@ Make your `Web.config` to look like this:
     </system.web>
 </configuration>
 ```
-
-Restart your site, and thats all, now you can access your bundles by urls: `/bundles/js/all`, `/bundles/css/all`, `/bundles/css/config`
-
-There is much more can be done with bundles, but in my case i need only such simple example
-
-On IIS 7 _microsoft.web.infrastructure.dll_ also needed for proper work.

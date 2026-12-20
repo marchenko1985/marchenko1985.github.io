@@ -1,59 +1,27 @@
-# Windows sync folder over ftp
+# Choose the synchronization direction in a WinSCP script
 
-On linux we have `rsync` wich can do everything. On windows there is not bad `robocopy` but it can not copy files over ftp.
+I needed to copy a music folder between Windows machines without an SMB share. Robocopy couldn’t use the FTP endpoint. The important WinSCP argument is the destination. The path order stays the same in both directions.
 
-Windows shares are closed for public networks and only possible way is to use VPN to connect to local network and only then you can use `robocopy` to sync files between machines.
+My old server used IIS FTP. Plain FTP exposes credentials and data. This example assumes an existing WinSCP session named `MusicServer` configured with SFTP or explicit FTPS and a verified server identity.
 
-But if, for some reasons, you can not use VPN there is another way to synchronize folder between computers via FTP.
+## pull.txt
 
-Just install build in IIS FTP server or any other FTP server and configure it.
-
-Download and install [WinSCP](http://winscp.net/eng/download.php). I used protable version wich contains only two executable files.
-
-**pull.txt**
-
-```bash
-option batch abort
-option confirm off
-open ftp://username:password@example.com
+```text
+open MusicServer
 synchronize local "%USERPROFILE%\Music" "/Music"
-close
 exit
 ```
 
-**pull.cmd**
+For `push.txt` change only the synchronization line.
 
-```bash
-WinSCP.com /script=pull.txt
-PAUSE
-```
-
-**push.txt**
-
-```bash
-option batch abort
-option confirm off
-open ftp://username:password@example.com
+```text
 synchronize remote "%USERPROFILE%\Music" "/Music"
-close
-exit
 ```
 
-**push.cmd**
+Run one script with the console client.
 
-```bash
-WinSCP.com /script=push.txt
-PAUSE
+```bat
+WinSCP.com /script=pull.txt
 ```
 
-Both scripts will not delete any files - only synchronize new one. But if you want to delete files use `-delete` switch like this:
-
-```bash
-synchronize local -delete "%USERPROFILE%\Music" "/Music"
-```
-
-For more info about `synchronize` command go to: http://winscp.net/eng/docs/scriptcommand_synchronize
-
-Notice here that i'm using `WinSCP.com` wich is command line client for `WinSCP.exe`.
-
-Also notice how `local` and `remote` used to determine direction of synchronization.
+Use `-preview` first to see proposed changes. Omitting `-delete` preserves destination-only files. Matching files can still be updated. See [WinSCP synchronize](https://winscp.net/eng/docs/scriptcommand_synchronize).

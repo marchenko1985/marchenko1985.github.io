@@ -3,259 +3,55 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Наивный байесовский классификатор · Notes</title>
+  <title>Work through a naïve Bayes spam filter by hand · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/naive-bayes/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="section">Наивный байесовский классификатор</h1>
-<p><a href="http://ru.wikipedia.org/wiki/%D0%9D%D0%B0%D0%B8%D0%B2%D0%BD%D1%8B%D0%B9_%D0%B1%D0%B0%D0%B9%D0%B5%D1%81%D0%BE%D0%B2%D1%81%D0%BA%D0%B8%D0%B9_%D0%BA%D0%BB%D0%B0%D1%81%D1%81%D0%B8%D1%84%D0%B8%D0%BA%D0%B0%D1%82%D0%BE%D1%80">Наивный байесовский классификатор</a> - классификатор, на самом деле очень простой, за кучей формул скрывается очень простая идея.</p>
-<p>Заметка написана по мотивам этой статьи <a href="http://bazhenov.me/blog/2012/06/11/naive-bayes.html">http://bazhenov.me/blog/2012/06/11/naive-bayes.html</a></p>
-<p>Предположим у нас есть следующая база знаний, о принадлежности сообщений к спаму:</p>
-<p><strong>SPAM</strong></p>
-<ul>
-<li>предоставляю услуги бухгалтера</li>
-<li>спешите купить виагру</li>
-</ul>
-<p><strong>NOT SPAM</strong></p>
-<ul>
-<li>надо купить молоко</li>
-</ul>
-<p><strong>Формула</strong></p>
-<pre><code>log(Dc/D) + foreach(word) { log( (Wc+1)/(V+Lc) ) }
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="work-through-a-naive-bayes-spam-filter-by-hand">Work through a naïve Bayes spam filter by hand</h1>
+<p>I tried this after finding that the SQL Server Integration Services Term Extraction and Term Lookup components I investigated only supported English. The <a href="https://bazhenov.me/blog/2012/06/11/naive-bayes.html">article that inspired the experiment</a> helped me reduce it to counting words. I’ve kept the Russian tokens so the calculation can be compared with the original programs.</p>
+<table>
+<thead>
+<tr>
+<th>Training message</th>
+<th>Meaning</th>
+<th>Class</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>предоставляю услуги бухгалтера</td>
+<td>I offer accounting services</td>
+<td>Spam</td>
+</tr>
+<tr>
+<td>спешите купить виагру</td>
+<td>Hurry and buy Viagra</td>
+<td>Spam</td>
+</tr>
+<tr>
+<td>надо купить молоко</td>
+<td>Need to buy milk</td>
+<td>Ham</td>
+</tr>
+</tbody>
+</table>
+<p>There are nine word occurrences and eight distinct words. <code>купить</code> (buy) occurs in both classes. For each class, start with its share of the three messages. Add the log likelihood of each token using add-one smoothing.</p>
+<pre><code class="language-text">score(c) = ln(documents_in_class / documents)
+         + sum over input tokens w of ln((count(w,c) + 1) / (tokens_in_class + vocabulary_size))
 </code></pre>
-<p>Где:</p>
-<ul>
-<li><code>Dc</code> - количество <strong>документов</strong> в обучающей выборке принадлежащих классу <code>c</code> (2 SPAM документа и 1 - NOT SPAM)</li>
-<li><code>D</code> - общее количество <strong>документов</strong> в обучающей выборке (всего 3 документа)</li>
-<li><code>V</code> - общее количество <strong>слов</strong> во всех документах обучающей выборки (всего слов во всех документах - 8)</li>
-<li><code>Lc</code> - суммарное количество <strong>слов</strong> в документах класса <code>c</code> (искомого типа) в обучающей выборке (в SPAM документах - 6 слов, в NOT SPAM - 3)</li>
-<li><code>Wc</code> - сколько раз <strong>слово</strong> встречалось в документах класса <code>c</code> (искомого типа) в обучающей выборке</li>
-</ul>
-<p><strong>Таблица слов</strong></p>
-<pre><code>WORD            SPAM    NOT SPAM
---------------------------------
-предоставляю    1       0
-услуги          1       0
-бухгалтера      1       0
-спешите         1       0
-купить          1       1
-виагру          1       0
-надо            0       1
-молоко          0       1
+<h2 id="classify-need-to-buy-cigarettes">Classify “надо купить сигареты” (need to buy cigarettes)</h2>
+<p>The spam messages contain six tokens. The ham message contains three. The input counts for spam are 0, 1, 0 and for ham they are 1, 1, 0.</p>
+<pre><code class="language-text">spam = ln(2/3) + ln(1/14) + ln(2/14) + ln(1/14) = -7.629
+ham  = ln(1/3) + ln(2/11) + ln(2/11) + ln(1/11) = -6.906
 </code></pre>
-<p>Другими словами мы просто разбили все обучаемые фразы на слова и записали их принадлежность к тому или иному классу (SPAM, NOT SPAM)</p>
-<p>Предположим мы хотим проверить фразу: &quot;надо купить сигареты&quot;</p>
-<p>Нам нужно посчитать вероятность принадлежности текста как к спаму так и в к не спаму.</p>
-<h2 id="spam">SPAM</h2>
-<pre><code>log(Dc/D) + foreach(word) { log( (Wc+1)/(V+Lc) ) }
-</code></pre>
-<p><code>log(Dc/D)</code> - эдакая константа, в обучающей выборке 2 spam документа из 3, соотв. это дело будет записано как <code>log(2/3)</code></p>
-<p><code>V+Lc</code> - будет одинаковым для всех слов, <code>V</code> - 8 - именно столько всего слов в обучающей выборке, <code>Lc</code> - 6 - столько слов в обучающей выборке было в спамовых сообщениях.</p>
-<p>Далее для каждого слова, считаем log.</p>
-<p>&quot;надо&quot; тут у нас <code>Wc</code> равно 0, так как это слово не встречалось в обучающей выборке среди спама &quot;купить&quot; тут у нас <code>Wc</code> равно 1, так как это слово один раз встречалось в обучающей выборке среди спама &quot;сигареты&quot; тут у нас <code>Wc</code> равно 0, так как это слово не встречалось в обучающей выборке среди спама</p>
-<p>Результат:</p>
-<pre><code>log(2/3)
-+ log( (0 + 1)/(8+6) ) //надо
-+ log( (1 + 1)/(8+6) ) //купить
-+ log( (0 + 1)/(8+6) ) //сигареты
-= -7.629
-</code></pre>
-<h2 id="not-spam">NOT SPAM</h2>
-<p>Теперь все то же самое для не спама</p>
-<pre><code>log(Dc/D) + foreach(word) { log( (Wc+1)/(V+Lc) ) }
-</code></pre>
-<p><code>log(Dc/D)</code> - эдакая константа, в обучающей выборке 1 not spam документа из 3, соотв. это дело будет записано как <code>log(1/3)</code></p>
-<p><code>V+Lc</code> - будет одинаковым для всех слов, <code>V</code> - 8 - именно столько всего слов в обучающей выборке, <code>Lc</code> - 3 - столько слов в обучающей выборке было в NOT SPAM сообщениях.</p>
-<p>Далее для каждого слова, считаем log.</p>
-<p>&quot;надо&quot; тут у нас <code>Wc</code> равно 1, так как это слово один раз встречалось в обучающей выборке среди not spam &quot;купить&quot; тут у нас <code>Wc</code> равно 1, так как это слово один раз встречалось в обучающей выборке среди not spam &quot;сигареты&quot; тут у нас <code>Wc</code> равно 0, так как это слово не встречалось в обучающей выборке среди not spam</p>
-<p>Результат:</p>
-<pre><code>log(1/3)
-+ log( (1 + 1)/(8+3) ) //надо
-+ log( (1 + 1)/(8+3) ) //купить
-+ log( (0 + 1)/(8+3) ) //сигареты
-= -6.906
-</code></pre>
-<p>Из чего делаем вывод что фраза &quot;надо купить сигареты&quot; с большей вероятностью относиться к нормальным сообщениям нежели к spam'у.</p>
-<p>Вот так можно на листике бумаги расписать всю работу алгоритма.</p>
-<p>Если добавить в базу знаний к спам сообщенияе что нибуть вроде &quot;надо купить виагру&quot; - то результат поменяется в обратную сторону.</p>
-<p>Все это дело можно очень просто сделать на любом языке, вот пример (не претендующий на крутость, просто чтобы показать и запомнить как оно работает) <a href="bayes.html.txt">bayes.html source</a></p>
-<p>Все это дело расковыривалось в процессе ресерча возможности заюзать встроенный в SQL Server классификатор документов (там все это работает из коробки), но к сожалению оказалось что тамошний term extract и term lookup умеют работать только с английским языком, что свело на нет все надежды.</p>
-<h2 id="section-1">Нет повести печальнее на свете</h2>
-<p>Реализация алготма на SQL или когда стоит посмотреть в сторону Mongodb</p>
-<pre><code class="language-sql">DROP TABLE IF EXISTS words;
-DROP TABLE IF EXISTS documents;
-
-CREATE TABLE IF NOT EXISTS documents (
-    uid INT UNSIGNED NOT NULL,
-    total INT UNSIGNED NOT NULL DEFAULT 0,
-    spam INT UNSIGNED NOT NULL DEFAULT 0,
-    PRIMARY KEY (uid)
-);
-
-CREATE TABLE IF NOT EXISTS words (
-    uid INT UNSIGNED NOT NULL,
-    word VARCHAR(100) NOT NULL,
-    spam INT UNSIGNED NOT NULL DEFAULT 0,
-    ham INT UNSIGNED NOT NULL DEFAULT 0,
-    PRIMARY KEY (uid, word),
-    FOREIGN KEY (uid)
-        REFERENCES documents(uid)
-        ON DELETE CASCADE
-        ON UPDATE CASCADE
-);
-
-DROP PROCEDURE IF EXISTS IncrementWordStats;
-DELIMITER $$
-CREATE PROCEDURE IncrementWordStats(input_uid INT UNSIGNED, input_word VARCHAR(100), input_spam INT, input_ham INT)
-BEGIN
-
-    INSERT INTO words (uid, word, spam, ham) VALUES (input_uid, input_word, input_spam, input_ham)
-    ON DUPLICATE KEY UPDATE spam = spam + input_spam, ham = ham + input_ham;
-
-END$$
-DELIMITER ;
-
-DROP PROCEDURE IF EXISTS explode;
-DELIMITER $$
-CREATE PROCEDURE explode(input TEXT)
-BEGIN
-
-    DROP TEMPORARY TABLE IF EXISTS explode;
-    CREATE TEMPORARY TABLE explode(
-        item VARCHAR(200) NOT NULL
-    ) ENGINE=Memory;
-
-
-    SET @separator = ',';
-    SET @separator_length = CHAR_LENGTH(@separator);
-
-    WHILE input != '' &gt; 0 DO
-        SET @current_value = SUBSTRING_INDEX(input, @separator, 1);
-        INSERT INTO explode VALUES(@current_value);
-        SET input = SUBSTRING(input, CHAR_LENGTH(@current_value) + @separator_length + 1);
-    END WHILE;
-
-END$$
-DELIMITER ;
-
-DROP PROCEDURE IF EXISTS AddDocument;
-DELIMITER $$
-CREATE PROCEDURE AddDocument(input_uid INT UNSIGNED, input_text TEXT, is_spam INT(1))
-BEGIN
-
-    INSERT INTO documents (uid, total, spam) VALUES(input_uid, 1, is_spam)
-    ON DUPLICATE KEY UPDATE total = total + 1, spam = IF(is_spam = 1, spam + 1,spam);
-
-    CALL explode(input_text);
-
-    INSERT INTO words (uid, word, spam, ham)
-    SELECT input_uid AS uid, item AS word, is_spam AS spam, IF(is_spam = 1, 0, 1) AS ham FROM explode
-    ON DUPLICATE KEY UPDATE spam = spam + VALUES(spam), ham = ham + VALUES(ham);
-
-END$$
-DELIMITER ;
-
-DROP PROCEDURE IF EXISTS CheckDocument;
-DELIMITER $$
-CREATE PROCEDURE CheckDocument(input_uid INT UNSIGNED, input_text TEXT)
-BEGIN
-
-    SELECT total INTO @D FROM documents WHERE documents.uid = input_uid;
-    SELECT spam INTO @Dc_spam FROM documents WHERE documents.uid = input_uid;
-    SELECT total - spam INTO @Dc_ham FROM documents WHERE documents.uid = input_uid;
-    SELECT COUNT(*) INTO @V FROM words WHERE words.uid = input_uid;
-    SELECT COUNT(*) INTO @Lc_spam  FROM words WHERE words.uid = input_uid AND spam &lt;&gt; 0;
-    SELECT COUNT(*) INTO @Lc_ham  FROM words WHERE words.uid = input_uid AND ham &lt;&gt; 0;
-
-    CALL explode(input_text);
-
-
-    SELECT
-        LOG(@Dc_spam / @D) + SUM(LOG( (Wc_spam + 1) / ( @V + @Lc_spam ) )) AS spam,
-        LOG(@Dc_ham / @D) + SUM(LOG( (Wc_ham + 1) / ( @V + @Lc_ham ) )) AS ham
-    FROM (
-        SELECT
-            (SELECT COUNT(*) FROM words WHERE words.uid = input_uid AND words.word = item AND spam &lt;&gt; 0) AS Wc_spam,
-            (SELECT COUNT(*) FROM words WHERE words.uid = input_uid AND words.word = item AND ham &lt;&gt; 0) AS Wc_ham
-        FROM explode
-    ) AS q;
-
-END$$
-DELIMITER ;
-
-START TRANSACTION;
-CALL AddDocument(1, 'предоставляю,услуги,бухгалтера', 1);
-CALL AddDocument(1, 'спешите,купить,виагру', 1);
-CALL AddDocument(1, 'надо,купить,молоко', 0);
-COMMIT;
-
--- SELECT * FROM words;
--- SELECT * FROM documents;
-
-CALL CheckDocument(1, 'надо,купить,сигареты'); -- @spam = -7.63, @ham = -6.90
-</code></pre>
-<p>В тестовом примере добавленно поле uid (user id), но суть от этого не меняеться. Задача немного не стандартная и на SQL решаеться, скажем так, не очень красиво.</p>
-<p>В табличку words нам надо не просто писать данные, а инкриментить их, что вызывает неудобства, а теперь гвоздь программы mongodb:</p>
-<pre><code class="language-js">db.words.findAndModify({
-  query: { uid: 1, word: &quot;buy&quot; }, // найди мне запись с uid = 1 AND word = 'buy'
-  update: { $inc: { spam: 1, ham: 0 } }, // проикрименти поля spam и ham на соотв, значения
-  upsert: true, // если ничего не найдешь - вставь новую запись
-});
-</code></pre>
-<p>Ну и вот более полная реализация:</p>
-<pre><code class="language-js">[&quot;предоставляю&quot;, &quot;услуги&quot;, &quot;бухгалтера&quot;].forEach(function (word) {
-  db.words.findAndModify({
-    query: { uid: 1, word: word },
-    update: { $inc: { spam: 1, ham: 0 } },
-    upsert: true,
-  });
-});
-[&quot;спешите&quot;, &quot;купить&quot;, &quot;виагру&quot;].forEach(function (word) {
-  db.words.findAndModify({
-    query: { uid: 1, word: word },
-    update: { $inc: { spam: 1, ham: 0 } },
-    upsert: true,
-  });
-});
-[&quot;надо&quot;, &quot;купить&quot;, &quot;молоко&quot;].forEach(function (word) {
-  db.words.findAndModify({
-    query: { uid: 1, word: word },
-    update: { $inc: { spam: 0, ham: 1 } },
-    upsert: true,
-  });
-});
-
-db.documents.findAndModify({
-  query: { uid: 1 },
-  update: { $set: { total: 3, spam: 2 } },
-  upsert: true,
-});
-
-var D = db.documents.findOne({ uid: 1 }).total;
-var Dc_spam = db.documents.findOne({ uid: 1 }).spam;
-var Dc_ham = D - Dc_spam;
-
-var V = db.words.find({ uid: 1 }).count();
-var Lc_spam = db.words.find({ uid: 1, spam: { $gt: 0 } }).count();
-var Lc_ham = db.words.find({ uid: 1, ham: { $gt: 0 } }).count();
-
-var spam = Math.log(Dc_spam / D);
-var ham = Math.log(Dc_ham / D);
-
-[&quot;надо&quot;, &quot;купить&quot;, &quot;сигареты&quot;].forEach(function (word) {
-  var Wc_spam = db.words.find({ uid: 1, word: word, spam: { $gt: 0 } }).count();
-  var Wc_ham = db.words.find({ uid: 1, word: word, ham: { $gt: 0 } }).count();
-
-  spam = spam + Math.log((Wc_spam + 1) / (V + Lc_spam));
-  ham = ham + Math.log((Wc_ham + 1) / (V + Lc_ham));
-});
-
-print(spam); // -7.62
-print(ham); // -6.90
-</code></pre>
+<p>The larger score wins, so this message goes to ham. These are log scores, not normalized probabilities. I included the unseen word <code>сигареты</code> with a count of zero in both classes and left the vocabulary size at eight. A fixed-vocabulary model would normally ignore unknown tokens or reserve an unknown token during training.</p>
+<h2 id="where-the-database-examples-diverge">Where the database examples diverge</h2>
+<p>My <a href="training.sql.txt">MySQL procedures</a> and <a href="training.mongo.txt">MongoDB shell example</a> kept separate statistics per user. MongoDB’s <code>$inc</code> with <code>upsert</code> simplified adding a word that might already exist. The SQL file starts by dropping its example tables. Use a disposable database only.</p>
+<p>Both original implementations count matching rows. That happens to work when each word occurs once per class. Add <code>надо купить виагру</code> (need to buy Viagra) as spam. Now spam has nine occurrences and seven distinct words. <code>купить</code> has a spam count of two even though it occupies one row. Sum the counters for the class total and read the word’s counter for its frequency. Keep the distinct-row count only for vocabulary size.</p>
+<p>With that correction the scores become −6.996 for spam and −7.194 for ham. The decision flips. The <a href="bayes.html.txt">browser demo</a> is another historical implementation.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

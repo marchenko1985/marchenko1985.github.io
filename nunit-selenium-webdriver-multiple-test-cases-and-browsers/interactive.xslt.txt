@@ -1,0 +1,63 @@
+<?xml version="1.0"?>
+<!-- http://www.bizcoder.com/index.php/2010/02/12/convert-xml-to-json-using-xslt/ -->
+<!-- http://xmlplease.com/whitespace -->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+    <xsl:output method="html"  indent="yes"/>
+
+    <xsl:template match="/">
+        <html>
+            <head>
+                <meta charset="UTF-8" />
+                <title>Test Results</title>
+                <link rel="stylesheet" href="http://twitter.github.com/bootstrap/assets/css/bootstrap.css" />
+                <!--[if lt IE 9]><script src="http://html5shim.googlecode.com/svn/trunk/html5.js"></script><![endif]-->
+            </head>
+            <body>
+                <div data-bind="with: test_results">
+                    <p>Date: <span data-bind="text: date"></span></p>
+                    <p>Tests: <span data-bind="text: success"></span> of <span data-bind="text: total"></span></p>
+                </div>
+
+                <script type="text/javascript" src="http://cloud.github.com/downloads/SteveSanderson/knockout/knockout-2.1.0.js"></script>
+                <script type="text/javascript" src="https://raw.github.com/SteveSanderson/knockout.mapping/master/build/output/knockout.mapping-latest.js"></script>
+                <script type="text/javascript">
+                    var data ={<xsl:apply-templates select="*"/>};
+                    data.test_results.success = parseInt(data.test_results.total) - parseInt(data.test_results.errors) - parseInt(data.test_results.failures) - parseInt(data.test_results.ignored) - parseInt(data.test_results.inconclusive) - parseInt(data.test_results.invalid) - parseInt(data.test_results.not_run) - parseInt(data.test_results.skipped);
+
+                    //TODO: do something with data here
+                    var results = ko.mapping.fromJS(data);
+
+                    ko.applyBindings(results);
+                </script>
+            </body>
+        </html>
+    </xsl:template>
+
+    <!-- Object or Element Property-->
+    <xsl:template match="*">
+        "<xsl:value-of select="translate(name(), '-', '_')"/>" : <xsl:call-template name="Properties"/>
+    </xsl:template>
+
+    <!-- Array Element -->
+    <xsl:template match="*" mode="ArrayElement">
+        <xsl:call-template name="Properties"/>
+    </xsl:template>
+
+    <!-- Object Properties -->
+    <xsl:template name="Properties">
+        <xsl:variable name="childName" select="name(*[1])"/>
+        <xsl:choose>
+            <xsl:when test="not(*|@*)">"<xsl:value-of select="normalize-space(translate(., '&#x20;&#x9;&#xD;&#xA;', ' '))"/>"</xsl:when>
+            <xsl:when test="count(*[name()=$childName]) > 1">{ "<xsl:value-of select="translate($childName, '-', '_')"/>" :[<xsl:apply-templates select="*" mode="ArrayElement"/>] }</xsl:when>
+            <xsl:otherwise>{
+                <xsl:apply-templates select="@*"/>
+                <xsl:apply-templates select="*"/>
+    }</xsl:otherwise>
+        </xsl:choose>
+        <xsl:if test="following-sibling::*">,</xsl:if>
+    </xsl:template>
+
+    <!-- Attribute Property -->
+    <xsl:template match="@*">"<xsl:value-of select="translate(name(), '-', '_')"/>" : "<xsl:value-of select="translate(., '&quot;', '\')"/>",
+    </xsl:template>
+</xsl:stylesheet>

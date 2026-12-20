@@ -3,33 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal 6 programatically change location of comment submissiom form · Notes</title>
+  <title>Why moving the Drupal 6 comment form per node changed other pages · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-programmatically-change-location-of-comment-submission-form/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-6-programatically-change-location-of-comment-submissiom-form">Drupal 6 programatically change location of comment submissiom form</h1>
-<p>Here is example how to change location of comment submissiom form depending on node sticky flag (can be anything you want)</p>
-<p>Add to your <code>template.php</code> file next function:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="why-moving-the-drupal-6-comment-form-per-node-changed-other-pages">Why moving the Drupal 6 comment form per node changed other pages</h1>
+<p>I wanted sticky nodes to link to a separate comment form and other nodes to show it below the article. My first attempt in <code>template.php</code> used this setting.</p>
 <pre><code class="language-php">// THEME_preprocess_node
 function test_preprocess_node(&amp;$vars, $hook) {
     variable_set('comment_form_location_' . $vars['node']-&gt;type, $vars['node']-&gt;sticky ? COMMENT_FORM_SEPARATE_PAGE : COMMENT_FORM_BELOW );
 }
 </code></pre>
-<p>Here is more complex example:</p>
-<pre><code class="language-php">// THEME_preprocess_node
-function test_preprocess_node(&amp;$vars, $hook) {
-    // Show\hide comment form depending on node sticky flag
-    variable_set('comment_form_location_' . $vars['node']-&gt;type, $vars['node']-&gt;sticky ? COMMENT_FORM_SEPARATE_PAGE : COMMENT_FORM_BELOW );
-    // Render comments to $comments variable wich will be available in your node template file
-    $vars['comments'] = comment_render($vars['node']);
-    // Do not render comments in page template
-    $vars['node']-&gt;comment = 0;
-}
-</code></pre>
-<p>Starting point was found here: <a href="http://adaptivethemes.com/print-comments-anywhere-and-the-form-as-well">http://adaptivethemes.com/print-comments-anywhere-and-the-form-as-well</a></p>
+<p>The key contains the content type, so <code>variable_set</code> persists a change for every node of that type. Two page requests can overwrite each other. Avoid writing configuration from a theme preprocess function.</p>
+<p>I then called <code>comment_render($vars['node'])</code> to expose the comments to the node template and set <code>$vars['node']-&gt;comment = 0</code> to prevent duplicate output in the page template. That also mutates the node. A safer design chooses a template region per request, renders the comments once and leaves both the saved setting and the node’s comment status alone.</p>
+<p><a href="http://adaptivethemes.com/print-comments-anywhere-and-the-form-as-well">Original theme discussion</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

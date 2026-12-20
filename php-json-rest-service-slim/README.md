@@ -1,14 +1,10 @@
-# Php rest json service via slim
+# Route CRUD requests through one Slim endpoint
 
-![Slim list response](slim_list.png)
+I wanted a common jQuery client for several resources. The Slim route captures an entity name and an optional numeric ID. For example, GET on `/api/users` lists records and GET on `/api/users/7` addresses one user.
 
-![Slim authentication](slim_auth.png)
+![Slim service response, step 1](slim_list.png)
 
-Main idea of project is to create reusable peaces of restfull json(p) service.
-
-Slim framework is used as base and have ability to process requests with any method and optional arguments, so our code will catch all calls like this one: `/api/(:entity)(/:id)`, where `entity` - is handler class name wich must implement our specific interface, and `id` is optional argument for update and delete.
-
-Here is how it will be looks like:
+![Slim service response, step 2](slim_auth.png)
 
 ```php
 $app = new Slim();
@@ -18,7 +14,7 @@ $app->map('/api/:entity(/:id)', function($entity, $id = null){
 $app->run();
 ```
 
-So now all is left is to check that `entity` is declared class that implements our interface and call appropriate method from it, by the way here is interface:
+The route is a skeleton. Map public entity names to allowed handlers, check authorization and validate both the method and the presence of an ID before dispatching. The shared contract here is an abstract class.
 
 ```php
 abstract class RestApiInterface extends Singleton {
@@ -36,9 +32,7 @@ abstract class RestApiInterface extends Singleton {
 }
 ```
 
-So each `entity` must provide basic CRUD operations plus one for validation.
-
-All this is back end, for front end we will create simple javascript helper:
+## Client
 
 ```js
 /**
@@ -112,6 +106,4 @@ All this is back end, for front end we will create simple javascript helper:
 })(window, document, jQuery);
 ```
 
-Source codes:
-
-https://github.com/mac2000/slim-json-rest-service-example
+[Original service project](https://github.com/mac2000/slim-json-rest-service-example)

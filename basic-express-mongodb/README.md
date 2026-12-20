@@ -1,6 +1,10 @@
-# Basic express mongodb todo application
+# Use HTTP method overrides for an Express and MongoDB task list
 
-## package.json
+The Jade forms submit to `/`. Express parses the form before `methodOverride` dispatches the request to PUT or DELETE. GET lists tasks, POST inserts one and the update and delete handlers turn the submitted ID into a MongoDB `ObjectID`. Check for malformed IDs before conversion.
+
+This 2012 demo opens a connection per request and shares the `test.todo` collection. Its wildcard dependencies do not reproduce the original Express middleware, Jade engine or callback-style MongoDB driver today. Keep the example local.
+
+## Original package.json
 
 ```json
 {

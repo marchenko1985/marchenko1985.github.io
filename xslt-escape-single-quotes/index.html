@@ -3,110 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>XSLT escape single quotes · Notes</title>
+  <title>Double apostrophes in SQL string literals with XSLT · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/xslt-escape-single-quotes/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="xslt-escape-single-quotes">XSLT escape single quotes</h1>
-<p>Lets assume that we have some xml and want to convert it into bunch of sql insert queries. The problem is to escape single quotes in them.</p>
-<p>Found solution here:</p>
-<p><a href="http://codeup.net/2010/05/xslt-recipes-escape-single-quotes/">http://codeup.net/2010/05/xslt-recipes-escape-single-quotes/</a></p>
-<p>To call template use code like this:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="double-apostrophes-in-sql-string-literals-with-xslt">Double apostrophes in SQL string literals with XSLT</h1>
+<p>I was generating a SQL import script from XML. In a quoted SQL literal, <code>O'Brien</code> becomes <code>'O''Brien'</code>. The recursive template emits the part before the first apostrophe, writes two apostrophes and processes the remainder. XML entity escaping alone does not quote SQL.</p>
 <pre><code class="language-xml">&lt;xsl:call-template name=&quot;escapeQuotes&quot;&gt;&lt;xsl:with-param name=&quot;txt&quot; select=&quot;name&quot;/&gt;&lt;/xsl:call-template&gt;
 </code></pre>
-<p>This code will return value with escaped quotes.</p>
-<p>Here is simple workign example code:</p>
-<p><a href="escape_single_quotes.xml.txt">escape_single_quotes.xml source</a> · <a href="escape_single_quotes.xslt.txt">XSLT source</a></p>
-<h2 id="escape_single_quotes.xml">escape_single_quotes.xml</h2>
-<pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
-&lt;?xml-stylesheet type=&quot;text/xsl&quot; href=&quot;escape_single_quotes.xslt&quot;?&gt;
-&lt;items&gt;
-    &lt;item&gt;
-        &lt;name&gt;Alex&lt;/name&gt;
-        &lt;email&gt;alex@example.com&lt;/email&gt;
-    &lt;/item&gt;
-    &lt;item&gt;
-        &lt;name&gt;O'reilly&lt;/name&gt;
-        &lt;email&gt;oreilly@example.com&lt;/email&gt;
-    &lt;/item&gt;
-&lt;/items&gt;
-</code></pre>
-<h2 id="escape_single_quotes.xslt">escape_single_quotes.xslt</h2>
-<pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
-&lt;xsl:stylesheet version=&quot;1.0&quot; xmlns:xsl=&quot;http://www.w3.org/1999/XSL/Transform&quot; xmlns:msxsl=&quot;urn:schemas-microsoft-com:xslt&quot; exclude-result-prefixes=&quot;msxsl&quot;&gt;
-    &lt;xsl:output method=&quot;html&quot; indent=&quot;yes&quot;/&gt;
-
-    &lt;xsl:template match=&quot;/&quot;&gt;
-        &lt;html&gt;
-            &lt;head&gt;
-                &lt;title&gt;Escape single quotes example&lt;/title&gt;
-                &lt;link rel=&quot;stylesheet&quot; href=&quot;http://netdna.bootstrapcdn.com/twitter-bootstrap/2.0.4/css/bootstrap-combined.min.css&quot; /&gt;
-            &lt;/head&gt;
-            &lt;body&gt;
-                &lt;div class=&quot;container-fluid&quot; style=&quot;padding:20px&quot;&gt;
-                    &lt;xsl:call-template name=&quot;table&quot; /&gt;
-                    &lt;xsl:call-template name=&quot;mssql&quot; /&gt;
-                &lt;/div&gt;
-            &lt;/body&gt;
-        &lt;/html&gt;
-    &lt;/xsl:template&gt;
-
-    &lt;xsl:template name=&quot;table&quot;&gt;
-        &lt;table class=&quot;table table-striped table-bordered table-condensed&quot;&gt;
-            &lt;thead&gt;
-                &lt;th&gt;Name&lt;/th&gt;
-                &lt;th&gt;Email&lt;/th&gt;
-            &lt;/thead&gt;
-            &lt;tbody&gt;
-                &lt;xsl:for-each select=&quot;/items/item&quot;&gt;
-                    &lt;tr&gt;
-                        &lt;td&gt;&lt;xsl:value-of select=&quot;name&quot;/&gt;&lt;/td&gt;
-                        &lt;td&gt;&lt;xsl:value-of select=&quot;email&quot;/&gt;&lt;/td&gt;
-                    &lt;/tr&gt;
-                &lt;/xsl:for-each&gt;
-            &lt;/tbody&gt;
-        &lt;/table&gt;
-    &lt;/xsl:template&gt;
-
-    &lt;xsl:template name=&quot;mssql&quot;&gt;
-&lt;pre&gt;
-&lt;xsl:for-each select=&quot;/items/item&quot;&gt;INSERT INTO Users VALUES('&lt;xsl:call-template name=&quot;escapeQuotes&quot;&gt;&lt;xsl:with-param name=&quot;txt&quot; select=&quot;name&quot;/&gt;&lt;/xsl:call-template&gt;', '&lt;xsl:value-of select=&quot;email&quot;/&gt;');
-&lt;/xsl:for-each&gt;
-&lt;/pre&gt;
-    &lt;/xsl:template&gt;
-
-    &lt;xsl:template name=&quot;escapeQuotes&quot;&gt;
-        &lt;xsl:param name=&quot;txt&quot;/&gt;
-        &lt;!-- Escape with slash --&gt;
-        &lt;!-- &lt;xsl:variable name=&quot;backSlashQuote&quot;&gt;&amp;#92;&amp;#39;&lt;/xsl:variable&gt; --&gt;
-        &lt;!-- MsSql escape --&gt;
-        &lt;xsl:variable name=&quot;backSlashQuote&quot;&gt;&amp;#39;&amp;#39;&lt;/xsl:variable&gt;
-        &lt;xsl:variable name=&quot;singleQuote&quot;&gt;&amp;#39;&lt;/xsl:variable&gt;
-
-        &lt;xsl:choose&gt;
-            &lt;xsl:when test=&quot;string-length($txt) = 0&quot;&gt;
-                &lt;!-- ... --&gt;
-            &lt;/xsl:when&gt;
-
-            &lt;xsl:when test=&quot;contains($txt, $singleQuote)&quot;&gt;
-                &lt;xsl:value-of disable-output-escaping=&quot;yes&quot; select=&quot;concat(substring-before($txt, $singleQuote), $backSlashQuote)&quot;/&gt;
-
-                &lt;xsl:call-template name=&quot;escapeQuotes&quot;&gt;
-                    &lt;xsl:with-param name=&quot;txt&quot; select=&quot;substring-after($txt, $singleQuote)&quot;/&gt;
-                &lt;/xsl:call-template&gt;
-            &lt;/xsl:when&gt;
-
-            &lt;xsl:otherwise&gt;
-                &lt;xsl:value-of disable-output-escaping=&quot;yes&quot; select=&quot;$txt&quot;/&gt;
-            &lt;/xsl:otherwise&gt;
-        &lt;/xsl:choose&gt;
-    &lt;/xsl:template&gt;
-
-&lt;/xsl:stylesheet&gt;
-</code></pre>
+<p>Download the <a href="escape_single_quotes.xml.txt">input XML</a> and <a href="escape_single_quotes.xslt.txt">stylesheet</a> and remove the final <code>.txt</code> from both names so the stylesheet reference resolves. Use bound parameters when sending values directly to a database. This example only covers string literals for the generated script.</p>
+<p><a href="http://codeup.net/2010/05/xslt-recipes-escape-single-quotes/">Original XSLT recipe</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,16 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Yahoo pipes - joining, reformatting and filtering multiple feeds · Notes</title>
+  <title>Combine several feeds and remove duplicate titles in Yahoo Pipes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/yahoo-pipes-joining-reformatting-and-filtering-multiple-feeds/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="yahoo-pipes-joining-reformatting-and-filtering-multiple-feeds">Yahoo pipes - joining, reformatting and filtering multiple feeds</h1>
-<p>Here is how you can create feed from multiple sources:</p>
-<p><img src="pipe.png" alt="screenshot" /></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="combine-several-feeds-and-remove-duplicate-titles-in-yahoo-pipes">Combine several feeds and remove duplicate titles in Yahoo Pipes</h1>
+<p>I combined Pocket, Delicious, Google Reader and YouTube feeds. A loop copied <code>title</code>, <code>link</code> and <code>pubDate</code> into a common item format. The remaining steps filtered out untitled entries, removed duplicates by title, sorted by publication date descending and truncated the result.</p>
+<p><img src="pipe.png" alt="Yahoo Pipes workflow from Fetch Feed through Loop, Filter, Unique, Sort and Truncate" /></p>
+<p>Yahoo Pipes has closed. When recreating the flow, sort before deduplicating if the newest copy should win. Two different stories can also have the same title, so prefer a stable ID or canonical link when one is available.</p>
 </article>
   </main>
 </body>

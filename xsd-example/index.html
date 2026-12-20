@@ -3,25 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>XSD example · Notes</title>
+  <title>Validate a product feed with XML Schema · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/xsd-example/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="xsd-example">XSD example</h1>
-<p>XSD (XML Schema Definition) - can be used to validate incoming xml.</p>
-<p>Lets assume that we have next assumptions:</p>
-<ol>
-<li>Xml consists from zero or more items.</li>
-<li>Each item has required name, photo, tags, diameter, weight, price fields and one non required enum size field.</li>
-<li>Diameter, weight and price must be numeric, positive values.</li>
-<li>Price also must be decimal with two numbers after point.</li>
-<li>Photo field must contain valid url for image.</li>
-<li>Size field, if present, can be one of: Big, Small, empty.</li>
-</ol>
-<p>Here is example of test xml:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="validate-a-product-feed-with-xml-schema">Validate a product feed with XML Schema</h1>
+<p>The root <code>items</code> can contain zero or more <code>item</code> elements. Each item must follow the schema’s sequence. Name and tags require non-whitespace text, diameter and weight are positive integers, and price is a positive decimal with at most two fractional digits. <code>fractionDigits</code> permits <code>5</code> and <code>5.1</code> too. It cannot require a displayed trailing zero.</p>
+<p>The optional size accepts <code>Big</code>, <code>Small</code> or an empty string. The photo pattern only checks a string’s shape. It cannot establish that an image exists. I added HTTPS and a literal dot before the extension.</p>
+<h2 id="example.xml">example.xml</h2>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
 &lt;items&gt;
     &lt;item&gt;
@@ -43,7 +35,7 @@
     &lt;/item&gt;
 &lt;/items&gt;
 </code></pre>
-<p>And here is commented xsd example for this xml:</p>
+<h2 id="example.xsd">example.xsd</h2>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
 &lt;!-- describing schema for sample xml --&gt;
 &lt;xs:schema attributeFormDefault=&quot;unqualified&quot; elementFormDefault=&quot;qualified&quot; xmlns:xs=&quot;http://www.w3.org/2001/XMLSchema&quot;&gt;
@@ -59,7 +51,7 @@
                                 &lt;xs:simpleType&gt; &lt;!-- this is example how to use additional restrictions for elements --&gt;
                                     &lt;xs:restriction base=&quot;xs:anyURI&quot;&gt;
                                         &lt;xs:minLength value=&quot;1&quot; /&gt;
-                                        &lt;xs:pattern value=&quot;http://.*(png|jpg|jpeg|gif)&quot; /&gt;
+                                        &lt;xs:pattern value=&quot;https?://.+\.(png|jpg|jpeg|gif)&quot; /&gt;
                                     &lt;/xs:restriction&gt;
                                 &lt;/xs:simpleType&gt;
                             &lt;/xs:element&gt;
@@ -96,9 +88,7 @@
     &lt;/xs:simpleType&gt;
 &lt;/xs:schema&gt;
 </code></pre>
-<p>To check xml you can use xmllint tool: <code>xmllint --noout --schema example.xsd example.xml</code></p>
-<p>Or online tool like this: <a href="http://xsdvalidation.utilities-online.info/">http://xsdvalidation.utilities-online.info/</a></p>
-<p>Also there is bunch of tools to automatically create xsd from xml, one of them: <a href="http://www.freeformatter.com/xsd-generator.html">http://www.freeformatter.com/xsd-generator.html</a></p>
+<p>Run <code>xmllint --noout --schema example.xsd example.xml</code>. Try a zero weight or a price of <code>1.234</code> to see validation fail.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

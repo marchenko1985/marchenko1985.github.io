@@ -3,18 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Coffee knockoutJs model example · Notes</title>
+  <title>Keep Knockout computed values bound to a CoffeeScript model · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/coffee-knockoutjs-model/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="coffee-knockoutjs-model-example">Coffee knockoutJs model example</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="keep-knockout-computed-values-bound-to-a-coffeescript-model">Keep Knockout computed values bound to a CoffeeScript model</h1>
+<p>Both computed callbacks use <code>=&gt;</code> so <code>@firstName</code> and <code>@fullName</code> resolve on the instance. Changing the first name updates the greeting through the full name. Pass <code>sayHello</code> as a callback and it keeps its receiver. The thin-arrow <code>sayHi</code> expects a method call.</p>
 <pre><code class="language-coffee">class @Model
     constructor: ()-&gt;
-        # protected member example
-        hi = 'Hello, ' # protected
+        # constructor-local variable
+        hi = 'Hello, '
 
         # public observable member examples
         @firstName = ko.observable 'Alexandr'
@@ -24,17 +25,17 @@
         @fullName = ko.computed =&gt;
             @firstName() + ' ' + @lastName()
 
-        # another computed that uses protected memeber
+        # another computed that uses captured local variable
         @greeting = ko.computed =&gt;
             hi + @fullName()
 
-    # public method (one per instance, can not be redefined via prototype)
+    # public method (bound to the instance)
     sayHello: =&gt; alert @greeting()
 
-    # public method (one for all models, can be redefined like so Model.prototype.sayHi = function(){})
+    # public method (shared prototype method)
     sayHi: -&gt; alert @greeting()
 
-# exapmle how to apply bindings
+# example how to apply bindings
 $ -&gt; ko.applyBindings new Model
 </code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>

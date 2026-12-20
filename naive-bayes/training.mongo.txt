@@ -1,0 +1,49 @@
+["предоставляю", "услуги", "бухгалтера"].forEach(function (word) {
+  db.words.findAndModify({
+    query: { uid: 1, word: word },
+    update: { $inc: { spam: 1, ham: 0 } },
+    upsert: true,
+  });
+});
+["спешите", "купить", "виагру"].forEach(function (word) {
+  db.words.findAndModify({
+    query: { uid: 1, word: word },
+    update: { $inc: { spam: 1, ham: 0 } },
+    upsert: true,
+  });
+});
+["надо", "купить", "молоко"].forEach(function (word) {
+  db.words.findAndModify({
+    query: { uid: 1, word: word },
+    update: { $inc: { spam: 0, ham: 1 } },
+    upsert: true,
+  });
+});
+
+db.documents.findAndModify({
+  query: { uid: 1 },
+  update: { $set: { total: 3, spam: 2 } },
+  upsert: true,
+});
+
+var D = db.documents.findOne({ uid: 1 }).total;
+var Dc_spam = db.documents.findOne({ uid: 1 }).spam;
+var Dc_ham = D - Dc_spam;
+
+var V = db.words.find({ uid: 1 }).count();
+var Lc_spam = db.words.find({ uid: 1, spam: { $gt: 0 } }).count();
+var Lc_ham = db.words.find({ uid: 1, ham: { $gt: 0 } }).count();
+
+var spam = Math.log(Dc_spam / D);
+var ham = Math.log(Dc_ham / D);
+
+["надо", "купить", "сигареты"].forEach(function (word) {
+  var Wc_spam = db.words.find({ uid: 1, word: word, spam: { $gt: 0 } }).count();
+  var Wc_ham = db.words.find({ uid: 1, word: word, ham: { $gt: 0 } }).count();
+
+  spam = spam + Math.log((Wc_spam + 1) / (V + Lc_spam));
+  ham = ham + Math.log((Wc_ham + 1) / (V + Lc_ham));
+});
+
+print(spam); // -7.62
+print(ham); // -6.90

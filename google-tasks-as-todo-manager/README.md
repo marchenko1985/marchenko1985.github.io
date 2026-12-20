@@ -1,29 +1,13 @@
-# Google tasks as TODO manager
+# Turn a Gmail message into a dated Google Task
 
-In Gmail
+With a message open in Gmail, **Shift + T** created a linked task. Adding a due date made it visible in Google Calendar. That let me return to the source email without copying its contents into the task.
 
-`Shift + t` - to create task based on open message
+These shortcuts refer to the 2012 Tasks interface.
 
-In tasks
+| Shortcut | Action |
+|---|---|
+| Tab / Shift + Tab | Indent as a subtask / promote |
+| Ctrl + Up / Down | Reorder the task |
+| Shift + Enter | Open details |
 
-`Tab` and `Shift + Tab` - subtasks management
-
-`Ctrl + Up` and `Ctrl + Down` - move task
-
-`Shift + Enter` - details
-
-If you set due date of task it will automatically appear in your google calendar
-
-About: https://mail.google.com/mail/help/tasks/
-
-Shortcuts: https://support.google.com/mail/bin/answer.py?hl=en&answer=106237&ctx=mail
-
-Android: https://play.google.com/store/apps/details?id=org.dayup.gtask
-
-iPad: http://itunes.apple.com/ua/app/gotasks-google-tasks-client/id389113399?mt=8
-
-Standalone web app: https://mail.google.com/tasks/ig
-
-Standalone big web app: https://mail.google.com/tasks/canvas
-
-Chrome plugin: https://chrome.google.com/webstore/detail/dmglolhoplikcoamfgjgammjbgchgjdd
+My other clients were GTasks on Android and GoTasks on iPad. The old standalone `/tasks/ig` and `/tasks/canvas` views and the Chrome extension were specific to that setup. Check [Gmail keyboard shortcuts](https://support.google.com/mail/answer/6594) for the current interface.

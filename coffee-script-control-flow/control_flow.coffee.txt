@@ -1,0 +1,46 @@
+# http://www.plexical.com/blog/2012/01/25/writing-coffeescript-for-browser-and-nod/
+control_flow = exports? and @ or @control_flow = {}
+
+control_flow.series = (items, async, final) ->
+    results = []
+
+    launcher = (item) ->
+        if item
+            async(item, (result) ->
+                results.push result
+                return launcher(items.shift())
+            )
+        else
+            final(results)
+
+    launcher(items.shift())
+
+control_flow.parallel = (items, async, final) ->
+    results = []
+
+    items.forEach (item) ->
+        async(item, (result) ->
+            results.push result
+            if results.length == items.length
+                final(results)
+        )
+
+control_flow.limited = (items, async, final, limit = 2) ->
+    results = []
+    running = 0
+
+    launcher = () ->
+        while running < limit and items.length > 0
+            item = items.shift()
+
+            async(item, (result) ->
+                results.push result
+                running--
+                if items.length > 0
+                    launcher()
+                else if running is 0
+                    final(results)
+            )
+            running++
+
+    launcher()

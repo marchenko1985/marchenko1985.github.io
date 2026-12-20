@@ -3,92 +3,42 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bash backup-restore script · Notes</title>
+  <title>Pair a website archive with a MySQL dump by backup date · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/bash-backup-restore-script/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="bash-backup-restore-script">Bash backup-restore script</h1>
-<h2 id="backuprestore-commands">Backup\Restore Commands</h2>
-<p><strong>Backup files</strong></p>
-<pre><code class="language-bash">/bin/tar -cpzf /path-to-backups/www-`date +%Y-%m-%d`.tar.gz /home/example/www/
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="pair-a-website-archive-with-a-mysql-dump-by-backup-date">Pair a website archive with a MySQL dump by backup date</h1>
+<p>My interactive restore listed <code>www-DATE.tar.gz</code> files with <code>whiptail</code>, then looked for a database dump with a different prefix from the backup job. Keep each pair together. A partial backup should never appear in the restore menu.</p>
+<h2 id="backup">Backup</h2>
+<p>The scheduled job needs a configured MySQL client login and a private backup directory outside the web root. This example refuses to overwrite a completed day. Use a maintenance window if database rows must correspond exactly to uploaded files.</p>
+<pre><code class="language-bash">#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+root=&quot;$HOME/backups&quot;
+day=$(date +%F)
+mkdir -p &quot;$root&quot;
+mkdir &quot;$root/$day.partial&quot;
+tar -czf &quot;$root/$day.partial/www.tar.gz&quot; -C /home/example www
+mysqldump --single-transaction example &gt; &quot;$root/$day.partial/db.sql&quot;
+test -s &quot;$root/$day.partial/db.sql&quot;
+test ! -e &quot;$root/$day&quot;
+mv -T &quot;$root/$day.partial&quot; &quot;$root/$day&quot;
 </code></pre>
-<p><strong>Restore files</strong></p>
-<pre><code class="language-bash">/bin/tar -xpzf /path-to-backups/www-2012-04-25.tar.gz -C /
+<p><code>--single-transaction</code> gives a consistent snapshot for transactional tables such as InnoDB. Keep a separate off-machine copy. My original daily job deleted everything older than 30 days in one directory. Scope retention to completed backup sets and check the latest restore first.</p>
+<h2 id="rehearse-the-restore">Rehearse the restore</h2>
+<p>Use a trusted archive, an empty staging directory and a freshly created test database. I dropped <code>--databases</code> from the dump command to avoid embedding a switch to the original database.</p>
+<pre><code class="language-bash">set -euo pipefail
+backup=&quot;$HOME/backups/2012-04-25&quot;
+stage=$(mktemp -d)
+tar -xzf &quot;$backup/www.tar.gz&quot; -C &quot;$stage&quot;
+mysql example_restore &lt; &quot;$backup/db.sql&quot;
+printf 'Restored files under %s\n' &quot;$stage&quot;
 </code></pre>
-<p><strong>Backup mysql</strong></p>
-<pre><code class="language-bash">/usr/bin/mysqldump --databases -u MYSQL_LOGIN --password=MYSQL_PASSWORD MYSQL_DATABASE &gt; /path-to-backups/db-`date +%Y-%m-%d`.sql
-</code></pre>
-<p><strong>Restore mysql</strong></p>
-<pre><code class="language-bash">/usr/bin/mysql -u MYSQL_LOGIN --password=MYSQL_PASSWORD MYSQL_DATABASE &lt; /path-to-backups/db-2012-04-25.sql
-</code></pre>
-<p><a href="http://help.ubuntu.com/community/BackupYourSystem/TAR">http://help.ubuntu.com/community/BackupYourSystem/TAR</a></p>
-<h2 id="backup-script">Backup Script</h2>
-<pre><code class="language-bash">touch ~/make-backup.sh
-chmod a+x ~/make-backup.sh
-sudo ln -s /home/example/make-backup.sh /etc/cron.daily/make-backup.sh
-cat ~/make-backup.sh
-#!/bin/sh
-
-# Backup www directory
-/bin/tar -cpzf /home/example/backups/www-`date +%Y-%m-%d`.tar.gz /home/example/www/
-
-# Backup database
-/usr/bin/mysqldump --databases -u example --password=example example &gt; /home/example/backups/db-`date +%Y-%m-%d`.sql
-
-# Delete old backups
-/usr/bin/find /home/example/backups/ -mtime +30 -delete
-</code></pre>
-<h2 id="restore-script">Restore Script</h2>
-<pre><code class="language-bash">touch ~/restore-backup.sh
-chmod a+x ~/restore-backup.sh
-cat ~/restore-backup.sh
-#!/bin/sh
-
-# Get last backup file names into variables
-LAST_WWW_BACKUP=$(ls /home/example/backups/www-*.tar.gz | tail -n 1)
-LAST_SQL_BACKUP=$(ls /home/example/backups/db-*.sql | tail -n 1)
-
-# Restore files
-/bin/tar -xpzf $LAST_WWW_BACKUP -C /
-
-# Restore database
-/usr/bin/mysql -u example --password=example example &lt; $LAST_SQL_BACKUP
-
-# Clear drupal caches
-drush -r /home/example/www/ cc all
-</code></pre>
-<h2 id="interactive-restore-script">Interactive Restore Script</h2>
-<p><img src="132.png" alt="screenshot" /></p>
-<pre><code class="language-bash">touch ~/date-backup-restore.sh
-chmod a+x ~/date-backup-restore.sh
-cat ~/date-backup-restore.sh
-
-#!/bin/sh
-
-# Disaplay choose dialog with available backups
-CHOSEN_DATE=$(whiptail --title &quot;RESTORE BACKUP&quot; --menu &quot;Chose Backup Date&quot; 20 78 10 `for x in /home/example/backups/*.tar.gz; do echo &quot;$x backup&quot; | sed 's/.*www-\(.*\).tar.gz/\1/'; done` 3&gt;&amp;1 1&gt;&amp;2 2&gt;&amp;3)
-
-exitstatus=$?
-if [ $exitstatus = 0 ]; then
-        # Get files and database backup file names
-        WWW_BACKUP=$(ls /home/example/backups/www-&quot;$CHOSEN_DATE&quot;.tar.gz | tail -n 1)
-        SQL_BACKUP=$(ls /home/example/backups/unon-$CHOSEN_DATE.sql | tail -n 1)
-
-        # Restore files
-        /bin/tar -xpzf $WWW_BACKUP -C /
-
-        # Restore database
-        /usr/bin/mysql -u example --password=example example &lt; $SQL_BACKUP
-
-        # Clear drupal caches
-        drush -r /home/example/www/ cc all
-fi
-</code></pre>
-<p>TODO: refactor scripts to use path variables</p>
-<p>TODO: move to github</p>
+<p><img src="132.png" alt="Date selector in the original restore script" /></p>
+<p>For the original Drupal site I cleared caches with <code>drush cc all</code> after restoring. Verify the test site uses the restored database before running Drupal commands.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -1,11 +1,13 @@
-# Jquery.UI Widget example
+# Expose methods through the jQuery UI widget factory
 
-Minimal code sample:
+Registering `name.space` creates the `.space()` bridge. After initialization, `$("#demo").space("iAmPublic")` calls the public method. The bridge rejects method names beginning with an underscore. An ordinary property is still accessible on the instance.
+
+In jQuery UI 1.9 and later, `_super` already knows the overridden method name. Put widget-specific cleanup in `_destroy`.
 
 ```js
 (function ($, undefined) {
   $.widget("name.space", {
-    iAmPrivate: undefined,
+    state: undefined,
     options: {
       /* default options */
     },
@@ -13,10 +15,10 @@ Minimal code sample:
     iAmPublic: function () {},
     _create: function () {},
     _setOption: function (key, value) {
-      this._super("_setOption", key, value);
+      this._super(key, value);
     },
-    destroy: function () {
-      this._super("destroy");
+    _destroy: function () {
+      // Remove any markup added in _create.
     },
   });
 })(jQuery);

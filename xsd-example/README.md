@@ -1,17 +1,10 @@
-# XSD example
+# Validate a product feed with XML Schema
 
-XSD (XML Schema Definition) - can be used to validate incoming xml.
+The root `items` can contain zero or more `item` elements. Each item must follow the schema’s sequence. Name and tags require non-whitespace text, diameter and weight are positive integers, and price is a positive decimal with at most two fractional digits. `fractionDigits` permits `5` and `5.1` too. It cannot require a displayed trailing zero.
 
-Lets assume that we have next assumptions:
+The optional size accepts `Big`, `Small` or an empty string. The photo pattern only checks a string’s shape. It cannot establish that an image exists. I added HTTPS and a literal dot before the extension.
 
-1. Xml consists from zero or more items.
-2. Each item has required name, photo, tags, diameter, weight, price fields and one non required enum size field.
-3. Diameter, weight and price must be numeric, positive values.
-4. Price also must be decimal with two numbers after point.
-5. Photo field must contain valid url for image.
-6. Size field, if present, can be one of: Big, Small, empty.
-
-Here is example of test xml:
+## example.xml
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -36,7 +29,7 @@ Here is example of test xml:
 </items>
 ```
 
-And here is commented xsd example for this xml:
+## example.xsd
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -54,7 +47,7 @@ And here is commented xsd example for this xml:
                                 <xs:simpleType> <!-- this is example how to use additional restrictions for elements -->
                                     <xs:restriction base="xs:anyURI">
                                         <xs:minLength value="1" />
-                                        <xs:pattern value="http://.*(png|jpg|jpeg|gif)" />
+                                        <xs:pattern value="https?://.+\.(png|jpg|jpeg|gif)" />
                                     </xs:restriction>
                                 </xs:simpleType>
                             </xs:element>
@@ -92,8 +85,4 @@ And here is commented xsd example for this xml:
 </xs:schema>
 ```
 
-To check xml you can use xmllint tool: `xmllint --noout --schema example.xsd example.xml`
-
-Or online tool like this: http://xsdvalidation.utilities-online.info/
-
-Also there is bunch of tools to automatically create xsd from xml, one of them: http://www.freeformatter.com/xsd-generator.html
+Run `xmllint --noout --schema example.xsd example.xml`. Try a zero weight or a price of `1.234` to see validation fail.

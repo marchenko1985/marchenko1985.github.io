@@ -3,27 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>NUnit, Selenium WebDriver multiple Test Cases and Browsers · Notes</title>
+  <title>Run each NUnit search case against three Selenium browsers · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/nunit-selenium-webdriver-multiple-test-cases-and-browsers/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="nunit-selenium-webdriver-multiple-test-cases-and-browsers">NUnit, Selenium WebDriver multiple Test Cases and Browsers</h1>
-<ol>
-<li>Download and install <a href="http://nunit.org">NUnit</a>.</li>
-<li>Install NUnit Test Adapter (Tools \ Extensions Manager...)</li>
-<li>Create Unit Test Project</li>
-<li>Install (Tools \ Library Package Manager \ Manage NuGet Packages for Solution...):
-<ul>
-<li>Selenium WebDriver</li>
-<li>Selenium WebDriver Support Classes</li>
-<li>NUnit</li>
-</ul>
-</li>
-</ol>
-<p>Here is example code that runs on multiple browsers with multiple test cases:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="run-each-nunit-search-case-against-three-selenium-browsers">Run each NUnit search case against three Selenium browsers</h1>
+<p>A generic fixture selects the driver. Two <code>TestCase</code> values select the queries. With Firefox, Internet Explorer and Chrome this produces six search cases plus one deliberate failure per fixture to exercise the report.</p>
+<p>This is an NUnit 2.6 example with Selenium WebDriver and Support. The old setup attributes, Internet Explorer driver and Russian Google title assertion are version-specific. For a repeatable test, use a controlled page and wait for a specific result rather than sleeping for one second.</p>
 <pre><code class="language-csharp">using System;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -105,190 +94,16 @@ namespace Example
     }
 }
 </code></pre>
-<p>Also you can run <a href="http://www.nunit.org/index.php?p=consoleCommandLine&amp;r=2.6">tests via console</a>, like this:</p>
-<pre><code>&quot;C:\Program Files (x86)\NUnit 2.6\bin\nunit-console&quot; &quot;C:\Users\AlexandrM\Documents\Visual Studio 11\Projects\Example\Example\Example.csproj&quot;  /result:&quot;C:\Users\AlexandrM\Desktop\result.xml&quot;
+<h2 id="inspect-the-results">Inspect the results</h2>
+<p>I used the Visual Studio NUnit adapter, the NUnit GUI and the console runner.</p>
+<pre><code class="language-bat">nunit-console.exe Example.dll /result:result.xml
 </code></pre>
-<p>Notice that result will be saved as XML file, which can be transformed with old <a href="http://www.nunit.org/docs/2.2.5/files/Summary.xslt">Summary.xslt</a> by adding</p>
-<pre><code class="language-xml">&lt;?xml-stylesheet type=&quot;text/xsl&quot; href=&quot;Summary.xslt&quot;?&gt;
+<p><img src="133.png" alt="NUnit test results, step 1" /></p>
+<p><img src="217.png" alt="NUnit test results, step 2" /></p>
+<p>For a static report, save the <a href="summary.xslt.txt">summary stylesheet</a> alongside the XML as <code>nunit.xslt</code> and insert the processing instruction below after the XML declaration. The source attribution for this copy was missing in my notes.</p>
+<pre><code class="language-xml">&lt;?xml-stylesheet type=&quot;text/xsl&quot; href=&quot;nunit.xslt&quot;?&gt;
 </code></pre>
-<p>right after xml declaration or you can write your own xslt file.</p>
-<p>Here is code from nunit.xslt (can not find link where found it):</p>
-<pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot; ?&gt;
-&lt;xsl:stylesheet version=&quot;1.0&quot; xmlns:xsl=&quot;http://www.w3.org/1999/XSL/Transform&quot;&gt;
-&lt;xsl:output method='html' indent='yes'/&gt;
-&lt;xsl:template match=&quot;/&quot;&gt;
-    &lt;html&gt;
-        &lt;xsl:apply-templates/&gt;
-    &lt;/html&gt;
-&lt;/xsl:template&gt;
-&lt;xsl:template match=&quot;test-results&quot;&gt;
-&lt;head&gt;
-&lt;script type=&quot;text/javascript&quot;&gt;
-function ShowHideDetails(contentControlId) {
-    var contentControl = document.getElementById(contentControlId);
-    if(contentControl) {
-        if(contentControl.style.display == 'none') {
-            contentControl.style.display = '';
-        } else {
-            contentControl.style.display = 'none';
-        }
-    }
-}
-&lt;/script&gt;
-&lt;/head&gt;
-&lt;body&gt;
-&lt;div id=&quot;uxHeader&quot; style=&quot;font-weight:bold;&quot;&gt;
-Tests run: &lt;xsl:value-of select=&quot;@total&quot;/&gt;, Failures: &lt;xsl:value-of select=&quot;@failures&quot;/&gt;, Not run: &lt;xsl:value-of select=&quot;@not-run&quot;/&gt;, Time: &lt;xsl:value-of select=&quot;test-suite/@time&quot;/&gt; seconds
-&lt;/div&gt;
-&lt;xsl:if test=&quot;//test-case[@success = 'False']&quot;&gt;
-&lt;div style=&quot;font-weight:bold;margin-top:10px;border-top:1px solid black;font-size:14pt;&quot;&gt;
-Failed Tests
-&lt;/div&gt;
-&lt;xsl:for-each select=&quot;//test-suite&quot;&gt;
-&lt;xsl:if test=&quot;results/test-case[@success = 'False']&quot;&gt;
-&lt;div style=&quot;margin-top:5px;font-weight:bold;&quot;&gt;&lt;xsl:value-of select=&quot;@name&quot; /&gt;&lt;/div&gt;
-&lt;div style=&quot;margin-left:10px;&quot;&gt;
-&lt;xsl:call-template name=&quot;failureTemplate&quot;&gt;&lt;/xsl:call-template&gt;
-&lt;/div&gt;
-&lt;/xsl:if&gt;
-&lt;/xsl:for-each&gt;
-&lt;/xsl:if&gt;
-&lt;xsl:if test=&quot;//test-case[@executed = 'False']&quot;&gt;
-&lt;div style=&quot;font-weight:bold;margin-top:10px;border-top:1px solid black;font-size:14pt;&quot;&gt;
-Ignored Tests
-&lt;/div&gt;
-&lt;xsl:for-each select=&quot;//test-suite&quot;&gt;
-&lt;xsl:if test=&quot;results/test-case[@executed = 'False']&quot;&gt;
-&lt;div style=&quot;margin-top:5px;font-weight:bold;&quot;&gt;&lt;xsl:value-of select=&quot;@name&quot; /&gt;&lt;/div&gt;
-&lt;div style=&quot;margin-left:10px;&quot;&gt;
-&lt;xsl:call-template name=&quot;ignoreTemplate&quot;&gt;&lt;/xsl:call-template&gt;
-&lt;/div&gt;
-&lt;/xsl:if&gt;
-&lt;/xsl:for-each&gt;
-&lt;/xsl:if&gt;
-&lt;div style=&quot;font-weight:bold;margin-top:10px;border-top:1px solid black;font-size:14pt;&quot;&gt;
-Successful Tests
-&lt;/div&gt;
-&lt;xsl:for-each select=&quot;//test-suite&quot;&gt;
-&lt;xsl:if test=&quot;results/test-case[@success = 'True']&quot;&gt;
-&lt;div style=&quot;margin-top:5px;font-weight:bold;&quot;&gt;&lt;xsl:value-of select=&quot;@name&quot; /&gt;&lt;/div&gt;
-&lt;div style=&quot;margin-left:10px;&quot;&gt;
-&lt;xsl:call-template name=&quot;passTemplate&quot;&gt;&lt;/xsl:call-template&gt;
-&lt;/div&gt;
-&lt;/xsl:if&gt;
-&lt;/xsl:for-each&gt;
-&lt;/body&gt;
-&lt;/xsl:template&gt;
-&lt;xsl:template match=&quot;results/test-case[failure]&quot; name=&quot;failureTemplate&quot;&gt;
-&lt;xsl:for-each select=&quot;results/test-case[@success = 'False']&quot;&gt;
-&lt;span style=&quot;font-weight:bold;font-size:12pt;&quot;&gt;
-&lt;xsl:value-of select=&quot;position()&quot;/&gt;)
-&lt;/span&gt;
-&lt;xsl:value-of select=&quot;@name&quot;/&gt;
-&lt;div style=&quot;font-size:10pt;margin-left:25px;&quot;&gt;Reason:
-&lt;xsl:choose&gt;&lt;xsl:when test=&quot;string-length(child::node()/message)=0&quot;&gt; [not defined]&lt;/xsl:when&gt;
-&lt;xsl:otherwise&gt; &quot;&lt;xsl:value-of select=&quot;child::node()/message&quot;/&gt;&quot;&lt;/xsl:otherwise&gt;
-&lt;/xsl:choose&gt;
-&lt;/div&gt;
-&lt;/xsl:for-each&gt;
-&lt;/xsl:template&gt;
-&lt;xsl:template match=&quot;results/test-case[reason]&quot; name=&quot;ignoreTemplate&quot;&gt;
-&lt;xsl:for-each select=&quot;results/test-case[@executed = 'False']&quot;&gt;
-&lt;span style=&quot;font-weight:bold;font-size:12pt;&quot;&gt;
-&lt;xsl:value-of select=&quot;position()&quot;/&gt;)
-&lt;/span&gt;
-&lt;xsl:value-of select=&quot;@name&quot;/&gt;
-&lt;div style=&quot;font-size:10pt;margin-left:25px;&quot;&gt;Reason:
-&lt;xsl:choose&gt;&lt;xsl:when test=&quot;string-length(child::node()/message)=0&quot;&gt; Ignored &lt;/xsl:when&gt;
-&lt;xsl:otherwise&gt; &quot;&lt;xsl:value-of select=&quot;child::node()/message&quot;/&gt;&quot;&lt;/xsl:otherwise&gt;
-&lt;/xsl:choose&gt;
-&lt;/div&gt;
-&lt;/xsl:for-each&gt;
-&lt;/xsl:template&gt;
-&lt;xsl:template match=&quot;results[test-case]&quot; name=&quot;passTemplate&quot;&gt;
-&lt;xsl:for-each select=&quot;results/test-case[@success = 'True']&quot;&gt;
-&lt;span style=&quot;font-weight:bold;font-size:12pt;&quot;&gt;
-&lt;xsl:value-of select=&quot;position()&quot;/&gt;)
-&lt;/span&gt;
-&lt;xsl:value-of select=&quot;@name&quot;/&gt;
-&lt;div style=&quot;font-size:10pt;margin-left:25px;&quot;&gt;Reported: Success
-&lt;/div&gt;
-&lt;xsl:text&gt;&lt;/xsl:text&gt;
-&lt;/xsl:for-each&gt;
-&lt;/xsl:template&gt;
-&lt;xsl:template name=&quot;Newline&quot;&gt;&lt;xsl:text&gt;
-&lt;/xsl:text&gt;&lt;/xsl:template&gt;
-&lt;/xsl:stylesheet&gt;
-</code></pre>
-<p>Here is some screen shots, tests also can be runned from VisualStudio and NUnit GUI.</p>
-<p><img src="133.png" alt="screenshot" /></p>
-<p><img src="217.png" alt="screenshot" /></p>
-<p>As of making nice reports, here is starter kit:</p>
-<pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot;?&gt;
-&lt;!-- http://www.bizcoder.com/index.php/2010/02/12/convert-xml-to-json-using-xslt/ --&gt;
-&lt;!-- http://xmlplease.com/whitespace --&gt;
-&lt;xsl:stylesheet version=&quot;1.0&quot; xmlns:xsl=&quot;http://www.w3.org/1999/XSL/Transform&quot;&gt;
-    &lt;xsl:output method=&quot;html&quot;  indent=&quot;yes&quot;/&gt;
-
-    &lt;xsl:template match=&quot;/&quot;&gt;
-        &lt;html&gt;
-            &lt;head&gt;
-                &lt;meta charset=&quot;UTF-8&quot; /&gt;
-                &lt;title&gt;Test Results&lt;/title&gt;
-                &lt;link rel=&quot;stylesheet&quot; href=&quot;http://twitter.github.com/bootstrap/assets/css/bootstrap.css&quot; /&gt;
-                &lt;!--[if lt IE 9]&gt;&lt;script src=&quot;http://html5shim.googlecode.com/svn/trunk/html5.js&quot;&gt;&lt;/script&gt;&lt;![endif]--&gt;
-            &lt;/head&gt;
-            &lt;body&gt;
-                &lt;div data-bind=&quot;with: test_results&quot;&gt;
-                    &lt;p&gt;Date: &lt;span data-bind=&quot;text: date&quot;&gt;&lt;/span&gt;&lt;/p&gt;
-                    &lt;p&gt;Tests: &lt;span data-bind=&quot;text: success&quot;&gt;&lt;/span&gt; of &lt;span data-bind=&quot;text: total&quot;&gt;&lt;/span&gt;&lt;/p&gt;
-                &lt;/div&gt;
-
-                &lt;script type=&quot;text/javascript&quot; src=&quot;http://cloud.github.com/downloads/SteveSanderson/knockout/knockout-2.1.0.js&quot;&gt;&lt;/script&gt;
-                &lt;script type=&quot;text/javascript&quot; src=&quot;https://raw.github.com/SteveSanderson/knockout.mapping/master/build/output/knockout.mapping-latest.js&quot;&gt;&lt;/script&gt;
-                &lt;script type=&quot;text/javascript&quot;&gt;
-                    var data ={&lt;xsl:apply-templates select=&quot;*&quot;/&gt;};
-                    data.test_results.success = parseInt(data.test_results.total) - parseInt(data.test_results.errors) - parseInt(data.test_results.failures) - parseInt(data.test_results.ignored) - parseInt(data.test_results.inconclusive) - parseInt(data.test_results.invalid) - parseInt(data.test_results.not_run) - parseInt(data.test_results.skipped);
-
-                    //TODO: do something with data here
-                    var results = ko.mapping.fromJS(data);
-
-                    ko.applyBindings(results);
-                &lt;/script&gt;
-            &lt;/body&gt;
-        &lt;/html&gt;
-    &lt;/xsl:template&gt;
-
-    &lt;!-- Object or Element Property--&gt;
-    &lt;xsl:template match=&quot;*&quot;&gt;
-        &quot;&lt;xsl:value-of select=&quot;translate(name(), '-', '_')&quot;/&gt;&quot; : &lt;xsl:call-template name=&quot;Properties&quot;/&gt;
-    &lt;/xsl:template&gt;
-
-    &lt;!-- Array Element --&gt;
-    &lt;xsl:template match=&quot;*&quot; mode=&quot;ArrayElement&quot;&gt;
-        &lt;xsl:call-template name=&quot;Properties&quot;/&gt;
-    &lt;/xsl:template&gt;
-
-    &lt;!-- Object Properties --&gt;
-    &lt;xsl:template name=&quot;Properties&quot;&gt;
-        &lt;xsl:variable name=&quot;childName&quot; select=&quot;name(*[1])&quot;/&gt;
-        &lt;xsl:choose&gt;
-            &lt;xsl:when test=&quot;not(*|@*)&quot;&gt;&quot;&lt;xsl:value-of select=&quot;normalize-space(translate(., '&amp;#x20;&amp;#x9;&amp;#xD;&amp;#xA;', ' '))&quot;/&gt;&quot;&lt;/xsl:when&gt;
-            &lt;xsl:when test=&quot;count(*[name()=$childName]) &gt; 1&quot;&gt;{ &quot;&lt;xsl:value-of select=&quot;translate($childName, '-', '_')&quot;/&gt;&quot; :[&lt;xsl:apply-templates select=&quot;*&quot; mode=&quot;ArrayElement&quot;/&gt;] }&lt;/xsl:when&gt;
-            &lt;xsl:otherwise&gt;{
-                &lt;xsl:apply-templates select=&quot;@*&quot;/&gt;
-                &lt;xsl:apply-templates select=&quot;*&quot;/&gt;
-    }&lt;/xsl:otherwise&gt;
-        &lt;/xsl:choose&gt;
-        &lt;xsl:if test=&quot;following-sibling::*&quot;&gt;,&lt;/xsl:if&gt;
-    &lt;/xsl:template&gt;
-
-    &lt;!-- Attribute Property --&gt;
-    &lt;xsl:template match=&quot;@*&quot;&gt;&quot;&lt;xsl:value-of select=&quot;translate(name(), '-', '_')&quot;/&gt;&quot; : &quot;&lt;xsl:value-of select=&quot;translate(., '&amp;quot;', '\')&quot;/&gt;&quot;,
-    &lt;/xsl:template&gt;
-&lt;/xsl:stylesheet&gt;
-</code></pre>
-<p>The main idea is that all xml is converted to knockout json model, so you can make interactive report.</p>
+<p>The <a href="interactive.xslt.txt">interactive draft</a> instead builds a JavaScript model for Knockout from the result XML. Check escaping before using failure messages as script data.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

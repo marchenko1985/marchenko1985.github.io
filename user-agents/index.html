@@ -3,35 +3,42 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>User agents · Notes</title>
+  <title>Desktop browser User-Agent samples from December 2012 · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/user-agents/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="user-agents">User agents</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="desktop-browser-user-agent-samples-from-december-2012">Desktop browser User-Agent samples from December 2012</h1>
+<p>I kept these as parsing fixtures. Windows XP, 7 and 8 report NT 5.1, 6.1 and 6.2 respectively. <code>WOW64</code> identifies a 32-bit process on 64-bit Windows. The Chromium example also contains <code>Chrome</code> and <code>Safari</code>, so a substring match alone can misclassify it.</p>
+<p>These strings can be supplied by any client. Use feature detection for browser behavior.</p>
 <h2 id="windows-xp">Windows XP</h2>
-<p>Mozilla/4.0 (compatible; MSIE 8.0; Windows NT 5.1; Trident/4.0)</p>
-<p>Mozilla/5.0 (Windows NT 5.1) AppleWebKit/537.11 (KHTML, like Gecko) Chrome/23.0.1271.97 Safari/537.11</p>
-<p>Opera/9.80 (Windows NT 5.1) Presto/2.12.388 Version/12.12</p>
-<p>Mozilla/5.0 (Windows NT 5.1; rv:17.0) Gecko/20100101 Firefox/17.0</p>
+<pre><code class="language-text">Mozilla/4.0 (compatible; MSIE 8.0; Windows NT 5.1; Trident/4.0)
+Mozilla/5.0 (Windows NT 5.1) AppleWebKit/537.11 (KHTML, like Gecko) Chrome/23.0.1271.97 Safari/537.11
+Opera/9.80 (Windows NT 5.1) Presto/2.12.388 Version/12.12
+Mozilla/5.0 (Windows NT 5.1; rv:17.0) Gecko/20100101 Firefox/17.0
+</code></pre>
 <h2 id="windows-7">Windows 7</h2>
-<p>Mozilla/5.0 (compatible; MSIE 9.0; Windows NT 6.1; WOW64; Trident/5.0)</p>
-<p>Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.11 (KHTML, like Gecko) Chrome/23.0.1271.97 Safari/537.11</p>
-<p>Opera/9.80 (Windows NT 6.1; WOW64) Presto/2.12.388 Version/12.12</p>
-<p>Mozilla/5.0 (Windows NT 6.1; WOW64; rv:17.0) Gecko/20100101 Firefox/17.0</p>
+<pre><code class="language-text">Mozilla/5.0 (compatible; MSIE 9.0; Windows NT 6.1; WOW64; Trident/5.0)
+Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.11 (KHTML, like Gecko) Chrome/23.0.1271.97 Safari/537.11
+Opera/9.80 (Windows NT 6.1; WOW64) Presto/2.12.388 Version/12.12
+Mozilla/5.0 (Windows NT 6.1; WOW64; rv:17.0) Gecko/20100101 Firefox/17.0
+</code></pre>
 <h2 id="windows-8">Windows 8</h2>
-<p>Mozilla/5.0 (compatible; MSIE 10.0; Windows NT 6.2; WOW64; Trident/6.0)</p>
-<p>Mozilla/5.0 (Windows NT 6.2; WOW64) AppleWebKit/537.11 (KHTML, like Gecko) Chrome/23.0.1271.97 Safari/537.11</p>
-<p>Opera/9.80 (Windows NT 6.2; WOW64) Presto/2.12.388 Version/12.12</p>
-<p>Mozilla/5.0 (Windows NT 6.2; WOW64; rv:17.0) Gecko/20100101 Firefox/17.0</p>
+<pre><code class="language-text">Mozilla/5.0 (compatible; MSIE 10.0; Windows NT 6.2; WOW64; Trident/6.0)
+Mozilla/5.0 (Windows NT 6.2; WOW64) AppleWebKit/537.11 (KHTML, like Gecko) Chrome/23.0.1271.97 Safari/537.11
+Opera/9.80 (Windows NT 6.2; WOW64) Presto/2.12.388 Version/12.12
+Mozilla/5.0 (Windows NT 6.2; WOW64; rv:17.0) Gecko/20100101 Firefox/17.0
+</code></pre>
 <h2 id="ubuntu-12.10">Ubuntu 12.10</h2>
-<p>Mozilla/5.0 (X11; Ubuntu; Linux i686; rv:17.0) Gecko/20100101 Firefox/17.0</p>
-<p>Mozilla/5.0 (X11; Linux i686) AppleWebKit/537.11 (KHTML, like Gecko) Chrome/23.0.1271.97 Safari/537.11</p>
-<p>Mozilla/5.0 (X11; Linux i686) AppleWebKit/537.4 (KHTML, like Gecko) Ubuntu/12.10 Chromium/22.0.1229.94 Chrome/22.0.1229.94 Safari/537.4</p>
-<p>Opera/9.80 (X11; Linux i686) Presto/2.12.388 Version/12.12</p>
-</article>
+<pre><code class="language-text">Mozilla/5.0 (X11; Ubuntu; Linux i686; rv:17.0) Gecko/20100101 Firefox/17.0
+Mozilla/5.0 (X11; Linux i686) AppleWebKit/537.11 (KHTML, like Gecko) Chrome/23.0.1271.97 Safari/537.11
+Mozilla/5.0 (X11; Linux i686) AppleWebKit/537.4 (KHTML, like Gecko) Ubuntu/12.10 Chromium/22.0.1229.94 Chrome/22.0.1229.94 Safari/537.4
+Opera/9.80 (X11; Linux i686) Presto/2.12.388 Version/12.12
+</code></pre>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

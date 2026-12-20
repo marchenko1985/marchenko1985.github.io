@@ -3,22 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MS SQL Word Stemming · Notes</title>
+  <title>Find inflected words in SQL Server full-text search · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ms-sql-word-stemming/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ms-sql-word-stemming">MS SQL Word Stemming</h1>
-<p>Find all rows that have any form of some word (aka stemming):</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="find-inflected-words-in-sql-server-full-text-search">Find inflected words in SQL Server full-text search</h1>
+<p>Use <code>FORMSOF(INFLECTIONAL, ...)</code> on a full-text indexed column to request forms of one term. <code>FREETEXT</code> can also expand terms through a thesaurus. The exclusions below make matches beyond the literal spelling easier to inspect.</p>
+<p>The first exclusion checks a substring, while <code>NOT CONTAINS</code> excludes a token. Russian uses LCID 1049. Use a Unicode literal for <code>киева</code>.</p>
 <pre><code class="language-sql">SELECT TOP 5 Name FROM Vacancy WHERE CONTAINS(Name, 'FORMSOF(INFLECTIONAL,programmers)') AND Name NOT LIKE '%programmers%'
 SELECT TOP 5 Name FROM Vacancy WHERE FREETEXT(Name, 'programmers') AND NOT CONTAINS(Name, 'programmers')
 
--- For russian language add LANGUAGE 1049
-SELECT TOP 5 Name FROM Vacancy WHERE FREETEXT(Name, 'киева', LANGUAGE 1049) AND NOT CONTAINS(Name, 'киева')
+-- For Russian language add LANGUAGE 1049
+SELECT TOP 5 Name FROM Vacancy WHERE FREETEXT(Name, N'киева', LANGUAGE 1049) AND NOT CONTAINS(Name, N'киева', LANGUAGE 1049)
 </code></pre>
-<p>Found at: <a href="http://msdn.microsoft.com/en-us/library/ms176078.aspx">http://msdn.microsoft.com/en-us/library/ms176078.aspx</a></p>
+<p>Full-text reference at <a href="http://msdn.microsoft.com/en-us/library/ms176078.aspx">http://msdn.microsoft.com/en-us/library/ms176078.aspx</a></p>
 <p>Language codes: <a href="http://msdn.microsoft.com/en-us/library/ms190303.aspx">http://msdn.microsoft.com/en-us/library/ms190303.aspx</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

@@ -3,134 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>RabbitMQ python example with expire and reject · Notes</title>
+  <title>Retry a RabbitMQ job on another worker before it expires · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/rabbitmq-python-example/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="rabbitmq-python-example-with-expire-and-reject">RabbitMQ python example with expire and reject</h1>
-<p>Based on: <a href="http://www.rabbitmq.com/tutorials/tutorial-two-python.html">http://www.rabbitmq.com/tutorials/tutorial-two-python.html</a></p>
-<p>This example demonstrates how to reject jobs that can not be done at moment on current worker, handling retries count and job expiration</p>
-<h2 id="send.py">send.py</h2>
-<pre><code class="language-py">#!/usr/bin/env python
-import pika
-import time
-import datetime
-import json
-import sys
-
-count = int(sys.argv[1]) # read from command line arguments count of jobs to create
-queue = 'retries' # queue name
-
-''' example of more robust pika.ConnectionParameters
-host='localhost',
-port=5672,
-virtual_host='/',
-credentials=pika.credentials.PlainCredentials(
-	username='guest',
-	password='guest'
-)
-'''
-connection = pika.BlockingConnection(pika.ConnectionParameters('localhost'))
-channel = connection.channel()
-channel.queue_declare(queue=queue, durable=True) # durable=True - makes queue persistent
-
-for i in range(1, count + 1):
-	message = &quot;item %d&quot; % i
-	timestamp = time.time()
-	now = datetime.datetime.now()
-	expire = 1000 * int((now.replace(hour=23, minute=59, second=59, microsecond=999999) - now).total_seconds())
-	headers = { # example how headers can be used
-		'hello': 'world',
-		'created': int(timestamp)
-	}
-	data = { # example hot to transfer objects rather than string using json.dumps and json.loads
-		'keyword': message,
-		'domain': message,
-		'created': int(timestamp),
-		'expire': expire
-	}
-	channel.basic_publish(
-		exchange='',
-		routing_key=queue,
-		body=json.dumps(data), # must be string
-		properties=pika.BasicProperties(
-			delivery_mode=2, # makes persistent job
-			priority=0, # default priority
-			timestamp=timestamp, # timestamp of job creation
-			expiration=str(expire), # job expiration (milliseconds from now), must be string, handled by rabbitmq
-			headers=headers
-		))
-	print &quot;[&gt;] Sent %r&quot; % message
-
-connection.close()
-</code></pre>
-<h2 id="worker.py">worker.py</h2>
-<pre><code class="language-py">#!/usr/bin/env python
-# -*- coding: utf-8 -*-
-
-import pika
-import time
-import datetime
-import json
-import sys
-
-stop_word = sys.argv[1]
-max_retries = 3
-queue = 'retries'
-
-connection = pika.BlockingConnection(pika.ConnectionParameters('localhost'))
-channel = connection.channel()
-channel.queue_declare(queue=queue, durable=True)
-
-print '[*] Waiting for messages. To exit press CTRL+C'
-
-def callback(ch, method, properties, body):
-	#print properties.headers.get('hello')
-	data = json.loads(body)
-	print &quot;[&gt;] Received '%s' (try: %d)&quot; % (data.get('keyword'), 1 + int(properties.priority))
-
-	if properties.priority &gt;= max_retries - 1: # example handling retries
-		ch.basic_ack(delivery_tag=method.delivery_tag)
-		print &quot;[!] '%s' rejected after %d retries&quot; % (data.get('keyword'), 1 + int(properties.priority))
-	else:
-		try:
-			if data.get('keyword') == stop_word: # example - rejeceting job
-				raise Exception('Stop word detected')
-
-			time.sleep(len(data.get('keyword')))
-			ch.basic_ack(delivery_tag=method.delivery_tag)
-			print &quot;[+] Done&quot;
-
-		except:
-			timestamp = time.time()
-			now = datetime.datetime.now()
-			expire = 1000 * int((now.replace(hour=23, minute=59, second=59, microsecond=999999) - now).total_seconds())
-
-			# to reject job we create new one with other priority and expiration
-			channel.basic_publish(exchange='', routing_key=queue, body=json.dumps(data),
-				properties=pika.BasicProperties(delivery_mode=2, priority=int(properties.priority) + 1, timestamp=timestamp, expiration=str(expire), headers=properties.headers))
-			# also do not forget to send back acknowledge about job
-			ch.basic_ack(delivery_tag=method.delivery_tag)
-			print &quot;[!] Rejected, going to sleep for a while&quot;
-			time.sleep(10)
-
-	print
-
-channel.basic_qos(prefetch_count=1)
-channel.basic_consume(callback, queue=queue)
-
-try:
-	channel.start_consuming()
-except KeyboardInterrupt:
-	channel.stop_consuming();
-
-connection.close()
-</code></pre>
-<h2 id="how-to-run">How to run</h2>
-<pre><code class="language-bash">python send.py 6
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="retry-a-rabbitmq-job-on-another-worker-before-it-expires">Retry a RabbitMQ job on another worker before it expires</h1>
+<p>In this <a href="https://www.rabbitmq.com/tutorials/tutorial-two-python">work queue</a> experiment, each worker refused one keyword. The <a href="send.py.txt">Python 2 sender</a> published persistent messages with priority zero and a millisecond expiration calculated from the time left in the local day.</p>
+<p>The <a href="worker.py.txt">worker</a> used <code>prefetch_count=1</code>. On failure it published a replacement with a recalculated expiration and an incremented priority, acknowledged the original and slept for ten seconds. In this run the second worker picked up <code>item 3</code>. Sleeping gave another worker a chance without guaranteeing which one would receive it.</p>
+<pre><code class="language-text">python send.py 6
 [&gt;] Sent 'item 1'
 [&gt;] Sent 'item 2'
 [&gt;] Sent 'item 3'
@@ -163,6 +46,11 @@ python worker.py &quot;item 5&quot;
 [&gt;] Received 'item 3' (try: 2)
 [+] Done
 </code></pre>
+<p>Two details matter when reusing this idea.</p>
+<ul>
+<li>The worker checks <code>priority &gt;= max_retries - 1</code> before processing. With <code>max_retries = 3</code> it tries priorities 0 and 1, then acknowledges and discards the third delivery. The log says “rejected” even though no broker reject occurs.</li>
+<li>Publishing a replacement and acknowledging the original are separate actions. Use publisher confirms, a dedicated attempt header, a fixed deadline and idempotent processing. Recalculating “end of today” after midnight can accidentally extend a job by a day.</li>
+</ul>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

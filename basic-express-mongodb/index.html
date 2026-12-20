@@ -3,15 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Basic express mongodb todo application · Notes</title>
+  <title>Use HTTP method overrides for an Express and MongoDB task list · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/basic-express-mongodb/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="basic-express-mongodb-todo-application">Basic express mongodb todo application</h1>
-<h2 id="package.json">package.json</h2>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="use-http-method-overrides-for-an-express-and-mongodb-task-list">Use HTTP method overrides for an Express and MongoDB task list</h1>
+<p>The Jade forms submit to <code>/</code>. Express parses the form before <code>methodOverride</code> dispatches the request to PUT or DELETE. GET lists tasks, POST inserts one and the update and delete handlers turn the submitted ID into a MongoDB <code>ObjectID</code>. Check for malformed IDs before conversion.</p>
+<p>This 2012 demo opens a connection per request and shares the <code>test.todo</code> collection. Its wildcard dependencies do not reproduce the original Express middleware, Jade engine or callback-style MongoDB driver today. Keep the example local.</p>
+<h2 id="original-package.json">Original package.json</h2>
 <pre><code class="language-json">{
   &quot;name&quot;: &quot;todo&quot;,
   &quot;version&quot;: &quot;0.0.1&quot;,

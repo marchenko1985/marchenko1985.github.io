@@ -3,20 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>IIS combine and minify assets · Notes</title>
+  <title>Bundle and minify CSS and JavaScript in ASP.NET Web Forms · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/iis-combine-minify-assets/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="iis-combine-and-minify-assets">IIS combine and minify assets</h1>
-<p>Suppose we have simple site with <code>/css</code> and <code>/js</code> folders which must be minified and combined.</p>
-<p>Create empty web forms web site and install <code>Microsoft ASP.NET Web Optimization Framework</code> via NuGet package manager.</p>
-<p>Actually all you need from this package is: <em>Microsoft.AspNet.Web.Optimization.WebForms.dll</em>, <em>System.Web.Optimization.dll</em> and <em>WebGrease.dll</em>.</p>
-<p>First two needed for bundles to work, last one need for minification.</p>
-<p>Add <code>Global.asax</code> to your project with content like this:</p>
-<pre><code class="language-csharp">&lt;%@ Application Language=&quot;C#&quot; %&gt;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="bundle-and-minify-css-and-javascript-in-asp.net-web-forms">Bundle and minify CSS and JavaScript in ASP.NET Web Forms</h1>
+<p>I installed the ASP.NET Web Optimization Framework through NuGet. <code>System.Web.Optimization</code> provided the bundles, the Web Forms assembly integrated them with the site and WebGrease handled minification. My IIS 7 setup also needed <code>Microsoft.Web.Infrastructure.dll</code>.</p>
+<h2 id="global.asax">Global.asax</h2>
+<pre><code class="language-aspx">&lt;%@ Application Language=&quot;C#&quot; %&gt;
 &lt;%@ Import Namespace=&quot;System.Web.Optimization&quot; %&gt;
 
 &lt;script runat=&quot;server&quot;&gt;
@@ -36,7 +33,8 @@
     }
 &lt;/script&gt;
 </code></pre>
-<p>Add <code>Bundle.config</code> to your project (if needed):</p>
+<p>The startup code registers <code>/bundles/js/all</code> and <code>/bundles/css/all</code>. It forces optimization even when compilation debugging is enabled. Leave out that assignment to follow the debug setting.</p>
+<h2 id="optional-bundle.config">Optional Bundle.config</h2>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot; ?&gt;
 &lt;bundles version=&quot;1.0&quot;&gt;
     &lt;!-- Example of styles bundle --&gt;
@@ -47,7 +45,8 @@
     &lt;!-- Scripts bundles can not be done this way --&gt;
 &lt;/bundles&gt;
 </code></pre>
-<p>Make your <code>Web.config</code> to look like this:</p>
+<p>This adds the separate <code>/bundles/css/config</code> example. Use the bundle URL in the page in place of the constituent files to avoid loading them twice.</p>
+<h2 id="web.config">Web.config</h2>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot;?&gt;
 &lt;configuration&gt;
     &lt;system.web&gt;
@@ -57,9 +56,6 @@
     &lt;/system.web&gt;
 &lt;/configuration&gt;
 </code></pre>
-<p>Restart your site, and thats all, now you can access your bundles by urls: <code>/bundles/js/all</code>, <code>/bundles/css/all</code>, <code>/bundles/css/config</code></p>
-<p>There is much more can be done with bundles, but in my case i need only such simple example</p>
-<p>On IIS 7 <em>microsoft.web.infrastructure.dll</em> also needed for proper work.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -1,105 +1,41 @@
-# Bash backup-restore script
+# Pair a website archive with a MySQL dump by backup date
 
-## Backup\Restore Commands
+My interactive restore listed `www-DATE.tar.gz` files with `whiptail`, then looked for a database dump with a different prefix from the backup job. Keep each pair together. A partial backup should never appear in the restore menu.
 
-**Backup files**
+## Backup
 
-```bash
-/bin/tar -cpzf /path-to-backups/www-`date +%Y-%m-%d`.tar.gz /home/example/www/
-```
-
-**Restore files**
+The scheduled job needs a configured MySQL client login and a private backup directory outside the web root. This example refuses to overwrite a completed day. Use a maintenance window if database rows must correspond exactly to uploaded files.
 
 ```bash
-/bin/tar -xpzf /path-to-backups/www-2012-04-25.tar.gz -C /
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+root="$HOME/backups"
+day=$(date +%F)
+mkdir -p "$root"
+mkdir "$root/$day.partial"
+tar -czf "$root/$day.partial/www.tar.gz" -C /home/example www
+mysqldump --single-transaction example > "$root/$day.partial/db.sql"
+test -s "$root/$day.partial/db.sql"
+test ! -e "$root/$day"
+mv -T "$root/$day.partial" "$root/$day"
 ```
 
-**Backup mysql**
+`--single-transaction` gives a consistent snapshot for transactional tables such as InnoDB. Keep a separate off-machine copy. My original daily job deleted everything older than 30 days in one directory. Scope retention to completed backup sets and check the latest restore first.
+
+## Rehearse the restore
+
+Use a trusted archive, an empty staging directory and a freshly created test database. I dropped `--databases` from the dump command to avoid embedding a switch to the original database.
 
 ```bash
-/usr/bin/mysqldump --databases -u MYSQL_LOGIN --password=MYSQL_PASSWORD MYSQL_DATABASE > /path-to-backups/db-`date +%Y-%m-%d`.sql
+set -euo pipefail
+backup="$HOME/backups/2012-04-25"
+stage=$(mktemp -d)
+tar -xzf "$backup/www.tar.gz" -C "$stage"
+mysql example_restore < "$backup/db.sql"
+printf 'Restored files under %s\n' "$stage"
 ```
 
-**Restore mysql**
+![Date selector in the original restore script](132.png)
 
-```bash
-/usr/bin/mysql -u MYSQL_LOGIN --password=MYSQL_PASSWORD MYSQL_DATABASE < /path-to-backups/db-2012-04-25.sql
-```
-
-http://help.ubuntu.com/community/BackupYourSystem/TAR
-
-## Backup Script
-
-```bash
-touch ~/make-backup.sh
-chmod a+x ~/make-backup.sh
-sudo ln -s /home/example/make-backup.sh /etc/cron.daily/make-backup.sh
-cat ~/make-backup.sh
-#!/bin/sh
-
-# Backup www directory
-/bin/tar -cpzf /home/example/backups/www-`date +%Y-%m-%d`.tar.gz /home/example/www/
-
-# Backup database
-/usr/bin/mysqldump --databases -u example --password=example example > /home/example/backups/db-`date +%Y-%m-%d`.sql
-
-# Delete old backups
-/usr/bin/find /home/example/backups/ -mtime +30 -delete
-```
-
-## Restore Script
-
-```bash
-touch ~/restore-backup.sh
-chmod a+x ~/restore-backup.sh
-cat ~/restore-backup.sh
-#!/bin/sh
-
-# Get last backup file names into variables
-LAST_WWW_BACKUP=$(ls /home/example/backups/www-*.tar.gz | tail -n 1)
-LAST_SQL_BACKUP=$(ls /home/example/backups/db-*.sql | tail -n 1)
-
-# Restore files
-/bin/tar -xpzf $LAST_WWW_BACKUP -C /
-
-# Restore database
-/usr/bin/mysql -u example --password=example example < $LAST_SQL_BACKUP
-
-# Clear drupal caches
-drush -r /home/example/www/ cc all
-```
-
-## Interactive Restore Script
-
-![screenshot](132.png)
-
-```bash
-touch ~/date-backup-restore.sh
-chmod a+x ~/date-backup-restore.sh
-cat ~/date-backup-restore.sh
-
-#!/bin/sh
-
-# Disaplay choose dialog with available backups
-CHOSEN_DATE=$(whiptail --title "RESTORE BACKUP" --menu "Chose Backup Date" 20 78 10 `for x in /home/example/backups/*.tar.gz; do echo "$x backup" | sed 's/.*www-\(.*\).tar.gz/\1/'; done` 3>&1 1>&2 2>&3)
-
-exitstatus=$?
-if [ $exitstatus = 0 ]; then
-        # Get files and database backup file names
-        WWW_BACKUP=$(ls /home/example/backups/www-"$CHOSEN_DATE".tar.gz | tail -n 1)
-        SQL_BACKUP=$(ls /home/example/backups/unon-$CHOSEN_DATE.sql | tail -n 1)
-
-        # Restore files
-        /bin/tar -xpzf $WWW_BACKUP -C /
-
-        # Restore database
-        /usr/bin/mysql -u example --password=example example < $SQL_BACKUP
-
-        # Clear drupal caches
-        drush -r /home/example/www/ cc all
-fi
-```
-
-TODO: refactor scripts to use path variables
-
-TODO: move to github
+For the original Drupal site I cleared caches with `drush cc all` after restoring. Verify the test site uses the restored database before running Drupal commands.

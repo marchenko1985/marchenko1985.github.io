@@ -3,61 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Self signed ssl for nginx · Notes</title>
+  <title>Serve localhost over HTTPS with nginx and a self-signed certificate · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/self-signed-ssl-for-nginx/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="self-signed-ssl-for-nginx">Self signed ssl for nginx</h1>
-<h2 id="create-sertificates">Create sertificates</h2>
-<pre><code class="language-bash">openssl req -new -x509 -days 365 -nodes -out /home/mac/nginx.pem -keyout /home/mac/nginx.key
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="serve-localhost-over-https-with-nginx-and-a-self-signed-certificate">Serve localhost over HTTPS with nginx and a self-signed certificate</h1>
+<p>My original commands wrote the files in one directory and pointed nginx at another. Use the same absolute paths throughout. The following local test uses OpenSSL 1.1.1 or newer and includes the hostname in the subject alternative name.</p>
+<pre><code class="language-bash">umask 077
+openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
+  -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' \
+  -keyout /srv/ssl/nginx.key -out /srv/ssl/nginx.pem
 </code></pre>
-<p>You may create 2048-bit certificate by adding <code>-newkey rsa:2048</code> to the previous command like this:</p>
-<pre><code class="language-bash">openssl req -new -x509 -days 365 -nodes -out /srv/ssl/nginx.pem -keyout /srv/ssl/nginx.key -newkey rsa:2048
-</code></pre>
-<p>Openssl will ask you few questions:</p>
-<pre><code>Cuntry Name: UK
-State or Province Name: [Empty]
-Locality Name: Kiev
-Organization Name: mac
-Organization Unit Name: Web Services
-Common Name: example.com # &lt;- MUST BE YOUR DOMAIN
-Email Address: marchenko.alexandr@gmail.com
-</code></pre>
-<h2 id="configure-nginx">Configure nginx</h2>
-<p>Example of my config:</p>
-<pre><code>server {
-    listen 80;
-    rewrite ^(.*) https://$host$1 permanent; # redirect all to https
-    root /home/mac/www;
-    index index.html;
+<p>Use an existing private directory and a fresh pair of filenames. The key is unencrypted and must remain readable only by the account that loads it.</p>
+<pre><code class="language-nginx">server {
+    listen 127.0.0.1:443 ssl;
     server_name localhost;
-
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
-}
-server {
-    listen 443 default_server ssl;
-    root /home/mac/www;
-    index index.html;
-    server_name localhost;
-
-    ssl_certificate /home/mac/nginx.pem;
-    ssl_certificate_key /home/mac/nginx.key;
-    ssl_session_timeout 10m;
-    keepalive_timeout 70;
-
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
+    ssl_certificate /srv/ssl/nginx.pem;
+    ssl_certificate_key /srv/ssl/nginx.key;
+    root /var/www;
 }
 </code></pre>
-<p>Links:</p>
-<p><a href="http://library.linode.com/web-servers/nginx/configuration/ssl">http://library.linode.com/web-servers/nginx/configuration/ssl</a> <a href="http://wiki.nginx.org/HttpSslModule">http://wiki.nginx.org/HttpSslModule</a></p>
+<p>Run <code>nginx -t</code> before reloading. Test with <code>curl --cacert /srv/ssl/nginx.pem https://localhost/</code>. Passing the certificate to curl limits trust to this invocation. A browser will still warn unless it trusts the issuer. <a href="https://nginx.org/en/docs/http/ngx_http_ssl_module.html">nginx TLS module</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/nginx.min.js" integrity="sha384-CppArOy5YFkx1rJ0ZUWNnkF+CAV5OO9pHj3Fk7Kox4p/9H581UDmEck1buzehnjF" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

@@ -3,29 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Rewrite for static files first · Notes</title>
+  <title>Serve cached HTML before falling back to PHP in nginx, Apache and IIS · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/rewrite-static-html-first/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="rewrite-for-static-files-first">Rewrite for static files first</h1>
-<p>Usually we are catching any url though our <code>index.php</code>.</p>
-<p>Also, usually, we are trying to cache our pages for faster response.</p>
-<p>Also, we know that nginx is very, very fast for static files, so here is idea: why dont we cache our pages to static html files and serve them instead?</p>
-<p>So our rewrite rules will try to find our cached html file first and then, if there is no such file, they will rewrite request to our backend.</p>
-<p>Lets assume that we have following directory structure:</p>
-<pre><code>public_html/
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="serve-cached-html-before-falling-back-to-php-in-nginx-apache-and-iis">Serve cached HTML before falling back to PHP in nginx, Apache and IIS</h1>
+<p>For <code>/about</code> look for <code>cache/about.html</code>. For <code>/about/contacts</code> look for <code>cache/about/contacts.html</code>. If the cache misses, serve an existing file or directory before sending the request to <code>index.php</code>.</p>
+<pre><code class="language-text">public_html/
 ├── cache/
 │   ├── about/
 │   │   └── contacts.html
 │   └── about.html
 └── index.php
 </code></pre>
-<p>If user requests <code>/about</code> - we will show him cached <code>about.html</code> version, if user will request <code>/about/contacts</code> we will also show him cached <code>contacts.html</code>, but if user will ask something that still not cached we will ask <code>index.php</code> to do the work.</p>
-<p><strong>nginx</strong></p>
-<pre><code>server {
+<p>These 2012 rules assume public, identical content for every reader and a normalized path. They do not distinguish cookies, query parameters or request methods. Restrict the cache to public GET and HEAD requests before using this pattern. Keep authenticated pages and form submissions away from the cache.</p>
+<h2 id="nginx">nginx</h2>
+<pre><code class="language-nginx">server {
     root /var/www;
     index index.php index.html index.htm;
     server_name localhost;
@@ -47,8 +43,8 @@
     }
 }
 </code></pre>
-<p><strong>Apache</strong></p>
-<pre><code>RewriteEngine On
+<h2 id="apache">Apache</h2>
+<pre><code class="language-apache">RewriteEngine On
 
 # Our cache
 RewriteCond %{DOCUMENT_ROOT}/cache/$1.html -f
@@ -59,7 +55,7 @@ RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^(.*)$ /index.php?q=$1 [QSA,L]
 </code></pre>
-<p><strong>IIS</strong></p>
+<h2 id="iis">IIS</h2>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
 &lt;configuration&gt;
     &lt;system.webServer&gt;
@@ -85,16 +81,9 @@ RewriteRule ^(.*)$ /index.php?q=$1 [QSA,L]
     &lt;/system.webServer&gt;
 &lt;/configuration&gt;
 </code></pre>
-<p><strong>PHP</strong></p>
-<pre><code class="language-php">&lt;?php
-ob_start();
-echo $_GET['q'];
-$html = ob_get_clean();
-file_put_contents('cache/' . $_GET['q'] . '.html', $html);
-echo $html;
-</code></pre>
-<p>Keep in mind that this is just example and never, never do like this!</p>
+<p>The original PHP demo captured output with <code>ob_start</code> and wrote it under a path derived directly from the query string. Instead map known pages to cache paths, write complete successful responses atomically and invalidate them when content changes. Test the uncached and cached response for the same URL.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/nginx.min.js" integrity="sha384-CppArOy5YFkx1rJ0ZUWNnkF+CAV5OO9pHj3Fk7Kox4p/9H581UDmEck1buzehnjF" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

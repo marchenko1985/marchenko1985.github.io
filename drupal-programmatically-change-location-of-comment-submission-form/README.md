@@ -1,8 +1,6 @@
-# Drupal 6 programatically change location of comment submissiom form
+# Why moving the Drupal 6 comment form per node changed other pages
 
-Here is example how to change location of comment submissiom form depending on node sticky flag (can be anything you want)
-
-Add to your `template.php` file next function:
+I wanted sticky nodes to link to a separate comment form and other nodes to show it below the article. My first attempt in `template.php` used this setting.
 
 ```php
 // THEME_preprocess_node
@@ -11,18 +9,8 @@ function test_preprocess_node(&$vars, $hook) {
 }
 ```
 
-Here is more complex example:
+The key contains the content type, so `variable_set` persists a change for every node of that type. Two page requests can overwrite each other. Avoid writing configuration from a theme preprocess function.
 
-```php
-// THEME_preprocess_node
-function test_preprocess_node(&$vars, $hook) {
-    // Show\hide comment form depending on node sticky flag
-    variable_set('comment_form_location_' . $vars['node']->type, $vars['node']->sticky ? COMMENT_FORM_SEPARATE_PAGE : COMMENT_FORM_BELOW );
-    // Render comments to $comments variable wich will be available in your node template file
-    $vars['comments'] = comment_render($vars['node']);
-    // Do not render comments in page template
-    $vars['node']->comment = 0;
-}
-```
+I then called `comment_render($vars['node'])` to expose the comments to the node template and set `$vars['node']->comment = 0` to prevent duplicate output in the page template. That also mutates the node. A safer design chooses a template region per request, renders the comments once and leaves both the saved setting and the node’s comment status alone.
 
-Starting point was found here: http://adaptivethemes.com/print-comments-anywhere-and-the-form-as-well
+[Original theme discussion](http://adaptivethemes.com/print-comments-anywhere-and-the-form-as-well)

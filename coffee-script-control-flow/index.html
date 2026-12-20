@@ -3,352 +3,52 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Coffee script - control flow · Notes</title>
+  <title>Run asynchronous jobs in series, in parallel or with a concurrency limit · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/coffee-script-control-flow/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="coffee-script-control-flow">Coffee script - control flow</h1>
-<p>Many things in node.js runs asynchronously, so sooner or later you will be asking your self:</p>
-<blockquote>
-<blockquote>
-<p>How to run multiple asynchronous commands and wait for all of them finish</p>
-</blockquote>
-</blockquote>
-<p>You can find answer here: <a href="http://book.mixu.net/ch7.html">http://book.mixu.net/ch7.html</a> This is short note about principles and variations from article above.</p>
-<h2 id="hello-world">Hello World</h2>
-<p>Lets asume that we have some array of items that must be processed asynchronously.</p>
-<p>We have two functions: <code>async(arg, callback)</code> that will process one item per time and call callback with result when all asyn operations are done and <code>final(results)</code> function wich will be called once all items are processed.</p>
-<pre><code class="language-js">function async(arg, callback) {
-  console.log('[&gt;] ' + arg)
-  var random_timeout = 1000 * (Math.floor(Math.random() * 3) + 1) // Used to simulate random execution time
-  setTimeout(function () {
-    // http.get, fs.readFile, etc...
-    var result = arg * 2
-    console.log('[&lt;] ' + arg)
-    callback(result) // Do not forget to call callback(result) here
-  }, random_timeout)
-}
-
-function final(results) {
-  // Will be run once all jobs are done
-  console.log('[+] DONE')
-  console.log(results)
-}
-</code></pre>
-<p>Nothing very special here, but notice that in <code>async</code> function there will be <code>http.get</code>, <code>fs.readFile</code> or any other async operation instead of <code>setTimeout</code> that used for test purposes only. When you get your results just call callback function with them.</p>
-<h2 id="one-by-one">One by one</h2>
-<p>In this case all jobs will be runned synchronously, and you will get result in same order as you give.</p>
-<pre><code class="language-js">function series(items, async, final) {
-  var results = []
-
-  function launcher(item) {
-    if (item) {
-      async(item, function (result) {
-        results.push(result)
-        return launcher(items.shift())
-      })
-    } else {
-      final(results)
-    }
-  }
-
-  launcher(items.shift())
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="run-asynchronous-jobs-in-series-in-parallel-or-with-a-concurrency-limit">Run asynchronous jobs in series, in parallel or with a concurrency limit</h1>
+<p>I compared three ways to double the numbers 1 through 6 with randomized delays. In the real job the timer would be a file read or HTTP request. The <a href="http://book.mixu.net/ch7.html">original discussion</a> explains the callback patterns.</p>
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>Work in flight</th>
+<th>Result order in my implementation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Series</td>
+<td>One job at a time</td>
+<td>Input order</td>
+</tr>
+<tr>
+<td>Parallel</td>
+<td>All six start immediately</td>
+<td>Completion order</td>
+</tr>
+<tr>
+<td>Limited</td>
+<td>Start the next job when a slot opens</td>
+<td>Completion order</td>
+</tr>
+</tbody>
+</table>
+<p>The <a href="control_flow.js.txt">JavaScript implementation</a> and <a href="test.js.txt">test</a> correspond to the <a href="control_flow.coffee.txt">CoffeeScript version</a> and <a href="test.coffee.txt">test</a>. The limited example uses two slots. Choose the limit according to the resource being used. CPU count alone says little about an external service’s capacity.</p>
+<h2 id="a-correction-to-the-serial-promise-version">A correction to the serial Promise version</h2>
+<p>My first launcher called <code>items.shift()</code> and stopped on any falsy item, including zero. It also never forwarded rejected promises. This version leaves the input intact and propagates errors.</p>
+<pre><code class="language-js">async function series(items, work) {
+  const results = []
+  for (const item of items) results.push(await work(item))
+  return results
 }
 </code></pre>
-<p>Now if you will run this, you will get something like this:</p>
-<pre><code>series([1, 2, 3, 4, 5, 6], async, final);
-
-[&gt;] 1
-[&lt;] 1
-[&gt;] 2
-[&lt;] 2
-[&gt;] 3
-[&lt;] 3
-[&gt;] 4
-[&lt;] 4
-[&gt;] 5
-[&lt;] 5
-[&gt;] 6
-[&lt;] 6
-[+] DONE
-[ 2, 4, 6, 8, 10, 12 ]
-</code></pre>
-<h2 id="full-parallel">Full parallel</h2>
-<p>In this case all jobs will be run in parallel, but be carefull if you have too many jobs to run, this will be not best choice.</p>
-<pre><code class="language-js">function parallel(items, async, final) {
-  var results = [],
-    i
-
-  for (i = 0; i &lt; items.length; i = i + 1) {
-    async(items[i], function (result) {
-      results.push(result)
-      if (results.length === items.length) {
-        final(results)
-      }
-    })
-  }
-}
-</code></pre>
-<p>Now if you will run this, you will get something like this:</p>
-<pre><code>parallel([1, 2, 3, 4, 5, 6], async, final);
-
-[&gt;] 1
-[&gt;] 2
-[&gt;] 3
-[&gt;] 4
-[&gt;] 5
-[&gt;] 6
-[&lt;] 1
-[&lt;] 4
-[&lt;] 3
-[&lt;] 2
-[&lt;] 5
-[&lt;] 6
-[+] DONE
-[ 2, 8, 6, 4, 10, 12 ]
-</code></pre>
-<p>Notice that order of response are not same as order of given items, also notice that all six items are going to calculate immediately.</p>
-<h2 id="limited-parallel">Limited parallel</h2>
-<p>The same as above, but with limit for parallel jobs to run</p>
-<pre><code class="language-js">function limited(items, async, final, limit) {
-  var results = [],
-    running = 0
-
-  function launcher() {
-    while (running &lt; limit &amp;&amp; items.length &gt; 0) {
-      var item = items.shift()
-
-      async(item, function (result) {
-        results.push(result)
-        running = running - 1
-
-        if (items.length &gt; 0) {
-          launcher()
-        } else if (running === 0) {
-          final(results)
-        }
-      })
-
-      running = running + 1
-    }
-  }
-
-  launcher()
-}
-</code></pre>
-<p>Now if you will run this, you will get something like this:</p>
-<pre><code>limited([1, 2, 3, 4, 5, 6], async, final, 2);
-
-[&gt;] 1
-[&gt;] 2
-[&lt;] 2
-[&gt;] 3
-[&lt;] 1
-[&gt;] 4
-[&lt;] 3
-[&gt;] 5
-[&lt;] 4
-[&gt;] 6
-[&lt;] 5
-[&lt;] 6
-[+] DONE
-[ 4, 2, 6, 8, 10, 12 ]
-</code></pre>
-<p>Notice that there is also another order or response item, but now you can control how much jobs will be run concurently.</p>
-<p>You can use:</p>
-<pre><code class="language-js">var os = require('os')
-var limit = os.cpus().length
-</code></pre>
-<p>to limit number of jobs.</p>
-<h2 id="all-together">All together</h2>
-<p><strong>control_flow.js</strong></p>
-<pre><code class="language-js">// http://caolanmcmahon.com/posts/writing_for_node_and_the_browser/
-;(function (exports) {
-  'use strict'
-
-  exports.series = function (items, async, final) {
-    var results = []
-
-    function launcher(item) {
-      if (item) {
-        async(item, function (result) {
-          results.push(result)
-          return launcher(items.shift())
-        })
-      } else {
-        final(results)
-      }
-    }
-
-    launcher(items.shift())
-  }
-
-  exports.parallel = function (items, async, final) {
-    var results = [],
-      i
-
-    for (i = 0; i &lt; items.length; i = i + 1) {
-      async(items[i], function (result) {
-        results.push(result)
-        if (results.length === items.length) {
-          final(results)
-        }
-      })
-    }
-  }
-
-  exports.limited = function (items, async, final, limit) {
-    var results = [],
-      running = 0
-
-    function launcher() {
-      while (running &lt; limit &amp;&amp; items.length &gt; 0) {
-        var item = items.shift()
-
-        async(item, function (result) {
-          results.push(result)
-          running = running - 1
-
-          if (items.length &gt; 0) {
-            launcher()
-          } else if (running === 0) {
-            final(results)
-          }
-        })
-
-        running = running + 1
-      }
-    }
-
-    launcher()
-  }
-})(typeof exports === 'undefined' ? (this.control_flow = {}) : exports)
-</code></pre>
-<p><strong>test.js</strong></p>
-<pre><code class="language-js">var control_flow = require('./control_flow')
-
-function async(arg, callback) {
-  console.log('[&gt;] ' + arg)
-  var random_timeout = 1000 * (Math.floor(Math.random() * 3) + 1)
-  setTimeout(function () {
-    var result = arg * 2
-    console.log('[&lt;] ' + arg)
-    callback(result)
-  }, random_timeout)
-}
-
-function final(results) {
-  'use strict'
-  console.log('[+] DONE')
-  console.log(results)
-}
-
-//control_flow.series([1, 2, 3, 4, 5, 6], async, final);
-//control_flow.parallel([1, 2, 3, 4, 5, 6], async, final);
-control_flow.limited([1, 2, 3, 4, 5, 6], async, final, 2)
-</code></pre>
-<p>So now we can just require our helper and run it as we need, but what about coffee?</p>
-<p><strong>control_flow.coffee</strong></p>
-<pre><code class="language-coffee"># http://www.plexical.com/blog/2012/01/25/writing-coffeescript-for-browser-and-nod/
-control_flow = exports? and @ or @control_flow = {}
-
-control_flow.series = (items, async, final) -&gt;
-    results = []
-
-    launcher = (item) -&gt;
-        if item
-            async(item, (result) -&gt;
-                results.push result
-                return launcher(items.shift())
-            )
-        else
-            final(results)
-
-    launcher(items.shift())
-
-control_flow.parallel = (items, async, final) -&gt;
-    results = []
-
-    items.forEach (item) -&gt;
-        async(item, (result) -&gt;
-            results.push result
-            if results.length == items.length
-                final(results)
-        )
-
-control_flow.limited = (items, async, final, limit = 2) -&gt;
-    results = []
-    running = 0
-
-    launcher = () -&gt;
-        while running &lt; limit and items.length &gt; 0
-            item = items.shift()
-
-            async(item, (result) -&gt;
-                results.push result
-                running--
-                if items.length &gt; 0
-                    launcher()
-                else if running is 0
-                    final(results)
-            )
-            running++
-
-    launcher()
-</code></pre>
-<p><strong>test.coffee</strong></p>
-<pre><code class="language-coffee">control_flow = require './control_flow'
-
-async = (arg, callback) -&gt;
-    console.log &quot;[&gt;] #{arg}&quot;
-    random_timeout = 1000 * Math.floor(Math.random() * 3) + 1
-    setTimeout ( -&gt;
-        console.log &quot;[&lt;] #{arg}&quot;
-        result = arg * 2
-        callback(result)
-    ), random_timeout
-
-final = (results) -&gt;
-    console.log &quot;[+] DONE&quot;
-    console.log results
-
-# control_flow.series [1, 2, 3, 4, 5, 6], async, final
-# control_flow.parallel [1, 2, 3, 4, 5, 6], async, final
-control_flow.limited [1, 2, 3, 4, 5, 6], async, final
-</code></pre>
-<p>Again thanks to authors of <a href="http://book.mixu.net/ch7.html">http://book.mixu.net/ch7.html</a> page for such great info. Also notice that at moment there is many ready to use libraries that allow do all this.</p>
-<h2 id="es6-promise-serial">ES6 Promise Serial</h2>
-<pre><code class="language-js">var series = (items, async) =&gt;
-  new Promise((resolve) =&gt; {
-    let results = []
-
-    const launcher = (item) =&gt; {
-      if (item) {
-        async(item).then((result) =&gt; {
-          results.push(result)
-          return launcher(items.shift())
-        })
-      } else {
-        resolve(results)
-      }
-    }
-
-    launcher(items.shift())
-  })
-
-var urls = [
-  'https://angular-university.io/api/courses/getting-started-with-angular2',
-  'https://angular-university.io/api/courses/angular2-http'
-]
-var async = (url) =&gt; fetch(url).then((r) =&gt; r.json())
-
-series(urls, async).then((i) =&gt; console.log(i))
-</code></pre>
+<p>For unlimited concurrency, <code>Promise.all(items.map(work))</code> starts the jobs together and returns values in input order. That differs from pushing each result when its callback fires.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/coffeescript.min.js" integrity="sha384-WSCnMFB4pJP36Z4X6+v4yxBQBZmulTaHCPnFMCAnv89csu2oia55pCmdEtziYAR5" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

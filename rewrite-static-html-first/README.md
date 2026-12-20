@@ -1,16 +1,8 @@
-# Rewrite for static files first
+# Serve cached HTML before falling back to PHP in nginx, Apache and IIS
 
-Usually we are catching any url though our `index.php`.
+For `/about` look for `cache/about.html`. For `/about/contacts` look for `cache/about/contacts.html`. If the cache misses, serve an existing file or directory before sending the request to `index.php`.
 
-Also, usually, we are trying to cache our pages for faster response.
-
-Also, we know that nginx is very, very fast for static files, so here is idea: why dont we cache our pages to static html files and serve them instead?
-
-So our rewrite rules will try to find our cached html file first and then, if there is no such file, they will rewrite request to our backend.
-
-Lets assume that we have following directory structure:
-
-```
+```text
 public_html/
 ├── cache/
 │   ├── about/
@@ -19,11 +11,11 @@ public_html/
 └── index.php
 ```
 
-If user requests `/about` - we will show him cached `about.html` version, if user will request `/about/contacts` we will also show him cached `contacts.html`, but if user will ask something that still not cached we will ask `index.php` to do the work.
+These 2012 rules assume public, identical content for every reader and a normalized path. They do not distinguish cookies, query parameters or request methods. Restrict the cache to public GET and HEAD requests before using this pattern. Keep authenticated pages and form submissions away from the cache.
 
-**nginx**
+## nginx
 
-```
+```nginx
 server {
     root /var/www;
     index index.php index.html index.htm;
@@ -47,9 +39,9 @@ server {
 }
 ```
 
-**Apache**
+## Apache
 
-```
+```apache
 RewriteEngine On
 
 # Our cache
@@ -62,7 +54,7 @@ RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^(.*)$ /index.php?q=$1 [QSA,L]
 ```
 
-**IIS**
+## IIS
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -91,15 +83,4 @@ RewriteRule ^(.*)$ /index.php?q=$1 [QSA,L]
 </configuration>
 ```
 
-**PHP**
-
-```php
-<?php
-ob_start();
-echo $_GET['q'];
-$html = ob_get_clean();
-file_put_contents('cache/' . $_GET['q'] . '.html', $html);
-echo $html;
-```
-
-Keep in mind that this is just example and never, never do like this!
+The original PHP demo captured output with `ob_start` and wrote it under a path derived directly from the query string. Instead map known pages to cache paths, write complete successful responses atomically and invalidate them when content changes. Test the uncached and cached response for the same URL.

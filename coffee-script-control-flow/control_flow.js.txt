@@ -1,0 +1,61 @@
+// http://caolanmcmahon.com/posts/writing_for_node_and_the_browser/
+;(function (exports) {
+  'use strict'
+
+  exports.series = function (items, async, final) {
+    var results = []
+
+    function launcher(item) {
+      if (item) {
+        async(item, function (result) {
+          results.push(result)
+          return launcher(items.shift())
+        })
+      } else {
+        final(results)
+      }
+    }
+
+    launcher(items.shift())
+  }
+
+  exports.parallel = function (items, async, final) {
+    var results = [],
+      i
+
+    for (i = 0; i < items.length; i = i + 1) {
+      async(items[i], function (result) {
+        results.push(result)
+        if (results.length === items.length) {
+          final(results)
+        }
+      })
+    }
+  }
+
+  exports.limited = function (items, async, final, limit) {
+    var results = [],
+      running = 0
+
+    function launcher() {
+      while (running < limit && items.length > 0) {
+        var item = items.shift()
+
+        async(item, function (result) {
+          results.push(result)
+          running = running - 1
+
+          if (items.length > 0) {
+            launcher()
+          } else if (running === 0) {
+            final(results)
+          }
+        })
+
+        running = running + 1
+      }
+    }
+
+    launcher()
+  }
+})(typeof exports === 'undefined' ? (this.control_flow = {}) : exports)

@@ -3,49 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Windows sync folder over ftp · Notes</title>
+  <title>Choose the synchronization direction in a WinSCP script · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/windows-sync-folder-over-ftp/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="windows-sync-folder-over-ftp">Windows sync folder over ftp</h1>
-<p>On linux we have <code>rsync</code> wich can do everything. On windows there is not bad <code>robocopy</code> but it can not copy files over ftp.</p>
-<p>Windows shares are closed for public networks and only possible way is to use VPN to connect to local network and only then you can use <code>robocopy</code> to sync files between machines.</p>
-<p>But if, for some reasons, you can not use VPN there is another way to synchronize folder between computers via FTP.</p>
-<p>Just install build in IIS FTP server or any other FTP server and configure it.</p>
-<p>Download and install <a href="http://winscp.net/eng/download.php">WinSCP</a>. I used protable version wich contains only two executable files.</p>
-<p><strong>pull.txt</strong></p>
-<pre><code class="language-bash">option batch abort
-option confirm off
-open ftp://username:password@example.com
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="choose-the-synchronization-direction-in-a-winscp-script">Choose the synchronization direction in a WinSCP script</h1>
+<p>I needed to copy a music folder between Windows machines without an SMB share. Robocopy couldn’t use the FTP endpoint. The important WinSCP argument is the destination. The path order stays the same in both directions.</p>
+<p>My old server used IIS FTP. Plain FTP exposes credentials and data. This example assumes an existing WinSCP session named <code>MusicServer</code> configured with SFTP or explicit FTPS and a verified server identity.</p>
+<h2 id="pull.txt">pull.txt</h2>
+<pre><code class="language-text">open MusicServer
 synchronize local &quot;%USERPROFILE%\Music&quot; &quot;/Music&quot;
-close
 exit
 </code></pre>
-<p><strong>pull.cmd</strong></p>
-<pre><code class="language-bash">WinSCP.com /script=pull.txt
-PAUSE
+<p>For <code>push.txt</code> change only the synchronization line.</p>
+<pre><code class="language-text">synchronize remote &quot;%USERPROFILE%\Music&quot; &quot;/Music&quot;
 </code></pre>
-<p><strong>push.txt</strong></p>
-<pre><code class="language-bash">option batch abort
-option confirm off
-open ftp://username:password@example.com
-synchronize remote &quot;%USERPROFILE%\Music&quot; &quot;/Music&quot;
-close
-exit
+<p>Run one script with the console client.</p>
+<pre><code class="language-bat">WinSCP.com /script=pull.txt
 </code></pre>
-<p><strong>push.cmd</strong></p>
-<pre><code class="language-bash">WinSCP.com /script=push.txt
-PAUSE
-</code></pre>
-<p>Both scripts will not delete any files - only synchronize new one. But if you want to delete files use <code>-delete</code> switch like this:</p>
-<pre><code class="language-bash">synchronize local -delete &quot;%USERPROFILE%\Music&quot; &quot;/Music&quot;
-</code></pre>
-<p>For more info about <code>synchronize</code> command go to: <a href="http://winscp.net/eng/docs/scriptcommand_synchronize">http://winscp.net/eng/docs/scriptcommand_synchronize</a></p>
-<p>Notice here that i'm using <code>WinSCP.com</code> wich is command line client for <code>WinSCP.exe</code>.</p>
-<p>Also notice how <code>local</code> and <code>remote</code> used to determine direction of synchronization.</p>
+<p>Use <code>-preview</code> first to see proposed changes. Omitting <code>-delete</code> preserves destination-only files. Matching files can still be updated. See <a href="https://winscp.net/eng/docs/scriptcommand_synchronize">WinSCP synchronize</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

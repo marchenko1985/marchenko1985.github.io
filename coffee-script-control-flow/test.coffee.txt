@@ -1,0 +1,18 @@
+control_flow = require './control_flow'
+
+async = (arg, callback) ->
+    console.log "[>] #{arg}"
+    random_timeout = 1000 * Math.floor(Math.random() * 3) + 1
+    setTimeout ( ->
+        console.log "[<] #{arg}"
+        result = arg * 2
+        callback(result)
+    ), random_timeout
+
+final = (results) ->
+    console.log "[+] DONE"
+    console.log results
+
+# control_flow.series [1, 2, 3, 4, 5, 6], async, final
+# control_flow.parallel [1, 2, 3, 4, 5, 6], async, final
+control_flow.limited [1, 2, 3, 4, 5, 6], async, final

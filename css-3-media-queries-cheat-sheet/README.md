@@ -1,4 +1,6 @@
-# CSS 3, Media Queries Cheat Sheet
+# Compare overlapping CSS breakpoints with width ranges
+
+At 980 CSS pixels all three `min-width` rules match. With equal specificity the later declaration wins for properties it sets. Use a base style for widths below 320 px. Orientation describes the viewport, so resizing a window can change the match.
 
 **Desktop - Tablet - Phone**
 
@@ -117,9 +119,11 @@
 </html>
 ```
 
-Tested on iPad2, iPhone3(4), HTC Evo 4g, Nokia C6
+My 2012 test devices were an iPad 2, iPhone 3/4, HTC Evo 4G and Nokia C6.
 
-Another way, founded at: http://www.studionashvegas.com/design/responsive-design-media-queries/
+The [alternative range example](http://www.studionashvegas.com/design/responsive-design-media-queries/) uses upper bounds too. Fractional widths can fall between 767 and 768 px.
+
+
 
 ```html
 <!DOCTYPE html>

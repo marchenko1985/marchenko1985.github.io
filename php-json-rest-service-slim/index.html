@@ -3,26 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Php rest json service via slim · Notes</title>
+  <title>Route CRUD requests through one Slim endpoint · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/php-json-rest-service-slim/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="php-rest-json-service-via-slim">Php rest json service via slim</h1>
-<p><img src="slim_list.png" alt="Slim list response" /></p>
-<p><img src="slim_auth.png" alt="Slim authentication" /></p>
-<p>Main idea of project is to create reusable peaces of restfull json(p) service.</p>
-<p>Slim framework is used as base and have ability to process requests with any method and optional arguments, so our code will catch all calls like this one: <code>/api/(:entity)(/:id)</code>, where <code>entity</code> - is handler class name wich must implement our specific interface, and <code>id</code> is optional argument for update and delete.</p>
-<p>Here is how it will be looks like:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="route-crud-requests-through-one-slim-endpoint">Route CRUD requests through one Slim endpoint</h1>
+<p>I wanted a common jQuery client for several resources. The Slim route captures an entity name and an optional numeric ID. For example, GET on <code>/api/users</code> lists records and GET on <code>/api/users/7</code> addresses one user.</p>
+<p><img src="slim_list.png" alt="Slim service response, step 1" /></p>
+<p><img src="slim_auth.png" alt="Slim service response, step 2" /></p>
 <pre><code class="language-php">$app = new Slim();
 $app-&gt;map('/api/:entity(/:id)', function($entity, $id = null){
     //TODO: process request
 })-&gt;via('GET', 'POST', 'PUT', 'DELETE')-&gt;conditions(array('id' =&gt; '\d+'));
 $app-&gt;run();
 </code></pre>
-<p>So now all is left is to check that <code>entity</code> is declared class that implements our interface and call appropriate method from it, by the way here is interface:</p>
+<p>The route is a skeleton. Map public entity names to allowed handlers, check authorization and validate both the method and the presence of an ID before dispatching. The shared contract here is an abstract class.</p>
 <pre><code class="language-php">abstract class RestApiInterface extends Singleton {
     protected $db;
     protected $app;
@@ -37,8 +35,7 @@ $app-&gt;run();
     abstract public function del($id);
 }
 </code></pre>
-<p>So each <code>entity</code> must provide basic CRUD operations plus one for validation.</p>
-<p>All this is back end, for front end we will create simple javascript helper:</p>
+<h2 id="client">Client</h2>
 <pre><code class="language-js">/**
  * Usage examples:
  * var users = $.restInterfaceTo('/slim/api/users');
@@ -109,8 +106,7 @@ $app-&gt;run();
   });
 })(window, document, jQuery);
 </code></pre>
-<p>Source codes:</p>
-<p><a href="https://github.com/mac2000/slim-json-rest-service-example">https://github.com/mac2000/slim-json-rest-service-example</a></p>
+<p><a href="https://github.com/mac2000/slim-json-rest-service-example">Original service project</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
