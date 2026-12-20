@@ -3,34 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WP custom taxonomies for post · Notes</title>
+  <title>Display two custom WordPress taxonomies on a post · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/wp-custom-taxonomies-for-post/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="wp-custom-taxonomies-for-post">WP custom taxonomies for post</h1>
-<p><img src="19.png" alt="screenshot" /></p>
-<p>in functions.php:</p>
-<pre><code class="language-php">function register_custom_taxonomies(){
-    register_taxonomy( 'notetype', 'post', array('label' =&gt; 'Тип заметки', 'hierarchical' =&gt; true));
-    register_taxonomy( 'customer', 'post', array('label' =&gt; 'Заказчик', 'hierarchical' =&gt; true));
-}
-add_action( 'init', 'register_custom_taxonomies', 0 );
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="display-two-custom-wordpress-taxonomies-on-a-post">Display two custom WordPress taxonomies on a post</h1>
+<p>I used <code>notetype</code> and <code>customer</code> so a post could be classified by both its subject and the client. Each taxonomy was hierarchical, which gave me separate category-style controls.</p>
+<p><img src="19.png" alt="Note type and customer controls in the WordPress editor" /></p>
+<p>Register both in <code>functions.php</code>.</p>
+<pre><code class="language-php">add_action('init', function () {
+    register_taxonomy('notetype', 'post', ['label' =&gt; 'Note type', 'hierarchical' =&gt; true]);
+    register_taxonomy('customer', 'post', ['label' =&gt; 'Customer', 'hierarchical' =&gt; true]);
+});
 </code></pre>
-<p>in single.php:</p>
-<pre><code class="language-php">&lt;ul&gt;
-    &lt;?php $categories = wp_get_post_terms(get_the_ID(), 'notetype');foreach($categories as $c) {?&gt;
-        &lt;li&gt;&lt;a href=&quot;&lt;?php echo get_term_link($c, $c-&gt;taxonomy)?&gt;&quot;&gt;&lt;?php echo $c-&gt;name?&gt; (&lt;?php echo $c-&gt;count?&gt;)&lt;/a&gt;&lt;/li&gt;
-    &lt;?php } ?&gt;
-&lt;/ul&gt;
-
-&lt;ul&gt;
-    &lt;?php $categories = wp_get_post_terms(get_the_ID(), 'customer');foreach($categories as $c) {?&gt;
-        &lt;li&gt;&lt;a href=&quot;&lt;?php echo get_term_link($c, $c-&gt;taxonomy)?&gt;&quot;&gt;&lt;?php echo $c-&gt;name?&gt; (&lt;?php echo $c-&gt;count?&gt;)&lt;/a&gt;&lt;/li&gt;
-    &lt;?php } ?&gt;
-&lt;/ul&gt;
+<p>In the <code>single.php</code> loop, use the taxonomy of the returned term when building its link. The count belongs to the term across posts.</p>
+<pre><code class="language-php">foreach (['notetype', 'customer'] as $taxonomy) {
+    $terms = wp_get_post_terms(get_the_ID(), $taxonomy);
+    if (is_wp_error($terms) || !$terms) continue;
+    echo '&lt;ul&gt;';
+    foreach ($terms as $term) {
+        $url = get_term_link($term);
+        if (is_wp_error($url)) continue;
+        printf('&lt;li&gt;&lt;a href=&quot;%s&quot;&gt;%s (%d)&lt;/a&gt;&lt;/li&gt;',
+            esc_url($url), esc_html($term-&gt;name), $term-&gt;count);
+    }
+    echo '&lt;/ul&gt;';
+}
 </code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

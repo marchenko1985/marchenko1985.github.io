@@ -1,100 +1,39 @@
-# Zend gData retrive picasa albums and their photos
+# Read Picasa albums and photos with Zend GData
 
-![screenshot](zend_gdata_picasa.png)
+The 2011 example used Zend GData 1.11.7. The key detail was which ID to carry from the user feed into the album query. I used `gphotoId->text`. The Atom entry ID was a different value.
 
-Here is sample code:
+![Album listing and photo thumbnails from the original Picasa client](zend_gdata_picasa.png)
+
+Picasa Web Albums and the ClientLogin flow have retired. The excerpts assume the old `Zend_Gdata_Photos` service is already available.
 
 ```php
-<?php
-$email = "LOGIN@gmail.com";
-$pass = "PASSWORD";
-
-set_include_path(implode(PATH_SEPARATOR, array(
-    realpath('ZendGdata-1.11.7/library'),
-    get_include_path(),
-)));
-
-require_once 'ZendGdata-1.11.7/library/Zend/Loader.php';
-
-Zend_Loader::loadClass('Zend_Gdata');
-Zend_Loader::loadClass('Zend_Gdata_Query');
-Zend_Loader::loadClass('Zend_Gdata_ClientLogin');
-Zend_Loader::loadClass('Zend_Gdata_Photos');
-Zend_Loader::loadClass('Zend_Gdata_Photos_UserQuery');
-Zend_Loader::loadClass('Zend_Gdata_Photos_AlbumQuery');
-Zend_Loader::loadClass('Zend_Gdata_Photos_PhotoQuery');
-
-$client = Zend_Gdata_ClientLogin::getHttpClient($email, $pass, Zend_Gdata_Photos::AUTH_SERVICE_NAME);
-$service = new Zend_Gdata_Photos($client);
-
-$albums = retrive_albums($service);
-
-echo '<h3>ALBUMS LIST</h3><table border="1"><tr><th>id</th><th>name</th></tr>';
-foreach($albums as $album) {
-    echo '<tr><td>' . $album['id'] . '</td><td>' . $album['name'] . '</td></tr>';
-}
-echo '</table>';
-
-$album_index = 5;
-echo '<h3>PHOTOS IN : ' . $albums[$album_index]['name'] . '</h3><table border="1"><tr><th>thumb</th><th>full</th></tr>';
-$photos = retrive_photos($service, $albums[$album_index]['id']);
-foreach($photos as $photo) {
-    echo '<tr><td><img src="' . $photo['thumbnail'] . '" /></td><td><img src="' . $photo['fullsize'] . '" /></td></tr>';
-}
-
-/////////////////////////////////////////////
-
-function retrive_albums($service) {
-    $albums = array();
-
-    $results = $service->getUserFeed();
-    while($results != null) {
-        foreach($results as $entry) {
-            $album_id = $entry->gphotoId->text;//$entry->getId();//$entry->getGphotoId()->getText();
-            $album_name = $entry->title->text;
-
-            $albums[] = array(
-                'id' => $album_id,
-                'name' => $album_name
-            );
-        }
-
-        try {
-            $results = $results->getNextFeed();
-        }
-        catch(Exception $e) {$results = null;}
+$albums = [];
+for ($page = $service->getUserFeed(); $page; $page = $page->getNextFeed()) {
+    foreach ($page as $entry) {
+        $albums[] = ['id' => $entry->gphotoId->text, 'name' => $entry->title->text];
     }
-
-    return $albums;
 }
+```
 
-function retrive_photos($service, $album_id) {
-    $photos = array();
+The original picked `$albums[5]`, which required at least six albums. Pass the ID of the selected album instead. Request a 144-pixel thumbnail and an image limited to 800 pixels. The larger URL therefore needn’t be the original file.
+
+```php
+function albumPhotos($service, $albumId) {
     $query = new Zend_Gdata_Photos_AlbumQuery();
-    $query->setAlbumId($album_id);
-    // http://code.google.com/intl/ru/apis/picasaweb/docs/2.0/reference.html
+    $query->setAlbumId($albumId);
     $query->setThumbsize(144);
     $query->setImgMax(800);
-    $results = $service->getAlbumFeed($query);
-    while($results != null) {
-        foreach($results as $entry) {
-            foreach($results as $photo) {
-                //thumbnail(s): $photo->mediaGroup->thumbnail[0]->url
-                //fullsize: $photo->mediaGroup->content[0]->url
-                $photos[] = array(
-                    'thumbnail' => $photo->mediaGroup->thumbnail[0]->url,
-                    'fullsize' => $photo->mediaGroup->content[0]->url
-                );
-            }
+    $photos = [];
+    for ($page = $service->getAlbumFeed($query); $page; $page = $page->getNextFeed()) {
+        foreach ($page as $photo) {
+            $photos[] = [
+                'thumbnail' => $photo->mediaGroup->thumbnail[0]->url,
+                'fullsize' => $photo->mediaGroup->content[0]->url
+            ];
         }
-        try {
-            $results = $results->getNextFeed();
-        }
-        catch(Exception $e) {$results = null;}
     }
-
     return $photos;
 }
 ```
 
-For this example work u need download zend gdata library.
+I originally nested two loops over the same page. With three photos, that would append nine entries. The corrected code iterates once per page. It also lets a failed request surface instead of silently treating every exception as the end of the feed.

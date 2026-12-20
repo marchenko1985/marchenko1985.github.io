@@ -1,54 +1,16 @@
-# Linux iptables sample for lamp
+# Review an IPv4 iptables policy for a LAMP server
+
+The surprising part of my old firewall script was a rule accepting new TCP connections to ports 1024–65535. It exposed every listening service in that range, including MySQL on 3306. Replies to outbound connections were already covered by `ESTABLISHED,RELATED`.
+
+The original host also allowed FTP, SSH, HTTP, ICMP and loopback traffic. Before reusing any of that setup, compare the listeners with the rules in their actual order.
 
 ```bash
-#!/bin/sh
-
-#save this to firewall.sh, and make chmod +x firewall.sh
-#available ports: icmp, tcp, udp
-#to see what is running on what port: netstat -tulpn
-
-#flush all rules
-/sbin/iptables -F
-
-#allow all trafic on localhost interface
-/sbin/iptables -A INPUT -i lo -j ACCEPT
-
-#allow icmp (ping) packets
-/sbin/iptables -A INPUT -p icmp -j ACCEPT
-
-#allow input trafic that was initiated from us
-/sbin/iptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT
-
-#allow input trafic for specific portsz
-/sbin/iptables -A INPUT -p tcp --dport 20 -j ACCEPT
-/sbin/iptables -A INPUT -p tcp --dport 21 -j ACCEPT
-/sbin/iptables -A INPUT -p tcp --dport 22 -j ACCEPT
-/sbin/iptables -A INPUT -p tcp --dport 80 -j ACCEPT
-/sbin/iptables -A INPUT -p tcp --dport 3306 -j ACCEPT
-/sbin/iptables -A INPUT -p tcp --dport 1024:65535 -j ACCEPT
-
-#default action for other packets
-/sbin/iptables -P INPUT DROP
-/sbin/iptables -P FORWARD DROP
-/sbin/iptables -P OUTPUT ACCEPT
-
-#save rules
-/sbin/service iptables save
-
-#list rules
-/sbin/iptables -L -v
+sudo ss -lntup
+sudo iptables -S
+sudo iptables -L INPUT -n -v --line-numbers
+sudo ip6tables -S
 ```
 
-Another variant is to:
+For a web host with a local database, I’d keep MySQL on a local socket or loopback, allow HTTP and HTTPS as required, and limit SSH to the management network. FTP needs separate consideration for data connections. Opening every high port isn’t necessary for ordinary outbound web requests.
 
-```bash
-apt-get install iptables-persistent
-```
-
-Now run all commands above to add firewall rules, and run:
-
-```bash
-iptables-save > /etc/iptables/rules
-```
-
-If you will add new rule laterm do not forget to add them using command above
+My 2011 script flushed the current rules and set INPUT and FORWARD to DROP. That can disconnect a remote session or break routing. Keep console access and a rollback path when changing a policy. Ubuntu’s `iptables-persistent` was one way to retain the rules. Check whether the machine now uses nftables or another firewall manager before persisting anything.

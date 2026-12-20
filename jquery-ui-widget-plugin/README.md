@@ -1,6 +1,8 @@
-# jQuery UI widget plugin
+# Redraw a jQuery UI widget when a message option changes
 
-Sample template for jQuery UI plugins
+My jQuery UI 1.8.13 widget writes a message into `#tmp`, fires `onAfterRender` and exposes a public `sayHello` method. The old version replaced the whole `option` method. This revision overrides `_setOption` so the widget factory still handles getters and multi-option updates.
+
+The page expects the local jQuery 1.5.1 and UI files shown below. Watch the console while changing `msg`. The last change runs the replacement callback.
 
 ```html
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
@@ -27,19 +29,14 @@ Sample template for jQuery UI plugins
           },
 
           _render: function () {
-            this.element.html(this.options.msg)
+            this.element.text(this.options.msg)
             this._trigger('onAfterRender', null, { theAnswer: 42 })
           },
 
-          option: function (key, value) {
-            //override 'option' public method to call _render after it
-            if (value != undefined) {
-              this.options[key] = value
-              this._render()
-              return this
-            } else {
-              return this.options[key]
-            }
+          _setOption: function (key, value) {
+            $.Widget.prototype._setOption.call(this, key, value)
+            if (key === 'msg') this._render()
+            return this
           },
 
           sayHello: function (saying) {
@@ -63,6 +60,7 @@ Sample template for jQuery UI plugins
         $('#tmp').Example('option', 'onAfterRender', function (evt, data) {
           console.log('NEW onAfterRender triggered : ' + data.theAnswer)
         })
+        $('#tmp').Example('option', 'msg', 'updated')
       })
     </script>
   </head>
@@ -76,4 +74,4 @@ Sample template for jQuery UI plugins
 </html>
 ```
 
-Found at http://habrahabr.ru/blogs/javascript/120074/
+[Original widget example (Russian)](https://habr.com/ru/articles/120074/)

@@ -3,15 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MySQL drop all tables in database · Notes</title>
+  <title>Preview MySQL DROP TABLE statements from a schema dump · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mysql-drop-all-tables-in-database/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mysql-drop-all-tables-in-database">MySQL drop all tables in database</h1>
-<pre><code class="language-bash">mysqldump -u[USERNAME] -p[PASSWORD] --add-drop-table --no-data [DATABASE] | grep ^DROP | mysql -u[USERNAME] -p[PASSWORD] [DATABASE]
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="preview-mysql-drop-table-statements-from-a-schema-dump">Preview MySQL DROP TABLE statements from a schema dump</h1>
+<p>I wanted to empty a disposable database while keeping the database itself. <code>mysqldump --no-data --add-drop-table</code> emits a drop statement before each table definition. The original one-liner piped every line starting with <code>DROP</code> straight into MySQL. That was broader than intended and left no chance to check the target.</p>
+<p>Make a separate backup with data first. This preview writes only table drops to a file for review. A schema-only dump won’t recover any rows.</p>
+<pre><code class="language-bash">mysqldump -u dev -p --no-data --add-drop-table notes_dev &gt; schema.sql &amp;&amp;
+  grep '^DROP TABLE ' schema.sql &gt; drop-tables.sql
+cat drop-tables.sql
+</code></pre>
+<p>Check the server and database, table names, views and foreign-key dependencies before executing a reviewed file. The extracted lines lose the dump’s session settings, so dependency order can matter. MySQL DDL generally commits implicitly.</p>
+<pre><code class="language-bash">mysql -u dev -p notes_dev &lt; drop-tables.sql
 </code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

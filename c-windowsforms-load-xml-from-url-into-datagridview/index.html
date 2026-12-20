@@ -3,247 +3,53 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>C# WindowsForms load XML from URL into DataGridView · Notes</title>
+  <title>Load XML into a WinForms DataGridView and filter it locally · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/c-windowsforms-load-xml-from-url-into-datagridview/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="c-windowsforms-load-xml-from-url-into-datagridview">C# WindowsForms load XML from URL into DataGridView</h1>
-<p>I have handler that produces some XML data, that must be loaded into client aplication datagridview to be filtered.</p>
-<p><img src="dfp_filter.png" alt="screenshot" /></p>
-<p>Here is handler:</p>
-<pre><code class="language-csharp">&lt;%@ WebHandler Language=&quot;C#&quot; Class=&quot;dfp&quot; %&gt;
-
-using System;
-using System.Web;
-using System.Collections.Generic;
-using RabotaUA.Model;
-using Rabota2.DAC;
-using System.Xml.Serialization;
-using System.Text;
-using System.IO;
-
-public class dfp : IHttpHandler {
-
-    public void ProcessRequest (HttpContext context) {
-        context.Response.ContentType = &quot;text/xml&quot;;
-
-        StringBuilder sb = new StringBuilder();
-        StringWriter sw = new StringWriter(sb);
-        XmlSerializer serializer = new XmlSerializer(typeof(List&lt;dfp_list_item&gt;));
-
-        serializer.Serialize(sw, get_items());
-
-        context.Response.Write(sb.ToString().Replace(&quot;utf-16&quot;, &quot;utf-8&quot;));
-    }
-
-    public List&lt;dfp_list_item&gt; get_items()
-    {
-        List&lt;dfp_list_item&gt; items = new List&lt;dfp_list_item&gt;();
-
-        try
-        {
-
-            foreach (CityInfo item in CacheHelper.CityList(false))
-            {
-                items.Add(new dfp_list_item(item.Id, item.Name, &quot;Регион&quot;));
-            }
-
-            foreach (RubricInfo item in RubricDAC.GetParentRubricFullList())
-            {
-                items.Add(new dfp_list_item(item.RubricId, item.RubricName, &quot;Главная рубрика&quot;));
-            }
-
-            foreach (RubricInfo item in RubricDAC.GetChildRubricFullList())
-            {
-                items.Add(new dfp_list_item(item.RubricId, item.RubricName, &quot;Подрубрика&quot;));
-            }
-
-            foreach (RabotaUA.Model.SynonymousInfo item in Rabota2.DAC.SynonymousDAC.SearchForAdmin(&quot;&quot;, 0, 0, 0, int.MaxValue, 0, &quot;&quot;, &quot;&quot;, &quot;&quot;))
-            {
-                items.Add(new dfp_list_item(item.Id, item.Name, &quot;PZ&quot;));
-            }
-        }
-        catch (Exception)
-        {
-        }
-
-        return items;
-    }
-
-    public bool IsReusable {
-        get {
-            return false;
-        }
-    }
-
-}
-
-public class dfp_list_item
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="load-xml-into-a-winforms-datagridview-and-filter-it-locally">Load XML into a WinForms DataGridView and filter it locally</h1>
+<p>I combined four lookup lists from an ASP.NET handler so I could search by ID or name and toggle categories without another request. Each row had <code>id</code>, <code>name</code> and <code>type</code>. The types represented regions, parent categories, subcategories and a synonym list called <code>PZ</code>.</p>
+<p><img src="dfp_filter.png" alt="WinForms lookup grid with text and category filters" /></p>
+<h2 id="serialize-the-rows">Serialize the rows</h2>
+<p>The original <code>get_items()</code> depended on application-specific caches and data access classes. It returned a list of <code>dfp_list_item</code> objects with three public properties and a parameterless constructor. Writing directly to the response stream avoids replacing <code>utf-16</code> in a <code>StringWriter</code> result by hand.</p>
+<pre><code class="language-csharp">context.Response.ContentType = &quot;application/xml&quot;;
+var serializer = new XmlSerializer(typeof(List&lt;dfp_list_item&gt;));
+serializer.Serialize(context.Response.OutputStream, get_items());
+</code></pre>
+<h2 id="bind-the-table">Bind the table</h2>
+<p>On the client I used <code>DataSet.ReadXml</code> because <code>BindingSource.Filter</code> needs an underlying source that supports filtering. This shorter version takes a stream already downloaded from the trusted handler. It assumes a single flat list.</p>
+<pre><code class="language-csharp">void BindItems(Stream input)
 {
-    private int _id;
+    var ds = new DataSet();
+    var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+    using (var reader = XmlReader.Create(input, settings))
+        ds.ReadXml(reader, XmlReadMode.InferSchema);
 
-    public int id
-    {
-        get { return _id; }
-        set { _id = value; }
-    }
-    private string _name;
-
-    public string name
-    {
-        get { return _name; }
-        set { _name = value; }
-    }
-    private string _type;
-
-    public string type
-    {
-        get { return _type; }
-        set { _type = value; }
-    }
-
-    public dfp_list_item() { }
-    public dfp_list_item(int id, string name, string type)
-    {
-        this.id = id;
-        this.name = name;
-        this.type = type;
-    }
+    bs.DataSource = ds.Tables.Count == 0 ? null : ds.Tables[0];
+    dataGridView2.DataSource = bs;
 }
 </code></pre>
-<p>And here is app code to load xml from url into datagridview:</p>
-<pre><code class="language-csharp">using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
-using System.Drawing;
-using System.Text;
-using System.Windows.Forms;
-using System.Net;
-using System.Xml.Serialization;
-using System.Xml;
-using System.IO;
-
-namespace dfp
+<h2 id="rebuild-the-filter-on-each-change">Rebuild the filter on each change</h2>
+<p><code>bs</code> is the form’s <code>BindingSource</code>. The original handler emitted Russian labels. Keep the filter literals identical to those wire values. The search string needs escaping for the DataColumn expression language, including the wildcards <code>%</code> and <code>*</code>.</p>
+<pre><code class="language-csharp">void ApplyFilter()
 {
-    public partial class Form1 : Form
-    {
-        BindingSource bs = new BindingSource();
+    var clauses = new List&lt;string&gt;();
+    if (!checkBox1.Checked) clauses.Add(&quot;type &lt;&gt; 'Регион'&quot;);
+    if (!checkBox2.Checked) clauses.Add(&quot;type &lt;&gt; 'Главная рубрика'&quot;);
+    if (!checkBox3.Checked) clauses.Add(&quot;type &lt;&gt; 'Подрубрика'&quot;);
+    if (!checkBox4.Checked) clauses.Add(&quot;type &lt;&gt; 'PZ'&quot;);
 
-        public Form1()
-        {
-            InitializeComponent();
-        }
-
-        private void Form1_Load(object sender, EventArgs e)
-        {
-            try
-            {
-                WebClient wc = new WebClient();
-                wc.Encoding = Encoding.UTF8;
-                string xml = wc.DownloadString(&quot;http://rabota.ua/Export/dfp.ashx&quot;);
-
-                XmlSerializer xs = new XmlSerializer(typeof(List&lt;dfp_list_item&gt;));
-
-                StringReader sr = new StringReader(xml);
-
-                XmlTextReader xtr = new XmlTextReader(sr);
-
-                DataSet ds = new DataSet();
-                ds.ReadXml(xtr);
-
-                bs.DataSource = ds;
-                bs.DataMember = ds.Tables[0].TableName;
-                dataGridView2.DataSource = bs;
-
-                dataGridView2.Columns[0].HeaderText = &quot;ID&quot;;
-                dataGridView2.Columns[1].HeaderText = &quot;Название&quot;;
-                dataGridView2.Columns[2].HeaderText = &quot;Тип&quot;;
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.Message);
-            }
-        }
-
-        public string build_query()
-        {
-            List&lt;string&gt; p = new List&lt;string&gt;();
-
-            if (!checkBox1.Checked) p.Add(&quot;type &lt;&gt; 'Регион'&quot;);
-            if (!checkBox2.Checked) p.Add(&quot;type &lt;&gt; 'Главная рубрика'&quot;);
-            if (!checkBox3.Checked) p.Add(&quot;type &lt;&gt; 'Подрубрика'&quot;);
-            if (!checkBox4.Checked) p.Add(&quot;type &lt;&gt; 'PZ'&quot;);
-
-            if (!string.IsNullOrEmpty(textBox1.Text.Trim())) p.Add(&quot;(name LIKE '%&quot; + textBox1.Text.Trim() + &quot;%' OR id LIKE '%&quot; + textBox1.Text.Trim() + &quot;%')&quot;);
-
-            return string.Join(&quot; AND &quot;, p.ToArray());
-        }
-
-        private void checkBox1_CheckedChanged(object sender, EventArgs e)
-        {
-            bs.Filter = build_query();
-
-        }
-
-        private void checkBox2_CheckedChanged(object sender, EventArgs e)
-        {
-            bs.Filter = build_query();
-        }
-
-        private void checkBox3_CheckedChanged(object sender, EventArgs e)
-        {
-            bs.Filter = build_query();
-        }
-
-        private void checkBox4_CheckedChanged(object sender, EventArgs e)
-        {
-            bs.Filter = build_query();
-        }
-
-        private void textBox1_TextChanged(object sender, EventArgs e)
-        {
-            bs.Filter = build_query();
-        }
-    }
-
-    public class dfp_list_item
-    {
-        private int _id;
-
-        public int id
-        {
-            get { return _id; }
-            set { _id = value; }
-        }
-        private string _name;
-
-        public string name
-        {
-            get { return _name; }
-            set { _name = value; }
-        }
-        private string _type;
-
-        public string type
-        {
-            get { return _type; }
-            set { _type = value; }
-        }
-
-        public dfp_list_item() { }
-        public dfp_list_item(int id, string name, string type)
-        {
-            this.id = id;
-            this.name = name;
-            this.type = type;
-        }
-    }
+    var text = textBox1.Text.Trim().Replace(&quot;'&quot;, &quot;''&quot;);
+    text = Regex.Replace(text, @&quot;[\[\]*%]&quot;, m =&gt; &quot;[&quot; + m.Value + &quot;]&quot;);
+    if (text.Length &gt; 0)
+        clauses.Add(&quot;(name LIKE '%&quot; + text + &quot;%' OR Convert(id, 'System.String') LIKE '%&quot; + text + &quot;%')&quot;);
+    bs.Filter = string.Join(&quot; AND &quot;, clauses.ToArray());
 }
 </code></pre>
+<p>Use <code>System.Text.RegularExpressions</code> for <code>Regex</code>. The parentheses keep the ID match subject to the same type exclusions as the name match.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

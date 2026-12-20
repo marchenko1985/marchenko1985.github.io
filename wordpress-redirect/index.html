@@ -3,43 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WordPress redirect · Notes</title>
+  <title>Redirect visitors who aren’t assigned to a WordPress task · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/wordpress-redirect/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="wordpress-redirect">WordPress redirect</h1>
-<p>In sample code, we have posts of category &quot;task&quot;, that have &quot;author&quot; custom field, and redirect not logged users or users that not assigned to this task.</p>
-<pre><code class="language-php">function test_redirect(){
-    if(is_single()){
-        global $post;
-        global $current_user;
-        $current_post_categories = wp_get_post_categories($post-&gt;ID);
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="redirect-visitors-who-arent-assigned-to-a-wordpress-task">Redirect visitors who aren’t assigned to a WordPress task</h1>
+<p>My task posts were in the <code>task</code> category. A custom field named <code>Author</code> held the assigned user’s login, separate from the WordPress post author. In the original rule an empty assignment meant anyone could view the task.</p>
+<pre><code class="language-php">add_action('template_redirect', function () {
+    if (!is_single() || !in_category('task')) return;
+    $assigned = get_post_meta(get_queried_object_id(), 'Author', true);
+    if ($assigned === '' || current_user_can('manage_options')) return;
 
-        $is_task = false; // &lt;--
+    $user = wp_get_current_user();
+    if ($user-&gt;exists() &amp;&amp; $user-&gt;user_login === $assigned) return;
 
-        if (in_array(get_cat_id('task'), $current_post_categories)) {
-            $is_task = true;
-        }
-
-        $author = get_post_meta($post-&gt;ID, 'Author', true); // &lt;--
-        $current_user_login = &quot;&quot;; // &lt;--
-
-        if($current_user-&gt;data != NULL) {
-            $current_user_login = $current_user-&gt;data-&gt;user_login;
-        }
-
-        if($is_task == true &amp;&amp; $author != &quot;&quot; &amp;&amp; $current_user_login != $author &amp;&amp; $current_user_login != &quot;admin&quot;) {
-            wp_redirect( get_bloginfo('siteurl') . '/notallowed/' );
-            exit;
-        }
-    }
-}
-add_action('template_redirect', 'test_redirect');
+    wp_safe_redirect(home_url('/notallowed/'));
+    exit;
+});
 </code></pre>
-<p>Also <code>template_redirect</code> can be used to assign custom template files. See: <a href="http://www.mihaivalentin.com/wordpress-tutorial-load-the-template-you-want-with-template_redirect/">http://www.mihaivalentin.com/wordpress-tutorial-load-the-template-you-want-with-template_redirect/</a></p>
+<p>The first version exempted a login named <code>admin</code>. The revision uses a capability and assumes <code>/notallowed/</code> is a separate page. This changes single-post navigation only. It doesn’t secure the task in feeds, archives, REST responses or caches.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

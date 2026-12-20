@@ -1,20 +1,12 @@
-# Drupal programmaticaly sync CCK fileds between nodes
+# Recalculate a seller’s company prices from Drupal 6 product nodes
 
-My case.
+Registration through the seller path assigned a role with Auto Assign Role. Rules created one company profile per seller. Sellers could edit that node but couldn’t create or delete it. Different roles needed different profiles, so I didn’t use Content Profile for this site.
 
-When user registers via specific path - he gets seller role (auto assign role module), `about_company` node creates (rules module).
-
-Seller can edit own `about_company` node, but not create or delete.
-
-It works like content profile module, but i do not use him - because i have many other roles, that have other profiles.
-
-About company node has price min, avg, max fields that must be updated when user create, update or delete product nodes that have price field.
-
-**sync_company_prices.info**
+The company’s minimum, average and maximum prices came from its author’s published products. I called the profile “about company” in my notes. Its machine name in the code was `company`. Joining on both `nid` and `vid` prevents older revisions from contributing to the calculation.
 
 ```ini
 name = Sync company prices
-description = Sync company prices, when author make something with products
+description = Recalculate company prices after a product changes
 package = Custom
 core = 6.x
 ```
@@ -28,7 +20,7 @@ function sync_company_prices_rules_action_info() {
     return array(
     'sync_company_prices_action' => array(
         'label' => t('Sync company prices'),
-        'arguments' => array( // action will recieve product node and its author
+        'arguments' => array( // action will receive product node and its author
         'node' => array('type' => 'node', 'label' => t('Content')),
         'author' => array('type' => 'user', 'label' => t('User, which is set as author')),
         ),
@@ -84,8 +76,10 @@ function sync_company_prices_form_alter(&$form, $form_state, $form_id) {
 ?>
 ```
 
-Now u can create rules, like: When user creates new published product call our custom action.
+Run the Rules action after a product is saved or removed, once the query can see the change. Include unpublishing. When ownership changes, recalculate both sellers. If the last product disappears, the aggregates are null, so decide whether the profile should show empty prices.
 
-![screenshot](112.png)
+The query assumes one company per seller and a single-valued CCK field in `content_type_product`. Check those storage assumptions before reusing it.
 
-![screenshot](24.png)
+![Rules action configuration](112.png)
+
+![Company price synchronization rule](24.png)

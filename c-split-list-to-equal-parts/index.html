@@ -3,50 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>C# split list to equal parts · Notes</title>
+  <title>Split a C# list into a fixed number of balanced partitions · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/c-split-list-to-equal-parts/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="c-split-list-to-equal-parts">C# split list to equal parts</h1>
-<pre><code class="language-csharp">/// &lt;summary&gt;
-
-/// Split any list to equal partitions
-/// &lt;/summary&gt;
-/// &lt;typeparam name=&quot;T&quot;&gt;&lt;/typeparam&gt;
-/// &lt;param name=&quot;list&quot;&gt;&lt;/param&gt;
-/// &lt;param name=&quot;totalPartitions&quot;&gt;&lt;/param&gt;
-/// &lt;returns&gt;&lt;/returns&gt;
-public static List&lt;T&gt;[] Partition&lt;T&gt;(List&lt;T&gt; list, int totalPartitions)
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="split-a-c-list-into-a-fixed-number-of-balanced-partitions">Split a C# list into a fixed number of balanced partitions</h1>
+<p>My first loop used <code>Ceiling(count / partitions)</code> as a fixed chunk size. With ten items and four partitions that gave 3, 3, 3, 1. To keep the sizes within one item of each other, assign the remainder to the first few partitions.</p>
+<pre><code class="language-csharp">public static List&lt;T&gt;[] Partition&lt;T&gt;(List&lt;T&gt; list, int totalPartitions)
 {
-    if (list == null)
-        throw new ArgumentNullException(&quot;list&quot;);
+    if (list == null) throw new ArgumentNullException(&quot;list&quot;);
+    if (totalPartitions &lt; 1) throw new ArgumentOutOfRangeException(&quot;totalPartitions&quot;);
 
-    if (totalPartitions &lt; 1)
-        throw new ArgumentOutOfRangeException(&quot;totalPartitions&quot;);
-
-    List&lt;T&gt;[] partitions = new List&lt;T&gt;[totalPartitions];
-
-    int maxSize = (int)Math.Ceiling(list.Count / (double)totalPartitions);
-    int k = 0;
-
-    for (int i = 0; i &lt; partitions.Length; i++)
+    var result = new List&lt;T&gt;[totalPartitions];
+    int size = list.Count / totalPartitions;
+    int extra = list.Count % totalPartitions;
+    int offset = 0;
+    for (int i = 0; i &lt; totalPartitions; i++)
     {
-        partitions[i] = new List&lt;T&gt;();
-        for (int j = k; j &lt; k + maxSize; j++)
-        {
-            if (j &gt;= list.Count)
-                break;
-            partitions[i].Add(list[j]);
-        }
-        k += maxSize;
+        int length = size + (i &lt; extra ? 1 : 0);
+        result[i] = list.GetRange(offset, length);
+        offset += length;
     }
-
-    return partitions;
+    return result;
 }
 </code></pre>
+<p>Ten items now produce 3, 3, 2, 2 in the original order. Two items split four ways produce 1, 1, 0, 0. Each list is a separate shallow copy.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

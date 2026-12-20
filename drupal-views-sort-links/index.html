@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal views sort links · Notes</title>
+  <title>Switch a Drupal Views price sort from the URL · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-views-sort-links/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-views-sort-links">Drupal views sort links</h1>
-<p>Create any view page, for example i have one with url /service.</p>
-<p>Create simple module wich will implement <code>hook__views_query_alter</code>, like this:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="switch-a-drupal-views-price-sort-from-the-url">Switch a Drupal Views price sort from the URL</h1>
+<p>I used the second path segment of <code>/services/pfa</code> to choose a price field and direction. The view must accept that extra segment and already include the two price fields. Only the four known tokens select a sort expression.</p>
+<p>This example uses the old Views query structure in Drupal 6. Match <code>Services</code> to the view’s machine name. The hook changes the first sort criterion and leaves any secondary ordering intact.</p>
 <pre><code class="language-php">function sync_company_prices_views_query_alter(&amp;$view, &amp;$query) {
     if($view-&gt;name == 'Services') {
         if (arg(1) == 'pfa') $query-&gt;orderby[0]='field_price_from_value ASC';
@@ -22,11 +22,11 @@
     }
 }
 </code></pre>
-<p>Now anywhere in theme u can add links like:</p>
-<pre><code>&lt;a href=&quot;/services/pfa&quot;&gt;by price from ASC&lt;/a&gt; |
-&lt;a href=&quot;/services/pfd&quot;&gt;by price from DESC&lt;/a&gt; |
-&lt;a href=&quot;/services/pta&quot;&gt;by price to ASC&lt;/a&gt; |
-&lt;a href=&quot;/services/ptd&quot;&gt;by price to DESC&lt;/a&gt;
+<h2 id="links-in-the-theme">Links in the theme</h2>
+<pre><code>&lt;a href=&quot;/services/pfa&quot;&gt;Minimum price ASC&lt;/a&gt; |
+&lt;a href=&quot;/services/pfd&quot;&gt;Minimum price DESC&lt;/a&gt; |
+&lt;a href=&quot;/services/pta&quot;&gt;Maximum price ASC&lt;/a&gt; |
+&lt;a href=&quot;/services/ptd&quot;&gt;Maximum price DESC&lt;/a&gt;
 </code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

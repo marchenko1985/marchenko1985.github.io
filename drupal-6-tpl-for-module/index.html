@@ -3,14 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>drupal 6 tpl for module · Notes</title>
+  <title>Register a template file from a Drupal 6 module · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-6-tpl-for-module/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-6-tpl-for-module">drupal 6 tpl for module</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="register-a-template-file-from-a-drupal-6-module">Register a template file from a Drupal 6 module</h1>
+<p>The theme hook uses underscores, while the template filename uses hyphens. Register <code>moe_example</code> with template <code>moe-example</code> and Drupal passes the first argument to <code>moe-example.tpl.php</code> as <code>$some_data</code>. Clear the theme registry after adding a template.</p>
 <p><strong>cust.info</strong></p>
 <pre><code class="language-ini">name = cust
 description = cust
@@ -36,13 +37,14 @@ function cust_theme() {
 &lt;?php var_dump($some_data);?&gt;
 end&lt;br /&gt;
 </code></pre>
-<p>somewhere in <strong>node.tpl.php</strong></p>
+<p>Call the hook in <code>node.tpl.php</code></p>
 <pre><code class="language-php">&lt;?php echo 'xx';
 print theme('moe_example', array(1,2,3));
 ?&gt;
 </code></pre>
 <p><a href="http://www.captaincodemonkey.com/blog/2010/12/26/drupal-6x-skeleton-module-with-tpl-file-example/">http://www.captaincodemonkey.com/blog/2010/12/26/drupal-6x-skeleton-module-with-tpl-file-example/</a></p>
-<p>And more complex example:</p>
+<h2 id="combine-two-templates-on-one-route">Combine two templates on one route</h2>
+<p>The second module registers <code>catalog</code> as a callback. Its page always renders the catalog for visitors with <code>access content</code> and adds the form for users with <code>add items</code>. The original permission check used the singular <code>add item</code> and didn’t match the declared permission.</p>
 <p><strong>catalog.info</strong></p>
 <pre><code class="language-ini">name = catalog
 description = &quot;custom catalog module.&quot;
@@ -75,7 +77,7 @@ function catalog_menu() {
 function catalog_page() {
     $output = theme('catalog_catalog', _catalog_get_items());
 
-    if(user_access('add item')) {
+    if(user_access('add items')) {
         $output = $output . theme('catalog_form');
     }
     return $output;
@@ -114,12 +116,11 @@ function _catalog_get_items() {
 ?&gt;
 </code></pre>
 <p><strong>catalog-catalog.tpl.php</strong></p>
-<pre><code>hello from catalog.tpl.php
+<pre><code>hello from catalog-catalog.tpl.php
 </code></pre>
 <p><strong>catalog-form.tpl.php</strong></p>
 <pre><code>hello from catalog-form.tpl.php
 </code></pre>
-<p>Now if you will go to example.com/catalog - you will see both templates if you logged as admin, or one if not logged or have not privilegies to add items.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

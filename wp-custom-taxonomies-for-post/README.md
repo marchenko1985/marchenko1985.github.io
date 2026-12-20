@@ -1,29 +1,31 @@
-# WP custom taxonomies for post
+# Display two custom WordPress taxonomies on a post
 
-![screenshot](19.png)
+I used `notetype` and `customer` so a post could be classified by both its subject and the client. Each taxonomy was hierarchical, which gave me separate category-style controls.
 
-in functions.php:
+![Note type and customer controls in the WordPress editor](19.png)
+
+Register both in `functions.php`.
 
 ```php
-function register_custom_taxonomies(){
-    register_taxonomy( 'notetype', 'post', array('label' => 'Тип заметки', 'hierarchical' => true));
-    register_taxonomy( 'customer', 'post', array('label' => 'Заказчик', 'hierarchical' => true));
-}
-add_action( 'init', 'register_custom_taxonomies', 0 );
+add_action('init', function () {
+    register_taxonomy('notetype', 'post', ['label' => 'Note type', 'hierarchical' => true]);
+    register_taxonomy('customer', 'post', ['label' => 'Customer', 'hierarchical' => true]);
+});
 ```
 
-in single.php:
+In the `single.php` loop, use the taxonomy of the returned term when building its link. The count belongs to the term across posts.
 
 ```php
-<ul>
-    <?php $categories = wp_get_post_terms(get_the_ID(), 'notetype');foreach($categories as $c) {?>
-        <li><a href="<?php echo get_term_link($c, $c->taxonomy)?>"><?php echo $c->name?> (<?php echo $c->count?>)</a></li>
-    <?php } ?>
-</ul>
-
-<ul>
-    <?php $categories = wp_get_post_terms(get_the_ID(), 'customer');foreach($categories as $c) {?>
-        <li><a href="<?php echo get_term_link($c, $c->taxonomy)?>"><?php echo $c->name?> (<?php echo $c->count?>)</a></li>
-    <?php } ?>
-</ul>
+foreach (['notetype', 'customer'] as $taxonomy) {
+    $terms = wp_get_post_terms(get_the_ID(), $taxonomy);
+    if (is_wp_error($terms) || !$terms) continue;
+    echo '<ul>';
+    foreach ($terms as $term) {
+        $url = get_term_link($term);
+        if (is_wp_error($url)) continue;
+        printf('<li><a href="%s">%s (%d)</a></li>',
+            esc_url($url), esc_html($term->name), $term->count);
+    }
+    echo '</ul>';
+}
 ```

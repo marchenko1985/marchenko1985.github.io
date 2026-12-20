@@ -3,108 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Zend gData retrive picasa albums and their photos · Notes</title>
+  <title>Read Picasa albums and photos with Zend GData · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/zend-gdata-retrive-picasa-albums-and-their-photos/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="zend-gdata-retrive-picasa-albums-and-their-photos">Zend gData retrive picasa albums and their photos</h1>
-<p><img src="zend_gdata_picasa.png" alt="screenshot" /></p>
-<p>Here is sample code:</p>
-<pre><code class="language-php">&lt;?php
-$email = &quot;LOGIN@gmail.com&quot;;
-$pass = &quot;PASSWORD&quot;;
-
-set_include_path(implode(PATH_SEPARATOR, array(
-    realpath('ZendGdata-1.11.7/library'),
-    get_include_path(),
-)));
-
-require_once 'ZendGdata-1.11.7/library/Zend/Loader.php';
-
-Zend_Loader::loadClass('Zend_Gdata');
-Zend_Loader::loadClass('Zend_Gdata_Query');
-Zend_Loader::loadClass('Zend_Gdata_ClientLogin');
-Zend_Loader::loadClass('Zend_Gdata_Photos');
-Zend_Loader::loadClass('Zend_Gdata_Photos_UserQuery');
-Zend_Loader::loadClass('Zend_Gdata_Photos_AlbumQuery');
-Zend_Loader::loadClass('Zend_Gdata_Photos_PhotoQuery');
-
-$client = Zend_Gdata_ClientLogin::getHttpClient($email, $pass, Zend_Gdata_Photos::AUTH_SERVICE_NAME);
-$service = new Zend_Gdata_Photos($client);
-
-$albums = retrive_albums($service);
-
-echo '&lt;h3&gt;ALBUMS LIST&lt;/h3&gt;&lt;table border=&quot;1&quot;&gt;&lt;tr&gt;&lt;th&gt;id&lt;/th&gt;&lt;th&gt;name&lt;/th&gt;&lt;/tr&gt;';
-foreach($albums as $album) {
-    echo '&lt;tr&gt;&lt;td&gt;' . $album['id'] . '&lt;/td&gt;&lt;td&gt;' . $album['name'] . '&lt;/td&gt;&lt;/tr&gt;';
-}
-echo '&lt;/table&gt;';
-
-$album_index = 5;
-echo '&lt;h3&gt;PHOTOS IN : ' . $albums[$album_index]['name'] . '&lt;/h3&gt;&lt;table border=&quot;1&quot;&gt;&lt;tr&gt;&lt;th&gt;thumb&lt;/th&gt;&lt;th&gt;full&lt;/th&gt;&lt;/tr&gt;';
-$photos = retrive_photos($service, $albums[$album_index]['id']);
-foreach($photos as $photo) {
-    echo '&lt;tr&gt;&lt;td&gt;&lt;img src=&quot;' . $photo['thumbnail'] . '&quot; /&gt;&lt;/td&gt;&lt;td&gt;&lt;img src=&quot;' . $photo['fullsize'] . '&quot; /&gt;&lt;/td&gt;&lt;/tr&gt;';
-}
-
-/////////////////////////////////////////////
-
-function retrive_albums($service) {
-    $albums = array();
-
-    $results = $service-&gt;getUserFeed();
-    while($results != null) {
-        foreach($results as $entry) {
-            $album_id = $entry-&gt;gphotoId-&gt;text;//$entry-&gt;getId();//$entry-&gt;getGphotoId()-&gt;getText();
-            $album_name = $entry-&gt;title-&gt;text;
-
-            $albums[] = array(
-                'id' =&gt; $album_id,
-                'name' =&gt; $album_name
-            );
-        }
-
-        try {
-            $results = $results-&gt;getNextFeed();
-        }
-        catch(Exception $e) {$results = null;}
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="read-picasa-albums-and-photos-with-zend-gdata">Read Picasa albums and photos with Zend GData</h1>
+<p>The 2011 example used Zend GData 1.11.7. The key detail was which ID to carry from the user feed into the album query. I used <code>gphotoId-&gt;text</code>. The Atom entry ID was a different value.</p>
+<p><img src="zend_gdata_picasa.png" alt="Album listing and photo thumbnails from the original Picasa client" /></p>
+<p>Picasa Web Albums and the ClientLogin flow have retired. The excerpts assume the old <code>Zend_Gdata_Photos</code> service is already available.</p>
+<pre><code class="language-php">$albums = [];
+for ($page = $service-&gt;getUserFeed(); $page; $page = $page-&gt;getNextFeed()) {
+    foreach ($page as $entry) {
+        $albums[] = ['id' =&gt; $entry-&gt;gphotoId-&gt;text, 'name' =&gt; $entry-&gt;title-&gt;text];
     }
-
-    return $albums;
 }
-
-function retrive_photos($service, $album_id) {
-    $photos = array();
+</code></pre>
+<p>The original picked <code>$albums[5]</code>, which required at least six albums. Pass the ID of the selected album instead. Request a 144-pixel thumbnail and an image limited to 800 pixels. The larger URL therefore needn’t be the original file.</p>
+<pre><code class="language-php">function albumPhotos($service, $albumId) {
     $query = new Zend_Gdata_Photos_AlbumQuery();
-    $query-&gt;setAlbumId($album_id);
-    // http://code.google.com/intl/ru/apis/picasaweb/docs/2.0/reference.html
+    $query-&gt;setAlbumId($albumId);
     $query-&gt;setThumbsize(144);
     $query-&gt;setImgMax(800);
-    $results = $service-&gt;getAlbumFeed($query);
-    while($results != null) {
-        foreach($results as $entry) {
-            foreach($results as $photo) {
-                //thumbnail(s): $photo-&gt;mediaGroup-&gt;thumbnail[0]-&gt;url
-                //fullsize: $photo-&gt;mediaGroup-&gt;content[0]-&gt;url
-                $photos[] = array(
-                    'thumbnail' =&gt; $photo-&gt;mediaGroup-&gt;thumbnail[0]-&gt;url,
-                    'fullsize' =&gt; $photo-&gt;mediaGroup-&gt;content[0]-&gt;url
-                );
-            }
+    $photos = [];
+    for ($page = $service-&gt;getAlbumFeed($query); $page; $page = $page-&gt;getNextFeed()) {
+        foreach ($page as $photo) {
+            $photos[] = [
+                'thumbnail' =&gt; $photo-&gt;mediaGroup-&gt;thumbnail[0]-&gt;url,
+                'fullsize' =&gt; $photo-&gt;mediaGroup-&gt;content[0]-&gt;url
+            ];
         }
-        try {
-            $results = $results-&gt;getNextFeed();
-        }
-        catch(Exception $e) {$results = null;}
     }
-
     return $photos;
 }
 </code></pre>
-<p>For this example work u need download zend gdata library.</p>
+<p>I originally nested two loops over the same page. With three photos, that would append nine entries. The corrected code iterates once per page. It also lets a failed request surface instead of silently treating every exception as the end of the feed.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

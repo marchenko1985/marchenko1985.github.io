@@ -1,8 +1,8 @@
-# Drupal views sort links
+# Switch a Drupal Views price sort from the URL
 
-Create any view page, for example i have one with url /service.
+I used the second path segment of `/services/pfa` to choose a price field and direction. The view must accept that extra segment and already include the two price fields. Only the four known tokens select a sort expression.
 
-Create simple module wich will implement `hook__views_query_alter`, like this:
+This example uses the old Views query structure in Drupal 6. Match `Services` to the view’s machine name. The hook changes the first sort criterion and leaves any secondary ordering intact.
 
 ```php
 function sync_company_prices_views_query_alter(&$view, &$query) {
@@ -15,11 +15,11 @@ function sync_company_prices_views_query_alter(&$view, &$query) {
 }
 ```
 
-Now anywhere in theme u can add links like:
+## Links in the theme
 
 ```
-<a href="/services/pfa">by price from ASC</a> |
-<a href="/services/pfd">by price from DESC</a> |
-<a href="/services/pta">by price to ASC</a> |
-<a href="/services/ptd">by price to DESC</a>
+<a href="/services/pfa">Minimum price ASC</a> |
+<a href="/services/pfd">Minimum price DESC</a> |
+<a href="/services/pta">Maximum price ASC</a> |
+<a href="/services/ptd">Maximum price DESC</a>
 ```

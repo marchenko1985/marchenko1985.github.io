@@ -3,121 +3,59 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MySQL rows to columns · Notes</title>
+  <title>Pivot product properties into price and weight columns in MySQL · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mysql-rows-to-columns/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mysql-rows-to-columns">MySQL rows to columns</h1>
-<pre><code class="language-sql">START TRANSACTION;
-USE `rows2cols`;
-INSERT INTO `rows2cols`.`product_properties` (`id`, `product_id`, `property_id`, `value`) VALUES (1, 1, 1, '11');
-INSERT INTO `rows2cols`.`product_properties` (`id`, `product_id`, `property_id`, `value`) VALUES (2, 1, 2, '22');
-INSERT INTO `rows2cols`.`product_properties` (`id`, `product_id`, `property_id`, `value`) VALUES (3, 2, 1, '22');
-INSERT INTO `rows2cols`.`product_properties` (`id`, `product_id`, `property_id`, `value`) VALUES (4, 2, 2, '33');
-INSERT INTO `rows2cols`.`product_properties` (`id`, `product_id`, `property_id`, `value`) VALUES (5, 3, 1, '33');
-INSERT INTO `rows2cols`.`product_properties` (`id`, `product_id`, `property_id`, `value`) VALUES (6, 3, 2, '44');
-
-COMMIT;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="pivot-product-properties-into-price-and-weight-columns-in-mysql">Pivot product properties into price and weight columns in MySQL</h1>
+<p>My join returned six rows, two per product. I wanted one row per product with separate price and weight columns. The first step is to decide whether a property can have several values for one product.</p>
+<p>For a single value per property, use conditional aggregation. A missing property produces <code>NULL</code>. The left joins also keep products with no properties.</p>
+<pre><code class="language-sql">SELECT p.id, p.name,
+       MAX(CASE WHEN k.name = 'price' THEN v.value END) AS price,
+       MAX(CASE WHEN k.name = 'weight' THEN v.value END) AS weight
+FROM products AS p
+LEFT JOIN product_properties AS v ON v.product_id = p.id
+LEFT JOIN properties AS k ON k.id = v.property_id
+GROUP BY p.id, p.name
+ORDER BY p.id;
 </code></pre>
-<p>Here is tables data:</p>
-<pre><code class="language-bash">mysql&gt; use rows2cols;
-Database changed
-mysql&gt; select * from products;
-+----+-------+
-| id | name  |
-+----+-------+
-|  1 | prod1 |
-|  2 | prod2 |
-|  3 | prod3 |
-+----+-------+
-3 rows in set (0.00 sec)
-
-mysql&gt; select * from properties;
-+----+--------+
-| id | name   |
-+----+--------+
-|  1 | price  |
-|  2 | weight |
-+----+--------+
-2 rows in set (0.00 sec)
-
-mysql&gt; select * from product_properties;
-+----+------------+-------------+-------+
-| id | product_id | property_id | value |
-+----+------------+-------------+-------+
-|  1 |          1 |           1 | 11    |
-|  2 |          1 |           2 | 22    |
-|  3 |          2 |           1 | 22    |
-|  4 |          2 |           2 | 33    |
-|  5 |          3 |           1 | 33    |
-|  6 |          3 |           2 | 44    |
-+----+------------+-------------+-------+
-6 rows in set (0.00 sec)
+<table>
+<thead>
+<tr>
+<th>id</th>
+<th>name</th>
+<th>price</th>
+<th>weight</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>prod1</td>
+<td>11</td>
+<td>22</td>
+</tr>
+<tr>
+<td>2</td>
+<td>prod2</td>
+<td>22</td>
+<td>33</td>
+</tr>
+<tr>
+<td>3</td>
+<td>prod3</td>
+<td>33</td>
+<td>44</td>
+</tr>
+</tbody>
+</table>
+<p>My original MySQL query used <code>GROUP_CONCAT</code> with inner joins. To preserve multiple prices, replace the price expression above with this one.</p>
+<pre><code class="language-sql">GROUP_CONCAT(IF(k.name = 'price', v.value, NULL) ORDER BY v.id) AS price
 </code></pre>
-<p>Bad way to retrive data:</p>
-<pre><code class="language-bash">mysql&gt; SELECT
-    -&gt;     products.id,
-    -&gt;     products.name,
-    -&gt;     properties.name,
-    -&gt;     product_properties.value
-    -&gt;
-    -&gt; FROM products
-    -&gt; JOIN product_properties
-    -&gt; ON products.id = product_properties.product_id
-    -&gt; JOIN properties
-    -&gt; ON product_properties.property_id = properties.id;
-+----+-------+--------+-------+
-| id | name  | name   | value |
-+----+-------+--------+-------+
-|  1 | prod1 | price  | 11    |
-|  1 | prod1 | weight | 22    |
-|  2 | prod2 | price  | 22    |
-|  2 | prod2 | weight | 33    |
-|  3 | prod3 | price  | 33    |
-|  3 | prod3 | weight | 44    |
-+----+-------+--------+-------+
-6 rows in set (0.00 sec)
-</code></pre>
-<p>Good way:</p>
-<pre><code class="language-bash">mysql&gt; SELECT
-    -&gt;     products.id,
-    -&gt;     products.name,
-    -&gt;     GROUP_CONCAT(if(properties.name = 'price', value, NULL)) AS 'price',
-    -&gt;     GROUP_CONCAT(if(properties.name = 'weight', value, NULL)) AS 'weight'
-
-    -&gt;
-    -&gt; FROM products
-    -&gt; JOIN product_properties
-    -&gt; ON products.id = product_properties.product_id
-    -&gt; JOIN properties
-    -&gt; ON product_properties.property_id = properties.id
-    -&gt; GROUP BY products.id;
-+----+-------+-------+--------+
-| id | name  | price | weight |
-+----+-------+-------+--------+
-|  1 | prod1 | 11    | 22     |
-|  2 | prod2 | 22    | 33     |
-|  3 | prod3 | 33    | 44     |
-+----+-------+-------+--------+
-3 rows in set (0.00 sec)
-</code></pre>
-<p><strong>So here is SQL:</strong></p>
-<pre><code class="language-sql">SELECT
-    products.id,
-    products.name,
-    GROUP_CONCAT(if(properties.name = 'price', value, NULL)) AS 'price',
-    GROUP_CONCAT(if(properties.name = 'weight', value, NULL)) AS 'weight'
-
-FROM products
-JOIN product_properties
-ON products.id = product_properties.product_id
-JOIN properties
-ON product_properties.property_id = properties.id
-GROUP BY products.id
-</code></pre>
+<p><code>MAX</code> hides duplicates and compares text lexically when <code>value</code> is a string. For single-valued properties, a unique constraint on <code>(product_id, property_id)</code> makes the assumption explicit.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

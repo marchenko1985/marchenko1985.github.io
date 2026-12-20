@@ -1,4 +1,6 @@
-# drupal 6 tpl for module
+# Register a template file from a Drupal 6 module
+
+The theme hook uses underscores, while the template filename uses hyphens. Register `moe_example` with template `moe-example` and Drupal passes the first argument to `moe-example.tpl.php` as `$some_data`. Clear the theme registry after adding a template.
 
 **cust.info**
 
@@ -34,7 +36,7 @@ start<br />
 end<br />
 ```
 
-somewhere in **node.tpl.php**
+Call the hook in `node.tpl.php`
 
 ```php
 <?php echo 'xx';
@@ -44,7 +46,9 @@ print theme('moe_example', array(1,2,3));
 
 http://www.captaincodemonkey.com/blog/2010/12/26/drupal-6x-skeleton-module-with-tpl-file-example/
 
-And more complex example:
+## Combine two templates on one route
+
+The second module registers `catalog` as a callback. Its page always renders the catalog for visitors with `access content` and adds the form for users with `add items`. The original permission check used the singular `add item` and didn’t match the declared permission.
 
 **catalog.info**
 
@@ -83,7 +87,7 @@ function catalog_menu() {
 function catalog_page() {
     $output = theme('catalog_catalog', _catalog_get_items());
 
-    if(user_access('add item')) {
+    if(user_access('add items')) {
         $output = $output . theme('catalog_form');
     }
     return $output;
@@ -128,7 +132,7 @@ function _catalog_get_items() {
 **catalog-catalog.tpl.php**
 
 ```
-hello from catalog.tpl.php
+hello from catalog-catalog.tpl.php
 ```
 
 **catalog-form.tpl.php**
@@ -136,5 +140,3 @@ hello from catalog.tpl.php
 ```
 hello from catalog-form.tpl.php
 ```
-
-Now if you will go to example.com/catalog - you will see both templates if you logged as admin, or one if not logged or have not privilegies to add items.

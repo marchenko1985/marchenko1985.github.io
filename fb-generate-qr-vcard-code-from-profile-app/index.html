@@ -3,270 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>FB generate qr vcard code from profile app · Notes</title>
+  <title>Why I stopped building a Facebook profile to vCard QR app · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/fb-generate-qr-vcard-code-from-profile-app/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="fb-generate-qr-vcard-code-from-profile-app">FB generate qr vcard code from profile app</h1>
-<p>Primary idea is to create qr code vcard from facebook profile.</p>
-<p><a href="http://ru.wikipedia.org/wiki/VCard">http://ru.wikipedia.org/wiki/VCard</a></p>
-<p><a href="http://phpqrcode.sourceforge.net/">http://phpqrcode.sourceforge.net/</a></p>
-<pre><code class="language-php">&lt;?php
-require 'facebook-php-sdk/src/facebook.php';
-
-$facebook = new Facebook(array(
-    'appId'  =&gt; '192375534146916',
-    'secret' =&gt; '6d13d68647565031ddee3dd2e21c47a7',
-));
-
-$user = $facebook-&gt;getUser();
-?&gt;
-&lt;!doctype html&gt;
-&lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot; xmlns:fb=&quot;https://www.facebook.com/2008/fbml&quot;&gt;
-&lt;head&gt;
-&lt;title&gt;qrcode&lt;/title&gt;
-&lt;style&gt;
-body {font-family: 'Lucida Grande', Verdana, Arial, sans-serif;}
-h1 a {text-decoration: none;color: #3b5998;}
-h1 a:hover {text-decoration: underline;}
-
-/* http://devtacular.com/articles/bkonrad/how-to-style-an-application-like-facebook */
-
-/* Default Facebook CSS */
-.fbbody
-{
-    font-family: &quot;lucida grande&quot; ,tahoma,verdana,arial,sans-serif;
-    font-size: 11px;
-    color: #333333;
-}
-/* Default Anchor Style */
-.fbbody a
-{
-    color: #3b5998;
-    outline-style: none;
-    text-decoration: none;
-    font-size: 11px;
-    font-weight: bold;
-}
-.fbbody a:hover
-{
-    text-decoration: underline;
-}
-/* Facebook Box Styles */
-.fbgreybox
-{
-    background-color: #f7f7f7;
-    border: 1px solid #cccccc;
-    color: #333333;
-    padding: 10px;
-    font-size: 13px;
-    font-weight: bold;
-}
-.fbbluebox
-{
-    background-color: #eceff6;
-    border: 1px solid #d4dae8;
-    color: #333333;
-    padding: 10px;
-    font-size: 13px;
-    font-weight: bold;
-}
-.fbinfobox
-{
-    background-color: #fff9d7;
-    border: 1px solid #e2c822;
-    color: #333333;
-    padding: 10px;
-    font-size: 13px;
-    font-weight: bold;
-}
-.fberrorbox
-{
-    background-color: #ffebe8;
-    border: 1px solid #dd3c10;
-    color: #333333;
-    padding: 10px;
-    font-size: 13px;
-    font-weight: bold;
-}
-/* Content Divider on White Background */
-.fbcontentdivider
-{
-    margin-top: 15px;
-    margin-bottom: 15px;
-    width: 520px;
-    height: 1px;
-    background-color: #d8dfea;
-}
-/* Facebook Tab Style */
-.fbtab
-{
-    padding: 8px;
-    background-color: #d8dfea;
-    color: #3b5998;
-    font-weight: bold;
-    float: left;
-    margin-right: 4px;
-    text-decoration: none;
-}
-.fbtab:hover
-{
-    background-color: #3b5998;
-    color: #ffffff;
-    cursor: hand;
-}
-table.form th {white-space:nowrap;}
-table.form input.text {border:1px solid #bdc7d8;}
-&lt;/style&gt;
-&lt;/head&gt;
-&lt;body&gt;
-&lt;div id=&quot;fb-root&quot;&gt;&lt;/div&gt;
-&lt;script src=&quot;http://connect.facebook.net/en_US/all.js&quot;&gt;&lt;/script&gt;
-&lt;script&gt;
-    FB.init({appId  : '192375534146916', status : true, cookie : true, xfbml  : true});
-&lt;/script&gt;
-
-&lt;script&gt;
-function show_intro() {
-    document.getElementById('intro').style.display = 'block';
-    document.getElementById('qr').style.display = 'none';
-}
-function show_qr() {
-    document.getElementById('intro').style.display = 'none';
-    document.getElementById('qr').style.display = 'block';
-}
-&lt;/script&gt;
-
-&lt;script&gt;
-function getinfo() {
-    FB.api('/me', function(response) {
-        console.log(response);
-
-        document.getElementById('birthday').value = response.birthday;
-        document.getElementById('email').value = response.email;
-        document.getElementById('first_name').value = response.first_name;
-        document.getElementById('gender').value = response.gender;
-        document.getElementById('last_name').value = response.last_name;
-        document.getElementById('link').value = response.link;
-        document.getElementById('name').value = response.name;
-        document.getElementById('username').value = response.username;
-        document.getElementById('website').value = response.website;
-        document.getElementById('work').value = response.work[response.work.length - 1].employer.name;
-
-        show_qr();
-    });
-}
-&lt;/script&gt;
-
-&lt;!-- LOGIN AND REQUEST PERMISSIONS --&gt;
-&lt;script&gt;
-function getperms() {
-    FB.login(function(response) {
-        if (response.session) {
-            if (response.perms) {
-                getinfo();
-            }
-        }
-    }, {perms:'user_about_me,user_birthday,user_hometown,user_location,user_website,user_work_history,email'});
-}
-
-FB.getLoginStatus(function(response) {
-    if (response.status != 'connected') {
-        show_intro();
-        //getperms();
-    } else {
-        getinfo();
-    }
-});
-&lt;/script&gt;
-
-&lt;div id=&quot;intro&quot; style=&quot;display:none&quot;&gt;
-&lt;h3&gt;QR CODE IS:&lt;/h3&gt;
-&lt;p&gt;Lorem ipsum dolor sit amet, consectetur adipiscing elit. Duis vel ornare nisi. In et nisi libero. Sed nec eros libero. Integer ut tellus arcu, vitae viverra nibh. Etiam eget risus eu purus tempor sed.&lt;/p&gt;
-&lt;a href=&quot;javascript:void(0)&quot; onclick=&quot;getperms()&quot;&gt;give permissions&lt;/a&gt;
-&lt;br /&gt;
-&lt;fb:login-button perms=&quot;user_about_me,user_birthday,user_hometown,user_location,user_website,user_work_history,email&quot;&gt;&lt;/fb:login-button&gt;
-&lt;/div&gt;
-
-&lt;div id=&quot;qr&quot; style=&quot;display:none&quot;&gt;
-
-&lt;div class=&quot;fbgreybox&quot;&gt;
-Generate QR code from your profile
-&lt;/div&gt;
-
-&lt;div class=&quot;fbbluebox&quot;&gt;
-
-&lt;table class=&quot;form&quot; cellpadding=&quot;0&quot; cellspacing=&quot;0&quot; border=&quot;0&quot; width=&quot;100%&quot;&gt;
-&lt;tr&gt;
-&lt;th valign=&quot;top&quot; align=&quot;right&quot; width=&quot;10&quot;&gt;
-&lt;label for=&quot;birthday&quot;&gt;birthday:&lt;/label&gt;
-&lt;/th&gt;
-&lt;td valign=&quot;top&quot; align=&quot;left&quot;&gt;
-&lt;input id=&quot;birthday&quot; name=&quot;birthday&quot; type=&quot;text&quot; class=&quot;text&quot; /&gt;
-&lt;/td&gt;
-&lt;/tr&gt;
-&lt;/table&gt;
-
-&lt;label for=&quot;email&quot;&gt;email:&lt;/label&gt;&lt;br /&gt;
-&lt;input id=&quot;email&quot; name=&quot;email&quot; type=&quot;text&quot; /&gt;&lt;br /&gt;&lt;br /&gt;
-
-&lt;label for=&quot;first_name&quot;&gt;first_name:&lt;/label&gt;&lt;br /&gt;
-&lt;input id=&quot;first_name&quot; name=&quot;first_name&quot; type=&quot;text&quot; /&gt;&lt;br /&gt;&lt;br /&gt;
-
-&lt;label for=&quot;gender&quot;&gt;gender:&lt;/label&gt;&lt;br /&gt;
-&lt;input id=&quot;gender&quot; name=&quot;gender&quot; type=&quot;text&quot; /&gt;&lt;br /&gt;&lt;br /&gt;
-
-&lt;label for=&quot;last_name&quot;&gt;last_name:&lt;/label&gt;&lt;br /&gt;
-&lt;input id=&quot;last_name&quot; name=&quot;last_name&quot; type=&quot;text&quot; /&gt;&lt;br /&gt;&lt;br /&gt;
-
-&lt;label for=&quot;link&quot;&gt;link:&lt;/label&gt;&lt;br /&gt;
-&lt;input id=&quot;link&quot; name=&quot;link&quot; type=&quot;text&quot; /&gt;&lt;br /&gt;&lt;br /&gt;
-
-&lt;label for=&quot;name&quot;&gt;name:&lt;/label&gt;&lt;br /&gt;
-&lt;input id=&quot;name&quot; name=&quot;name&quot; type=&quot;text&quot; /&gt;&lt;br /&gt;&lt;br /&gt;
-
-&lt;label for=&quot;username&quot;&gt;username:&lt;/label&gt;&lt;br /&gt;
-&lt;input id=&quot;username&quot; name=&quot;username&quot; type=&quot;text&quot; /&gt;&lt;br /&gt;&lt;br /&gt;
-
-&lt;label for=&quot;website&quot;&gt;website:&lt;/label&gt;&lt;br /&gt;
-&lt;input id=&quot;website&quot; name=&quot;website&quot; type=&quot;text&quot; /&gt;&lt;br /&gt;&lt;br /&gt;
-
-&lt;label for=&quot;work&quot;&gt;work:&lt;/label&gt;&lt;br /&gt;
-&lt;input id=&quot;work&quot; name=&quot;work&quot; type=&quot;text&quot; /&gt;&lt;br /&gt;&lt;br /&gt;
-&lt;/div&gt;
-
-&lt;/div&gt;
-
-&lt;/body&gt;
-&lt;/html&gt;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="why-i-stopped-building-a-facebook-profile-to-vcard-qr-app">Why I stopped building a Facebook profile to vCard QR app</h1>
+<p>I wanted to scan a QR code and save a person’s contact details without typing them. The prototype checked <code>FB.getLoginStatus</code>, requested access through <code>FB.login</code> when needed and filled an editable form from the profile.</p>
+<p>The phone number was the field that mattered most. The profile data available to my app didn’t provide it, so I stopped. I didn’t finish connecting the form submission to the QR generator. The <a href="http://imageshack.us/photo/my-images/13/77970240.png/">original screenshot link</a> is external.</p>
+<h2 id="the-part-that-worked-independently">The part that worked independently</h2>
+<p><a href="https://phpqrcode.sourceforge.net/">PHP QR Code</a> accepts the vCard as a string. This example uses invented contact details and CRLF line endings. The original test also included a photo URI, birthday, nickname and an ICQ field.</p>
+<pre><code class="language-php">require_once 'phpqrcode/qrlib.php';
+$card = implode(&quot;\r\n&quot;, [
+    'BEGIN:VCARD',
+    'VERSION:3.0',
+    'N:Example;Alex;;;',
+    'FN:Alex Example',
+    'EMAIL;TYPE=INTERNET:alex@example.org',
+    'END:VCARD',
+    ''
+]);
+QRcode::png($card, 'test.png');
 </code></pre>
-<p>After app starts it checks getLoginStatus to see if user is connected (means that user allowed app to access profile info) to app.</p>
-<p>If no, app calling FB.login to get permissions to retrive profile info, and after successfull call fill form with user data.</p>
-<p>User then may change data and submit it to qr code generator, that will form qr code vcard from submited data - not implemented.</p>
-<p>Development was stopped after this:</p>
-<p><a href="http://imageshack.us/photo/my-images/13/77970240.png/">http://imageshack.us/photo/my-images/13/77970240.png/</a></p>
-<p>Facebook no longer allow getting user phone - so app is unusefull.</p>
-<p>Are facebook and his users - paranoics?</p>
-<p>Example of qr code generate:</p>
-<pre><code class="language-php">&lt;?php
-include &quot;phpqrcode/qrlib.php&quot;;
-QRcode::png('BEGIN:VCARD
-VERSION:3.0
-N:Александр;Марченко
-FN:Марченко Александр
-PHOTO;VALUE=uri:http://www.gravatar.com/avatar/5f3da2561611ab7c88eb919b3345d00c.png
-BDAY:1985-03-11
-NICKNAME:mac
-EMAIL;TYPE=INTERNET:mac@example.com
-X-ICQ:159342338
-END:VCARD', 'test.png');
-?&gt;
-
-&lt;img src=&quot;test.png&quot; /&gt;
-</code></pre>
+<p>Anyone with the image can read the embedded data. Let the person review the fields first. For free-form input, use a vCard encoder to handle escaping and line folding.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

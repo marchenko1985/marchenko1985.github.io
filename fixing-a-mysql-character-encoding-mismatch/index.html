@@ -3,21 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fixing a MySQL Character Encoding Mismatch · Notes</title>
+  <title>Diagnose a MySQL cp1251 and UTF-8 mismatch before converting a dump · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/fixing-a-mysql-character-encoding-mismatch/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="fixing-a-mysql-character-encoding-mismatch">Fixing a MySQL Character Encoding Mismatch</h1>
-<p><a href="http://www.youtube.com/watch?v=hCciKNiE2TQ"><img src="http://img.youtube.com/vi/hCciKNiE2TQ/0.jpg" alt="video" /></a></p>
-<p>Make backup of database, as usual.</p>
-<p>Open backup in notepad++.</p>
-<p>Convert encoding to ANSII.</p>
-<p>Change all cp1251 to utf8.</p>
-<p>Save backup and import it.</p>
-</article>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="diagnose-a-mysql-cp1251-and-utf-8-mismatch-before-converting-a-dump">Diagnose a MySQL cp1251 and UTF-8 mismatch before converting a dump</h1>
+<p>My original recovery note said to convert the dump to “ANSI” in Notepad++, replace <code>cp1251</code> with <code>utf8</code> and import it. That depended on the Windows code page and the bytes in one particular file. I didn’t record either, so those steps can’t be applied reliably to another dump.</p>
+<p><a href="https://www.youtube.com/watch?v=hCciKNiE2TQ">Watch the original encoding repair</a></p>
+<p>Keep an untouched backup. On a copy, compare a known word with the stored bytes and check the connection settings.</p>
+<pre><code class="language-sql">SHOW CREATE TABLE articles;
+SELECT id, title, HEX(title) FROM articles WHERE id = 1;
+SELECT @@character_set_client, @@character_set_connection, @@character_set_results;
+</code></pre>
+<p>For example, the Cyrillic letter <code>Я</code> is <code>DF</code> in Windows-1251 and <code>D0AF</code> in UTF-8. If the bytes are cp1251, decode them as cp1251 before converting. If the bytes already represent UTF-8 but the column declares cp1251, another conversion can corrupt them.</p>
+<p>Check the dump’s <code>SET NAMES</code> separately from its table definitions. Changing a declaration doesn’t transcode the data. Restore into a scratch database and compare known text and hex values before replacing anything.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

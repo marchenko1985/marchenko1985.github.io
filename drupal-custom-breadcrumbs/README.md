@@ -1,52 +1,28 @@
-# Drupal custom breadcrumbs
+# Build a Drupal 6 breadcrumb from a district and its parent city
+
+A driving school node referenced a district in vocabulary 3. The listing routes needed both the district and its parent city. I used the first assigned district and the first parent, so a site with multiple parents needs an explicit choice of path.
 
 ```php
 function mydrive_preprocess_page(&$variables) {
+    if (empty($variables['node']->type)) return;
+    $node = $variables['node'];
+    $variables['template_files'][] = 'page-node-' . $node->type;
+    if ($node->type !== 'autoschool') return;
 
-    if($variables['node']->type != "") {
-        $variables['template_files'][] = "page-node-" . $variables['node']->type;
-
-        if($variables['node']->type == "autoschool") {
-
-            $distinct = null;
-            foreach($variables['node']->taxonomy as $term) {
-                if($term->vid == "3") {
-                    $distinct = $term;
-                    break;
-                }
-            }
-
-            $regions_terms = get_cached_regions_terms();
-
-            $city = null;
-            foreach($regions_terms as $term) {
-                if($term->tid == $distinct->tid) {
-                    $distinct = $term;
-                    foreach($regions_terms as $term) {
-                        if($term->tid == $distinct->parents[0]) {
-                            $city = $term;
-                            break;
-                        }
-                    }
-                    break;
-                }
-            }
-
-            $breadcrumbs = array();
-            $breadcrumbs[] = '<a href="/">Главная</a>';
-            $breadcrumbs[] = '<a href="/ca">Автошколы</a>';
-            if($city) {
-                $breadcrumbs[] = '<a href="/ca/'.$city->tid.'">'.$city->name.'</a>';
-            }
-            if($city && $distinct) {
-                $breadcrumbs[] = '<a href="/ca/'.$city->tid.'/'.$distinct->tid.'">'.$distinct->name.'</a>';
-            }
-            $breadcrumbs[] = $variables['node']->title;
-
-            $variables['breadcrumb'] = theme('breadcrumb', $breadcrumbs);
-
+    $links = array(l(t('Home'), '<front>'), l(t('Driving schools'), 'ca'));
+    foreach (taxonomy_node_get_terms_by_vocabulary($node, 3) as $district) {
+        $parents = taxonomy_get_parents($district->tid);
+        $city = reset($parents);
+        if ($city) {
+            $path = 'ca/' . $city->tid;
+            $links[] = l($city->name, $path);
+            $links[] = l($district->name, $path . '/' . $district->tid);
         }
+        break;
     }
-
+    $links[] = check_plain($node->title);
+    $variables['breadcrumb'] = theme('breadcrumb', $links);
 }
 ```
+
+The original used a site-specific `get_cached_regions_terms()` helper. This version uses Drupal’s taxonomy functions and falls back to the listing and node title if the relationship is missing.

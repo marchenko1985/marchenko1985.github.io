@@ -3,35 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Lamp server backup · Notes</title>
+  <title>Schedule separate database and site backups on a LAMP server · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/lamp-server-backup/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="lamp-server-backup">Lamp server backup</h1>
-<p>Automatic creation of archived daily, weekly, monthly backups of sites and databases  with email notification.</p>
-<p>Found at: <a href="http://www.nardin.info/2010/07/backup-lamp.html">http://www.nardin.info/2010/07/backup-lamp.html</a></p>
-<p>Scripts:</p>
-<p><a href="http://sourceforge.net/projects/automysqlbackup/">http://sourceforge.net/projects/automysqlbackup/</a></p>
-<p><a href="http://sourceforge.net/projects/simplebashbu/">http://sourceforge.net/projects/simplebashbu/</a></p>
-<p>put them somewhere and make them executable.</p>
-<pre><code class="language-bash">#make skripts executable
-chmod +x /home/simplebashbu.sh
-chmod +x /home/automysqlbackup.sh
-#make links of scripts to run every day
-ln -s /home/simplebashbu.sh /etc/cron.daily/
-ln -s /home/automysqlbackup.sh /etc/cron.daily/
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="schedule-separate-database-and-site-backups-on-a-lamp-server">Schedule separate database and site backups on a LAMP server</h1>
+<p>I wanted daily, weekly and monthly archives with email reports. I used <a href="https://sourceforge.net/projects/automysqlbackup/">AutoMySQLBackup</a> for the databases and <a href="https://sourceforge.net/projects/simplebashbu/">Simple Bash Backup</a> for site files. Their configurations handled retention. Cron only had to launch them once per day.</p>
+<p>My original CentOS host lacked the <code>mail</code> command, so the file backup couldn’t send its report. Installing <code>mailx</code> supplied the missing client. Delivery also depends on the local mail configuration.</p>
+<h2 id="check-the-scheduler-separately">Check the scheduler separately</h2>
+<p>I linked the scripts into <code>/etc/cron.daily/</code> with their <code>.sh</code> extensions. Some versions of <code>run-parts</code> ignore names containing dots. On systems with the Debian implementation, list the selected jobs without executing them.</p>
+<pre><code class="language-bash">run-parts --test /etc/cron.daily
 </code></pre>
-<p>In my centos mail was not installed so simlebashby was not able to send email, to fix run:</p>
-<pre><code class="language-bash">yum install mailx
-</code></pre>
-<p>To download backups:</p>
-<pre><code class="language-bash">wget -m ftp://username:example@example.com/backups -P C:\Users\mac\Desktop\
-</code></pre>
-<p>Wget for windows: <a href="http://gnuwin32.sourceforge.net/packages/wget.htm">http://gnuwin32.sourceforge.net/packages/wget.htm</a></p>
-<p>Download binaries and dependencies, extract all to same directory.</p>
+<p>Use executable, administrator-owned scripts in a protected location and extensionless job names when required. Keep database credentials outside the command line. The Windows download step used <a href="https://gnuwin32.sourceforge.net/packages/wget.htm">Wget</a>. Use authenticated encrypted transport and keep archives outside the public web root.</p>
+<p>A useful restore check pairs a database dump with the corresponding file archive. Restore both into a disposable instance and open a page with an uploaded attachment.</p>
+<p><a href="http://www.nardin.info/2010/07/backup-lamp.html">Original LAMP backup reference</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

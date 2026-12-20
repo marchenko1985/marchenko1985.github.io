@@ -3,141 +3,48 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal h1, title, meta · Notes</title>
+  <title>Set a Drupal 6 page title, H1 and description independently · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-h1-title-meta/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-h1-title-meta">Drupal h1, title, meta</h1>
-<p>To add custom automaticaly generated titles, h1 and metatags u need modify <code>phptemplate_preprocess_page</code> in t<code>emplate.php</code> like this:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="set-a-drupal-6-page-title-h1-and-description-independently">Set a Drupal 6 page title, H1 and description independently</h1>
+<p>My site had game, book and web service reviews. I wanted the browser title to describe the page while the visible heading stayed short. I also wanted an “Add” link that depended on the current section and whether the visitor was signed in.</p>
+<p>In <code>template.php</code>, keep the original title before changing <code>$vars['title']</code>. That was the reason my initial <code>phptemplate_preprocess_page</code> called the title-tag helper before the H1 helper. This shorter example keeps separate variables.</p>
 <pre><code class="language-php">function phptemplate_preprocess_page(&amp;$vars) {
+    global $user;
     $path = drupal_get_path_alias($_GET['q']);
-    if(strpos($path, 'category/') === 0) {
-        $path = explode('/', $path);
-        if(isset($path[1]) &amp;&amp; !empty($path[1])) {
-            $taxonomy_name = $path[1];
-            $taxonomy_name = strtolower(preg_replace('/[^a-zA-Z0-9_-]+/', '-', $taxonomy_name));
-            $taxonomy_name = 'taxonomy-' . $taxonomy_name;
-            $vars['body_classes'] .= ' ' . $taxonomy_name;
+    $sections = array('games' =&gt; 'game', 'books' =&gt; 'book', 'services' =&gt; 'service');
+    $type = isset($vars['node']-&gt;type) ? $vars['node']-&gt;type : '';
+    $original = $vars['title'];
+    $vars['description_text'] = '';
+
+    if (isset($sections[$path])) {
+        $type = $sections[$path];
+        $vars['title'] = ucfirst($path);
+        $vars['head_title'] = $vars['title'] . ' and reviews';
+    } elseif (in_array($type, $sections, true)) {
+        $vars['head_title'] = $original . ' - ' . $type . ' reviews';
+        if (isset($vars['node']-&gt;field_opinion[0]['value'])) {
+            $text = strip_tags($vars['node']-&gt;field_opinion[0]['value']);
+            $vars['description_text'] = mb_substr(trim($text), 0, 200, 'UTF-8');
         }
     }
 
-    set_title_tag($vars);
-    set_h1_tag($vars);
-    set_meta_keywords($vars);
-    set_meta_description($vars);
-
-    set_add_link($vars);
-}
-
-function set_add_link(&amp;$vars) {
-    global $user;
-
-    if($user-&gt;uid == 0) {
-        $vars['add_link'] = '/user/register';
-    } else {
-
-        $vars['add_link'] = '/node/add';
-
-        if (!empty($vars['node']))  $vars['add_link'] = '/node/add/' . $vars['node']-&gt;type;
-
-        //for pages
-        $path = drupal_get_path_alias($_GET['q']);
-        if($path == 'node')     $vars['add_link'] = '/node/add';
-        if($path == 'games')    $vars['add_link'] = '/node/add/game';
-        if($path == 'books')    $vars['add_link'] = '/node/add/book';
-        if($path == 'services') $vars['add_link'] = '/node/add/service';
-
-        if(strpos($path, 'category/kategorii-igr') === 0)       $vars['add_link'] = '/node/add/game';
-        if(strpos($path, 'category/igrovye-platformy') === 0)   $vars['add_link'] = '/node/add/game';
-        if(strpos($path, 'category/kategorii-knig') === 0)      $vars['add_link'] = '/node/add/book';
-        if(strpos($path, 'category/kategorii-servisov') === 0)  $vars['add_link'] = '/node/add/service';
-
-    }
-}
-
-function set_title_tag(&amp;$vars) {
-    $path = drupal_get_path_alias($_GET['q']);
-
-    if (!empty($vars['node'])) {
-        if($vars['node']-&gt;type == 'game')       $vars['head_title'] = $vars['title'] . ' описание, отзывы, скачать бесплатно. Оставь свое мнение.';
-        if($vars['node']-&gt;type == 'book')       $vars['head_title'] = $vars['title'] . ' описание, отзывы, скачать бесплатно. Оставь свое мнение.';
-        if($vars['node']-&gt;type == 'service')    $vars['head_title'] = $vars['title'] . ' описание, отзывы. Оставь свое мнение.';
-    }
-
-    //for pages
-    if($path == 'node')     $vars['head_title'] = &quot;Игры, Книги и Web-сервисы. Узнай об интересном на in-opinion.ru. | in-opinion&quot;;
-    if($path == 'games')    $vars['head_title'] = &quot;Игры – отзывы, описание, скачать бесплатно популярные игры.&quot;;
-    if($path == 'books')    $vars['head_title'] = &quot;Книги – отзывы, описание, скачать бесплатно популярные книги.&quot;;
-    if($path == 'services') $vars['head_title'] = &quot;Сервисы – отзывы, описание, популярные сервисы.&quot;;
-
-    if(strpos($path, 'category/kategorii-igr') === 0) $vars['head_title'] = 'Игры '.$vars['title'].'. Популярные игры жанра '.$vars['title'];
-    if(strpos($path, 'category/igrovye-platformy') === 0) $vars['head_title'] = 'Игры '.$vars['title'].'. Популярные игры жанра '.$vars['title'];
-    if(strpos($path, 'category/kategorii-knig') === 0) $vars['head_title'] = 'Книги '.$vars['title'].'. Популярные книги жанра '.$vars['title'];
-    if(strpos($path, 'category/kategorii-servisov') === 0) $vars['head_title'] = 'Сервисы '.$vars['title'].'. Популярные сервисы рубрики '.$vars['title'];
-}
-
-function set_meta_keywords(&amp;$vars) {
-    $path = drupal_get_path_alias($_GET['q']);
-
-    if (!empty($vars['node'])) $vars['meta_keywords'] = $vars['title'];
-
-    //for taxonomy pages
-    if ($vars['template_files'][0] == 'page-taxonomy') $vars['meta_keywords'] = $vars['title'];
-
-    //for pages
-    if($path == 'node')     $vars['meta_keywords'] = &quot;Игры, книги, web-сервисы&quot;;
-    if($path == 'games')    $vars['meta_keywords'] = &quot;Игры, игры скачать, игры отзывы, популярные игры, скачать игры бесплатно, описание игр&quot;;
-    if($path == 'books')    $vars['meta_keywords'] = &quot;Книги, книги скачать, книги отзывы, популярные книги, скачать книги бесплатно, описание книг&quot;;
-    if($path == 'services') $vars['meta_keywords'] = &quot;Сервисы, сервисы отзывы, популярные сервисы, описание сервисов&quot;;
-
-    $vars['meta_keywords'] = empty($vars['meta_keywords']) ? '' : '&lt;meta name=&quot;Keywords&quot; content=&quot;' . $vars['meta_keywords'] . '&quot;&gt;';
-}
-
-function set_meta_description(&amp;$vars) {
-    $path = drupal_get_path_alias($_GET['q']);
-
-    if (!empty($vars['node'])) {
-        $vars['meta_description'] = mb_substr(strip_tags($vars['node']-&gt;field_opinion[0]['value']), 0, 200, 'UTF-8');
-    }
-
-    //for taxonomy pages
-    if ($vars['template_files'][0] == 'page-taxonomy') $vars['meta_description'] = '';
-
-    //for pages
-    if($path == 'node')     $vars['meta_description'] = &quot;in-opinion это коллективный блог, где собраны все интересные игры, книги и web-сервисы с описанием и мнениями других пользователей. Вы можете добавить интересные вам книги, игры, сервисы, или оставить свое мнение об уже опубликованных.&quot;;
-    if($path == 'games')    $vars['meta_description'] = &quot;Описание и отзывы о популярных играх всех жаров. Оставь свое мнение. Ссылки на бесплатное скачивание игр.&quot;;
-    if($path == 'books')    $vars['meta_description'] = &quot;Описание и отзывы о популярных книгах всех жаров. Оставь свое мнение. Ссылки на бесплатное скачивание книг.&quot;;
-    if($path == 'services') $vars['meta_description'] = &quot;Описание и отзывы о популярных сервисах всех типов. Оставь свое мнение. Ссылки на сервисы.&quot;;
-
-    $vars['meta_description'] = empty($vars['meta_description']) ? '' : '&lt;meta name=&quot;Description&quot; content=&quot;' . $vars['meta_description'] . '&quot;&gt;';
-}
-
-function set_h1_tag(&amp;$vars) {
-    $path = drupal_get_path_alias($_GET['q']);
-    $title = $vars['title'];
-
-    if (!empty($vars['node'])) {
-        if($vars['node']-&gt;type == 'game')       $vars['title'] = &quot;$title описание и мнение об игре $title.&quot;;
-        if($vars['node']-&gt;type == 'book')       $vars['title'] = &quot;$title описание и мнение об книге $title.&quot;;
-        if($vars['node']-&gt;type == 'service')    $vars['title'] = &quot;$title описание и мнение об сервисе $title.&quot;;
-    }
-
-    //H1 for taxonomy pages
-    if ($vars['template_files'][0] == 'page-taxonomy') $vars['title'] = $vars['title'];
-
-    //H1 for pages
-    if($path == 'node')     $vars['title'] = &quot;Игры, Книги и Web-сервисы. Узнай об интересном на in-opinion.ru.&quot;;
-    if($path == 'games')    $vars['title'] = &quot;Описание и отзывы о популярных играх.&quot;;
-    if($path == 'books')    $vars['title'] = &quot;Описание и отзывы о популярных книгах.&quot;;
-    if($path == 'services') $vars['title'] = &quot;Описание и отзывы о популярных сервисах.&quot;;
+    $target = in_array($type, $sections, true) ? 'node/add/' . $type : 'node/add';
+    $vars['add_link'] = url($user-&gt;uid ? $target : 'user/register');
 }
 </code></pre>
-<p>Also there is example adding custom links to theme. So now anywhere in theme u can call it like:</p>
-<pre><code class="language-php">&lt;div style=&quot;font-size:11px;&quot;&gt;Книги, игры и веб-сервисы — &lt;br /&gt;&lt;a href=&quot;&lt;?php print $add_link?&gt;&quot;&gt;расскажите&lt;/a&gt; об интересном&lt;/div&gt;
+<p>In <code>page.tpl.php</code> put the description in the head and the link in the body. Setting a variable alone won’t emit a meta tag.</p>
+<pre><code class="language-php">&lt;?php if ($description_text !== ''): ?&gt;
+&lt;meta name=&quot;description&quot; content=&quot;&lt;?php print check_plain($description_text); ?&gt;&quot;&gt;
+&lt;?php endif; ?&gt;
 </code></pre>
+<pre><code class="language-php">&lt;a href=&quot;&lt;?php print check_plain($add_link); ?&gt;&quot;&gt;Add a review&lt;/a&gt;
+</code></pre>
+<p>My full version also matched taxonomy aliases, sending game categories and gaming platforms to the same submission form. Those aliases were site-specific. The <a href="/drupal-taxonomy-name-in-body-classes/">body class example</a> shows the path convention. I dropped the generated keywords tag. The target form still needs its own access check.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

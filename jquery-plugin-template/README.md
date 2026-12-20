@@ -1,51 +1,39 @@
-# jQuery plugin template
+# Dispatch jQuery plugin methods and emit a custom event
 
-http://docs.jquery.com/Plugins/Authoring
+I wanted `myPlugin(options)` to initialize each element and `myPlugin('hi')` to call a method. The first version mutated one shared settings object. Copy the defaults per element so initializing a second selection doesn’t change the first.
 
 ```js
 ;(function ($) {
-  //default settings
-  var settings = {
-    location: 'top',
-    'background-color': 'blue'
-  }
+  var defaults = { location: 'top', 'background-color': 'blue', name: 'guest' }
 
   var methods = {
     init: function (options) {
       return this.each(function () {
-        if (options) {
-          $.extend(settings, options)
-        }
-
-        //DO THOME PREPARATIONS HERE
-        //settings.location = 'bottom'
-        //$(this).data('mykey', 'myval');
+        $(this).data('myPlugin', $.extend({}, defaults, options))
       })
     },
-    hi: function (to) {
-      //custom method
-      //fire custom event
-      $(this).trigger('hiEvent', { name: $(this).data('mykey') })
+    hi: function () {
+      return this.each(function () {
+        var settings = $(this).data('myPlugin')
+        if (settings) $(this).trigger('hiEvent', [{ name: settings.name }])
+      })
     }
   }
 
-  $.fn.myPlugin = function (options) {
-    if (methods[options]) {
-      return methods[options].apply(this, Array.prototype.slice.call(arguments, 1))
-    } else if (typeof options === 'object' || !options) {
-      return methods.init.apply(this, arguments)
-    } else {
-      $.error('Method ' + options + ' does not exist on jQuery.tooltip')
+  $.fn.myPlugin = function (method) {
+    if (typeof method === 'string' && Object.prototype.hasOwnProperty.call(methods, method)) {
+      return methods[method].apply(this, Array.prototype.slice.call(arguments, 1))
     }
+    if (method == null || typeof method === 'object') return methods.init.call(this, method)
+    $.error('Unknown myPlugin method: ' + method)
   }
 })(jQuery)
 
-jQuery(document).ready(function ($) {
-  $('#m1').myPlugin()
-
-  //subscribe to custom event
-  $('#m1').bind('hiEvent', function (e, oArgs) {
-    alert('custom event detected\r\nDATA:\r\nname: ' + oArgs.name)
-  })
+jQuery(function ($) {
+  $('#m1').myPlugin({ name: 'mac' }).on('hiEvent', function (event, data) {
+    alert(data.name)
+  }).myPlugin('hi')
 })
 ```
+
+Returning `this.each(...)` keeps the chain intact. The revised listener uses `.on`, available since jQuery 1.7. For a plugin that needs a lifecycle and option updates, see the [jQuery UI widget example](../jquery-ui-widget-plugin/README.md).

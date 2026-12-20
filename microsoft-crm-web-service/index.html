@@ -3,213 +3,69 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Microsoft CRM web service · Notes</title>
+  <title>Query Microsoft Dynamics CRM through the 2006 SOAP web services · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/microsoft-crm-web-service/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="microsoft-crm-web-service">Microsoft CRM web service</h1>
-<p>Интеграция с MS CRM по средствам встроенного сервиса дает возможность получать\изменять данные в системе.</p>
-<p><strong>Полезные ссылки:</strong></p>
-<p><a href="http://example.com:5555/mscrmservices/2006/crmservice.asmx">http://example.com:5555/mscrmservices/2006/crmservice.asmx</a> - сам сервис</p>
-<p><a href="http://example.com:5555/mscrmservices/2006/metadataservice.asmx">http://example.com:5555/mscrmservices/2006/metadataservice.asmx</a> - мета данные</p>
-<p><a href="http://example.com:5555/sdk/list.aspx">http://example.com:5555/sdk/list.aspx</a> - список сущностей</p>
-<p>Для подключения к студии надо использовать вот такие ссылки:</p>
-<p><a href="http://example.com:5555/mscrmservices/2006/crmservice.asmx?WSDL&amp;uniquename=COMPANYNAME">http://example.com:5555/mscrmservices/2006/crmservice.asmx?WSDL&amp;uniquename=COMPANYNAME</a></p>
-<p><a href="http://example.com:5555/mscrmservices/2006/metadataservice.asmx?WSDL&amp;uniquename=COMPANYNAME">http://example.com:5555/mscrmservices/2006/metadataservice.asmx?WSDL&amp;uniquename=COMPANYNAME</a></p>
-<p>По ним будут доступны xml файлы описывающие сервис, со всеми кастомными полями и т.п. и именно они будут нужны для подключения к студии.</p>
-<p><strong>Добавление сервиса к проекту.</strong></p>
-<p>Для WinForms - правый клик по проекту <strong>Add Web Reference</strong>, в URL вбиваем путь к сохраненному xml файлу, в Web reference name вбиваем имя создаваемой ссылки.</p>
-<p><img src="111.png" alt="screenshot" /></p>
-<p>Для asp.net - правый клик по проекту <strong>Add Service Reference</strong>, далее клик по кнопке <strong>Advanced...</strong> и еще раз клик по кнопке <strong>Add Web Reference..</strong>. и дальше то же самое как и для обычных апликух.</p>
-<p><a href="http://msdn.microsoft.com/en-us/library/cc151015.aspx">http://msdn.microsoft.com/en-us/library/cc151015.aspx</a></p>
-<p><a href="http://msdn.microsoft.com/en-us/library/cc151014.aspx">http://msdn.microsoft.com/en-us/library/cc151014.aspx</a></p>
-<p>Теперь после того как сервисы прикручены можно с ними работать.</p>
-<p><strong>Пример получения информации и компании из CRM</strong></p>
-<pre><code class="language-csharp">MetadataService ms = new MetadataService();
-CrmService s = new CrmService();
-s.Credentials = new NetworkCredential(&quot;LOGIN&quot;, &quot;PASSWORD&quot;, &quot;COMPANYNAME&quot;);
-s.Credentials = new NetworkCredential(&quot;LOGIN&quot;, &quot;PASSWORD&quot;, &quot;COMPANYNAME&quot;);
-
-EntityMetadata em = ms.RetrieveEntityMetadata(&quot;organization&quot;, EntityFlags.All);
-List&lt;string&gt; attrs = new List&lt;string&gt;();
-foreach(AttributeMetadata am in em.Attributes) {
-    attrs.Add(am.Name);
-}
-//MessageBox.Show(string.Join(&quot;\r\n&quot;, attrs.ToArray()));
-
-ColumnSet colSet = new ColumnSet();
-colSet.Attributes = new string[] { &quot;accountid&quot;, &quot;name&quot;, &quot;new_notebookid&quot;, &quot;createdon&quot; };
-QueryExpression query = new QueryExpression();
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="query-microsoft-dynamics-crm-through-the-2006-soap-web-services">Query Microsoft Dynamics CRM through the 2006 SOAP web services</h1>
+<p>The important step for my WinForms client was generating proxies from the organization’s WSDL. A generic service description didn’t tell Visual Studio about our custom account field <code>new_notebookid</code>.</p>
+<h2 id="generate-the-references">Generate the references</h2>
+<p>On the old server I used these paths under the CRM host, substituting the organization’s unique name.</p>
+<pre><code class="language-text">/mscrmservices/2006/crmservice.asmx?WSDL&amp;uniquename=COMPANYNAME
+/mscrmservices/2006/metadataservice.asmx?WSDL&amp;uniquename=COMPANYNAME
+/sdk/list.aspx
+</code></pre>
+<p>The first service queried records, the second described entities and attributes, and the last page listed entities. In WinForms I saved the WSDL XML and selected <strong>Add Web Reference</strong>. In the ASP.NET project the same dialog was under <strong>Add Service Reference → Advanced → Add Web Reference</strong>.</p>
+<p><img src="111.png" alt="Visual Studio web reference dialog" /></p>
+<h2 id="accounts-created-in-the-last-day">Accounts created in the last day</h2>
+<p>The original metadata call used <code>RetrieveEntityMetadata(&quot;organization&quot;, EntityFlags.All)</code>. To inspect the fields in this query, look up <code>account</code> instead. With an authenticated <code>CrmService</code> proxy named <code>s</code>, the record request used the generated types below.</p>
+<pre><code class="language-csharp">var query = new QueryExpression();
 query.EntityName = EntityName.account.ToString();
-query.ColumnSet = colSet;
-
-//////
-ConditionExpression condition = new ConditionExpression();
-condition.AttributeName = &quot;createdon&quot;;
-condition.Operator = ConditionOperator.LastXDays;
-condition.Values = new object[] { 1 };
-
-// Build the filter based on the condition.
-FilterExpression filter = new FilterExpression();
-filter.FilterOperator = LogicalOperator.And;
-filter.Conditions = new ConditionExpression[] { condition };
-
-// Set the Criteria field.
-query.Criteria = filter;
-//////////////////////////
-
-RetrieveMultipleRequest req = new RetrieveMultipleRequest();
-req.Query = query;
-
-RetrieveMultipleResponse response = (RetrieveMultipleResponse)s.Execute(req);
-
-string res = &quot;&quot;;
-List&lt;TMP&gt; items = new List&lt;TMP&gt;();
-foreach (BusinessEntity item in response.BusinessEntityCollection.BusinessEntities)
-{
-    account a = (account)item;
-
-    items.Add(new TMP(a.accountid.Value.ToString(), a.new_notebookid, a.name));
-}
-
-dataGridView1.DataSource = items;
+query.ColumnSet = new ColumnSet {
+    Attributes = new[] { &quot;accountid&quot;, &quot;name&quot;, &quot;new_notebookid&quot;, &quot;createdon&quot; }
+};
+query.Criteria = new FilterExpression {
+    FilterOperator = LogicalOperator.And,
+    Conditions = new[] {
+        new ConditionExpression {
+            AttributeName = &quot;createdon&quot;,
+            Operator = ConditionOperator.LastXDays,
+            Values = new object[] { 1 }
+        }
+    }
+};
+var request = new RetrieveMultipleRequest { Query = query };
+var response = (RetrieveMultipleResponse)s.Execute(request);
+foreach (account a in response.BusinessEntityCollection.BusinessEntities)
+    Console.WriteLine(&quot;{0} {1}&quot;, a.new_notebookid, a.name);
 </code></pre>
-<p>Собственно вот как это может выглядеть:</p>
-<p><img src="22.png" alt="screenshot" /></p>
-<p>Чтобы не заморачиваться с ColumnSet - можно юзать вот такую штуку:</p>
-<pre><code class="language-csharp">query.ColumnSet = new AllColumns();
-</code></pre>
-<p>Взято отсюда: <a href="http://community.dynamics.com/roletailored/customerservice/b/cscrmblog/archive/2009/01/07/building-rich-client-dashboards-for-microsoft-dynamics-crm-with-windows-presentation-foundation.aspx">http://community.dynamics.com/roletailored/customerservice/b/cscrmblog/archive/2009/01/07/building-rich-client-dashboards-for-microsoft-dynamics-crm-with-windows-presentation-foundation.aspx</a></p>
-<p>Пример выуживания данных сразу из двух сущностей:</p>
-<pre><code class="language-csharp">String fetch = &quot;&lt;fetch mapping='logical'&gt;&quot; +
-&quot;&lt;entity name='account'&gt;&quot; +
-&quot;&lt;attribute name='new_notebookid'/&gt;&quot; +
-&quot;&lt;attribute name='name'/&gt;&quot; +
-
-&quot;&lt;link-entity name='systemuser' link-type='inner' from='systemuserid' to='ownerid'&gt;&quot; +
-&quot;&lt;attribute name='lastname'/&gt;&quot; +
-&quot;&lt;/link-entity&gt;&quot; +
-
-&quot;&lt;filter type='and'&gt;&quot; +
-&quot;&lt;condition attribute = 'name' operator='like' value='%Саша%'/&gt;&quot; +
-&quot;&lt;/filter&gt;&quot; +
-
-&quot;&lt;/entity&gt;&quot; +
-&quot;&lt;/fetch&gt;&quot;;
-String result = s.Fetch(fetch);
-</code></pre>
-<p>Взято из этих мест:</p>
-<p><a href="http://msdn.microsoft.com/en-us/library/ms914457.aspx">http://msdn.microsoft.com/en-us/library/ms914457.aspx</a></p>
-<p><a href="http://social.microsoft.com/Forums/en/crmdevelopment/thread/5ef585a5-58bc-46cd-a134-a46869d0684c">http://social.microsoft.com/Forums/en/crmdevelopment/thread/5ef585a5-58bc-46cd-a134-a46869d0684c</a></p>
-<p><a href="http://www.stunnware.com/crm2/topic.aspx?id=FindingData6">http://www.stunnware.com/crm2/topic.aspx?id=FindingData6</a></p>
-<p><a href="http://mymscrm3.blogspot.com/2008/01/fetchxml-query-examples.html">http://mymscrm3.blogspot.com/2008/01/fetchxml-query-examples.html</a></p>
-<p><strong>Вытягивание связанных записей</strong></p>
-<p>Задачи за последние N дней плюс кастомное поле из account</p>
-<pre><code class="language-csharp">string fetchXml = @&quot;
-&lt;fetch mapping=&quot;&quot;logical&quot;&quot; count=&quot;&quot;5&quot;&quot;&gt;
-    &lt;entity name=&quot;&quot;activitypointer&quot;&quot;&gt;
-    &lt;attribute name=&quot;&quot;subject&quot;&quot; /&gt;
-    &lt;filter&gt;
-        &lt;condition attribute=&quot;&quot;createdon&quot;&quot; operator=&quot;&quot;last-x-days&quot;&quot; value=&quot;&quot;3&quot;&quot; /&gt;
-        &lt;condition attribute=&quot;&quot;statuscode&quot;&quot; operator=&quot;&quot;eq&quot;&quot; value=&quot;&quot;1&quot;&quot; /&gt;
+<p><img src="22.png" alt="Retrieved CRM accounts in the WinForms grid" /></p>
+<p>I also tried <code>new AllColumns()</code>. An explicit list kept the payload small. To include an account owner’s name, the FetchXML version joined <code>systemuser.systemuserid</code> to <code>account.ownerid</code>. That inner join omits team-owned accounts.</p>
+<h2 id="join-activities-to-accounts">Join activities to accounts</h2>
+<p>The next query returned up to five activities from the last three days with the recorded status filter. <code>activitypointer</code> covers several activity types. Add a type filter if only tasks should be counted.</p>
+<pre><code class="language-xml">&lt;fetch mapping=&quot;logical&quot; count=&quot;5&quot;&gt;
+  &lt;entity name=&quot;activitypointer&quot;&gt;
+    &lt;attribute name=&quot;subject&quot; /&gt;
+    &lt;filter type=&quot;and&quot;&gt;
+      &lt;condition attribute=&quot;createdon&quot; operator=&quot;last-x-days&quot; value=&quot;3&quot; /&gt;
+      &lt;condition attribute=&quot;statuscode&quot; operator=&quot;eq&quot; value=&quot;1&quot; /&gt;
     &lt;/filter&gt;
-    &lt;link-entity name=&quot;&quot;account&quot;&quot; from=&quot;&quot;accountid&quot;&quot; to=&quot;&quot;regardingobjectid&quot;&quot;&gt;
-        &lt;attribute name=&quot;&quot;name&quot;&quot; /&gt;
-        &lt;attribute name=&quot;&quot;new_notebookid&quot;&quot; /&gt;
+    &lt;link-entity name=&quot;account&quot; from=&quot;accountid&quot; to=&quot;regardingobjectid&quot;&gt;
+      &lt;attribute name=&quot;name&quot; /&gt;
+      &lt;attribute name=&quot;new_notebookid&quot; /&gt;
     &lt;/link-entity&gt;
-    &lt;/entity&gt;
+  &lt;/entity&gt;
 &lt;/fetch&gt;
-&quot;;
 </code></pre>
-<p>выглядит вот так:</p>
-<p><img src="23.png" alt="screenshot" /></p>
-<p><strong>fetch link-entity aggregate</strong></p>
-<p>Вытягиваем количество действий для конкретного аккаунта:</p>
-<pre><code class="language-csharp">string fetchXml = @&quot;
-&lt;fetch mapping=&quot;&quot;logical&quot;&quot; count=&quot;&quot;50&quot;&quot; aggregate=&quot;&quot;true&quot;&quot;&gt;
-    &lt;entity name=&quot;&quot;activitypointer&quot;&quot;&gt;
-    &lt;attribute name=&quot;&quot;activityid&quot;&quot; aggregate=&quot;&quot;count&quot;&quot; alias=&quot;&quot;activitypointer_count&quot;&quot; /&gt;
-    &lt;link-entity name=&quot;&quot;account&quot;&quot; from=&quot;&quot;accountid&quot;&quot; to=&quot;&quot;regardingobjectid&quot;&quot;&gt;
-        &lt;attribute name=&quot;&quot;new_notebookid&quot;&quot; /&gt;
-    &lt;filter&gt;
-        &lt;condition attribute=&quot;&quot;new_notebookid&quot;&quot; operator=&quot;&quot;eq&quot;&quot; value=&quot;&quot;99&quot;&quot; /&gt;
-    &lt;/filter&gt;
-    &lt;/link-entity&gt;
-    &lt;/entity&gt;
-&lt;/fetch&gt;
-&quot;;
-</code></pre>
-<p><img src="31.png" alt="screenshot" /></p>
-<p><strong>fetchxml into datagridview</strong></p>
-<pre><code class="language-csharp">string fetchXml = @&quot;
-&lt;fetch mapping=&quot;&quot;logical&quot;&quot; count=&quot;&quot;50&quot;&quot; aggregate=&quot;&quot;true&quot;&quot;&gt;
-    &lt;entity name=&quot;&quot;activitypointer&quot;&quot;&gt;
-    &lt;attribute name=&quot;&quot;activityid&quot;&quot; aggregate=&quot;&quot;count&quot;&quot; alias=&quot;&quot;activitypointer_count&quot;&quot; /&gt;
-    &lt;link-entity name=&quot;&quot;account&quot;&quot; from=&quot;&quot;accountid&quot;&quot; to=&quot;&quot;regardingobjectid&quot;&quot;&gt;
-        &lt;attribute name=&quot;&quot;new_notebookid&quot;&quot; /&gt;
-    &lt;filter&gt;
-        &lt;condition attribute=&quot;&quot;new_notebookid&quot;&quot; operator=&quot;&quot;eq&quot;&quot; value=&quot;&quot;99&quot;&quot; /&gt;
-    &lt;/filter&gt;
-    &lt;/link-entity&gt;
-    &lt;/entity&gt;
-&lt;/fetch&gt;
-&quot;;
-
-String result = s.Fetch(fetchXml);
-
-StringReader lxmlStringReader = new StringReader(result);
-DataSet ds = new DataSet();
-ds.ReadXml(lxmlStringReader);
-
-dataGridView1.DataSource = ds.Tables[1];
-</code></pre>
-<h2 id="avoid-crm-5000-limit">Avoid CRM 5000 limit</h2>
-<p>By default CRM Web Services is limited to return only first 5000 records. Here is how you can retrieve all records:</p>
-<pre><code class="language-csharp">MetadataService ms = new MetadataService();
-CrmService s = new CrmService();
-s.Credentials = new NetworkCredential(&quot;USERNAME&quot;, &quot;PASSWORD&quot;, &quot;DOMAIN&quot;);
-ms.Credentials = new NetworkCredential(&quot;USERNAME&quot;, &quot;PASSWORD&quot;, &quot;DOMAIN&quot;);
-
-int i = 1;
-bool finished = false;
-DataSet dsAll = new DataSet();
-while (finished == false)
-{
-    String fetch = @&quot;&lt;fetch mapping='logical' page='&quot; + i + @&quot;' count='5000'&gt; &lt;!-- add page and count attributes to avoid 5000 limit --&gt;
-    &lt;!-- http://example.com:5555/sdk/list.aspx - list of available entities can be found here--&gt;
-    &lt;entity name='account'&gt;
-        &lt;!-- &lt;all-attributes /&gt; - to retrieve all attributes --&gt;
-        &lt;attribute name='new_notebookid'/&gt;
-        &lt;attribute name='name'/&gt;
-        &lt;link-entity name='systemuser' link-type='inner' from='systemuserid' to='ownerid'&gt;
-            &lt;attribute name='fullname'/&gt;
-            &lt;attribute name='firstname'/&gt;
-            &lt;attribute name='lastname'/&gt;
-        &lt;/link-entity&gt;
-        &lt;!-- filtering example
-        &lt;filter type='and'&gt;
-            &lt;condition attribute = 'name' operator='like' value='%Саша%'/&gt;
-        &lt;/filter&gt;
-        --&gt;
-    &lt;/entity&gt;
-    &lt;/fetch&gt;&quot;;
-
-    String result = s.Fetch(fetch);
-    DataSet ds = new DataSet();
-    StringReader reader = new StringReader(result);
-    ds.ReadXml(reader);
-    dsAll.Merge(ds);
-    // if there is &lt;resultset morerecods=&quot;1&quot;&gt; in response
-    if (ds.Tables[0].Rows[0][&quot;morerecords&quot;].ToString() == &quot;0&quot;) finished = true;
-    else i++;
-}
-
-grid.DataSource = dsAll.Tables[1];
-grid.DataBind();
-</code></pre>
+<p><img src="23.png" alt="Activities with fields from the related account" /></p>
+<p>For a count I used <code>aggregate=&quot;true&quot;</code> on <code>fetch</code>, selected <code>activityid</code> with <code>aggregate=&quot;count&quot;</code> and alias <code>activitypointer_count</code>, and filtered the linked account on <code>new_notebookid = 99</code>. Leave ordinary ungrouped attributes out of an aggregate query.</p>
+<p><img src="31.png" alt="Activity count for a linked account" /></p>
+<h2 id="read-more-than-one-page">Read more than one page</h2>
+<p>My installation returned at most 5,000 ordinary records per page. I started at <code>page=&quot;1&quot;</code>, passed the XML to <code>s.Fetch</code> and loaded the result into a <code>DataSet</code> using <code>ReadXml</code>. The response’s <code>resultset</code> carried <code>morerecords</code>. I merged the rows and incremented the page until that flag was <code>0</code>.</p>
+<p>The original binding assumed <code>Tables[1]</code> always contained rows. Inspect the result shape first, especially on an empty page. For repeatable pagination use a stable order with a unique key and pass through the paging cookie when the service provides one. The proxy and organization-specific schema aren’t included.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

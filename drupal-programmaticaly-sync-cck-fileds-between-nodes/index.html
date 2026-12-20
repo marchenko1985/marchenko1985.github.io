@@ -3,22 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal programmaticaly sync CCK fileds between nodes · Notes</title>
+  <title>Recalculate a seller’s company prices from Drupal 6 product nodes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-programmaticaly-sync-cck-fileds-between-nodes/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-programmaticaly-sync-cck-fileds-between-nodes">Drupal programmaticaly sync CCK fileds between nodes</h1>
-<p>My case.</p>
-<p>When user registers via specific path - he gets seller role (auto assign role module), <code>about_company</code> node creates (rules module).</p>
-<p>Seller can edit own <code>about_company</code> node, but not create or delete.</p>
-<p>It works like content profile module, but i do not use him - because i have many other roles, that have other profiles.</p>
-<p>About company node has price min, avg, max fields that must be updated when user create, update or delete product nodes that have price field.</p>
-<p><strong>sync_company_prices.info</strong></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="recalculate-a-sellers-company-prices-from-drupal-6-product-nodes">Recalculate a seller’s company prices from Drupal 6 product nodes</h1>
+<p>Registration through the seller path assigned a role with Auto Assign Role. Rules created one company profile per seller. Sellers could edit that node but couldn’t create or delete it. Different roles needed different profiles, so I didn’t use Content Profile for this site.</p>
+<p>The company’s minimum, average and maximum prices came from its author’s published products. I called the profile “about company” in my notes. Its machine name in the code was <code>company</code>. Joining on both <code>nid</code> and <code>vid</code> prevents older revisions from contributing to the calculation.</p>
 <pre><code class="language-ini">name = Sync company prices
-description = Sync company prices, when author make something with products
+description = Recalculate company prices after a product changes
 package = Custom
 core = 6.x
 </code></pre>
@@ -29,7 +25,7 @@ function sync_company_prices_rules_action_info() {
     return array(
     'sync_company_prices_action' =&gt; array(
         'label' =&gt; t('Sync company prices'),
-        'arguments' =&gt; array( // action will recieve product node and its author
+        'arguments' =&gt; array( // action will receive product node and its author
         'node' =&gt; array('type' =&gt; 'node', 'label' =&gt; t('Content')),
         'author' =&gt; array('type' =&gt; 'user', 'label' =&gt; t('User, which is set as author')),
         ),
@@ -84,9 +80,10 @@ function sync_company_prices_form_alter(&amp;$form, $form_state, $form_id) {
 }
 ?&gt;
 </code></pre>
-<p>Now u can create rules, like: When user creates new published product call our custom action.</p>
-<p><img src="112.png" alt="screenshot" /></p>
-<p><img src="24.png" alt="screenshot" /></p>
+<p>Run the Rules action after a product is saved or removed, once the query can see the change. Include unpublishing. When ownership changes, recalculate both sellers. If the last product disappears, the aggregates are null, so decide whether the profile should show empty prices.</p>
+<p>The query assumes one company per seller and a single-valued CCK field in <code>content_type_product</code>. Check those storage assumptions before reusing it.</p>
+<p><img src="112.png" alt="Rules action configuration" /></p>
+<p><img src="24.png" alt="Company price synchronization rule" /></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

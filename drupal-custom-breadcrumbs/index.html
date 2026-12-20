@@ -3,63 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal custom breadcrumbs · Notes</title>
+  <title>Build a Drupal 6 breadcrumb from a district and its parent city · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-custom-breadcrumbs/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-custom-breadcrumbs">Drupal custom breadcrumbs</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="build-a-drupal-6-breadcrumb-from-a-district-and-its-parent-city">Build a Drupal 6 breadcrumb from a district and its parent city</h1>
+<p>A driving school node referenced a district in vocabulary 3. The listing routes needed both the district and its parent city. I used the first assigned district and the first parent, so a site with multiple parents needs an explicit choice of path.</p>
 <pre><code class="language-php">function mydrive_preprocess_page(&amp;$variables) {
+    if (empty($variables['node']-&gt;type)) return;
+    $node = $variables['node'];
+    $variables['template_files'][] = 'page-node-' . $node-&gt;type;
+    if ($node-&gt;type !== 'autoschool') return;
 
-    if($variables['node']-&gt;type != &quot;&quot;) {
-        $variables['template_files'][] = &quot;page-node-&quot; . $variables['node']-&gt;type;
-
-        if($variables['node']-&gt;type == &quot;autoschool&quot;) {
-
-            $distinct = null;
-            foreach($variables['node']-&gt;taxonomy as $term) {
-                if($term-&gt;vid == &quot;3&quot;) {
-                    $distinct = $term;
-                    break;
-                }
-            }
-
-            $regions_terms = get_cached_regions_terms();
-
-            $city = null;
-            foreach($regions_terms as $term) {
-                if($term-&gt;tid == $distinct-&gt;tid) {
-                    $distinct = $term;
-                    foreach($regions_terms as $term) {
-                        if($term-&gt;tid == $distinct-&gt;parents[0]) {
-                            $city = $term;
-                            break;
-                        }
-                    }
-                    break;
-                }
-            }
-
-            $breadcrumbs = array();
-            $breadcrumbs[] = '&lt;a href=&quot;/&quot;&gt;Главная&lt;/a&gt;';
-            $breadcrumbs[] = '&lt;a href=&quot;/ca&quot;&gt;Автошколы&lt;/a&gt;';
-            if($city) {
-                $breadcrumbs[] = '&lt;a href=&quot;/ca/'.$city-&gt;tid.'&quot;&gt;'.$city-&gt;name.'&lt;/a&gt;';
-            }
-            if($city &amp;&amp; $distinct) {
-                $breadcrumbs[] = '&lt;a href=&quot;/ca/'.$city-&gt;tid.'/'.$distinct-&gt;tid.'&quot;&gt;'.$distinct-&gt;name.'&lt;/a&gt;';
-            }
-            $breadcrumbs[] = $variables['node']-&gt;title;
-
-            $variables['breadcrumb'] = theme('breadcrumb', $breadcrumbs);
-
+    $links = array(l(t('Home'), '&lt;front&gt;'), l(t('Driving schools'), 'ca'));
+    foreach (taxonomy_node_get_terms_by_vocabulary($node, 3) as $district) {
+        $parents = taxonomy_get_parents($district-&gt;tid);
+        $city = reset($parents);
+        if ($city) {
+            $path = 'ca/' . $city-&gt;tid;
+            $links[] = l($city-&gt;name, $path);
+            $links[] = l($district-&gt;name, $path . '/' . $district-&gt;tid);
         }
+        break;
     }
-
+    $links[] = check_plain($node-&gt;title);
+    $variables['breadcrumb'] = theme('breadcrumb', $links);
 }
 </code></pre>
+<p>The original used a site-specific <code>get_cached_regions_terms()</code> helper. This version uses Drupal’s taxonomy functions and falls back to the listing and node title if the relationship is missing.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,40 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WordPress cross site post · Notes</title>
+  <title>Create a WordPress post with custom fields over XML-RPC · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/wordpress-cross-site-post/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="wordpress-cross-site-post">WordPress cross site post</h1>
-<p>Programmaticaly create post from one site on another, with custom fields.</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="create-a-wordpress-post-with-custom-fields-over-xml-rpc">Create a WordPress post with custom fields over XML-RPC</h1>
+<p>I used WordPress’s bundled IXR client to copy content from one site to another. The receiving site expected <code>metaWeblog.newPost</code> and a list of key/value pairs for custom fields. The original example set <code>Price</code> and <code>Good</code> and assigned the category <code>Task</code>.</p>
 <pre><code class="language-php">&lt;?php
-include('./wp-load.php');
-include_once(ABSPATH . WPINC . '/class-IXR.php');
+// Run with WordPress loaded on the source site.
+require_once ABSPATH . WPINC . '/class-IXR.php';
+$client = new IXR_Client('https://destination.example/xmlrpc.php');
+$post = [
+    'title' =&gt; 'Example from the source site',
+    'description' =&gt; 'Post body',
+    'categories' =&gt; ['Task'],
+    'custom_fields' =&gt; [
+        ['key' =&gt; 'Price', 'value' =&gt; '22'],
+        ['key' =&gt; 'Good', 'value' =&gt; 'YES']
+    ]
+];
 
-$client = new IXR_Client('http://cross2.wp.local.com/xmlrpc.php');
-
-$post = array(
-    'post_type' =&gt; 'post',
-    'title' =&gt; 'Automaticaly created post from cross 1',
-    'description' =&gt; 'Automaticaly created post from cross 1 content goes here',
-    'categories' =&gt; array('Task'),
-    'custom_fields' =&gt; array(),
-);
-
-$post['custom_fields'][] = array('key' =&gt; 'Price', 'value' =&gt; '22');
-$post['custom_fields'][] = array('key' =&gt; 'Good', 'value' =&gt; 'YES');
-
-if (!$client-&gt;query('metaWeblog.newPost', 0, 'admin', 'PASSWORD', $post, TRUE)) {
-    //die('Something went wrong - '.$client-&gt;getErrorCode().' : '.$client-&gt;getErrorMessage());
-    //TODO: redirect here - something wrong
-} else {
-    $response = $client-&gt;getResponse();
-    //TODO: all ok
-}
+$ok = $client-&gt;query('metaWeblog.newPost', 1, $login, $applicationPassword, $post, false);
+if (!$ok) throw new RuntimeException($client-&gt;getErrorMessage());
+$remoteId = $client-&gt;getResponse();
 </code></pre>
+<p>Supply the destination site ID and credentials from local configuration. The final <code>false</code> requests a draft. Check the category and custom fields on the destination before publishing. Save the returned ID because another <code>newPost</code> call creates another post.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

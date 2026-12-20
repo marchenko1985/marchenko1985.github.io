@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>jQuery UI widget plugin · Notes</title>
+  <title>Redraw a jQuery UI widget when a message option changes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/jquery-ui-widget-plugin/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="jquery-ui-widget-plugin">jQuery UI widget plugin</h1>
-<p>Sample template for jQuery UI plugins</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="redraw-a-jquery-ui-widget-when-a-message-option-changes">Redraw a jQuery UI widget when a message option changes</h1>
+<p>My jQuery UI 1.8.13 widget writes a message into <code>#tmp</code>, fires <code>onAfterRender</code> and exposes a public <code>sayHello</code> method. The old version replaced the whole <code>option</code> method. This revision overrides <code>_setOption</code> so the widget factory still handles getters and multi-option updates.</p>
+<p>The page expects the local jQuery 1.5.1 and UI files shown below. Watch the console while changing <code>msg</code>. The last change runs the replacement callback.</p>
 <pre><code class="language-html">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
 &lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
   &lt;head&gt;
@@ -36,19 +37,14 @@
           },
 
           _render: function () {
-            this.element.html(this.options.msg)
+            this.element.text(this.options.msg)
             this._trigger('onAfterRender', null, { theAnswer: 42 })
           },
 
-          option: function (key, value) {
-            //override 'option' public method to call _render after it
-            if (value != undefined) {
-              this.options[key] = value
-              this._render()
-              return this
-            } else {
-              return this.options[key]
-            }
+          _setOption: function (key, value) {
+            $.Widget.prototype._setOption.call(this, key, value)
+            if (key === 'msg') this._render()
+            return this
           },
 
           sayHello: function (saying) {
@@ -72,6 +68,7 @@
         $('#tmp').Example('option', 'onAfterRender', function (evt, data) {
           console.log('NEW onAfterRender triggered : ' + data.theAnswer)
         })
+        $('#tmp').Example('option', 'msg', 'updated')
       })
     &lt;/script&gt;
   &lt;/head&gt;
@@ -84,7 +81,7 @@
   &lt;/body&gt;
 &lt;/html&gt;
 </code></pre>
-<p>Found at <a href="http://habrahabr.ru/blogs/javascript/120074/">http://habrahabr.ru/blogs/javascript/120074/</a></p>
+<p><a href="https://habr.com/ru/articles/120074/">Original widget example (Russian)</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

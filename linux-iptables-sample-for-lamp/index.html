@@ -3,58 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Linux iptables sample for lamp · Notes</title>
+  <title>Review an IPv4 iptables policy for a LAMP server · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/linux-iptables-sample-for-lamp/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="linux-iptables-sample-for-lamp">Linux iptables sample for lamp</h1>
-<pre><code class="language-bash">#!/bin/sh
-
-#save this to firewall.sh, and make chmod +x firewall.sh
-#available ports: icmp, tcp, udp
-#to see what is running on what port: netstat -tulpn
-
-#flush all rules
-/sbin/iptables -F
-
-#allow all trafic on localhost interface
-/sbin/iptables -A INPUT -i lo -j ACCEPT
-
-#allow icmp (ping) packets
-/sbin/iptables -A INPUT -p icmp -j ACCEPT
-
-#allow input trafic that was initiated from us
-/sbin/iptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT
-
-#allow input trafic for specific portsz
-/sbin/iptables -A INPUT -p tcp --dport 20 -j ACCEPT
-/sbin/iptables -A INPUT -p tcp --dport 21 -j ACCEPT
-/sbin/iptables -A INPUT -p tcp --dport 22 -j ACCEPT
-/sbin/iptables -A INPUT -p tcp --dport 80 -j ACCEPT
-/sbin/iptables -A INPUT -p tcp --dport 3306 -j ACCEPT
-/sbin/iptables -A INPUT -p tcp --dport 1024:65535 -j ACCEPT
-
-#default action for other packets
-/sbin/iptables -P INPUT DROP
-/sbin/iptables -P FORWARD DROP
-/sbin/iptables -P OUTPUT ACCEPT
-
-#save rules
-/sbin/service iptables save
-
-#list rules
-/sbin/iptables -L -v
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="review-an-ipv4-iptables-policy-for-a-lamp-server">Review an IPv4 iptables policy for a LAMP server</h1>
+<p>The surprising part of my old firewall script was a rule accepting new TCP connections to ports 1024–65535. It exposed every listening service in that range, including MySQL on 3306. Replies to outbound connections were already covered by <code>ESTABLISHED,RELATED</code>.</p>
+<p>The original host also allowed FTP, SSH, HTTP, ICMP and loopback traffic. Before reusing any of that setup, compare the listeners with the rules in their actual order.</p>
+<pre><code class="language-bash">sudo ss -lntup
+sudo iptables -S
+sudo iptables -L INPUT -n -v --line-numbers
+sudo ip6tables -S
 </code></pre>
-<p>Another variant is to:</p>
-<pre><code class="language-bash">apt-get install iptables-persistent
-</code></pre>
-<p>Now run all commands above to add firewall rules, and run:</p>
-<pre><code class="language-bash">iptables-save &gt; /etc/iptables/rules
-</code></pre>
-<p>If you will add new rule laterm do not forget to add them using command above</p>
+<p>For a web host with a local database, I’d keep MySQL on a local socket or loopback, allow HTTP and HTTPS as required, and limit SSH to the management network. FTP needs separate consideration for data connections. Opening every high port isn’t necessary for ordinary outbound web requests.</p>
+<p>My 2011 script flushed the current rules and set INPUT and FORWARD to DROP. That can disconnect a remote session or break routing. Keep console access and a rollback path when changing a policy. Ubuntu’s <code>iptables-persistent</code> was one way to retain the rules. Check whether the machine now uses nftables or another firewall manager before persisting anything.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

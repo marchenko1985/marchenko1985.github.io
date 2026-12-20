@@ -3,85 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal alter node form - move taxonomy fields · Notes</title>
+  <title>Move Drupal 6 taxonomy controls without losing submitted values · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-alter-node-form-move-taxonomy-fields/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-alter-node-form-move-taxonomy-fields">Drupal alter node form - move taxonomy fields</h1>
-<p><strong>product_form_move_fields.info</strong></p>
-<pre><code class="language-ini">version = &quot;6.x-1.0&quot;
-name = &quot;Product form - move fields&quot;
-description = &quot;Moves fields on product add/edit page.&quot;
-core = &quot;6.x&quot;
-package = custom
-</code></pre>
-<p><strong>product_form_move_fields.module</strong></p>
-<pre><code class="language-php">&lt;?php
-function product_form_move_fields_form_alter(&amp;$form, $form_state, $form_id) {
-    if($form_id == 'product_node_form') {
-        // dump field names and ther weights
-        _product_form_move_fields_dump_field_weights($form);
-
-        // move taxonomy fields outside fieldset to other fields
-        _product_form_move_fields_move_taxonomy_field($form, 1, 2);
-        _product_form_move_fields_move_taxonomy_field($form, 2, 2);
-        _product_form_move_fields_move_taxonomy_field($form, 3, 2);
-        _product_form_move_fields_move_taxonomy_field($form, 4, -3);
-        _product_form_move_fields_move_taxonomy_field($form, 5, -3);
-
-        // move other fields
-        $form['field_width']['#weight']   = 7;
-        $form['field_height']['#weight']  = 8;
-        $form['field_depth']['#weight']   = 9;
-        $form['field_gallery']['#weight'] = 10;
-
-        // add submit handler
-        $form['#submit'][] = 'product_form_move_fields_submit';
-
-        // hide taxonomy block
-        $form['taxonomy']['#prefix'] = '&lt;div style=&quot;display:none&quot;&gt;';
-        $form['taxonomy']['#suffix'] = '&lt;/div&gt;';
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="move-drupal-6-taxonomy-controls-without-losing-submitted-values">Move Drupal 6 taxonomy controls without losing submitted values</h1>
+<p>On the product form I needed two vocabularies before the main fields and three more before the dimensions and gallery. Setting a weight inside the taxonomy fieldset only reorders its children.</p>
+<p>The first version moved the controls to the top level and tried to copy values back in a submit handler. That helper received the form instead of the form state. It could also run after the node had been saved. Set <code>#parents</code> on the moved element to keep its submitted value in the original location.</p>
+<pre><code class="language-php">function product_form_move_fields_form_alter(&amp;$form, $form_state, $form_id) {
+    if ($form_id !== 'product_node_form') return;
+    foreach (array(1 =&gt; 2, 2 =&gt; 2, 3 =&gt; 2, 4 =&gt; -3, 5 =&gt; -3) as $vid =&gt; $weight) {
+        if (!isset($form['taxonomy'][$vid])) continue;
+        $field = $form['taxonomy'][$vid];
+        $field['#parents'] = array('taxonomy', $vid);
+        $field['#weight'] = $weight;
+        $form['tax' . $vid] = $field;
+        unset($form['taxonomy'][$vid]);
     }
-}
-
-function product_form_move_fields_submit($form, &amp;$form_state) {
-    _product_form_move_fields_reset_taxonomy_field($form, 1);
-    _product_form_move_fields_reset_taxonomy_field($form, 2);
-    _product_form_move_fields_reset_taxonomy_field($form, 3);
-    _product_form_move_fields_reset_taxonomy_field($form, 4);
-    _product_form_move_fields_reset_taxonomy_field($form, 5);
-}
-
-function _product_form_move_fields_dump_field_weights(&amp;$form) {
-    $m = '&lt;table border=&quot;1&quot;&gt;&lt;tr&gt;&lt;th&gt;weight&lt;/th&gt;&lt;th&gt;name&lt;/th&gt;&lt;th&gt;key&lt;/th&gt;&lt;/tr&gt;';
-    foreach($form as $k =&gt; $v) {
-        $element = $v;
-        if(!is_array($element)) continue;
-
-        $title = strip_tags(trim((string)$element['#title']));
-        if(empty($title)) continue;
-        $weight = $element['#weight'] ? $element['#weight'] : 0;
-
-        $m = $m . '&lt;tr&gt;&lt;td&gt;' . $weight . '&lt;/td&gt;&lt;td&gt;' . $title.'&lt;/td&gt;&lt;td&gt;' . $k . '&lt;/td&gt;&lt;/tr&gt;';
-    }
-    $m = $m . '&lt;/table&gt;';
-    drupal_set_message($m);
-}
-
-function _product_form_move_fields_move_taxonomy_field(&amp;$form, $vid, $weight = 0) {
-    $form['tax' . $vid] = $form['taxonomy'][$vid];
-    $form['tax' . $vid]['#weight'] = $weight;
-    unset($form['taxonomy'][$vid]);
-}
-
-function _product_form_move_fields_reset_taxonomy_field(&amp;$form, $vid) {
-    $form_state['values']['taxonomy'][$vid] = $form_state['values']['tax' . $vid];
-    unset($form_state['tax' . $vid]);
+    $form['field_width']['#weight'] = 7;
+    $form['field_height']['#weight'] = 8;
+    $form['field_depth']['#weight'] = 9;
+    $form['field_gallery']['#weight'] = 10;
 }
 </code></pre>
+<p>These IDs and keys belong to my product type. Inspect the built form before adapting them. The important check is to edit an existing product, change a term, save and reopen it. A correctly positioned control alone doesn’t show that the term persisted.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -1,34 +1,19 @@
-# WordPress redirect
+# Redirect visitors who aren’t assigned to a WordPress task
 
-In sample code, we have posts of category "task", that have "author" custom field, and redirect not logged users or users that not assigned to this task.
+My task posts were in the `task` category. A custom field named `Author` held the assigned user’s login, separate from the WordPress post author. In the original rule an empty assignment meant anyone could view the task.
 
 ```php
-function test_redirect(){
-    if(is_single()){
-        global $post;
-        global $current_user;
-        $current_post_categories = wp_get_post_categories($post->ID);
+add_action('template_redirect', function () {
+    if (!is_single() || !in_category('task')) return;
+    $assigned = get_post_meta(get_queried_object_id(), 'Author', true);
+    if ($assigned === '' || current_user_can('manage_options')) return;
 
-        $is_task = false; // <--
+    $user = wp_get_current_user();
+    if ($user->exists() && $user->user_login === $assigned) return;
 
-        if (in_array(get_cat_id('task'), $current_post_categories)) {
-            $is_task = true;
-        }
-
-        $author = get_post_meta($post->ID, 'Author', true); // <--
-        $current_user_login = ""; // <--
-
-        if($current_user->data != NULL) {
-            $current_user_login = $current_user->data->user_login;
-        }
-
-        if($is_task == true && $author != "" && $current_user_login != $author && $current_user_login != "admin") {
-            wp_redirect( get_bloginfo('siteurl') . '/notallowed/' );
-            exit;
-        }
-    }
-}
-add_action('template_redirect', 'test_redirect');
+    wp_safe_redirect(home_url('/notallowed/'));
+    exit;
+});
 ```
 
-Also `template_redirect` can be used to assign custom template files. See: http://www.mihaivalentin.com/wordpress-tutorial-load-the-template-you-want-with-template_redirect/
+The first version exempted a login named `admin`. The revision uses a capability and assumes `/notallowed/` is a separate page. This changes single-post navigation only. It doesn’t secure the task in feeds, archives, REST responses or caches.

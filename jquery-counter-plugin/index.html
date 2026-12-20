@@ -3,120 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>jQuery counter plugin · Notes</title>
+  <title>Estimate a growing count from elapsed time with jQuery · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/jquery-counter-plugin/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="jquery-counter-plugin">jQuery counter plugin</h1>
-<p>Задача плагина прибавлять приблизительно известное значение по таймеру. По типу как на страницах вКонтакте - где счетчик показывает количество зарегистрировавшихся людей.</p>
-<pre><code class="language-html">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
-&lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
-  &lt;head&gt;
-    &lt;meta http-equiv=&quot;Content-Type&quot; content=&quot;text/html; charset=utf-8&quot; /&gt;
-    &lt;title&gt;CV Counter&lt;/title&gt;
-    &lt;script type=&quot;text/javascript&quot; src=&quot;http://code.jquery.com/jquery-1.5.min.js&quot;&gt;&lt;/script&gt;
-    &lt;script type=&quot;text/javascript&quot;&gt;
-      /**
-       * USAGE:
-       * jQuery(document).ready(function($) {
-       *      $('#cvcounter').ruacounter({
-       *          start_val: 0,    //start value
-       *          gain     : 0.784 //gain over 1 sec
-       *      });
-       *  });
-       */
-      ;(function ($) {
-        $.fn.extend({
-          ruacounter: function (options) {
-            var options = $.extend(
-              {
-                start_val: 0,
-                start_timestamp: 1308836057891,
-                gain: 0.784
-              },
-              options
-            )
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="estimate-a-growing-count-from-elapsed-time-with-jquery">Estimate a growing count from elapsed time with jQuery</h1>
+<p>I wanted the effect of a registration counter that keeps moving between server updates. The input was a starting value and an approximate gain per second. This is an estimate, so label it accordingly.</p>
+<p>My original plugin varied the timer delay and the increment. It also divided <code>Math.random()</code> by an integer maximum even though JavaScript already returns a fraction. That distorted the random distribution. For a known average rate, calculating from elapsed time is simpler.</p>
+<pre><code class="language-js">;(function ($) {
+  $.fn.ruacounter = function (options) {
+    var settings = $.extend({ start_val: 0, gain: 0, start_timestamp: Date.now() }, options)
+    return this.each(function () {
+      var element = $(this)
+      clearInterval(element.data('counterTimer'))
+      function tick() {
+        var seconds = Math.max(0, Date.now() - settings.start_timestamp) / 1000
+        element.text(Math.floor(settings.start_val + settings.gain * seconds))
+      }
+      tick()
+      element.data('counterTimer', setInterval(tick, 800))
+    })
+  }
+})(jQuery)
 
-            // get normaly destributed value
-            var _normal_distribution = function (mean, std_dev) {
-              var x = Math.random() / 2147483647
-              var y = Math.random() / 2147483647
-              var u = Math.sqrt(-2 * Math.log(x)) * Math.cos(2 * Math.PI * y)
-              return u * std_dev + mean
-            }
-
-            // get random int
-            var _getRandomInt = function (min, max) {
-              return Math.floor(Math.random() * (max - min + 1)) + min
-            }
-
-            var _getAddition = function () {
-              // get normaly destributed addition
-              var add = _normal_distribution(options.gain, 1)
-
-              // fix addition if gain is smaller that 1
-              if (options.gain &lt; 1) {
-                add = add / 10
-              }
-
-              return add
-            }
-
-            // run every tick
-            var tick = function (el, options) {
-              options.start_val += _getAddition()
-
-              el.innerHTML = Math.floor(options.start_val)
-            }
-
-            var run = function (el, options) {
-              // get normaly redistrebuted delay, close to 1 second
-              var delay = Math.floor(_normal_distribution(800, _getRandomInt(10, 100)))
-              // run counter
-              setTimeout(function () {
-                tick(el, options)
-                run(el, options)
-              }, delay)
-            }
-
-            return this.each(function () {
-              var cycles = Math.floor((new Date().getTime() - options.start_timestamp) / 1000)
-              for (var i = 0; i &lt; cycles; i++) {
-                options.start_val += _getAddition()
-              }
-
-              options.start_val = Math.floor(options.start_val)
-
-              jQuery(this).html(options.start_val)
-
-              run(this, options)
-            })
-          }
-        })
-      })(jQuery)
-
-      jQuery(document).ready(function ($) {
-        $('#cvcounter').ruacounter({
-          start_val: 0, //стартовое значение
-          gain: 0.784 //прирост числа за интервал
-        })
-
-        $('#cvcounter2').ruacounter({
-          start_val: 10, //стартовое значение
-          gain: 1.784 //прирост числа за интервал
-        })
-      })
-    &lt;/script&gt;
-  &lt;/head&gt;
-  &lt;body&gt;
-    &lt;h3&gt;CV Counter1: &lt;span id=&quot;cvcounter&quot;&gt;&lt;/span&gt;&lt;/h3&gt;
-    &lt;h3&gt;CV Counter2: &lt;span id=&quot;cvcounter2&quot;&gt;&lt;/span&gt;&lt;/h3&gt;
-  &lt;/body&gt;
-&lt;/html&gt;
+$('#cvcounter').ruacounter({ start_val: 0, gain: 0.784 })
+$('#cvcounter2').ruacounter({ start_val: 10, gain: 1.784 })
 </code></pre>
+<p>After ten seconds the estimates are 7 and 27. A delayed timer catches up on its next tick. Clear the stored interval before removing a counter from the page.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

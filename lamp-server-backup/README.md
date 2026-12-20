@@ -1,38 +1,19 @@
-# Lamp server backup
+# Schedule separate database and site backups on a LAMP server
 
-Automatic creation of archived daily, weekly, monthly backups of sites and databases  with email notification.
+I wanted daily, weekly and monthly archives with email reports. I used [AutoMySQLBackup](https://sourceforge.net/projects/automysqlbackup/) for the databases and [Simple Bash Backup](https://sourceforge.net/projects/simplebashbu/) for site files. Their configurations handled retention. Cron only had to launch them once per day.
 
-Found at: http://www.nardin.info/2010/07/backup-lamp.html
+My original CentOS host lacked the `mail` command, so the file backup couldn’t send its report. Installing `mailx` supplied the missing client. Delivery also depends on the local mail configuration.
 
-Scripts:
+## Check the scheduler separately
 
-http://sourceforge.net/projects/automysqlbackup/
-
-http://sourceforge.net/projects/simplebashbu/
-
-put them somewhere and make them executable.
+I linked the scripts into `/etc/cron.daily/` with their `.sh` extensions. Some versions of `run-parts` ignore names containing dots. On systems with the Debian implementation, list the selected jobs without executing them.
 
 ```bash
-#make skripts executable
-chmod +x /home/simplebashbu.sh
-chmod +x /home/automysqlbackup.sh
-#make links of scripts to run every day
-ln -s /home/simplebashbu.sh /etc/cron.daily/
-ln -s /home/automysqlbackup.sh /etc/cron.daily/
+run-parts --test /etc/cron.daily
 ```
 
-In my centos mail was not installed so simlebashby was not able to send email, to fix run:
+Use executable, administrator-owned scripts in a protected location and extensionless job names when required. Keep database credentials outside the command line. The Windows download step used [Wget](https://gnuwin32.sourceforge.net/packages/wget.htm). Use authenticated encrypted transport and keep archives outside the public web root.
 
-```bash
-yum install mailx
-```
+A useful restore check pairs a database dump with the corresponding file archive. Restore both into a disposable instance and open a page with an uploaded attachment.
 
-To download backups:
-
-```bash
-wget -m ftp://username:example@example.com/backups -P C:\Users\mac\Desktop\
-```
-
-Wget for windows: http://gnuwin32.sourceforge.net/packages/wget.htm
-
-Download binaries and dependencies, extract all to same directory.
+[Original LAMP backup reference](http://www.nardin.info/2010/07/backup-lamp.html)

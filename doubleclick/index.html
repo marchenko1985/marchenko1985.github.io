@@ -3,86 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DoubleClick · Notes</title>
+  <title>Register and fill DoubleClick ad slots on a search page · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/doubleclick/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="doubleclick">DoubleClick</h1>
-<p><img src="DoubleClick.png" alt="screenshot" /></p>
-<p><strong>Sample code for home page:</strong></p>
-<p>header:</p>
-<pre><code class="language-html">&lt;script type=&quot;text/javascript&quot; src=&quot;http://partner.googleadservices.com/gampad/google_service.js&quot;&gt;&lt;/script&gt;
-&lt;script type=&quot;text/javascript&quot;&gt;
-  GS_googleAddAdSenseService('ca-pub-5675491672212760')
-  GS_googleEnableAllServices()
-&lt;/script&gt;
-&lt;script type=&quot;text/javascript&quot;&gt;
-  GA_googleAddSlot('ca-pub-5675491672212760', 'Marketing_Home_240x400')
-&lt;/script&gt;
-&lt;script type=&quot;text/javascript&quot;&gt;
-  //GA_googleAddAttr(&quot;Interests&quot;, &quot;Sports&quot;);
-  GA_googleFetchAds()
-&lt;/script&gt;
-</code></pre>
-<p>inplace:</p>
-<pre><code class="language-html">&lt;div style=&quot;width:240px;height:400px;background:#ccc;&quot;&gt;
-  &lt;!-- Marketing_Home_240x400 --&gt;
-  &lt;script type=&quot;text/javascript&quot;&gt;
-    GA_googleFillSlot('Marketing_Home_240x400')
-  &lt;/script&gt;
-&lt;/div&gt;
-</code></pre>
-<p><strong>Sample code for search results page:</strong></p>
-<p>header:</p>
-<pre><code class="language-html">&lt;script type=&quot;text/javascript&quot; src=&quot;http://partner.googleadservices.com/gampad/google_service.js&quot;&gt;&lt;/script&gt;
-&lt;script type=&quot;text/javascript&quot;&gt;
-  GS_googleAddAdSenseService('ca-pub-5675491672212760')
-  GS_googleEnableAllServices()
-&lt;/script&gt;
-&lt;script type=&quot;text/javascript&quot;&gt;
-  GA_googleAddAttr('region', '&lt;%= Parameters.CityId%&gt;')
-  GA_googleAddAttr('keyword', '&lt;%= Parameters.Keyword%&gt;')
-&lt;/script&gt;
-&lt;script type=&quot;text/javascript&quot;&gt;
-  GA_googleAddSlot('ca-pub-5675491672212760', 'Marketing_VacList_240x400')
-&lt;/script&gt;
-&lt;script type=&quot;text/javascript&quot;&gt;
-  GA_googleFetchAds()
-&lt;/script&gt;
-</code></pre>
-<p>in place:</p>
-<pre><code class="language-html">&lt;div style=&quot;width:240px;height:400px;background:#ccc;margin:10px auto;&quot;&gt;
-  &lt;!-- Marketing_VacList_240x400 --&gt;
-  &lt;script type=&quot;text/javascript&quot;&gt;
-    GA_googleFillSlot('Marketing_VacList_240x400')
-  &lt;/script&gt;
-&lt;/div&gt;
-</code></pre>
-<p>If u have more slots just copy paste their desc</p>
-<p>For design purpuses u can use <code>div#google_ad_div_SLOTNAME_ad_container</code> - this div creates if there is ad, so u can do something like:</p>
-<pre><code class="language-html">&lt;!-- Marketing_VacList_240x400 --&gt;
-&lt;script type=&quot;text/javascript&quot;&gt;
-  GA_googleFillSlot('Marketing_VacList_240x400')
-&lt;/script&gt;
-&lt;style type=&quot;text/css&quot;&gt;
-  #google_ads_div_Marketing_VacList_240x400_ad_container {
-    background: #ccc;
-    padding: 10px;
-    margin: auto;
-  }
-&lt;/style&gt;
-</code></pre>
-<p>Or even use js to do whatever u want</p>
-<p>To post multiple values to key:</p>
-<pre><code class="language-js">GA_googleAddAttr('region', 'kiev')
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="register-and-fill-doubleclick-ad-slots-on-a-search-page">Register and fill DoubleClick ad slots on a search page</h1>
+<p>The old Google Ad Manager tags split setup from placement. My home page registered a single 240×400 slot. The search page also supplied a city and search keyword before requesting ads. Both pages loaded <code>google_service.js</code> first.</p>
+<p><img src="DoubleClick.png" alt="Original DoubleClick configuration" /></p>
+<h2 id="page-setup">Page setup</h2>
+<pre><code class="language-js">var publisher = 'ca-pub-EXAMPLE'
+GS_googleAddAdSenseService(publisher)
+GS_googleEnableAllServices()
+GA_googleAddAttr('region', 'kiev')
 GA_googleAddAttr('region', 'lviv')
+GA_googleAddAttr('keyword', 'example')
+GA_googleAddSlot(publisher, 'Marketing_VacList_240x400')
+GA_googleFetchAds()
 </code></pre>
-<p>Notice:</p>
-<p>keys - must be 10 characters length, only alphanumeric and underscores allowed,</p>
-<p>values - can be any string</p>
+<p>This was the syntax I tried for multiple values of the same key. The home page omitted the attributes and used <code>Marketing_Home_240x400</code>. With several placements, register them all before the fetch.</p>
+<h2 id="at-the-placement">At the placement</h2>
+<pre><code class="language-html">&lt;div style=&quot;width:240px;height:400px&quot;&gt;
+  &lt;script&gt;GA_googleFillSlot('Marketing_VacList_240x400')&lt;/script&gt;
+&lt;/div&gt;
+</code></pre>
+<p>I targeted <code>#google_ads_div_Marketing_VacList_240x400_ad_container</code> to style the generated container when an ad appeared. That ID was an implementation detail of the legacy tags. New integrations use Google Publisher Tag and shouldn’t depend on those IDs or the old targeting limits.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
