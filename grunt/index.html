@@ -3,34 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Grunt - the javascript task runner · Notes</title>
+  <title>Build one JavaScript bundle with Grunt and Uglify · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/grunt/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="grunt-the-javascript-task-runner">Grunt - the javascript task runner</h1>
-<p><a href="http://gruntjs.com/">http://gruntjs.com/</a></p>
-<p><a href="http://gruntjs.com/plugins">http://gruntjs.com/plugins</a></p>
-<p><strong>Install grunt</strong></p>
-<p>Requirements: npm and git should be installed first.</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="build-one-javascript-bundle-with-grunt-and-uglify">Build one JavaScript bundle with Grunt and Uglify</h1>
+<p>The CLI locates the project’s Grunt installation. The local <code>grunt-contrib-uglify</code> plugin provides the task. Install both project dependencies in the directory with <code>package.json</code>.</p>
 <pre><code class="language-bash">npm install -g grunt-cli
 npm init
 npm install grunt --save-dev
 npm install grunt-contrib-uglify --save-dev
 </code></pre>
-<p>Your <code>package.json</code> should be something like this:</p>
-<pre><code class="language-json">{
-  &quot;name&quot;: &quot;example&quot;,
-  &quot;version&quot;: &quot;0.0.0&quot;,
-  &quot;devDependencies&quot;: {
-    &quot;grunt&quot;: &quot;x&quot;,
-    &quot;grunt-contrib-uglify&quot;: &quot;x&quot;
-  }
-}
-</code></pre>
-<p><strong>Gruntfile.js</strong></p>
+<h2 id="gruntfile.js">Gruntfile.js</h2>
 <pre><code class="language-js">module.exports = function (grunt) {
   grunt.initConfig({
     uglify: {
@@ -45,20 +32,7 @@ npm install grunt-contrib-uglify --save-dev
   grunt.registerTask('default', ['uglify'])
 }
 </code></pre>
-<p>Now you can run grunt default task just typing <code>grunt</code> in console.</p>
-<p>There is more contributed plugins like:</p>
-<p><strong>Stylesheet preprocessors</strong></p>
-<p><a href="https://npmjs.org/package/grunt-contrib-compass">https://npmjs.org/package/grunt-contrib-compass</a> <a href="https://npmjs.org/package/grunt-contrib-less">https://npmjs.org/package/grunt-contrib-less</a></p>
-<p><strong>Minifiers</strong></p>
-<p><a href="https://npmjs.org/package/grunt-contrib-uglify">https://npmjs.org/package/grunt-contrib-uglify</a> <a href="https://npmjs.org/package/grunt-contrib-mincss">https://npmjs.org/package/grunt-contrib-mincss</a> <a href="https://npmjs.org/package/grunt-contrib-htmlmin">https://npmjs.org/package/grunt-contrib-htmlmin</a></p>
-<p><strong>Linters</strong></p>
-<p><a href="https://npmjs.org/package/grunt-contrib-csslint">https://npmjs.org/package/grunt-contrib-csslint</a> <a href="https://npmjs.org/package/grunt-contrib-jshint">https://npmjs.org/package/grunt-contrib-jshint</a></p>
-<p><strong>Testing</strong></p>
-<p><a href="https://npmjs.org/package/grunt-contrib-nodeunit">https://npmjs.org/package/grunt-contrib-nodeunit</a> <a href="https://npmjs.org/package/grunt-contrib-qunit">https://npmjs.org/package/grunt-contrib-qunit</a> <a href="https://npmjs.org/package/grunt-contrib-jasmine">https://npmjs.org/package/grunt-contrib-jasmine</a></p>
-<p><strong>Images</strong></p>
-<p><a href="https://npmjs.org/package/grunt-image-resize">https://npmjs.org/package/grunt-image-resize</a> <a href="https://npmjs.org/package/grunt-contrib-imagemin">https://npmjs.org/package/grunt-contrib-imagemin</a></p>
-<p><strong>And others</strong></p>
-<p><a href="https://npmjs.org/package/grunt-manifest">https://npmjs.org/package/grunt-manifest</a> <a href="https://npmjs.org/package/grunt-contrib-coffee">https://npmjs.org/package/grunt-contrib-coffee</a> <a href="https://npmjs.org/package/grunt-contrib-concat">https://npmjs.org/package/grunt-contrib-concat</a> <a href="https://npmjs.org/package/grunt-contrib-clean">https://npmjs.org/package/grunt-contrib-clean</a> <a href="https://npmjs.org/package/grunt-contrib-jade">https://npmjs.org/package/grunt-contrib-jade</a></p>
+<p>Running <code>grunt</code> invokes the default task and writes <code>dist/scripts.js</code>. The array order puts jQuery before Bootstrap. My paths came from a <a href="/bower/">Bower checkout</a>. Check them before diagnosing an empty bundle. <a href="https://gruntjs.com/plugins">Plugin directory</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -1,38 +1,17 @@
-# Windows prevent folder deletion
+# Keep a Windows media directory read-only while allowing edits below it
 
-Suppose we have following folders structure:
+I wanted users to browse `C:\Media` and edit files in `Music` and `Video` without creating or removing folders at the root. The important distinction in NTFS permissions is where an entry applies.
 
-```
-C:\Media
-├───Music
-└───Video
-```
+1. Open advanced security settings on Media. Disable inheritance and convert existing permissions to explicit entries so you can adjust them.
+2. Review the Users entries that allow creation and deletion on Media. Keep read and traverse access. Preserve a recovery path for administrators.
+3. Configure the children separately. In my setup I disabled inheritance there too and granted the intended group rights to modify content below each directory.
 
-And we want:
+![NTFS inheritance and permission scope, step 1](1.png)
 
-- Disallow any modifications on Media folder
-- Allow any modifications in Media subfolders
+![NTFS inheritance and permission scope, step 2](2.png)
 
-First of all we need to Disable inheritance on Media folder
+![NTFS inheritance and permission scope, step 3](3.png)
 
-![Disabling inheritance](1.png)
+![NTFS inheritance and permission scope, step 4](4.png)
 
-While disabling inheritance you will be asked what you like to do with the current inherited permissions, choose **Convert inherited permissions into explicit permissions on this object**
-
-![Disabling inheritance](2.png)
-
-Now remove Users Special permissions (they allowing Users group create files and folders)
-
-![Users special permissions](3.png)
-
-At this moment users group will be able to access all items but will not be allowed to modify anything
-
-Now you need **Disable Inheritance** on Music and Video folders as described above.
-
-And add new special permissions for Music and Video folders:
-
-![Special permissions](4.png)
-
-At this moment users are not allowed to modify Media folder but allowed to modify Music and Video folders content.
-
-If for some reason you want also to make the same for your own user you should repeat all steps above but for Administrators group, also you should remove CREATOR_OWNER permissions.
+Test with a standard account. Create and remove a file inside Music, then verify that the protected folder cannot be renamed or removed. Check both **Delete** on the folder and **Delete subfolders and files** on its parent. Membership in another group can still grant deletion rights.

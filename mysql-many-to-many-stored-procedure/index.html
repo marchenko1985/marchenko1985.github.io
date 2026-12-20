@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MySQL many-to-many stored procedure · Notes</title>
+  <title>Return the ID of a keyword and domain pair in MySQL · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mysql-many-to-many-stored-procedure/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mysql-many-to-many-stored-procedure">MySQL many-to-many stored procedure</h1>
-<p>Suppose we have following data:</p>
-<pre><code>+-------------+----------------+
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="return-the-id-of-a-keyword-and-domain-pair-in-mysql">Return the ID of a keyword and domain pair in MySQL</h1>
+<p>A domain can have many keywords and a keyword can belong to several domains. I kept a separate ID for the relationship so other records could refer to that pair. The unique index on <code>(keyword_id, domain_id)</code> prevents duplicate relationships.</p>
+<pre><code class="language-text">+-------------+----------------+
 | keyword     | domain         |
 +-------------+----------------+
 | foo         | example.com    |
@@ -20,22 +20,8 @@
 | hello world | helloworld.org |
 +-------------+----------------+
 </code></pre>
-<p>In my case, after normalization, i have following:</p>
-<pre><code>keywords(id, keyword)
-domains(id, domain)
-keywords_domains(id, keyword_id, domain_id)
-</code></pre>
-<p><code>id</code> in last table is optional and needed for later use.</p>
-<p>Here is SQL to create all this:</p>
-<pre><code class="language-sql">-- Drop previously created tables, views and procedures
-DROP VIEW IF EXISTS keywords_domains_view;
-DROP TABLE IF EXISTS search_results;
-DROP TABLE IF EXISTS keywords_domains;
-DROP TABLE IF EXISTS keywords;
-DROP TABLE IF EXISTS domains;
-
--- Create tables and views
-CREATE TABLE IF NOT EXISTS keywords (
+<h2 id="schema-for-an-empty-database">Schema for an empty database</h2>
+<pre><code class="language-sql">CREATE TABLE IF NOT EXISTS keywords (
 	id INT UNSIGNED NOT NULL PRIMARY KEY AUTO_INCREMENT,
 	keyword  VARCHAR(255) NOT NULL UNIQUE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;
@@ -59,24 +45,8 @@ CREATE VIEW keywords_domains_view AS
 	LEFT JOIN keywords ON keywords_domains.keyword_id = keywords.id
 	LEFT JOIN domains ON keywords_domains.domain_id = domains.id;
 </code></pre>
-<p>Now to if we need to insert some date we will do it something like this:</p>
-<pre><code class="language-sql">INSERT INTO domains VALUES(NULL, 'example.com');
-SET @id_1 = LAST_INSERT_ID();
-
-INSERT INTO domains VALUES(NULL, 'helloworld.org');
-SET @id_2 = LAST_INSERT_ID();
-
-INSERT INTO keywords VALUES(NULL, 'foo');
-INSERT INTO keywords_domains VALUES(NULL, LAST_INSERT_ID(), @id_1);
-INSERT INTO keywords VALUES(NULL, 'bar');
-INSERT INTO keywords_domains VALUES(NULL, LAST_INSERT_ID(), @id_1);
-
-INSERT INTO keywords VALUES(NULL, 'hello world');
-INSERT INTO keywords_domains VALUES(NULL, LAST_INSERT_ID(), @id_2);
-</code></pre>
-<p>And all seems ok, except cases when we catch duplicate error.</p>
-<p>To make things simpler we can create stored procedure that will check existing of rows and insert them as needed.</p>
-<p>Here is stored procedure:</p>
+<h2 id="look-up-or-create-each-row">Look up or create each row</h2>
+<p>Read <code>LAST_INSERT_ID()</code> on the same connection immediately after each insert. If the pair already exists the procedure returns its existing ID.</p>
 <pre><code class="language-sql">DELIMITER $$
 CREATE PROCEDURE AddKeywordDomain(keyword_in VARCHAR(255), domain_in VARCHAR(255))
 BEGIN
@@ -106,11 +76,11 @@ BEGIN
 END$$
 DELIMITER ;
 </code></pre>
-<p>And now we can insert new record like this:</p>
 <pre><code class="language-sql">CALL AddKeywordDomain('foo', 'example.com');
 CALL AddKeywordDomain('bar', 'example.com');
 CALL AddKeywordDomain('hello world', 'helloworld.org');
 </code></pre>
+<p>Call the first example twice and compare the returned IDs. The check followed by an insert works for a single writer. Concurrent writers can both see a missing row. Keep the unique constraints and handle a duplicate by retrieving the winning row or use an atomic upsert.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

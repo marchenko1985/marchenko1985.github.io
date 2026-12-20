@@ -3,18 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>jQuery UI override selectable to work with shift key · Notes</title>
+  <title>Select an inclusive range with Shift in jQuery UI Selectable · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/jquery-ui-shift-selectable/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="jquery-ui-override-selectable-to-work-with-shift-key">jQuery UI override selectable to work with shift key</h1>
-<p>jQuery UI selectable plugin by default wont work with shift key as you expected, so lets try to fix this.</p>
-<p>Here is few ways to accomplish this:</p>
-<p><a href="http://stackoverflow.com/questions/9374743/enable-shift-multiselect-in-jquery-ui-selectable">http://stackoverflow.com/questions/9374743/enable-shift-multiselect-in-jquery-ui-selectable</a></p>
-<p>And here is how to do it without any plugins:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="select-an-inclusive-range-with-shift-in-jquery-ui-selectable">Select an inclusive range with Shift in jQuery UI Selectable</h1>
+<p>Remember the index of the last ordinary selection. On Shift selection, take the smaller index as the start and add one to the larger index because <code>slice</code> excludes its end. Selecting rows 5 then 2 should highlight 2, 3, 4 and 5.</p>
 <pre><code class="language-js">var prev = -1; // here we will store index of previous selection
 $(&quot;tbody&quot;).selectable({
   selecting: function (e, ui) {
@@ -32,52 +29,8 @@ $(&quot;tbody&quot;).selectable({
   },
 });
 </code></pre>
-<p><a href="http://jsfiddle.net/mac2000/DJFaL/1/embedded/result/">http://jsfiddle.net/mac2000/DJFaL/1/embedded/result/</a></p>
-<p>But this is not our way, lets override widget itself, here is basic way to override any widget:</p>
-<pre><code class="language-js">$.widget(&quot;my.selectable&quot;, $.ui.selectable, {
-  options: {},
-  _create: function () {
-    $.ui.selectable.prototype._create.call(this);
-  },
-  destroy: function () {
-    $.ui.selectable.prototype.destroy.call(this);
-  },
-  _setOption: function () {
-    $.ui.selectable.prototype._setOption.apply(this, arguments);
-  },
-});
-</code></pre>
-<p>Now all we need is to combine this with previous solution, and we get:</p>
-<pre><code class="language-js">$.widget(&quot;shift.selectable&quot;, $.ui.selectable, {
-  options: {},
-  previousIndex: -1,
-  currentIndex: -1,
-  _create: function () {
-    var self = this;
-
-    $.ui.selectable.prototype._create.call(this);
-
-    $(this.element).on(&quot;selectableselecting&quot;, function (event, ui) {
-      self.currentIndex = $(ui.selecting.tagName, event.target).index(ui.selecting);
-      if (event.shiftKey &amp;&amp; self.previousIndex &gt; -1) {
-        $(ui.selecting.tagName, event.target)
-          .slice(Math.min(self.previousIndex, self.currentIndex), 1 + Math.max(self.previousIndex, self.currentIndex))
-          .addClass(&quot;ui-selected&quot;);
-        self.previousIndex = -1;
-      } else {
-        self.previousIndex = self.currentIndex;
-      }
-    });
-  },
-  destroy: function () {
-    $.ui.selectable.prototype.destroy.call(this);
-  },
-  _setOption: function () {
-    $.ui.selectable.prototype._setOption.apply(this, arguments);
-  },
-});
-</code></pre>
-<p><a href="jquery.ui.shiftselectable.html.txt">jquery.ui.shiftselectable.html source</a></p>
+<p>The <a href="jquery.ui.shiftselectable.html.txt">widget example</a> keeps the previous index per instance and resets it after a range. It adds <code>ui-selected</code> directly. If another component listens for selection events, verify its state too. Styling a row does not fire an event for that row.</p>
+<p><a href="https://stackoverflow.com/questions/9374743/enable-shift-multiselect-in-jquery-ui-selectable">Original discussion</a> and <a href="https://jsfiddle.net/mac2000/DJFaL/1/">standalone example</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

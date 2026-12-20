@@ -3,18 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>php-amqplib example · Notes</title>
+  <title>Expire RabbitMQ messages at midnight and count attempts with php-amqplib · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/php-amqplib/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="php-amqplib-example">php-amqplib example</h1>
-<p>This example shows two important things:</p>
-<p>Job expirations - in my case job must be done today or newer. Max retries - in my case maximum 3 retries allowed.</p>
-<p>Notice that expiration - is milliseconds before job expires and that it is a string not integer.</p>
-<p>Also notice how retries accomplished via priority. The problem is that there is cases when the same job may be sended over and over to worker that can not do it, with new priority we are moving job to end of queue and there is much more chances that rabbit will send it to another worker.</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="expire-rabbitmq-messages-at-midnight-and-count-attempts-with-php-amqplib">Expire RabbitMQ messages at midnight and count attempts with php-amqplib</h1>
+<p>My PHP worker gave each job until the end of the local day. RabbitMQ expects <code>expiration</code> as a string containing milliseconds. This limits time in the queue. A worker already processing the message must enforce its own deadline.</p>
+<p>The trace shows <code>mac</code> and <code>Hello</code> failing on attempts 1–3. Delivery 4 is acknowledged and discarded. I used priority as a counter. The queue was declared without priority support, so republishing could change delivery order but could not select a different worker.</p>
+<p>Keep a fixed deadline across retries, record attempts separately and confirm a replacement is published before acknowledging the original. Compare the <a href="/rabbitmq-python-example/">Python version</a>, which checks the limit at a different point.</p>
 <h2 id="composer.json">composer.json</h2>
 <pre><code class="language-json">{
   &quot;require&quot;: {

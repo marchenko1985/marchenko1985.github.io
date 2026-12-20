@@ -1,6 +1,8 @@
-# jQuery UI dialog callback
+# Keep a jQuery UI dialog open when Save fails
 
-DRY. If you have many dialogs with same settings, but different content and save button handler - create own widget. Here is simple starter kit example:
+I reused the Save and Cancel buttons across several dialogs. Save invokes the supplied callback and closes only on a truthy result. Returning `false` keeps the dialog open for validation. Cancel skips the callback.
+
+The callback is synchronous. Returning a Promise closes the dialog immediately because the object is truthy. For asynchronous saves, return `false` and close explicitly when the request succeeds.
 
 ```js
 ;(function ($) {
@@ -60,7 +62,7 @@ DRY. If you have many dialogs with same settings, but different content and save
 })(jQuery)
 ```
 
-Usage example:
+## Example page
 
 ```html
 <!DOCTYPE html>

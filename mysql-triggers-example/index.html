@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MySQL triggers example · Notes</title>
+  <title>Keep previous MySQL row values with a BEFORE UPDATE trigger · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mysql-triggers-example/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mysql-triggers-example">MySQL triggers example</h1>
-<p>Simple example showing how to use triggers in mysql.</p>
-<h2 id="init">Init</h2>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="keep-previous-mysql-row-values-with-a-before-update-trigger">Keep previous MySQL row values with a BEFORE UPDATE trigger</h1>
+<p>My first test used one content row and one edit. Both the content ID and backup ID happened to be 1. The delete trigger compared those unrelated IDs. A second edit would leave stale data or delete another row’s history.</p>
+<p>This version records <code>OLD.id</code> as <code>backup.content_id</code>. The before trigger saves the old value and the after triggers log successful operations. The delete trigger deliberately removes associated backups, so this is temporary history. Run only in a disposable schema because setup drops the example tables.</p>
 <pre><code class="language-sql">DROP TABLE IF EXISTS content;
 CREATE TABLE IF NOT EXISTS content(
 	id INT UNSIGNED NOT NULL PRIMARY KEY AUTO_INCREMENT,
@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS content(
 DROP TABLE IF EXISTS backup;
 -- Will store previous version of content
 CREATE TABLE IF NOT EXISTS backup(
+	content_id INT UNSIGNED NOT NULL,
 	id INT UNSIGNED NOT NULL PRIMARY KEY AUTO_INCREMENT,
 	content TEXT NOT NULL
 ) ENGINE = INNODB DEFAULT CHARSET = utf8 COLLATE = utf8_general_ci;
@@ -60,7 +61,7 @@ BEGIN
 	INSERT INTO log SET message = concat(old.id, ' deleted');
 
 	-- Cleanup backups
-	DELETE FROM backup WHERE id = old.id;
+	DELETE FROM backup WHERE content_id = old.id;
 END$$
 DELIMITER ;
 
@@ -69,54 +70,21 @@ DELIMITER $$
 CREATE TRIGGER backup_content BEFORE UPDATE ON content
 FOR EACH ROW
 BEGIN
-	INSERT INTO backup SET content = old.content;
+	INSERT INTO backup SET content_id = old.id, content = old.content;
 END$$
 DELIMITER ;
 </code></pre>
-<h2 id="tests">Tests</h2>
-<pre><code class="language-sql">	INSERT INTO content SET content = 'Hello World!';
-	ELECT * FROM content;
-	+----+--------------+
-	| id | content      |
-	+----+--------------+
-	|  1 | Hello World! |
-	+----+--------------+
-
-	SELECT * FROM log;
-	+----+---------+---------------------+
-	| id | message | created             |
-	+----+---------+---------------------+
-	|  1 | 1 added | 2013-01-25 11:19:25 |
-	+----+---------+---------------------+
-
-	UPDATE content SET content = 'Lorem ipsum' WHERE id = 1;
-
-	SELECT * FROM log;
-	+----+-----------+---------------------+
-	| id | message   | created             |
-	+----+-----------+---------------------+
-	|  1 | 1 added   | 2013-01-25 11:44:47 |
-	|  2 | 1 updated | 2013-01-25 11:45:21 |
-	+----+-----------+---------------------+
-
-	SELECT * FROM backup;
-	+----+--------------+
-	| id | content      |
-	+----+--------------+
-	|  1 | Hello World! |
-	+----+--------------+
-
-	DELETE FROM content WHERE id = 1;
-
-	SELECT * FROM log;
-	+----+-----------+---------------------+
-	| id | message   | created             |
-	+----+-----------+---------------------+
-	|  1 | 1 added   | 2013-01-25 11:44:47 |
-	|  2 | 1 updated | 2013-01-25 11:45:21 |
-	|  3 | 1 deleted | 2013-01-25 11:46:02 |
-	+----+-----------+---------------------+
+<h2 id="test-two-edits-on-one-row">Test two edits on one row</h2>
+<pre><code class="language-sql">INSERT INTO content SET content = 'Hello World!';
+SET @id = LAST_INSERT_ID();
+UPDATE content SET content = 'Lorem ipsum' WHERE id = @id;
+UPDATE content SET content = 'Third value' WHERE id = @id;
+SELECT content FROM backup WHERE content_id = @id ORDER BY id;
+DELETE FROM content WHERE id = @id;
+SELECT COUNT(*) FROM backup WHERE content_id = @id;
+SELECT message FROM log ORDER BY id;
 </code></pre>
+<p>The first query should return <code>Hello World!</code> and <code>Lorem ipsum</code>. After deletion the backup count should be zero and the log should show add, update, update and delete.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

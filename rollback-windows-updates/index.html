@@ -3,56 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Rollback Windows Updates · Notes</title>
+  <title>Identify a Windows hotfix before rolling it back · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/rollback-windows-updates/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="rollback-windows-updates">Rollback Windows Updates</h1>
-<p>List installed updates:</p>
-<pre><code class="language-bash">wmic qfe list brief /format:htable &gt; &quot;%USERPROFILE%\Desktop\hotfix.html&quot;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="identify-a-windows-hotfix-before-rolling-it-back">Identify a Windows hotfix before rolling it back</h1>
+<p>I used the following inventory commands to investigate a regression. The first two produced reports on the desktop on machines with WMIC installed.</p>
+<pre><code class="language-bat">wmic qfe list brief /format:htable &gt; &quot;%USERPROFILE%\Desktop\hotfix.html&quot;
 wmic qfe list brief /format:texttablewsys &gt; &quot;%USERPROFILE%\Desktop\hotfix.txt&quot;
 </code></pre>
-<p>List installed updates (powershell):</p>
-<pre><code class="language-powershell">Get-HotFix
+<pre><code class="language-powershell">Get-HotFix | Sort-Object InstalledOn -Descending
 </code></pre>
-<p>Uninstall update:</p>
-<pre><code class="language-bash">wusa.exe /uninstall /KB:2785220
-wusa.exe /uninstall /KB:2785220 /quiet /norestart
-</code></pre>
-<p>Bach mode uninstall:</p>
-<pre><code class="language-bash">wusa.exe /uninstall /KB:2773072 /quiet /norestart &amp; ping 1.1.1.1 -n 1 -w 5000 &gt; nul
-wusa.exe /uninstall /KB:2778344 /quiet /norestart &amp; ping 1.1.1.1 -n 1 -w 5000 &gt; nul
-wusa.exe /uninstall /KB:2785220 /quiet /norestart &amp; ping 1.1.1.1 -n 1 -w 5000 &gt; nul
-wusa.exe /uninstall /KB:2786081 /quiet /norestart &amp; ping 1.1.1.1 -n 1 -w 5000 &gt; nul
-</code></pre>
-<p>Bach mode uninstall (powershell):</p>
-<pre><code class="language-powershell">$Updates = ((New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher()).Search(&quot;IsInstalled = 1&quot;).Updates # Retrieve installed updates
-Write-Host $Updates.Count &quot;updates total&quot; -ForegroundColor Yellow
-
-$Updates = $Updates | Where-Object {$_.LastDeploymentChangeTime -gt (Get-Date(&quot;01/01/&quot; + ((Get-Date).Year)))} # Get updates installed in this year
-#$Updates = $Updates | Where-Object {$_.LastDeploymentChangeTime -gt ((Get-Date).AddMonths(-1))} # Get updates installed in month
-$Updates = $Updates | Sort-Object LastDeploymentChangeTime -Descending # Sort updates
-
-Write-Host $Updates.Count &quot;updates installed in selected time period&quot; -ForegroundColor Yellow
-Write-Host
-
-#$Updates = $Updates | Select -First 2
-
-Foreach($Update in $Updates) {
-	$ID = $Update.KBArticleIDs
-
-	Write-Host &quot;Removing KB:$ID&quot; -ForegroundColor Red
-	Write-Host $Update.Title
-	Write-Host
-	Invoke-Expression &quot;wusa.exe /uninstall /kb:$ID /quiet /log /norestart&quot;
-
-	# Wait wusa to complete uninstall
-	while (@(Get-Process wusa -ErrorAction SilentlyContinue).Count -ne 0) { Start-Sleep 1 }
-}
-</code></pre>
+<p><code>Get-HotFix</code> only covers updates reported through the Quick Fix Engineering provider. Check Windows Update history too. My old batch script selected updates by <code>LastDeploymentChangeTime</code>, which describes deployment metadata and can differ from the local installation date.</p>
+<p>For an individually confirmed removable update, my 2013 interactive command was <code>wusa.exe /uninstall /KB:2785220</code>. That number is historical. Verify the package, recovery options and restart requirements first. I removed the unattended bulk version because it could roll back unrelated security fixes.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

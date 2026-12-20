@@ -3,157 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Knockout.js, jQuery UI, editable observableArray list · Notes</title>
+  <title>Edit a Knockout list through a temporary jQuery UI dialog model · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/knockout-jquery-ui-editable-list/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="knockout.js-jquery-ui-editable-observablearray-list">Knockout.js, jQuery UI, editable observableArray list</h1>
-<p>Short note about implementing most usefull knockout use case - editable list.</p>
-<p>So we have list of items, and want to do some CRUD on it.</p>
-<p>Here is sample code:</p>
-<pre><code class="language-html">&lt;!DOCTYPE html&gt;
-&lt;html&gt;
-  &lt;head&gt;
-    &lt;title&gt;list&lt;/title&gt;
-    &lt;meta charset=&quot;utf-8&quot; /&gt;
-    &lt;link rel=&quot;stylesheet&quot; href=&quot;components/jquery-ui/themes/base/jquery.ui.all.css&quot; /&gt;
-    &lt;link rel=&quot;stylesheet&quot; href=&quot;components/bootstrap/docs/assets/css/bootstrap.css&quot; /&gt;
-  &lt;/head&gt;
-  &lt;body&gt;
-    &lt;div class=&quot;container&quot;&gt;
-      &lt;table class=&quot;table&quot;&gt;
-        &lt;thead&gt;
-          &lt;tr&gt;
-            &lt;th&gt;id&lt;/th&gt;
-            &lt;th&gt;name&lt;/th&gt;
-            &lt;th&gt;price&lt;/th&gt;
-            &lt;th&gt;&lt;/th&gt;
-          &lt;/tr&gt;
-        &lt;/thead&gt;
-        &lt;tbody data-bind=&quot;foreach: items&quot;&gt;
-          &lt;tr&gt;
-            &lt;td data-bind=&quot;text: id&quot;&gt;&lt;/td&gt;
-            &lt;td data-bind=&quot;text: name&quot;&gt;&lt;/td&gt;
-            &lt;td data-bind=&quot;text: price&quot;&gt;&lt;/td&gt;
-            &lt;td&gt;
-              &lt;!-- call to editItem must be exactly the same, otherwise there will be event as second argument, look to addItem and editItem methods --&gt;
-              &lt;a href=&quot;#&quot; class=&quot;btn btn-mini&quot; data-bind=&quot;click: function(){$parent.editItem($data);}&quot;&gt;Edit&lt;/a&gt;
-              &lt;a href=&quot;#&quot; class=&quot;btn btn-mini&quot; data-bind=&quot;click: function(){$parent.removeItem($data);}&quot;&gt;Delete&lt;/a&gt;
-            &lt;/td&gt;
-          &lt;/tr&gt;
-        &lt;/tbody&gt;
-      &lt;/table&gt;
-
-      &lt;a href=&quot;#&quot; class=&quot;btn btn-block&quot; data-bind=&quot;click: addItem&quot;&gt;Add Item&lt;/a&gt;
-
-      &lt;div id=&quot;editDisplay&quot; class=&quot;form-horizontal&quot; style=&quot;display:none&quot;&gt;
-        &lt;div class=&quot;control-group&quot;&gt;
-          &lt;label class=&quot;control-label&quot;&gt;id&lt;/label&gt;
-
-          &lt;div class=&quot;controls&quot;&gt;
-            &lt;input class=&quot;input-block-level&quot; type=&quot;number&quot; data-bind=&quot;value: editor.id&quot; disabled /&gt;
-          &lt;/div&gt;
-        &lt;/div&gt;
-
-        &lt;div class=&quot;control-group&quot;&gt;
-          &lt;label class=&quot;control-label&quot;&gt;name&lt;/label&gt;
-
-          &lt;div class=&quot;controls&quot;&gt;
-            &lt;input class=&quot;input-block-level&quot; type=&quot;text&quot; data-bind=&quot;value: editor.name&quot; /&gt;
-          &lt;/div&gt;
-        &lt;/div&gt;
-
-        &lt;div class=&quot;control-group&quot;&gt;
-          &lt;label class=&quot;control-label&quot;&gt;price&lt;/label&gt;
-
-          &lt;div class=&quot;controls&quot;&gt;
-            &lt;input class=&quot;input-block-level&quot; type=&quot;number&quot; data-bind=&quot;value: editor.price&quot; /&gt;
-          &lt;/div&gt;
-        &lt;/div&gt;
-      &lt;/div&gt;
-    &lt;/div&gt;
-
-    &lt;script type=&quot;text/javascript&quot; src=&quot;components/jquery/jquery.js&quot;&gt;&lt;/script&gt;
-    &lt;script type=&quot;text/javascript&quot; src=&quot;components/jquery-ui/ui/jquery-ui.custom.js&quot;&gt;&lt;/script&gt;
-    &lt;script type=&quot;text/javascript&quot; src=&quot;components/knockout/build/output/knockout-latest.debug.js&quot;&gt;&lt;/script&gt;
-
-    &lt;script type=&quot;text/javascript&quot;&gt;
-      // Our KISS item modell
-      function Item(id, name, price) {
-        this.id = ko.observable(id)
-        this.name = ko.observable(name)
-        this.price = ko.observable(price)
-      }
-
-      function List() {
-        var self = this
-
-        self.items = ko.observableArray([new Item(1, 'one', 5.5), new Item(2, 'two', 7.25), new Item(3, 'three', 4.75)])
-
-        self.addItem = function () {
-          // Here we create new item with default parameters
-          // and call editItem for it
-          // notice second argument wich is boolean
-          // indicating that this is new item
-          // IMPORTANT: in template you MUST use folow:
-          // data-bind=&quot;click: function(){$parent.editItem($data);}&quot;
-          // otherwise it will pass event as second argument
-          var item = new Item(0, 'default', 0)
-          self.editItem(item, true)
-        }
-
-        self.removeItem = function (item) {
-          self.items.remove(item)
-        }
-
-        // dummy item model for editor
-        self.editor = new Item()
-
-        self.editItem = function (item, isNew) {
-          // populate editor values
-          self.editor.id(item.id())
-          self.editor.name(item.name())
-          self.editor.price(item.price())
-
-          // create dialog
-          $('#editDisplay').dialog({
-            modal: true,
-            resizable: false,
-            width: 400,
-            buttons: {
-              Accept: function () {
-                //TODO: validate here
-
-                $(this).dialog('close')
-
-                // save values from editor to item
-                item.name(self.editor.name())
-                item.price(self.editor.price())
-
-                // and add it if it is new one
-                if (isNew) {
-                  self.items.push(item)
-                }
-              },
-              Cancel: function () {
-                $(this).dialog('close')
-              }
-            }
-          })
-        }
-      }
-
-      ko.applyBindings(new List())
-    &lt;/script&gt;
-  &lt;/body&gt;
-&lt;/html&gt;
-</code></pre>
-<p>And here is live demo: <a href="http://jsfiddle.net/mac2000/N2zNk/embedded/result/">http://jsfiddle.net/mac2000/N2zNk/embedded/result/</a></p>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="edit-a-knockout-list-through-a-temporary-jquery-ui-dialog-model">Edit a Knockout list through a temporary jQuery UI dialog model</h1>
+<p>In the <a href="list.html.txt">editable list</a>, <code>editItem</code> copies the selected row’s ID, name and price into <code>self.editor</code>. Inputs bind to that copy. Save writes the changed values back and appends the item only if it is new. Cancel simply closes the dialog.</p>
+<p>That separation is what makes Cancel work. Binding the dialog directly to the selected row would change it as the user types. For nested objects, copying only the outer reference would have the same problem. The demo keeps changes in the browser.</p>
+<p><a href="https://jsfiddle.net/mac2000/N2zNk/">Original fiddle</a>.</p>
+</article>
   </main>
 </body>
 </html>

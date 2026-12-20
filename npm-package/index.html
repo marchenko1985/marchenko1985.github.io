@@ -3,27 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>NPM package · Notes</title>
+  <title>Separate npm application dependencies from build tools · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/npm-package/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="npm-package">NPM package</h1>
-<p><a href="https://npmjs.org/">https://npmjs.org/</a></p>
-<p><strong>Search for package</strong></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="separate-npm-application-dependencies-from-build-tools">Separate npm application dependencies from build tools</h1>
+<p>My Express application needed Express at runtime and <a href="/grunt/">Grunt</a> during development. <code>npm install --save-dev</code> puts Grunt in <code>devDependencies</code> so a production install can omit it.</p>
 <pre><code class="language-bash">npm search express
+npm init
+npm install express
+npm install --save-dev grunt
 </code></pre>
-<p><strong>Create package.json file</strong></p>
-<pre><code class="language-bash">npm init
-</code></pre>
-<p><strong>Example of package.json file</strong></p>
+<p>The original template used <code>x</code> as a wildcard. It does not pin a version.</p>
 <pre><code class="language-json">{
   &quot;name&quot;: &quot;example&quot;,
   &quot;version&quot;: &quot;0.0.0&quot;,
   &quot;description&quot;: &quot;example&quot;,
-  &quot;author&quot;: &quot;Marchenko Alexandr &lt;marchenko.alexandr@gmail.com&gt;&quot;,
   &quot;license&quot;: &quot;BSD&quot;,
   &quot;dependencies&quot;: {
     &quot;express&quot;: &quot;x&quot;
@@ -33,13 +31,12 @@
   }
 }
 </code></pre>
-<p><strong>package.sublime-snippet</strong></p>
-<pre><code>&lt;snippet&gt;
+<h2 id="sublime-text-snippet">Sublime Text snippet</h2>
+<pre><code class="language-xml">&lt;snippet&gt;
 	&lt;content&gt;&lt;![CDATA[{
 	&quot;name&quot;: &quot;${1:example}&quot;,
 	&quot;version&quot;: &quot;${2:0.0.0}&quot;,
 	&quot;description&quot;: &quot;${3:example}&quot;,
-	&quot;author&quot;: &quot;Marchenko Alexandr &lt;marchenko.alexandr@gmail.com&gt;&quot;,
 	&quot;license&quot;: &quot;BSD&quot;,
 	&quot;dependencies&quot;: {
 		${4:&quot;express&quot;: &quot;x&quot;}

@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Call asmx from another domain using jsonp · Notes</title>
+  <title>Call a public ASMX calculator across origins with jQuery JSONP · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/asmx-jsonp/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="call-asmx-from-another-domain-using-jsonp">Call asmx from another domain using jsonp</h1>
-<p>Step 1. Allow GET requests for Web Services</p>
-<p><strong>Web.config</strong></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="call-a-public-asmx-calculator-across-origins-with-jquery-jsonp">Call a public ASMX calculator across origins with jQuery JSONP</h1>
+<p>jQuery replaces <code>callback=?</code> with a generated function name. The legacy ASMX method responds with JavaScript that calls that function with <code>{&quot;c&quot;:4}</code>. JSONP runs in the caller’s page and is suitable only for trusted, public, read-only endpoints. For a new service use JSON with an explicit CORS policy.</p>
+<h2 id="web.config">Web.config</h2>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot;?&gt;
 &lt;configuration&gt;
 	&lt;system.web&gt;
-		&lt;compilation debug=&quot;true&quot; targetFramework=&quot;4.0&quot;/&gt;
+		&lt;compilation debug=&quot;false&quot; targetFramework=&quot;4.0&quot;/&gt;
 		&lt;webServices&gt;
 			&lt;protocols&gt;
 				&lt;!-- Allow GET request for Web Services --&gt;
@@ -26,8 +26,8 @@
 	&lt;/system.web&gt;
 &lt;/configuration&gt;
 </code></pre>
-<p>Step 2. Additional service methods</p>
-<p><strong>Calculator.cs</strong></p>
+<h2 id="calculator.cs">Calculator.cs</h2>
+<p>I restricted the callback to a single identifier and used a serializer. The original reflected the entire parameter into script and labeled it as JSON.</p>
 <pre><code class="language-csharp">using System;
 using System.Collections.Generic;
 using System.Web;
@@ -53,23 +53,23 @@ public class Calculator : System.Web.Services.WebService {
 	{
 		int original_result = Add(a, b);
 
-		// Prepare
-		string callback = HttpContext.Current.Request.Params[&quot;callback&quot;];
-		string json = &quot;{c: &quot; + original_result + &quot;}&quot;;//Newtonsoft.Json.JsonConvert.SerializeObject(...);
-		string response = string.IsNullOrEmpty(callback) ? json : string.Format(&quot;{0}({1});&quot;, callback, json);
-
-		// Response
-		HttpContext.Current.Response.ContentType = &quot;application/json&quot;;
-		HttpContext.Current.Response.Write(response);
-	}
+        var callback = Context.Request.QueryString[&quot;callback&quot;];
+        if (!System.Text.RegularExpressions.Regex.IsMatch(callback ?? &quot;&quot;, @&quot;\A[A-Za-z_$][A-Za-z0-9_$]*\z&quot;)) {
+            Context.Response.StatusCode = 400;
+            return;
+        }
+        string json = new System.Web.Script.Serialization.JavaScriptSerializer()
+            .Serialize(new { c = original_result });
+        Context.Response.ContentType = &quot;application/javascript&quot;;
+        Context.Response.Write(callback + &quot;(&quot; + json + &quot;);&quot;);
+    }
 }
 </code></pre>
-<p>Now you can query your service like this:</p>
+<h2 id="client">Client</h2>
 <pre><code class="language-js">jQuery.getJSON('http://localhost:54161/Calculator.asmx/JSAdd?a=2&amp;b=2&amp;callback=?', function (data) {
   alert(data.c) // 4
 })
 </code></pre>
-<p>Do not forget <code>callback</code> argument when requesting web service from another domain.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

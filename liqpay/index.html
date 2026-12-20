@@ -3,216 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>liqpay · Notes</title>
+  <title>Distinguish LiqPay checkout redirects from payment notifications · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/liqpay/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="liqpay">liqpay</h1>
-<p>Для приема платежей через liqpay нужно зарегистрироваться и получить <code>merchant_id</code> и <code>merchant_signature</code>, которые далее будут использованы для подписи запросов и проверки ответов.</p>
-<p>Собственно пример отправки на liqpay:</p>
-<pre><code class="language-php">&lt;?php
-require_once 'config.php';
-
-$xml = '&lt;request&gt;
-	&lt;version&gt;1.2&lt;/version&gt;
-	&lt;merchant_id&gt;' . MERCHANT_ID . '&lt;/merchant_id&gt;
-	&lt;result_url&gt;http://example.com/process.php&lt;/result_url&gt;
-	&lt;server_url&gt;http://example.com/process.php&lt;/server_url&gt;
-	&lt;order_id&gt;' . time() . '&lt;/order_id&gt;
-	&lt;amount&gt;0.03&lt;/amount&gt;
-	&lt;currency&gt;UAH&lt;/currency&gt;
-	&lt;description&gt;test&lt;/description&gt;
-	&lt;default_phone&gt;&lt;/default_phone&gt;
-	&lt;pay_way&gt;&lt;/pay_way&gt;
-	&lt;goods_id&gt;1234&lt;/goods_id&gt;
-&lt;/request&gt;';
-
-$sign = base64_encode(sha1(MERCHANT_SIGNATURE . $xml . MERCHANT_SIGNATURE, true));
-$xml_encoded = base64_encode($xml);
-?&gt;&lt;!doctype html&gt;
-&lt;html lang=&quot;en&quot;&gt;
-&lt;head&gt;
-	&lt;meta charset=&quot;UTF-8&quot;&gt;
-	&lt;title&gt;liqpay&lt;/title&gt;
-&lt;/head&gt;
-&lt;body&gt;
-&lt;form action=&quot;https://www.liqpay.com/?do=clickNbuy&quot; method=&quot;POST&quot;&gt;
-	&lt;input type=&quot;hidden&quot; name=&quot;operation_xml&quot; value=&quot;&lt;?= $xml_encoded ?&gt;&quot;&gt;
-	&lt;input type=&quot;hidden&quot; name=&quot;signature&quot; value=&quot;&lt;?= $sign ?&gt;&quot;&gt;
-	&lt;input type=&quot;submit&quot; value=&quot;Submit&quot;/&gt;
-&lt;/form&gt;
-&lt;/body&gt;
-&lt;/html&gt;
-</code></pre>
-<p>Информацию по полям xml можно подсмотреть в их доке <a href="https://liqpay.com/?do=pages&amp;p=cnb12">https://liqpay.com/?do=pages&amp;p=cnb12</a></p>
-<p><code>result_url</code> - страница куда будет перенаправлен пользователь после проплаты в liqpay.</p>
-<p><code>server_url</code> - url который будет дергать liqpay после проплаты.</p>
-<p>Их можно указать одинаковыми - соотв. там же и проверяем и пишем в базу и показываем пользователю сообщение о том что все прошло успешно.</p>
-<p>Обработка ответа liqpay:</p>
-<pre><code class="language-php">&lt;?php
-require_once 'config.php';
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-	$xml_decoded = base64_decode($_POST['operation_xml']);
-	$xml = new SimpleXMLElement($xml_decoded);
-	$signature = base64_encode(sha1(MERCHANT_SIGNATURE . $xml_decoded . MERCHANT_SIGNATURE, true));
-
-	if ($_POST['signature'] == $signature) {
-
-		// success, failure, wait_secure
-		if ($xml-&gt;status == 'success') {
-			echo '&lt;h1&gt;Success&lt;/h1&gt;';
-		}
-
-	} else {
-		echo '&lt;h1&gt;Wrong Signature&lt;/h1&gt;';
-	}
-
-} else {
-	echo '&lt;h1&gt;Wrong Method&lt;/h1&gt;';
-}
-</code></pre>
-<p>Вот дамп того что происходит на этой страничке:</p>
-<pre><code>Success
-
-$_POST
-------
-
-Array
-(
-	[operation_xml] =&gt; PHJlc3BvbnNlPgogIDxhY3Rpb24+cmVzdWx0X3VybDwvYWN0aW9uPgogIDxhbW91bnQ+MC4wMzwv
-YW1vdW50PgogIDxjdXJyZW5jeT5VQUg8L2N1cnJlbmN5PgogIDxkZXNjcmlwdGlvbj50ZXN0PC9k
-ZXNjcmlwdGlvbj4KICA8Z29vZHNfaWQ+MTIzNDwvZ29vZHNfaWQ+CiAgPG1lcmNoYW50X2lkPmk1
-MTg1NTQ5NDUxPC9tZXJjaGFudF9pZD4KICA8b3kZXJfaWQ+MTM4ODI3MDM2NTwvb3JkZXJfaWQ+
-CiAgPHBheV93YXk+bGlxcGF5PC9wYXlfd2F5PgogIDxwYXlzX2NvdW50Pjg8L3BheXNfY291bnQ+
-CiAgPHNlbmRlcl9waG9uZT4rMzgwOTQ5MjU0ODg1PC9zZW5kZXJfcGhvbmU+CiAgPHN0YXR1cz5z
-dWNjZXNzPC9zdGF0dXM+CiAgPHRyYW5zYWN0aW9uX2lkPjMzMDk3NzQyPC90cmFuc2FjdGlvbl9p
-ZD4KICA8dmVyc2lvbj4xLjI8L3ZlcnNpb24+CjwvcmVzcG9uc2U+Cg==
-
-	[signature] =&gt; 3PT3CmSld9MLD8qlmZtUZg8V28=
-)
-
-
-$xml_decoded
-------------
-
-&lt;response&gt;
-	&lt;action&gt;result_url&lt;/action&gt;
-	&lt;amount&gt;0.03&lt;/amount&gt;
-	&lt;currency&gt;UAH&lt;/currency&gt;
-	&lt;description&gt;test&lt;/description&gt;
-	&lt;goods_id&gt;1234&lt;/goods_id&gt;
-	&lt;merchant_id&gt;i3000545000&lt;/merchant_id&gt;
-	&lt;order_id&gt;1388270365&lt;/order_id&gt;
-	&lt;pay_way&gt;liqpay&lt;/pay_way&gt;
-	&lt;pays_count&gt;8&lt;/pays_count&gt;
-	&lt;sender_phone&gt;+380949250000&lt;/sender_phone&gt;
-	&lt;status&gt;success&lt;/status&gt;
-	&lt;transaction_id&gt;33097000&lt;/transaction_id&gt;
-	&lt;version&gt;1.2&lt;/version&gt;
-&lt;/response&gt;
-
-
-$xml
-----
-
-SimpleXMLElement Object
-(
-	[action] =&gt; result_url
-	[amount] =&gt; 0.03
-	[currency] =&gt; UAH
-	[description] =&gt; test
-	[goods_id] =&gt; 1234
-	[merchant_id] =&gt; i3000545000
-	[order_id] =&gt; 1388270365
-	[pay_way] =&gt; liqpay
-	[pays_count] =&gt; 8
-	[sender_phone] =&gt; +380949250000
-	[status] =&gt; success
-	[transaction_id] =&gt; 33097000
-	[version] =&gt; 1.2
-)
-
-
-$signature
-----------
-
-3PT3CmSld9MLD8qlmZtUZg8V28=
-</code></pre>
-<p>И еще один пример, проверки проплаты по id транзакции или заказа:</p>
-<pre><code class="language-php">&lt;?php
-require_once 'config.php';
-
-$request_xml = new SimpleXMLElement('&lt;request&gt;&lt;/request&gt;');
-$request_xml-&gt;addChild('version', 1.2);
-$request_xml-&gt;addChild('action', 'view_transaction');
-$request_xml-&gt;addChild('merchant_id', MERCHANT_ID);
-$request_xml-&gt;addChild('transaction_id' /*, 33096903*/);
-$request_xml-&gt;addChild('transaction_order_id', 1388267638);
-
-$request_xml = $request_xml-&gt;asXML();
-
-$operation_xml = base64_encode($request_xml);
-$signature = base64_encode(sha1(MERCHANT_SIGNATURE . $request_xml . MERCHANT_SIGNATURE, true));
-
-$request_xml = new SimpleXMLElement('&lt;request&gt;&lt;/request&gt;');
-$operation_envelope = $request_xml-&gt;addChild('liqpay')-&gt;addChild('operation_envelope');
-$operation_envelope-&gt;addChild('operation_xml', $operation_xml);
-$operation_envelope-&gt;addChild('signature', $signature);
-
-$ch = curl_init('https://www.liqpay.com/?do=api_xml');
-curl_setopt($ch, CURLOPT_HTTPHEADER, array('Content-type: text/xml'));
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
-curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
-curl_setopt($ch, CURLOPT_TIMEOUT, 60);
-curl_setopt($ch, CURLOPT_POST, 1);
-curl_setopt($ch, CURLOPT_POSTFIELDS, $request_xml-&gt;asXML());
-$result = curl_exec($ch);
-curl_close($ch);
-
-$response_xml = new SimpleXMLElement($result);
-
-$xml_decoded = base64_decode($response_xml-&gt;liqpay-&gt;operation_envelope-&gt;operation_xml);
-$xml = new SimpleXMLElement($xml_decoded);
-$signature = base64_encode(sha1(MERCHANT_SIGNATURE . $xml_decoded . MERCHANT_SIGNATURE, true));
-
-if ($response_xml-&gt;liqpay-&gt;operation_envelope-&gt;signature == $signature) {
-	echo '&lt;pre&gt;' . print_r($xml, true) . '&lt;/pre&gt;';
-}
-</code></pre>
-<p>Ответ будет приблизительно таким:</p>
-<pre><code>SimpleXMLElement Object
-(
-	[action] =&gt; view_transaction
-	[merchant_id] =&gt; i3000545000
-	[status] =&gt; success
-	[transaction] =&gt; SimpleXMLElement Object
-		(
-			[id] =&gt; 33096000
-			[amount] =&gt; 0.03
-			[currency] =&gt; UAH
-			[description] =&gt; test
-			[from] =&gt; +380949000000
-			[order_id] =&gt; 1388000638
-			[pay_way] =&gt; liqpay
-			[referer_url] =&gt; http://example.com/
-			[status] =&gt; success
-			[to] =&gt; +8200027866718
-		)
-
-	[transaction_id] =&gt; SimpleXMLElement Object
-		(
-		)
-
-	[transaction_order_id] =&gt; 1388267000
-	[version] =&gt; 1.2
-)
-</code></pre>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="distinguish-liqpay-checkout-redirects-from-payment-notifications">Distinguish LiqPay checkout redirects from payment notifications</h1>
+<p>I used LiqPay’s XML 1.2 interface to accept payments in Ukrainian hryvnia. The merchant ID identified the account and a merchant secret signed the request. This note describes the old <code>clickNbuy</code> integration.</p>
+<h2 id="two-ways-a-response-arrived">Two ways a response arrived</h2>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>result_url</code></td>
+<td>Browser destination after checkout</td>
+</tr>
+<tr>
+<td><code>server_url</code></td>
+<td>Server notification endpoint</td>
+</tr>
+</tbody>
+</table>
+<p>I originally sent both to the same PHP page. The saved browser response had <code>action=result_url</code>, <code>currency=UAH</code> and <code>status=success</code>. A customer can close the browser or refresh that page, so the redirect alone cannot reliably update an order.</p>
+<h2 id="reconcile-the-payment">Reconcile the payment</h2>
+<p>The form carried Base64-encoded XML in <code>operation_xml</code> and a separate signature. Keep the merchant secret server-side. Verify the signature using the provider’s documented procedure for the API version before trusting the fields. Compare the merchant, order ID, amount and currency with the stored order. Record a successful transaction only once even if both paths report it.</p>
+<p>For a missing notification I sent a signed <code>view_transaction</code> request using <code>transaction_id</code> or <code>transaction_order_id</code>. My sample returned success at both the request and transaction levels. Inspect the transaction status itself before marking the order paid.</p>
+<p>I left the original encoded payloads and payment identifiers out of this translation. Check <a href="https://www.liqpay.ua/en/doc">LiqPay’s current documentation</a> before implementing a new checkout.</p>
+</article>
   </main>
 </body>
 </html>

@@ -3,22 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>pymorphy · Notes</title>
+  <title>Normalize inflected Russian words with the original pymorphy · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/pymorphy/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="pymorphy">pymorphy</h1>
-<p>First things first:</p>
-<pre><code class="language-bash">sudo pip install pymorphy
-</code></pre>
-<p>Now we need dictionaries <a href="https://bitbucket.org/kmike/pymorphy/downloads/">https://bitbucket.org/kmike/pymorphy/downloads/</a></p>
-<pre><code class="language-bash">wget https://bitbucket.org/kmike/pymorphy/downloads/ru.sqlite-json.zip
-unzip ru.sqlite-json.zip
-</code></pre>
-<p>And here is sample script:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="normalize-inflected-russian-words-with-the-original-pymorphy">Normalize inflected Russian words with the original pymorphy</h1>
+<p>Both <code>менеджерам</code> and <code>менеджеру</code> normalize to <code>менеджер</code> (manager). This Python 2 experiment used the original <code>pymorphy</code> package and its separate <a href="https://bitbucket.org/kmike/pymorphy/downloads/">Russian dictionary</a> from <code>ru.sqlite-json.zip</code>. The extracted dictionary must match the path in <code>get_morph</code>.</p>
 <pre><code class="language-python">#!/usr/bin/env python
 # -*- coding: utf-8 -*-
 
@@ -40,12 +33,12 @@ if __name__ == &quot;__main__&quot;:
 	args = parser.parse_args()
 	print normalize(args.word.decode('utf-8'))
 </code></pre>
-<p>Example:</p>
-<pre><code class="language-bash">$ ./normalize.py менеджерам
+<pre><code class="language-text">$ ./normalize.py менеджерам
 менеджер
 $ ./normalize.py менеджеру
 менеджер
 </code></pre>
+<p>The loop returns the first candidate and discards other possible readings. It returns <code>None</code> if there are no candidates. Keep the full result for ambiguous words. For comparison see <a href="/nltk/">NLTK stemming</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

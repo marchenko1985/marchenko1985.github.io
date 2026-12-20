@@ -1,6 +1,6 @@
-# jQuery Custom Expression
+# Select elements by computed display with a jQuery pseudo-selector
 
-Here is simple example how you can provide custom expressions for jquery like `:visible`, `:first` etc.
+The custom `:block` filter checks computed `display`. In this jQuery 1.x example the second span disappears and the inline span stays visible. An element with `display: block` can still have a hidden ancestor, so this test says nothing about actual visibility.
 
 ```html
 <!DOCTYPE html>

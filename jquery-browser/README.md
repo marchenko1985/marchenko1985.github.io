@@ -1,10 +1,9 @@
-# Return jQuery.browser back
+# Restore jQuery.browser for a plugin that predates jQuery 1.9
 
-jQuery.browser is deprecated in jQuery 1.9+
-
-To get it back, add somewhere in your scripts this code:
+jQuery 1.9 removed `jQuery.browser`. This compatibility shim ran after jQuery and before plugins that read `jQuery.browser.msie` or `jQuery.browser.version`. I scoped the temporary variables so they no longer overwrite globals.
 
 ```js
+;(function () {
 if (typeof jQuery != 'undefined') {
   jQuery.uaMatch = function (ua) {
     ua = ua.toLowerCase()
@@ -23,8 +22,8 @@ if (typeof jQuery != 'undefined') {
     }
   }
 
-  matched = jQuery.uaMatch(navigator.userAgent)
-  browser = {}
+  var matched = jQuery.uaMatch(navigator.userAgent)
+  var browser = {}
 
   if (matched.browser) {
     browser[matched.browser] = true
@@ -40,6 +39,7 @@ if (typeof jQuery != 'undefined') {
 
   jQuery.browser = browser
 }
+})()
 ```
 
-And you can use all your `jQuery.browser`, `jQuery.browser.msie`, `jQuery.browser.version` as usual, but remember that it is bad way - write apps that do not consider from browser.
+The regular expressions depend on the order of browser tokens. Try the [archived browser strings](../../../2012/12/user-agents/README.md) to see the overlap. For new code check the feature the plugin needs.

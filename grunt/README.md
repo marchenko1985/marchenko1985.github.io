@@ -1,12 +1,6 @@
-# Grunt - the javascript task runner
+# Build one JavaScript bundle with Grunt and Uglify
 
-http://gruntjs.com/
-
-http://gruntjs.com/plugins
-
-**Install grunt**
-
-Requirements: npm and git should be installed first.
+The CLI locates the project’s Grunt installation. The local `grunt-contrib-uglify` plugin provides the task. Install both project dependencies in the directory with `package.json`.
 
 ```bash
 npm install -g grunt-cli
@@ -15,20 +9,7 @@ npm install grunt --save-dev
 npm install grunt-contrib-uglify --save-dev
 ```
 
-Your `package.json` should be something like this:
-
-```json
-{
-  "name": "example",
-  "version": "0.0.0",
-  "devDependencies": {
-    "grunt": "x",
-    "grunt-contrib-uglify": "x"
-  }
-}
-```
-
-**Gruntfile.js**
+## Gruntfile.js
 
 ```js
 module.exports = function (grunt) {
@@ -46,30 +27,4 @@ module.exports = function (grunt) {
 }
 ```
 
-Now you can run grunt default task just typing `grunt` in console.
-
-There is more contributed plugins like:
-
-**Stylesheet preprocessors**
-
-https://npmjs.org/package/grunt-contrib-compass https://npmjs.org/package/grunt-contrib-less
-
-**Minifiers**
-
-https://npmjs.org/package/grunt-contrib-uglify https://npmjs.org/package/grunt-contrib-mincss https://npmjs.org/package/grunt-contrib-htmlmin
-
-**Linters**
-
-https://npmjs.org/package/grunt-contrib-csslint https://npmjs.org/package/grunt-contrib-jshint
-
-**Testing**
-
-https://npmjs.org/package/grunt-contrib-nodeunit https://npmjs.org/package/grunt-contrib-qunit https://npmjs.org/package/grunt-contrib-jasmine
-
-**Images**
-
-https://npmjs.org/package/grunt-image-resize https://npmjs.org/package/grunt-contrib-imagemin
-
-**And others**
-
-https://npmjs.org/package/grunt-manifest https://npmjs.org/package/grunt-contrib-coffee https://npmjs.org/package/grunt-contrib-concat https://npmjs.org/package/grunt-contrib-clean https://npmjs.org/package/grunt-contrib-jade
+Running `grunt` invokes the default task and writes `dist/scripts.js`. The array order puts jQuery before Bootstrap. My paths came from a [Bower checkout](../bower/README.md). Check them before diagnosing an empty bundle. [Plugin directory](https://gruntjs.com/plugins).

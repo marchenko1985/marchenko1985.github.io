@@ -3,23 +3,59 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bash shortcut keys · Notes</title>
+  <title>Bash shortcuts for editing a command and resuming paused output · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/bash-shortcut-keys/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="bash-shortcut-keys">Bash shortcut keys</h1>
-<p><code>Ctrl + a</code> - go to start of line</p>
-<p><code>Ctrl + e</code> - go to end of line</p>
-<p><code>Ctrl + k</code> - delete from cursor to end of line</p>
-<p><code>Ctrl + u</code> - delete from cursor to start of line</p>
-<p><code>Ctrl + y</code> - yank(paste) text</p>
-<p><code>Ctrl + xx</code> - move between start of line and current position and back again</p>
-<p><code>Alt + b</code> - move back one word <code>Alt + f</code> - move forward one word <code>Alt + d</code> - delete to end of word from cursor position</p>
-<p><code>Ctrl + r</code> - search in history <code>Ctrl + g</code> - cancel history search</p>
-<p><code>Ctrl + l</code> - clear screen <code>Ctrl + s</code> - stops output to screen <code>Ctrl + q</code> - allow output to screen (cancel previous command) <code>Ctrl + c</code> - terminate command <code>Ctrl + z</code> - suspend/stop command</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="bash-shortcuts-for-editing-a-command-and-resuming-paused-output">Bash shortcuts for editing a command and resuming paused output</h1>
+<p>If a terminal suddenly stops showing output after <strong>Ctrl+S</strong>, try <strong>Ctrl+Q</strong>. This is terminal flow control when enabled. The foreground process may still be running.</p>
+<p>These editing keys assume Bash with Readline’s Emacs bindings.</p>
+<table>
+<thead>
+<tr>
+<th>Keys</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ctrl+A / Ctrl+E</td>
+<td>Start / end of line</td>
+</tr>
+<tr>
+<td>Ctrl+K / Ctrl+U</td>
+<td>Cut to the end / beginning</td>
+</tr>
+<tr>
+<td>Ctrl+Y</td>
+<td>Paste the last cut</td>
+</tr>
+<tr>
+<td>Ctrl+X then Ctrl+X</td>
+<td>Exchange cursor and mark</td>
+</tr>
+<tr>
+<td>Alt+B / Alt+F</td>
+<td>Move back / forward one word</td>
+</tr>
+<tr>
+<td>Alt+D</td>
+<td>Cut to the end of the word</td>
+</tr>
+<tr>
+<td>Ctrl+R / Ctrl+G</td>
+<td>Search history backward / cancel search</td>
+</tr>
+<tr>
+<td>Ctrl+L</td>
+<td>Clear and redraw the screen</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Ctrl+C</strong> normally sends an interrupt. <strong>Ctrl+Z</strong> suspends the foreground job on a shell with job control. Use <code>fg</code> to resume it.</p>
 </article>
   </main>
 </body>

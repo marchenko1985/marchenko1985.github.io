@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Return jQuery.browser back · Notes</title>
+  <title>Restore jQuery.browser for a plugin that predates jQuery 1.9 · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/jquery-browser/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="return-jquery.browser-back">Return jQuery.browser back</h1>
-<p>jQuery.browser is deprecated in jQuery 1.9+</p>
-<p>To get it back, add somewhere in your scripts this code:</p>
-<pre><code class="language-js">if (typeof jQuery != 'undefined') {
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="restore-jquery.browser-for-a-plugin-that-predates-jquery-1.9">Restore jQuery.browser for a plugin that predates jQuery 1.9</h1>
+<p>jQuery 1.9 removed <code>jQuery.browser</code>. This compatibility shim ran after jQuery and before plugins that read <code>jQuery.browser.msie</code> or <code>jQuery.browser.version</code>. I scoped the temporary variables so they no longer overwrite globals.</p>
+<pre><code class="language-js">;(function () {
+if (typeof jQuery != 'undefined') {
   jQuery.uaMatch = function (ua) {
     ua = ua.toLowerCase()
 
@@ -31,8 +31,8 @@
     }
   }
 
-  matched = jQuery.uaMatch(navigator.userAgent)
-  browser = {}
+  var matched = jQuery.uaMatch(navigator.userAgent)
+  var browser = {}
 
   if (matched.browser) {
     browser[matched.browser] = true
@@ -48,8 +48,9 @@
 
   jQuery.browser = browser
 }
+})()
 </code></pre>
-<p>And you can use all your <code>jQuery.browser</code>, <code>jQuery.browser.msie</code>, <code>jQuery.browser.version</code> as usual, but remember that it is bad way - write apps that do not consider from browser.</p>
+<p>The regular expressions depend on the order of browser tokens. Try the <a href="/user-agents/">archived browser strings</a> to see the overlap. For new code check the feature the plugin needs.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

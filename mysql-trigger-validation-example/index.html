@@ -3,19 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MySQL Trigger Validation Example · Notes</title>
+  <title>Share validation between MySQL insert and update triggers · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mysql-trigger-validation-example/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mysql-trigger-validation-example">MySQL Trigger Validation Example</h1>
-<p>In sql there is <code>CHECK</code> constraint that is ignored by MySQL, so here is workaround with triggers:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="share-validation-between-mysql-insert-and-update-triggers">Share validation between MySQL insert and update triggers</h1>
+<p>My 2013 MySQL installation parsed <code>CHECK</code> constraints without enforcing them. MySQL 8.0.16 introduced enforcement. On older servers the two triggers below call the same procedure and use <code>SIGNAL</code> to reject the row.</p>
+<p>I corrected the email pattern’s first anchor from <code>$</code> to <code>^</code>. The original rejected ordinary addresses before it could test the domain. This is a shape check only. Run each failing statement separately in a fresh schema.</p>
 <pre><code class="language-sql">-- SCHEMA
 -- ***********************************************************************
 
-DROP TABLE IF EXISTS customer;
+
 CREATE TABLE IF NOT EXISTS customer (
 	id INT NOT NULL auto_increment,
 	age INT NOT NULL,
@@ -23,7 +24,7 @@ CREATE TABLE IF NOT EXISTS customer (
 	email varchar(128) not null,
 	PRIMARY KEY (id),
 	UNIQUE KEY email (email)
-	-- CONSTRAINT chk_age CHECK (age &gt; 18) -- MySQL ignores constraints
+	-- On MySQL 8.0.16+ use CHECK (age &gt;= 18) on the age column.
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci;
 
 
@@ -31,7 +32,7 @@ CREATE TABLE IF NOT EXISTS customer (
 -- STORED PROCEDURES
 -- ***********************************************************************
 
-DROP PROCEDURE IF EXISTS validate_customer;
+
 DELIMITER $$
 CREATE PROCEDURE validate_customer(
 	IN age INT,
@@ -41,9 +42,9 @@ DETERMINISTIC
 NO SQL
 BEGIN
 	IF age &lt; 18 THEN
-		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Age must be gte 18';
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Age must be at least 18';
 	END IF;
-	IF NOT (SELECT email REGEXP '$[A-Z0-9._%-]+@[A-Z0-9.-]+\.[A-Z]{2,4}$') THEN
+	IF NOT (email REGEXP '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$') THEN
 		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Wrong email';
 	END IF;
 END$$
@@ -75,11 +76,11 @@ DELIMITER ;
 -- RUN THEM ALL :)
 -- ***********************************************************************
 
-INSERT INTO customer VALUES (NULL, 10, &quot;Alex&quot;, &quot;alex@example.com&quot;); -- Error Code: 1644: Age must be gte 18
-INSERT INTO customer VALUES (NULL, 20, &quot;Alex&quot;, &quot;alex&quot;); -- Error Code: 1644: Wrong email
+INSERT INTO customer VALUES (NULL, 10, 'Alex', 'alex@example.com'); -- Error Code: 1644: Age must be at least 18
+INSERT INTO customer VALUES (NULL, 20, 'Alex', 'alex'); -- Error Code: 1644: Wrong email
 SELECT * FROM customer; -- Will be empty
 </code></pre>
-<p>We declare <code>validate_customer</code> stored procedure that will be used in both (insert, update) triggers to check input data.</p>
+<p>As a positive control, repeat the first insert with age 18. It should succeed. Reducing that row’s age to 17 should fail through the update trigger.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

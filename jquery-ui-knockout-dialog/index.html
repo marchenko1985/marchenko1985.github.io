@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>jQuery UI knockout dialog · Notes</title>
+  <title>Pass a Knockout model to a jQuery UI dialog’s Save callback · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/jquery-ui-knockout-dialog/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="jquery-ui-knockout-dialog">jQuery UI knockout dialog</h1>
-<p>Extending jQuery UI dialog with knockout model plus callback.</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="pass-a-knockout-model-to-a-jquery-ui-dialogs-save-callback">Pass a Knockout model to a jQuery UI dialog’s Save callback</h1>
+<p>This extends the <a href="/jquery-ui-dialog-callback/">callback dialog</a> with a model constructor. The widget creates a model, stores references to the element and dialog, then scopes <code>ko.applyBindings</code> to the dialog element. Save receives that instance and can return <code>false</code> to keep editing.</p>
+<p>The dialog must own its binding root. Binding the same element from a parent model too can cause a duplicate-binding error. If the same node will be reused after destruction, dispose of the bindings the widget created.</p>
 <pre><code class="language-js">;(function ($) {
   $.widget('mac.knockoutdialog', $.ui.dialog, {
     options: {
@@ -61,7 +62,7 @@
   })
 })(jQuery)
 </code></pre>
-<p>Usage example:</p>
+<h2 id="example-page">Example page</h2>
 <pre><code class="language-html">&lt;!DOCTYPE html&gt;
 &lt;html&gt;
   &lt;head&gt;
@@ -77,7 +78,7 @@
     &lt;script type=&quot;text/javascript&quot; src=&quot;components/jquery-ui/ui/jquery-ui.custom.js&quot;&gt;&lt;/script&gt;
     &lt;script type=&quot;text/javascript&quot; src=&quot;components/knockout/build/output/knockout-latest.debug.js&quot;&gt;&lt;/script&gt;
 
-    &lt;script type=&quot;text/javascript&quot; src=&quot;js/jquery.ui.callbackdialog.js&quot;&gt;&lt;/script&gt;
+    &lt;script type=&quot;text/javascript&quot; src=&quot;js/jquery.ui.knockoutdialog.js&quot;&gt;&lt;/script&gt;
     &lt;script type=&quot;text/javascript&quot; src=&quot;js/jquery.ui.knockoutdialog.js&quot;&gt;&lt;/script&gt;
 
     &lt;script type=&quot;text/javascript&quot;&gt;

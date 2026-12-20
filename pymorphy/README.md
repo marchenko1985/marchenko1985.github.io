@@ -1,19 +1,6 @@
-# pymorphy
+# Normalize inflected Russian words with the original pymorphy
 
-First things first:
-
-```bash
-sudo pip install pymorphy
-```
-
-Now we need dictionaries https://bitbucket.org/kmike/pymorphy/downloads/
-
-```bash
-wget https://bitbucket.org/kmike/pymorphy/downloads/ru.sqlite-json.zip
-unzip ru.sqlite-json.zip
-```
-
-And here is sample script:
+Both `менеджерам` and `менеджеру` normalize to `менеджер` (manager). This Python 2 experiment used the original `pymorphy` package and its separate [Russian dictionary](https://bitbucket.org/kmike/pymorphy/downloads/) from `ru.sqlite-json.zip`. The extracted dictionary must match the path in `get_morph`.
 
 ```python
 #!/usr/bin/env python
@@ -38,11 +25,11 @@ if __name__ == "__main__":
 	print normalize(args.word.decode('utf-8'))
 ```
 
-Example:
-
-```bash
+```text
 $ ./normalize.py менеджерам
 менеджер
 $ ./normalize.py менеджеру
 менеджер
 ```
+
+The loop returns the first candidate and discards other possible readings. It returns `None` if there are no candidates. Keep the full result for ambiguous words. For comparison see [NLTK stemming](../nltk/README.md).

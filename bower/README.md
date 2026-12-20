@@ -1,43 +1,16 @@
-# Bower
+# Read a legacy Bower manifest and resolve jQuery versions
 
-http://bower.io/
-
-http://sindresorhus.com/bower-components/
-
-**Install bower**
-
-Requirements: npm and git should be installed first.
+I used [Bower](https://bower.io/) to fetch browser libraries separately from npm build tools. It required Node, npm and Git. These commands explain a 2013 checkout. Bower is no longer maintained for new projects.
 
 ```bash
 npm install -g bower
-```
-
-**Search for package**
-
-```bash
+bower init
 bower search jquery
-```
-
-**Install package**
-
-```bash
-bower install jquery
 bower install jquery#1.8.x
-```
-
-**Uninstall package**
-
-```bash
 bower uninstall jquery
 ```
 
-**Create bower.json file**
-
-```bash
-bower init
-```
-
-**Example of bower.json file**
+The version after `#` selects the jQuery 1.8 series. Check the actual component directory before reusing the [Grunt build](../grunt/README.md).
 
 ```json
 {
@@ -53,9 +26,9 @@ bower init
 }
 ```
 
-**bower.sublime-snippet**
+I also used this Sublime Text snippet to create the manifest.
 
-```
+```xml
 <snippet>
 	<content><![CDATA[{
 	"name": "${1:example}",

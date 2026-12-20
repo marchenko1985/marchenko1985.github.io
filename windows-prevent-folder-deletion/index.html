@@ -3,36 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Windows prevent folder deletion · Notes</title>
+  <title>Keep a Windows media directory read-only while allowing edits below it · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/windows-prevent-folder-deletion/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="windows-prevent-folder-deletion">Windows prevent folder deletion</h1>
-<p>Suppose we have following folders structure:</p>
-<pre><code>C:\Media
-├───Music
-└───Video
-</code></pre>
-<p>And we want:</p>
-<ul>
-<li>Disallow any modifications on Media folder</li>
-<li>Allow any modifications in Media subfolders</li>
-</ul>
-<p>First of all we need to Disable inheritance on Media folder</p>
-<p><img src="1.png" alt="Disabling inheritance" /></p>
-<p>While disabling inheritance you will be asked what you like to do with the current inherited permissions, choose <strong>Convert inherited permissions into explicit permissions on this object</strong></p>
-<p><img src="2.png" alt="Disabling inheritance" /></p>
-<p>Now remove Users Special permissions (they allowing Users group create files and folders)</p>
-<p><img src="3.png" alt="Users special permissions" /></p>
-<p>At this moment users group will be able to access all items but will not be allowed to modify anything</p>
-<p>Now you need <strong>Disable Inheritance</strong> on Music and Video folders as described above.</p>
-<p>And add new special permissions for Music and Video folders:</p>
-<p><img src="4.png" alt="Special permissions" /></p>
-<p>At this moment users are not allowed to modify Media folder but allowed to modify Music and Video folders content.</p>
-<p>If for some reason you want also to make the same for your own user you should repeat all steps above but for Administrators group, also you should remove CREATOR_OWNER permissions.</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="keep-a-windows-media-directory-read-only-while-allowing-edits-below-it">Keep a Windows media directory read-only while allowing edits below it</h1>
+<p>I wanted users to browse <code>C:\Media</code> and edit files in <code>Music</code> and <code>Video</code> without creating or removing folders at the root. The important distinction in NTFS permissions is where an entry applies.</p>
+<ol>
+<li>Open advanced security settings on Media. Disable inheritance and convert existing permissions to explicit entries so you can adjust them.</li>
+<li>Review the Users entries that allow creation and deletion on Media. Keep read and traverse access. Preserve a recovery path for administrators.</li>
+<li>Configure the children separately. In my setup I disabled inheritance there too and granted the intended group rights to modify content below each directory.</li>
+</ol>
+<p><img src="1.png" alt="NTFS inheritance and permission scope, step 1" /></p>
+<p><img src="2.png" alt="NTFS inheritance and permission scope, step 2" /></p>
+<p><img src="3.png" alt="NTFS inheritance and permission scope, step 3" /></p>
+<p><img src="4.png" alt="NTFS inheritance and permission scope, step 4" /></p>
+<p>Test with a standard account. Create and remove a file inside Music, then verify that the protected folder cannot be renamed or removed. Check both <strong>Delete</strong> on the folder and <strong>Delete subfolders and files</strong> on its parent. Membership in another group can still grant deletion rights.</p>
 </article>
   </main>
 </body>

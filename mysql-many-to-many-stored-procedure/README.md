@@ -1,8 +1,8 @@
-# MySQL many-to-many stored procedure
+# Return the ID of a keyword and domain pair in MySQL
 
-Suppose we have following data:
+A domain can have many keywords and a keyword can belong to several domains. I kept a separate ID for the relationship so other records could refer to that pair. The unique index on `(keyword_id, domain_id)` prevents duplicate relationships.
 
-```
+```text
 +-------------+----------------+
 | keyword     | domain         |
 +-------------+----------------+
@@ -12,27 +12,9 @@ Suppose we have following data:
 +-------------+----------------+
 ```
 
-In my case, after normalization, i have following:
-
-```
-keywords(id, keyword)
-domains(id, domain)
-keywords_domains(id, keyword_id, domain_id)
-```
-
-`id` in last table is optional and needed for later use.
-
-Here is SQL to create all this:
+## Schema for an empty database
 
 ```sql
--- Drop previously created tables, views and procedures
-DROP VIEW IF EXISTS keywords_domains_view;
-DROP TABLE IF EXISTS search_results;
-DROP TABLE IF EXISTS keywords_domains;
-DROP TABLE IF EXISTS keywords;
-DROP TABLE IF EXISTS domains;
-
--- Create tables and views
 CREATE TABLE IF NOT EXISTS keywords (
 	id INT UNSIGNED NOT NULL PRIMARY KEY AUTO_INCREMENT,
 	keyword  VARCHAR(255) NOT NULL UNIQUE
@@ -58,29 +40,9 @@ CREATE VIEW keywords_domains_view AS
 	LEFT JOIN domains ON keywords_domains.domain_id = domains.id;
 ```
 
-Now to if we need to insert some date we will do it something like this:
+## Look up or create each row
 
-```sql
-INSERT INTO domains VALUES(NULL, 'example.com');
-SET @id_1 = LAST_INSERT_ID();
-
-INSERT INTO domains VALUES(NULL, 'helloworld.org');
-SET @id_2 = LAST_INSERT_ID();
-
-INSERT INTO keywords VALUES(NULL, 'foo');
-INSERT INTO keywords_domains VALUES(NULL, LAST_INSERT_ID(), @id_1);
-INSERT INTO keywords VALUES(NULL, 'bar');
-INSERT INTO keywords_domains VALUES(NULL, LAST_INSERT_ID(), @id_1);
-
-INSERT INTO keywords VALUES(NULL, 'hello world');
-INSERT INTO keywords_domains VALUES(NULL, LAST_INSERT_ID(), @id_2);
-```
-
-And all seems ok, except cases when we catch duplicate error.
-
-To make things simpler we can create stored procedure that will check existing of rows and insert them as needed.
-
-Here is stored procedure:
+Read `LAST_INSERT_ID()` on the same connection immediately after each insert. If the pair already exists the procedure returns its existing ID.
 
 ```sql
 DELIMITER $$
@@ -113,10 +75,10 @@ END$$
 DELIMITER ;
 ```
 
-And now we can insert new record like this:
-
 ```sql
 CALL AddKeywordDomain('foo', 'example.com');
 CALL AddKeywordDomain('bar', 'example.com');
 CALL AddKeywordDomain('hello world', 'helloworld.org');
 ```
+
+Call the first example twice and compare the returned IDs. The check followed by an insert works for a single writer. Concurrent writers can both see a missing row. Keep the unique constraints and handle a duplicate by retrieving the winning row or use an atomic upsert.

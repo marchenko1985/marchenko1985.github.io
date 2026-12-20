@@ -1,12 +1,14 @@
-# MySQL Trigger Validation Example
+# Share validation between MySQL insert and update triggers
 
-In sql there is `CHECK` constraint that is ignored by MySQL, so here is workaround with triggers:
+My 2013 MySQL installation parsed `CHECK` constraints without enforcing them. MySQL 8.0.16 introduced enforcement. On older servers the two triggers below call the same procedure and use `SIGNAL` to reject the row.
+
+I corrected the email pattern’s first anchor from `$` to `^`. The original rejected ordinary addresses before it could test the domain. This is a shape check only. Run each failing statement separately in a fresh schema.
 
 ```sql
 -- SCHEMA
 -- ***********************************************************************
 
-DROP TABLE IF EXISTS customer;
+
 CREATE TABLE IF NOT EXISTS customer (
 	id INT NOT NULL auto_increment,
 	age INT NOT NULL,
@@ -14,7 +16,7 @@ CREATE TABLE IF NOT EXISTS customer (
 	email varchar(128) not null,
 	PRIMARY KEY (id),
 	UNIQUE KEY email (email)
-	-- CONSTRAINT chk_age CHECK (age > 18) -- MySQL ignores constraints
+	-- On MySQL 8.0.16+ use CHECK (age >= 18) on the age column.
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci;
 
 
@@ -22,7 +24,7 @@ CREATE TABLE IF NOT EXISTS customer (
 -- STORED PROCEDURES
 -- ***********************************************************************
 
-DROP PROCEDURE IF EXISTS validate_customer;
+
 DELIMITER $$
 CREATE PROCEDURE validate_customer(
 	IN age INT,
@@ -32,9 +34,9 @@ DETERMINISTIC
 NO SQL
 BEGIN
 	IF age < 18 THEN
-		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Age must be gte 18';
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Age must be at least 18';
 	END IF;
-	IF NOT (SELECT email REGEXP '$[A-Z0-9._%-]+@[A-Z0-9.-]+\.[A-Z]{2,4}$') THEN
+	IF NOT (email REGEXP '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$') THEN
 		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Wrong email';
 	END IF;
 END$$
@@ -66,9 +68,9 @@ DELIMITER ;
 -- RUN THEM ALL :)
 -- ***********************************************************************
 
-INSERT INTO customer VALUES (NULL, 10, "Alex", "alex@example.com"); -- Error Code: 1644: Age must be gte 18
-INSERT INTO customer VALUES (NULL, 20, "Alex", "alex"); -- Error Code: 1644: Wrong email
+INSERT INTO customer VALUES (NULL, 10, 'Alex', 'alex@example.com'); -- Error Code: 1644: Age must be at least 18
+INSERT INTO customer VALUES (NULL, 20, 'Alex', 'alex'); -- Error Code: 1644: Wrong email
 SELECT * FROM customer; -- Will be empty
 ```
 
-We declare `validate_customer` stored procedure that will be used in both (insert, update) triggers to check input data.
+As a positive control, repeat the first insert with age 18. It should succeed. Reducing that row’s age to 17 should fail through the update trigger.

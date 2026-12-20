@@ -3,63 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Windows 2012 DNS Server dynamic forwarders · Notes</title>
+  <title>Refresh Windows Server 2012 DNS forwarders when Wi-Fi changes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/windows-2012-dns-server-dynamic-forwarders/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="windows-2012-dns-server-dynamic-forwarders">Windows 2012 DNS Server dynamic forwarders</h1>
-<p>I do not found solution, so will try to do it via scheduled task.</p>
-<p>Here is what we will do:</p>
-<p>On network connection - retrieve recieved by DHCP IP addresses of DNS servers and set them as our local DNS Server forwarders.</p>
-<p>Then we need to swich our network adapter to use our local DNS instead of recieved one.</p>
-<p>On network disconnect - we neeed to switch our network adapter back to accept DNS settings by DHCP.</p>
-<p><em>In all following examples wifi0 - is my network adapter</em></p>
-<h2 id="retrieve-obtained-dns-servers">Retrieve obtained DNS servers</h2>
-<pre><code class="language-powershell">(Get-DnsClientServerAddress -InterfaceAlias &quot;wifi0&quot; -AddressFamily IPv4).ServerAddresses
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="refresh-windows-server-2012-dns-forwarders-when-wi-fi-changes">Refresh Windows Server 2012 DNS forwarders when Wi-Fi changes</h1>
+<p>I wanted the local DNS server to forward queries to the resolvers supplied by DHCP on the current network. The order matters. Read the adapter addresses before pointing it at loopback. A duplicate connect event could otherwise make the server forward to itself.</p>
+<p>My proposed scheduled tasks used NetworkProfile events 10000 and 10001 under <strong>Applications and Services Logs → Microsoft → Windows → NetworkProfile → Operational</strong>. I also investigated WLAN-AutoConfig events 11010 and 11004. Confirm the adapter and lease state in Event Viewer because a connection event can precede DHCP.</p>
+<h2 id="connect">Connect</h2>
+<p>This assumes an isolated test server, a trusted network and an adapter named <code>wifi0</code>. <code>Set-DnsServerForwarder</code> replaces the server-wide list. Check that the upstream addresses are not local interfaces. The guard below handles an empty list and IPv4 loopback.</p>
+<pre><code class="language-powershell">$adapter = 'wifi0'
+$upstream = (Get-DnsClientServerAddress -InterfaceAlias $adapter -AddressFamily IPv4).ServerAddresses
+if (!$upstream -or ($upstream -like '127.*')) { throw 'Check DHCP resolvers' }
+Set-DnsServerForwarder -IPAddress $upstream -ErrorAction Stop
+Set-DnsClientServerAddress -InterfaceAlias $adapter -ServerAddresses '127.0.0.1'
 </code></pre>
-<h2 id="set-dns-server-forwarders">Set DNS Server forwarders</h2>
-<pre><code class="language-powershell">Set-DnsServerForwarder -IPAddress (Get-DnsClientServerAddress -InterfaceAlias &quot;wifi0&quot; -AddressFamily IPv4).ServerAddresses -PassThru
+<h2 id="disconnect">Disconnect</h2>
+<pre><code class="language-powershell">Set-DnsClientServerAddress -InterfaceAlias 'wifi0' -ResetServerAddresses
 </code></pre>
-<h2 id="set-network-adapter-to-use-static-dns">Set network adapter to use static DNS</h2>
-<pre><code class="language-powershell">Set-DnsClientServerAddress -InterfaceAlias &quot;wifi0&quot; -ServerAddresses (&quot;127.0.0.1&quot;,&quot;8.8.8.8&quot;)
-</code></pre>
-<h2 id="set-network-adapter-to-use-dynamic-dns">Set network adapter to use dynamic DNS</h2>
-<pre><code class="language-powershell">Set-DnsClientServerAddress –InterfaceAlias &quot;wifi0&quot; -ResetServerAddresses
-</code></pre>
-<h2 id="events">Events</h2>
-<p>Look in <strong>Event Viewer</strong> for events under</p>
-<pre><code>Event Viewer \ Applications and Services Logs \ Microsoft \ Windows \ NetworkProfile \ Operational
-</code></pre>
-<p>There is two kind of events with IDs 10000 for connect and 10001 for disconnect so we can use them for scheduled tasks.</p>
-<pre><code>Event Viewer \ Applications and Services Logs \ Microsoft \ Windows \ WLAN-AutoConfig \ Operational
-</code></pre>
-<p>There is also two events, 11010 - for connection and 11004 - for disconnection.</p>
-<p>Now you can create two scheduled tasks.</p>
-<p>On network connection - retrieve DNS servers and set them as forwarders for local server, then switch network adapter to use local DNS server.</p>
-<p>On network disconnection - set network adapter back to use DHCP.</p>
-<h2 id="connect.ps1">connect.ps1</h2>
-<pre><code class="language-powershell">$NetworkAdapterName = &quot;wifi0&quot;
-
-# Get network adapter DNS servers and set them as local DNS Server forwarders
-Set-DnsServerForwarder -IPAddress (Get-DnsClientServerAddress -InterfaceAlias $NetworkAdapterName -AddressFamily IPv4).ServerAddresses
-
-# Set network adapter DNS server to use local DNS Server
-Set-DnsClientServerAddress -InterfaceAlias $NetworkAdapterName -ServerAddresses &quot;127.0.0.1&quot;
-</code></pre>
-<h2 id="disconnect.ps1">disconnect.ps1</h2>
-<pre><code class="language-powershell">$NetworkAdapterName = &quot;wifi0&quot;
-
-# Set Google DNS as forwarder
-Set-DnsServerForwarder -IPAddress &quot;8.8.8.8&quot;
-
-# Set network adapter to use DHCP to retrieve DNS settings
-Set-DnsClientServerAddress –InterfaceAlias $NetworkAdapterName -ResetServerAddresses
-</code></pre>
-<h2 id="links">Links</h2>
-<p><a href="http://www.powershellpro.com/powershell-tutorial-introduction/powershell-wmi-methods/">http://www.powershellpro.com/powershell-tutorial-introduction/powershell-wmi-methods/</a> <a href="http://superuser.com/questions/262799/how-to-launch-a-command-on-network-connection-disconnection">http://superuser.com/questions/262799/how-to-launch-a-command-on-network-connection-disconnection</a> <a href="http://social.technet.microsoft.com/Forums/en-US/winserverpowershell/thread/2aef17a1-6afa-43ef-a6de-17562c19833b/">http://social.technet.microsoft.com/Forums/en-US/winserverpowershell/thread/2aef17a1-6afa-43ef-a6de-17562c19833b/</a> <a href="http://www.thomasmaurer.ch/2012/04/replace-netsh-with-windows-powershell-basic-network-cmdlets/">http://www.thomasmaurer.ch/2012/04/replace-netsh-with-windows-powershell-basic-network-cmdlets/</a></p>
+<p>This resets the adapter only. My earlier script also set a hardcoded public forwarder. Preserve and restore the server’s previous forwarders if other clients depend on them. I never verified the full reconnect cycle across different networks.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

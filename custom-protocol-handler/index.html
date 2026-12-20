@@ -3,35 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Custom Protocol Handler for Windows · Notes</title>
+  <title>Open a desktop VoIP client from a web CRM using a Windows URI scheme · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/custom-protocol-handler/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="custom-protocol-handler-for-windows">Custom Protocol Handler for Windows</h1>
-<p>So, we have our web CRM and desktop voip client and need to connect them together.</p>
-<p>If you have look at <code>HKEY_CLASSES_ROOT\mailto</code> you will find example of how can you do this.</p>
-<p>And here is sample <strong>alert.reg</strong>:</p>
-<p>Windows Registry Editor Version 5.00</p>
-<pre><code class="language-ini">[HKEY_CLASSES_ROOT\alert]
-@=&quot;URL:Alert Protocol&quot;
-&quot;URL Protocol&quot;=&quot;&quot;
-
-[HKEY_CLASSES_ROOT\alert\DefaultIcon]
-@=&quot;C:\\Program Files\\TortoiseSVN\\bin\\TortoiseProc.exe&quot;
-
-[HKEY_CLASSES_ROOT\alert\shell]
-
-[HKEY_CLASSES_ROOT\alert\shell\open]
-
-[HKEY_CLASSES_ROOT\alert\shell\open\command]
-@=&quot;C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -Command \&quot;&amp; {[System.Reflection.Assembly]::LoadWithPartialName('System.Windows.Forms'); [System.Windows.Forms.MessageBox]::Show($args[0])}\&quot; \&quot;%1\&quot;&quot;
-</code></pre>
-<p>Now if you will navigate in browser to url like this: <code>alert://hello</code> you will see native Windows message box alert with your hello message.</p>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="open-a-desktop-voip-client-from-a-web-crm-using-a-windows-uri-scheme">Open a desktop VoIP client from a web CRM using a Windows URI scheme</h1>
+<p>I wanted a link in the CRM to open the desktop client. The Windows registration for <code>mailto</code> showed the mechanism. My test scheme was <code>alert</code>. Visiting <code>alert://hello</code> displayed a native message box with the URI.</p>
+<p>The scheme’s registry entry had a <code>URL Protocol</code> value and a <code>shell\open\command</code> handler. <code>%1</code> represented the complete URI. The icon was optional.</p>
+<p>The proof of concept passed the URI through a PowerShell command. That exposes a command interpreter to arbitrary browser input. For a real client, register a dedicated executable, parse exactly one URI argument, accept only the expected scheme and destination format, and ask for confirmation before placing a call.</p>
+</article>
   </main>
 </body>
 </html>

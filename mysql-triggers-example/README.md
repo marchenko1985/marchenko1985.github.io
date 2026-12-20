@@ -1,8 +1,8 @@
-# MySQL triggers example
+# Keep previous MySQL row values with a BEFORE UPDATE trigger
 
-Simple example showing how to use triggers in mysql.
+My first test used one content row and one edit. Both the content ID and backup ID happened to be 1. The delete trigger compared those unrelated IDs. A second edit would leave stale data or delete another row’s history.
 
-## Init
+This version records `OLD.id` as `backup.content_id`. The before trigger saves the old value and the after triggers log successful operations. The delete trigger deliberately removes associated backups, so this is temporary history. Run only in a disposable schema because setup drops the example tables.
 
 ```sql
 DROP TABLE IF EXISTS content;
@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS content(
 DROP TABLE IF EXISTS backup;
 -- Will store previous version of content
 CREATE TABLE IF NOT EXISTS backup(
+	content_id INT UNSIGNED NOT NULL,
 	id INT UNSIGNED NOT NULL PRIMARY KEY AUTO_INCREMENT,
 	content TEXT NOT NULL
 ) ENGINE = INNODB DEFAULT CHARSET = utf8 COLLATE = utf8_general_ci;
@@ -52,7 +53,7 @@ BEGIN
 	INSERT INTO log SET message = concat(old.id, ' deleted');
 
 	-- Cleanup backups
-	DELETE FROM backup WHERE id = old.id;
+	DELETE FROM backup WHERE content_id = old.id;
 END$$
 DELIMITER ;
 
@@ -61,54 +62,22 @@ DELIMITER $$
 CREATE TRIGGER backup_content BEFORE UPDATE ON content
 FOR EACH ROW
 BEGIN
-	INSERT INTO backup SET content = old.content;
+	INSERT INTO backup SET content_id = old.id, content = old.content;
 END$$
 DELIMITER ;
 ```
 
-## Tests
+## Test two edits on one row
 
 ```sql
-	INSERT INTO content SET content = 'Hello World!';
-	ELECT * FROM content;
-	+----+--------------+
-	| id | content      |
-	+----+--------------+
-	|  1 | Hello World! |
-	+----+--------------+
-
-	SELECT * FROM log;
-	+----+---------+---------------------+
-	| id | message | created             |
-	+----+---------+---------------------+
-	|  1 | 1 added | 2013-01-25 11:19:25 |
-	+----+---------+---------------------+
-
-	UPDATE content SET content = 'Lorem ipsum' WHERE id = 1;
-
-	SELECT * FROM log;
-	+----+-----------+---------------------+
-	| id | message   | created             |
-	+----+-----------+---------------------+
-	|  1 | 1 added   | 2013-01-25 11:44:47 |
-	|  2 | 1 updated | 2013-01-25 11:45:21 |
-	+----+-----------+---------------------+
-
-	SELECT * FROM backup;
-	+----+--------------+
-	| id | content      |
-	+----+--------------+
-	|  1 | Hello World! |
-	+----+--------------+
-
-	DELETE FROM content WHERE id = 1;
-
-	SELECT * FROM log;
-	+----+-----------+---------------------+
-	| id | message   | created             |
-	+----+-----------+---------------------+
-	|  1 | 1 added   | 2013-01-25 11:44:47 |
-	|  2 | 1 updated | 2013-01-25 11:45:21 |
-	|  3 | 1 deleted | 2013-01-25 11:46:02 |
-	+----+-----------+---------------------+
+INSERT INTO content SET content = 'Hello World!';
+SET @id = LAST_INSERT_ID();
+UPDATE content SET content = 'Lorem ipsum' WHERE id = @id;
+UPDATE content SET content = 'Third value' WHERE id = @id;
+SELECT content FROM backup WHERE content_id = @id ORDER BY id;
+DELETE FROM content WHERE id = @id;
+SELECT COUNT(*) FROM backup WHERE content_id = @id;
+SELECT message FROM log ORDER BY id;
 ```
+
+The first query should return `Hello World!` and `Lorem ipsum`. After deletion the backup count should be zero and the log should show add, update, update and delete.

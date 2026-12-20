@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>jQuery UI dialog callback · Notes</title>
+  <title>Keep a jQuery UI dialog open when Save fails · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/jquery-ui-dialog-callback/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="jquery-ui-dialog-callback">jQuery UI dialog callback</h1>
-<p>DRY. If you have many dialogs with same settings, but different content and save button handler - create own widget. Here is simple starter kit example:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="keep-a-jquery-ui-dialog-open-when-save-fails">Keep a jQuery UI dialog open when Save fails</h1>
+<p>I reused the Save and Cancel buttons across several dialogs. Save invokes the supplied callback and closes only on a truthy result. Returning <code>false</code> keeps the dialog open for validation. Cancel skips the callback.</p>
+<p>The callback is synchronous. Returning a Promise closes the dialog immediately because the object is truthy. For asynchronous saves, return <code>false</code> and close explicitly when the request succeeds.</p>
 <pre><code class="language-js">;(function ($) {
   $.widget('mac.callbackdialog', $.ui.dialog, {
     options: {
@@ -68,7 +69,7 @@
   })
 })(jQuery)
 </code></pre>
-<p>Usage example:</p>
+<h2 id="example-page">Example page</h2>
 <pre><code class="language-html">&lt;!DOCTYPE html&gt;
 &lt;html&gt;
   &lt;head&gt;

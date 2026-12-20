@@ -3,38 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ubuntu as VPN server · Notes</title>
+  <title>How my Ubuntu PPTP server routed client traffic · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ubuntu-vpn-server/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ubuntu-as-vpn-server">Ubuntu as VPN server</h1>
-<pre><code class="language-bash">sudo apt-get install pptpd
-</code></pre>
-<p>Edit <code>/etc/pptpd.conf</code></p>
-<pre><code>bcrelay venet0:0
-localip 192.168.78.1
-remoteip 192.168.78.100-110
-</code></pre>
-<p>Edit <code>/etc/ppp/chap-secrets</code></p>
-<pre><code>mac pptpd 123 * # login, server, password, ip
-</code></pre>
-<p>Edit <code>/etc/rc.local</code></p>
-<pre><code># PPTP IP forwarding
-iptables -t nat -A POSTROUTING -o venet0:0 -j MASQUERADE
-exit 0
-</code></pre>
-<p>You can run this command without reboot.</p>
-<p>Edit <code>/etc/sysctl.conf</code></p>
-<pre><code>net.ipv4.ip_forward=1
-</code></pre>
-<p>To write value without reboot use:</p>
-<pre><code>sudo sysctl -w net.ipv4.ip_forward=1
-</code></pre>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="how-my-ubuntu-pptp-server-routed-client-traffic">How my Ubuntu PPTP server routed client traffic</h1>
+<p>This was a 2013 <code>pptpd</code> setup. The server had tunnel address <code>192.168.78.1</code> and allocated <code>192.168.78.100–110</code> to clients. The external interface in that virtual machine was labeled <code>venet0:0</code>.</p>
+<p>I had to configure three separate pieces. <code>pptpd.conf</code> defined the pool, the PPP configuration authenticated clients, and Linux IPv4 forwarding plus outbound masquerading let their traffic reach the external network. A successful login alone only established the tunnel.</p>
+<p>The original setup persisted forwarding in <code>/etc/sysctl.conf</code> and restored the NAT rule from <code>/etc/rc.local</code>. Both the startup mechanism and interface name were machine-specific. PPTP is obsolete for secure remote access. I’ve omitted the credential example.</p>
+</article>
   </main>
 </body>
 </html>

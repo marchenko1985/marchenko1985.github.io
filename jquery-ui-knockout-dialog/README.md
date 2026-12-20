@@ -1,6 +1,8 @@
-# jQuery UI knockout dialog
+# Pass a Knockout model to a jQuery UI dialog’s Save callback
 
-Extending jQuery UI dialog with knockout model plus callback.
+This extends the [callback dialog](../jquery-ui-dialog-callback/README.md) with a model constructor. The widget creates a model, stores references to the element and dialog, then scopes `ko.applyBindings` to the dialog element. Save receives that instance and can return `false` to keep editing.
+
+The dialog must own its binding root. Binding the same element from a parent model too can cause a duplicate-binding error. If the same node will be reused after destruction, dispose of the bindings the widget created.
 
 ```js
 ;(function ($) {
@@ -53,7 +55,7 @@ Extending jQuery UI dialog with knockout model plus callback.
 })(jQuery)
 ```
 
-Usage example:
+## Example page
 
 ```html
 <!DOCTYPE html>
@@ -71,7 +73,7 @@ Usage example:
     <script type="text/javascript" src="components/jquery-ui/ui/jquery-ui.custom.js"></script>
     <script type="text/javascript" src="components/knockout/build/output/knockout-latest.debug.js"></script>
 
-    <script type="text/javascript" src="js/jquery.ui.callbackdialog.js"></script>
+    <script type="text/javascript" src="js/jquery.ui.knockoutdialog.js"></script>
     <script type="text/javascript" src="js/jquery.ui.knockoutdialog.js"></script>
 
     <script type="text/javascript">

@@ -1,50 +1,25 @@
-# NLTK samples
+# Stem Russian and English words and tag tokens with NLTK
 
-## Installation
+The Russian Snowball stemmer reduced `киева` to `киев` and Porter reduced `buying` to `buy`. A stem can differ from a dictionary entry. Compare the [pymorphy normalization experiment](../pymorphy/README.md).
 
-```bash
-sudo apt-get install python-dev
-sudo pip install -U numpy
-sudo pip install -U pyyaml nltk
-```
-
-For windows there are msi installers, follow links from here: http://nltk.org/install.html
-
-To check installation: run `python` then type `import nltk`
-
-Download dictionaries:
+Install NLTK in a virtual environment. Only the tagging example needs the Brown corpus.
 
 ```bash
-python -m nltk.downloader all
+python -m pip install nltk
+python -m nltk.downloader brown
 ```
 
-Now you can check that all installed:
-
-```py
->>> from nltk.corpus import brown
->>> brown.words()
-['The', 'Fulton', 'County', 'Grand', 'Jury', 'said', ...]
+```python
+from nltk import stem
+print(stem.SnowballStemmer("russian").stem("киева"))
+print(stem.PorterStemmer().stem("buying"))
 ```
 
-## Stemming
+## Tokenization and tagging
 
-```py
->>> from nltk import stem
+This is the original Python 2 session. The regular expression keeps punctuation runs as tokens. The unigram tagger assigns the most frequent training tag for each word without looking at the neighboring tokens. Unknown words can receive `None`.
 
->>> stem.SnowballStemmer.languages
-('danish', 'dutch', 'english', 'finnish', 'french', 'german', 'hungarian', 'italian', 'norwegian', 'porter', 'portuguese', 'romanian', 'russian', 'spanish', 'swedish')
->>> russian_stemmer = stem.SnowballStemmer('russian')
->>> print russian_stemmer.stem(u'киева')
-киев
-
->>> stemmer = stem.PorterStemmer()
->>> stemmer.stem('buying')
-'buy'
-```
-
-## Tokenize
-
-```py
+```pycon
 >>> import nltk
 >>> tokenizer = nltk.tokenize.RegexpTokenizer(r'\w+|[^\w\s]+')
 >>> tagger = nltk.UnigramTagger(nltk.corpus.brown.tagged_sents())

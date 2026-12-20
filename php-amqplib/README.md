@@ -1,12 +1,10 @@
-# php-amqplib example
+# Expire RabbitMQ messages at midnight and count attempts with php-amqplib
 
-This example shows two important things:
+My PHP worker gave each job until the end of the local day. RabbitMQ expects `expiration` as a string containing milliseconds. This limits time in the queue. A worker already processing the message must enforce its own deadline.
 
-Job expirations - in my case job must be done today or newer. Max retries - in my case maximum 3 retries allowed.
+The trace shows `mac` and `Hello` failing on attempts 1–3. Delivery 4 is acknowledged and discarded. I used priority as a counter. The queue was declared without priority support, so republishing could change delivery order but could not select a different worker.
 
-Notice that expiration - is milliseconds before job expires and that it is a string not integer.
-
-Also notice how retries accomplished via priority. The problem is that there is cases when the same job may be sended over and over to worker that can not do it, with new priority we are moving job to end of queue and there is much more chances that rabbit will send it to another worker.
+Keep a fixed deadline across retries, record attempts separately and confirm a replacement is published before acknowledging the original. Compare the [Python version](../../../2012/12/rabbitmq-python-example/README.md), which checks the limit at a different point.
 
 ## composer.json
 

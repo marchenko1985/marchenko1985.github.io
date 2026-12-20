@@ -3,38 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PHP console · Notes</title>
+  <title>Run PHP code only when the file is the CLI entry point · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/php-console/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="php-console">PHP console</h1>
-<p>Python has great feature, you can create file like this one:</p>
-<h2 id="test.py">test.py</h2>
-<pre><code class="language-python">#!/usr/bin/env python
-#-*- coding: utf-8 -*-
-
-def test():
-    print 'Hello World';
-
-if __name__ == &quot;__main__&quot;:
-    test()
-</code></pre>
-<p>And use it right from console or import it to another script.</p>
-<p>Now lets look how to acomplish the same behaviour in php.</p>
-<p>Found at: <a href="http://stackoverflow.com/questions/2413991/php-equivalent-of-pythons-name-main">http://stackoverflow.com/questions/2413991/php-equivalent-of-pythons-name-main</a></p>
-<h2 id="test.php">test.php</h2>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="run-php-code-only-when-the-file-is-the-cli-entry-point">Run PHP code only when the file is the CLI entry point</h1>
+<p>I wanted the PHP equivalent of Python’s <code>if __name__ == &quot;__main__&quot;</code>. Including the file should define <code>test()</code> without invoking it. The original <code>!debug_backtrace()</code> check relied on the call stack. Compare the actual script path instead.</p>
 <pre><code class="language-php">&lt;?php
 function test() {
-    echo 'hello world'.PHP_EOL;
+    echo 'hello world', PHP_EOL;
 }
 
-if(!debug_backtrace()) {
+if (PHP_SAPI === 'cli' &amp;&amp; realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     test();
 }
 </code></pre>
+<p>Save it as <code>test.php</code> and run <code>php test.php</code> to print the greeting. Running <code>php -r 'require &quot;test.php&quot;;'</code> should print nothing. <a href="https://stackoverflow.com/questions/2413991/php-equivalent-of-pythons-name-main">Original discussion</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

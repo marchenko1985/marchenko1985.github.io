@@ -1,14 +1,14 @@
-# Call asmx from another domain using jsonp
+# Call a public ASMX calculator across origins with jQuery JSONP
 
-Step 1. Allow GET requests for Web Services
+jQuery replaces `callback=?` with a generated function name. The legacy ASMX method responds with JavaScript that calls that function with `{"c":4}`. JSONP runs in the caller’s page and is suitable only for trusted, public, read-only endpoints. For a new service use JSON with an explicit CORS policy.
 
-**Web.config**
+## Web.config
 
 ```xml
 <?xml version="1.0"?>
 <configuration>
 	<system.web>
-		<compilation debug="true" targetFramework="4.0"/>
+		<compilation debug="false" targetFramework="4.0"/>
 		<webServices>
 			<protocols>
 				<!-- Allow GET request for Web Services -->
@@ -19,9 +19,9 @@ Step 1. Allow GET requests for Web Services
 </configuration>
 ```
 
-Step 2. Additional service methods
+## Calculator.cs
 
-**Calculator.cs**
+I restricted the callback to a single identifier and used a serializer. The original reflected the entire parameter into script and labeled it as JSON.
 
 ```csharp
 using System;
@@ -49,24 +49,23 @@ public class Calculator : System.Web.Services.WebService {
 	{
 		int original_result = Add(a, b);
 
-		// Prepare
-		string callback = HttpContext.Current.Request.Params["callback"];
-		string json = "{c: " + original_result + "}";//Newtonsoft.Json.JsonConvert.SerializeObject(...);
-		string response = string.IsNullOrEmpty(callback) ? json : string.Format("{0}({1});", callback, json);
-
-		// Response
-		HttpContext.Current.Response.ContentType = "application/json";
-		HttpContext.Current.Response.Write(response);
-	}
+        var callback = Context.Request.QueryString["callback"];
+        if (!System.Text.RegularExpressions.Regex.IsMatch(callback ?? "", @"\A[A-Za-z_$][A-Za-z0-9_$]*\z")) {
+            Context.Response.StatusCode = 400;
+            return;
+        }
+        string json = new System.Web.Script.Serialization.JavaScriptSerializer()
+            .Serialize(new { c = original_result });
+        Context.Response.ContentType = "application/javascript";
+        Context.Response.Write(callback + "(" + json + ");");
+    }
 }
 ```
 
-Now you can query your service like this:
+## Client
 
 ```js
 jQuery.getJSON('http://localhost:54161/Calculator.asmx/JSAdd?a=2&b=2&callback=?', function (data) {
   alert(data.c) // 4
 })
 ```
-
-Do not forget `callback` argument when requesting web service from another domain.

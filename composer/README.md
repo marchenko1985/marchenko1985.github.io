@@ -1,47 +1,19 @@
-# Composer
+# Separate PHP runtime dependencies and development tools with Composer
 
-http://getcomposer.org/
-
-https://packagist.org/
-
-**Install composer**
-
-Requirements: php and git should be installed first.
-
-http://getcomposer.org/doc/00-intro.md
-
-```bash
-curl -sS https://getcomposer.org/installer | php
-mv composer.phar /usr/local/bin/composer
-```
-
-For Windows there is installer: https://getcomposer.org/Composer-Setup.exe
-
-**Search for package**
+I used [Composer](https://getcomposer.org/download/) to load application classes from `src` and test classes from `tests`. The `autoload-dev` and `require-dev` entries can be omitted from a production install with `composer install --no-dev`.
 
 ```bash
 composer search phpunit
-```
-
-**Create composer.json file**
-
-```bash
 composer init
 ```
 
-**Example of composer.json file**
+The original manifest used wildcard versions and allowed development releases. It records the structure only. Swift Mailer is retired. Choose supported packages and explicit constraints before installing anything.
 
 ```json
 {
   "name": "mac2000/example",
   "description": "example",
   "license": "MIT",
-  "authors": [
-    {
-      "name": "Marchenko Alexandr",
-      "email": "marchenko.alexandr@gmail.com"
-    }
-  ],
   "minimum-stability": "dev",
   "autoload": {
     "psr-4": { "Acme\\": "src" }
@@ -58,55 +30,12 @@ composer init
 }
 ```
 
-**composer.sublime-snippet**
+## Analysis tools
 
-```
-<snippet>
-	<content><![CDATA[{
-	"name": "mac2000/${1:example}",
-	"description": "${2:example}",
-	"license": "MIT",
-	"authors": [
-		{
-			"name": "Marchenko Alexandr",
-			"email": "marchenko.alexandr@gmail.com"
-		}
-	],
-	"minimum-stability": "dev",
-	"autoload": {
-		"psr-4": {"${1:Acme}\\": "src"}
-	},
-	"autoload-dev": {
-		"psr-4": {"${1:Acme}\\Tests\\": "tests"}
-	},
-	"require": {
-		${3:"swiftmailer/swiftmailer": "*"}
-	},
-	"require-dev": {
-		${4:"phpunit/phpunit": "*"}
-	}
-}]]></content>
-	<tabTrigger>composer</tabTrigger>
-	<scope>source.json, text.plain</scope>
-</snippet>
-```
-
-## Some usefull packages
-
-```
-composer global require "sebastian/phpcpd=x"
-composer global require "phpunit/phpunit=3.7.x"
-composer global require "phpmd/phpmd=x"
-composer global require "pdepend/pdepend=x"
-composer global require "squizlabs/php_codesniffer=x"
-```
-
-PHPUnit 3.7.x used for PHPStorm 7.1 wich does not support newer version at moment.
-
-Add `%USERPROFILE%\AppData\Roaming\Composer\vendor\bin` to system path.
+My PhpStorm 7.1 setup needed PHPUnit 3.7.x. The other tools checked code smells, PSR-2 style, duplication and dependencies. I used the global Composer directory under `%APPDATA%\Composer` and added `vendor\bin` beneath it to PATH. Use `composer global config bin-dir --absolute` to locate the actual directory.
 
 ```bash
-phpmd ./ text cleancode, codesize, controversial, design, naming, unusedcode --exclude vendor
+phpmd ./ text cleancode,codesize,controversial,design,naming,unusedcode --exclude vendor
 
 phpcs --ignore=vendor --standard=psr2 ./
 
@@ -116,7 +45,3 @@ pdepend --jdepend-chart=jdepend.svg --overview-pyramid=pyramid.svg --ignore=vend
 
 phpunit  --coverage-html ./report
 ```
-
-Global composer.json path is: `%USERPROFILE%\AppData\Roaming\Composer\composer.json`
-
-compaser.phar path is: `C:\ProgramData\ComposerSetup\bin\composer.phar`

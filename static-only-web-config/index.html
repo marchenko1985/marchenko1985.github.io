@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Static only web.config · Notes</title>
+  <title>Clear inherited ASP.NET handlers for an IIS 6 static directory · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/static-only-web-config/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="static-only-web.config">Static only web.config</h1>
-<p>IIS 6.0 can not map virtual directories via UNC share with specific credentials until you will not convert it into application.</p>
-<p>So if all you need is to serve static files only, here is simple example:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="clear-inherited-asp.net-handlers-for-an-iis-6-static-directory">Clear inherited ASP.NET handlers for an IIS 6 static directory</h1>
+<p>On my IIS 6 installation I converted a UNC-backed virtual directory to an application to configure separate access credentials. It then inherited the parent ASP.NET application’s handlers and assemblies.</p>
+<p>This .NET Framework 4 configuration shows what I cleared. It also clears managed modules, potentially including authorization. Use it only to understand the old configuration. Enforce read access and allowed file types separately in IIS and on the share.</p>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
 
 &lt;configuration&gt;
@@ -30,14 +30,14 @@
 		&lt;httpHandlers&gt;
 			&lt;!-- remove all handlers --&gt;
 			&lt;clear/&gt;
-			&lt;!-- add default handler to precess requests --&gt;
-			&lt;add path=&quot;*&quot; verb=&quot;GET,HEAD,POST&quot; type=&quot;System.Web.DefaultHttpHandler&quot; validate=&quot;True&quot; /&gt;
+			&lt;!-- add default handler to process requests --&gt;
+			&lt;add path=&quot;*&quot; verb=&quot;GET,HEAD&quot; type=&quot;System.Web.DefaultHttpHandler&quot; validate=&quot;True&quot; /&gt;
 		&lt;/httpHandlers&gt;
 	&lt;/system.web&gt;
 &lt;/configuration&gt;
 </code></pre>
-<p>Default handler and all other defaults can be found here:</p>
-<pre><code>C:\Windows\Microsoft.NET\Framework\v4.0.30319\Config\web.config
+<p>I looked up the default handler in this machine-level file.</p>
+<pre><code class="language-text">C:\Windows\Microsoft.NET\Framework\v4.0.30319\Config\web.config
 </code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

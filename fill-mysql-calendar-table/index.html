@@ -3,20 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fill MySQL calendar table · Notes</title>
+  <title>Fill missing dates in MySQL reports with a calendar table · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/fill-mysql-calendar-table/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="fill-mysql-calendar-table">Fill MySQL calendar table</h1>
-<p>The only possible way to get analysis data from mysql by date ranges with filled missing dates is to have separate calendar in join with results table.</p>
-<p>Here is simple procedure that will allow fill calendar table with ranges of dates (supposed that it will be called before analysis):</p>
-<pre><code class="language-sql">DROP PROCEDURE IF EXISTS FillCalendar;
-DROP TABLE IF EXISTS calendar;
-
-CREATE TABLE IF NOT EXISTS calendar(
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="fill-missing-dates-in-mysql-reports-with-a-calendar-table">Fill missing dates in MySQL reports with a calendar table</h1>
+<p>Start the report from a complete set of dates and left join the facts. This procedure fills an inclusive date range. The primary key and <code>INSERT IGNORE</code> let two calls overlap. The example produces seven rows in a fresh calendar.</p>
+<pre><code class="language-sql">CREATE TABLE IF NOT EXISTS calendar(
 	calendar_date DATE NOT NULL PRIMARY KEY
 );
 
@@ -35,6 +31,7 @@ DELIMITER ;
 CALL FillCalendar('2013-01-01', '2013-01-03');
 CALL FillCalendar('2013-01-01', '2013-01-07');
 </code></pre>
+<p>See <a href="/mysql-payment-table-analysis/">daily payments in Sakila</a> for the join. MySQL 8 can also generate a short range in a recursive CTE.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

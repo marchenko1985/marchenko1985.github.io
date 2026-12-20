@@ -1,4 +1,6 @@
-# jQuery toggle visibility plugin
+# Toggle CSS visibility without collapsing a jQuery selection
+
+`$('.hint').toggleVisibility(false)` hides the hints while reserving their space. Pass `true` to reveal them or omit the argument to invert each element independently. Returning `this.each(...)` preserves chaining. This two-state helper treats `collapse` like `visible`.
 
 ```js
 ;(function ($) {

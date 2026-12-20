@@ -3,40 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Composer · Notes</title>
+  <title>Separate PHP runtime dependencies and development tools with Composer · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/composer/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="composer">Composer</h1>
-<p><a href="http://getcomposer.org/">http://getcomposer.org/</a></p>
-<p><a href="https://packagist.org/">https://packagist.org/</a></p>
-<p><strong>Install composer</strong></p>
-<p>Requirements: php and git should be installed first.</p>
-<p><a href="http://getcomposer.org/doc/00-intro.md">http://getcomposer.org/doc/00-intro.md</a></p>
-<pre><code class="language-bash">curl -sS https://getcomposer.org/installer | php
-mv composer.phar /usr/local/bin/composer
-</code></pre>
-<p>For Windows there is installer: <a href="https://getcomposer.org/Composer-Setup.exe">https://getcomposer.org/Composer-Setup.exe</a></p>
-<p><strong>Search for package</strong></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="separate-php-runtime-dependencies-and-development-tools-with-composer">Separate PHP runtime dependencies and development tools with Composer</h1>
+<p>I used <a href="https://getcomposer.org/download/">Composer</a> to load application classes from <code>src</code> and test classes from <code>tests</code>. The <code>autoload-dev</code> and <code>require-dev</code> entries can be omitted from a production install with <code>composer install --no-dev</code>.</p>
 <pre><code class="language-bash">composer search phpunit
+composer init
 </code></pre>
-<p><strong>Create composer.json file</strong></p>
-<pre><code class="language-bash">composer init
-</code></pre>
-<p><strong>Example of composer.json file</strong></p>
+<p>The original manifest used wildcard versions and allowed development releases. It records the structure only. Swift Mailer is retired. Choose supported packages and explicit constraints before installing anything.</p>
 <pre><code class="language-json">{
   &quot;name&quot;: &quot;mac2000/example&quot;,
   &quot;description&quot;: &quot;example&quot;,
   &quot;license&quot;: &quot;MIT&quot;,
-  &quot;authors&quot;: [
-    {
-      &quot;name&quot;: &quot;Marchenko Alexandr&quot;,
-      &quot;email&quot;: &quot;marchenko.alexandr@gmail.com&quot;
-    }
-  ],
   &quot;minimum-stability&quot;: &quot;dev&quot;,
   &quot;autoload&quot;: {
     &quot;psr-4&quot;: { &quot;Acme\\&quot;: &quot;src&quot; }
@@ -52,46 +35,9 @@ mv composer.phar /usr/local/bin/composer
   }
 }
 </code></pre>
-<p><strong>composer.sublime-snippet</strong></p>
-<pre><code>&lt;snippet&gt;
-	&lt;content&gt;&lt;![CDATA[{
-	&quot;name&quot;: &quot;mac2000/${1:example}&quot;,
-	&quot;description&quot;: &quot;${2:example}&quot;,
-	&quot;license&quot;: &quot;MIT&quot;,
-	&quot;authors&quot;: [
-		{
-			&quot;name&quot;: &quot;Marchenko Alexandr&quot;,
-			&quot;email&quot;: &quot;marchenko.alexandr@gmail.com&quot;
-		}
-	],
-	&quot;minimum-stability&quot;: &quot;dev&quot;,
-	&quot;autoload&quot;: {
-		&quot;psr-4&quot;: {&quot;${1:Acme}\\&quot;: &quot;src&quot;}
-	},
-	&quot;autoload-dev&quot;: {
-		&quot;psr-4&quot;: {&quot;${1:Acme}\\Tests\\&quot;: &quot;tests&quot;}
-	},
-	&quot;require&quot;: {
-		${3:&quot;swiftmailer/swiftmailer&quot;: &quot;*&quot;}
-	},
-	&quot;require-dev&quot;: {
-		${4:&quot;phpunit/phpunit&quot;: &quot;*&quot;}
-	}
-}]]&gt;&lt;/content&gt;
-	&lt;tabTrigger&gt;composer&lt;/tabTrigger&gt;
-	&lt;scope&gt;source.json, text.plain&lt;/scope&gt;
-&lt;/snippet&gt;
-</code></pre>
-<h2 id="some-usefull-packages">Some usefull packages</h2>
-<pre><code>composer global require &quot;sebastian/phpcpd=x&quot;
-composer global require &quot;phpunit/phpunit=3.7.x&quot;
-composer global require &quot;phpmd/phpmd=x&quot;
-composer global require &quot;pdepend/pdepend=x&quot;
-composer global require &quot;squizlabs/php_codesniffer=x&quot;
-</code></pre>
-<p>PHPUnit 3.7.x used for PHPStorm 7.1 wich does not support newer version at moment.</p>
-<p>Add <code>%USERPROFILE%\AppData\Roaming\Composer\vendor\bin</code> to system path.</p>
-<pre><code class="language-bash">phpmd ./ text cleancode, codesize, controversial, design, naming, unusedcode --exclude vendor
+<h2 id="analysis-tools">Analysis tools</h2>
+<p>My PhpStorm 7.1 setup needed PHPUnit 3.7.x. The other tools checked code smells, PSR-2 style, duplication and dependencies. I used the global Composer directory under <code>%APPDATA%\Composer</code> and added <code>vendor\bin</code> beneath it to PATH. Use <code>composer global config bin-dir --absolute</code> to locate the actual directory.</p>
+<pre><code class="language-bash">phpmd ./ text cleancode,codesize,controversial,design,naming,unusedcode --exclude vendor
 
 phpcs --ignore=vendor --standard=psr2 ./
 
@@ -101,8 +47,6 @@ pdepend --jdepend-chart=jdepend.svg --overview-pyramid=pyramid.svg --ignore=vend
 
 phpunit  --coverage-html ./report
 </code></pre>
-<p>Global composer.json path is: <code>%USERPROFILE%\AppData\Roaming\Composer\composer.json</code></p>
-<p>compaser.phar path is: <code>C:\ProgramData\ComposerSetup\bin\composer.phar</code></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

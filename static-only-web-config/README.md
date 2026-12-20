@@ -1,8 +1,8 @@
-# Static only web.config
+# Clear inherited ASP.NET handlers for an IIS 6 static directory
 
-IIS 6.0 can not map virtual directories via UNC share with specific credentials until you will not convert it into application.
+On my IIS 6 installation I converted a UNC-backed virtual directory to an application to configure separate access credentials. It then inherited the parent ASP.NET application’s handlers and assemblies.
 
-So if all you need is to serve static files only, here is simple example:
+This .NET Framework 4 configuration shows what I cleared. It also clears managed modules, potentially including authorization. Use it only to understand the old configuration. Enforce read access and allowed file types separately in IIS and on the share.
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -22,15 +22,15 @@ So if all you need is to serve static files only, here is simple example:
 		<httpHandlers>
 			<!-- remove all handlers -->
 			<clear/>
-			<!-- add default handler to precess requests -->
-			<add path="*" verb="GET,HEAD,POST" type="System.Web.DefaultHttpHandler" validate="True" />
+			<!-- add default handler to process requests -->
+			<add path="*" verb="GET,HEAD" type="System.Web.DefaultHttpHandler" validate="True" />
 		</httpHandlers>
 	</system.web>
 </configuration>
 ```
 
-Default handler and all other defaults can be found here:
+I looked up the default handler in this machine-level file.
 
-```
+```text
 C:\Windows\Microsoft.NET\Framework\v4.0.30319\Config\web.config
 ```
