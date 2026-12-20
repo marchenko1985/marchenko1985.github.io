@@ -1,4 +1,6 @@
-# Compass IE filter AlphaImageLoader
+# Interpolate a PNG path in the old IE AlphaImageLoader filter
+
+Compass read the local image dimensions at compile time. The browser needed a URL, and the Microsoft filter needed the filename interpolated inside its quoted `src` string. The prefixed declarations were an old IE workaround for transparent PNGs.
 
 ```scss
 @mixin logo($png) {
@@ -11,24 +13,13 @@
 }
 
 .logo {
-  @include logo('logo_new');
+  @include logo('finance_rabota_ua');
 }
 ```
 
-Will produce:
+The archived output was for `finance_rabota_ua.png`. I’ve aligned the example call with that filename and omitted unrelated inline-block rules.
 
 ```css
-.logo {
-  display: -moz-inline-box;
-  -moz-box-orient: vertical;
-  display: inline-block;
-  vertical-align: middle;
-  *vertical-align: auto;
-}
-.logo {
-  *display: inline;
-}
-
 .logo {
   width: 328px;
   height: 34px;

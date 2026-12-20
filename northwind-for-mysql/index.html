@@ -3,17 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Northwind for MySQL · Notes</title>
+  <title>Sakila as a MySQL sample database for practicing joins · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/northwind-for-mysql/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="northwind-for-mysql">Northwind for MySQL</h1>
-<p>sakila database is something like northwind database in mssql and access, can be downloaded here:</p>
-<p><a href="http://dev.mysql.com/doc/index-other.html#sampledb">http://dev.mysql.com/doc/index-other.html#sampledb</a></p>
-<p>here is link: <a href="http://downloads.mysql.com/docs/sakila-db.zip">http://downloads.mysql.com/docs/sakila-db.zip</a></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sakila-as-a-mysql-sample-database-for-practicing-joins">Sakila as a MySQL sample database for practicing joins</h1>
+<p>I went looking for a MySQL equivalent of Northwind. <a href="https://dev.mysql.com/doc/sakila/en/">Sakila</a> serves the same purpose with a DVD rental schema. To find the title behind a rental, follow <code>rental.inventory_id</code> to a physical copy and then <code>inventory.film_id</code> to the film.</p>
+<p>Import <code>sakila-schema.sql</code> before <code>sakila-data.sql</code> from the <a href="https://downloads.mysql.com/docs/sakila-db.zip">sample database ZIP</a> in a disposable instance. The schema script can replace an existing Sakila database.</p>
 </article>
   </main>
 </body>

@@ -3,14 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Compass IE filter AlphaImageLoader · Notes</title>
+  <title>Interpolate a PNG path in the old IE AlphaImageLoader filter · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/compass-ie-filter-alphaimageloader/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="compass-ie-filter-alphaimageloader">Compass IE filter AlphaImageLoader</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="interpolate-a-png-path-in-the-old-ie-alphaimageloader-filter">Interpolate a PNG path in the old IE AlphaImageLoader filter</h1>
+<p>Compass read the local image dimensions at compile time. The browser needed a URL, and the Microsoft filter needed the filename interpolated inside its quoted <code>src</code> string. The prefixed declarations were an old IE workaround for transparent PNGs.</p>
 <pre><code class="language-scss">@mixin logo($png) {
   width: image-width('logos/' + $png + '.png');
   height: image-height('logos/' + $png + '.png');
@@ -21,22 +22,11 @@
 }
 
 .logo {
-  @include logo('logo_new');
+  @include logo('finance_rabota_ua');
 }
 </code></pre>
-<p>Will produce:</p>
+<p>The archived output was for <code>finance_rabota_ua.png</code>. I’ve aligned the example call with that filename and omitted unrelated inline-block rules.</p>
 <pre><code class="language-css">.logo {
-  display: -moz-inline-box;
-  -moz-box-orient: vertical;
-  display: inline-block;
-  vertical-align: middle;
-  *vertical-align: auto;
-}
-.logo {
-  *display: inline;
-}
-
-.logo {
   width: 328px;
   height: 34px;
   background: transparent url('http://rabota.ua/Theme/img/logos/finance_rabota_ua.png') no-repeat 0 0;

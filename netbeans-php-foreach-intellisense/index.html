@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Netbeans php foreach intellisense · Notes</title>
+  <title>Give NetBeans a PHP type hint inside a foreach loop · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/netbeans-php-foreach-intellisense/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="netbeans-php-foreach-intellisense">Netbeans php foreach intellisense</h1>
-<p>For intellisense auto suggestion helper work in php projects in netbeans code must be like this one:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="give-netbeans-a-php-type-hint-inside-a-foreach-loop">Give NetBeans a PHP type hint inside a foreach loop</h1>
+<p>NetBeans couldn’t infer the type of each entry in this Zend view. The first <code>@var</code> comment identifies the view. The second goes immediately inside the loop so the editor can suggest <code>Application_Model_Rtest</code> methods such as <code>get_url()</code>. Neither comment checks the runtime type.</p>
 <pre><code class="language-php">&lt;?php /* @var $this Zend_View */?&gt;
 &lt;h3&gt;List&lt;/h3&gt;
 

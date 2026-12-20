@@ -1,6 +1,6 @@
-# Netbeans php foreach intellisense
+# Give NetBeans a PHP type hint inside a foreach loop
 
-For intellisense auto suggestion helper work in php projects in netbeans code must be like this one:
+NetBeans couldn’t infer the type of each entry in this Zend view. The first `@var` comment identifies the view. The second goes immediately inside the loop so the editor can suggest `Application_Model_Rtest` methods such as `get_url()`. Neither comment checks the runtime type.
 
 ```php
 <?php /* @var $this Zend_View */?>

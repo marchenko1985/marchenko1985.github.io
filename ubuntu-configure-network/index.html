@@ -3,16 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ubuntu configure network · Notes</title>
+  <title>Configure DHCP and two static IPv4 addresses with Ubuntu ifupdown · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ubuntu-configure-network/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ubuntu-configure-network">Ubuntu configure network</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="configure-dhcp-and-two-static-ipv4-addresses-with-ubuntu-ifupdown">Configure DHCP and two static IPv4 addresses with Ubuntu ifupdown</h1>
+<p>These settings are for an older Ubuntu installation where <code>ifupdown</code> managed <code>eth0</code>. Check which interface and network manager are active before applying them. A Netplan or NetworkManager setup uses different configuration.</p>
 <p><a href="http://www.ubuntugeek.com/ubuntu-networking-configuration-using-command-line.html">http://www.ubuntugeek.com/ubuntu-networking-configuration-using-command-line.html</a></p>
-<p>Configs are here:</p>
+<p>The examples below use the interfaces file. Choose DHCP or static configuration for the primary address.</p>
 <pre><code>/etc/network/interfaces
 </code></pre>
 <p>DHCP</p>
@@ -28,25 +29,27 @@ netmask 255.255.255.0
 network 192.168.7.0
 broadcast 192.168.7.255
 </code></pre>
-<p>Static second IP on the same interface</p>
+<h2 id="add-a-second-static-address">Add a second static address</h2>
+<p>Keep the default gateway on the primary interface. The alias only needs its additional address and subnet.</p>
 <pre><code>auto eth0:1
 iface eth0:1 inet static
 address 192.168.7.102
-gateway 192.168.7.1
 netmask 255.255.255.0
 network 192.168.7.0
 broadcast 192.168.7.255
 </code></pre>
-<p>Apply settings</p>
+<h2 id="apply-changes-from-a-local-console">Apply changes from a local console</h2>
+<p>Restarting networking can disconnect an SSH session.</p>
 <pre><code>sudo /etc/init.d/networking restart
 </code></pre>
-<p>Hostname</p>
+<h2 id="change-the-running-hostname-until-reboot">Change the running hostname until reboot</h2>
 <pre><code>sudo /bin/hostname newname
 </code></pre>
-<p>DNS</p>
+<h2 id="dns">DNS</h2>
+<p>A resolver manager may regenerate this file.</p>
 <pre><code>sudo nano /etc/resolv.conf
 </code></pre>
-<p>in config:</p>
+<p>Example resolver configuration</p>
 <pre><code>search example.com
 nameserver 192.168.7.1
 </code></pre>

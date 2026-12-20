@@ -3,39 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>call drupal 7 api outside drupal · Notes</title>
+  <title>Bootstrap Drupal 7 from a standalone PHP script · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/call-drupal-7-api-outside-drupal/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="call-drupal-7-api-outside-drupal">call drupal 7 api outside drupal</h1>
-<p>Simle sample showing how to check is user logged</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="bootstrap-drupal-7-from-a-standalone-php-script">Bootstrap Drupal 7 from a standalone PHP script</h1>
+<p>I needed the current Drupal session in a separate script. With the file in the Drupal root, load <code>bootstrap.inc</code> and perform a full bootstrap before checking <code>$user-&gt;uid</code>. An anonymous session has UID zero.</p>
 <pre><code class="language-php">&lt;?php
-define('DRUPAL_ROOT', dirname(__FILE__));
+define('DRUPAL_ROOT', __DIR__);
 chdir(DRUPAL_ROOT);
 require_once DRUPAL_ROOT . '/includes/bootstrap.inc';
 drupal_bootstrap(DRUPAL_BOOTSTRAP_FULL);
 
 global $user;
-
-if ($user-&gt;uid) {
-    print &quot;Logged in&quot;;
-} else {
-    print &quot;Logged out&quot;;
-}
-
-echo '&lt;hr /&gt;';
-
-$nid = 2;
-$node = node_load($nid);
-echo '&lt;pre&gt;&lt;code&gt;'.print_r($node, true).'&lt;/pre&gt;';
-$node-&gt;field_last_check_result['und'][0]['value'] = 20;
-
-node_save($node);
+print $user-&gt;uid ? 'Logged in' : 'Logged out';
 </code></pre>
-<p><a href="http://www.group42.ca/creating_and_updating_nodes_programmatically_in_drupal_7">http://www.group42.ca/creating_and_updating_nodes_programmatically_in_drupal_7</a></p>
+<p>My original test also set <code>field_last_check_result</code> to 20 on node 2. Keep that write in an authorized form submission with CSRF protection. A session check alone doesn’t grant permission to edit the node. This fragment assumes a non-translatable field.</p>
+<pre><code class="language-php">$node = node_load(2);
+if ($node &amp;&amp; node_access('update', $node)) {
+    $field = field_info_field('field_last_check_result');
+    if ($field &amp;&amp; field_access('edit', $field, 'node', $node)) {
+        $node-&gt;field_last_check_result[LANGUAGE_NONE][0]['value'] = 20;
+        node_save($node);
+    }
+}
+</code></pre>
+<p><a href="http://www.group42.ca/creating_and_updating_nodes_programmatically_in_drupal_7">Original Drupal 7 node update reference</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

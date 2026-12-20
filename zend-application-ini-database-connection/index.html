@@ -3,24 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Zend application.ini database connection · Notes</title>
+  <title>Set the default Zend Framework 1 table adapter in application.ini · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/zend-application-ini-database-connection/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="zend-application.ini-database-connection">Zend application.ini database connection</h1>
-<p>Here is example for <code>application.ini</code>:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="set-the-default-zend-framework-1-table-adapter-in-application.ini">Set the default Zend Framework 1 table adapter in application.ini</h1>
+<p>With the application’s database resource bootstrapped, <code>isDefaultTableAdapter</code> lets <code>Zend_Db_Table</code> models share the configured PDO connection. This example uses the <a href="/northwind-for-mysql/">Sakila sample database</a>. Supply the credentials in local configuration.</p>
 <pre><code class="language-ini">resources.db.adapter = &quot;PDO_MYSQL&quot;
 resources.db.params.host = &quot;localhost&quot;
-resources.db.params.username = &quot;root&quot;
-resources.db.params.password = &quot;&quot;
+resources.db.params.username = &quot;&lt;DB_USER&gt;&quot;
+resources.db.params.password = &quot;&lt;DB_PASSWORD&gt;&quot;
 resources.db.params.dbname = &quot;sakila&quot;
 resources.db.isDefaultTableAdapter = true
 </code></pre>
-<p>To access default db adapter use:</p>
-<pre><code class="language-php">Zend_Db_Table::getDefaultAdapter()
+<p>Retrieve the adapter after bootstrap.</p>
+<pre><code class="language-php">$db = Zend_Db_Table::getDefaultAdapter();
 </code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

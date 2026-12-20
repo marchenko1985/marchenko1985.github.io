@@ -3,96 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Hosts editor · Notes</title>
+  <title>Parse Windows hosts entries into a WinForms grid · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/hosts-editor/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="hosts-editor">Hosts editor</h1>
-<p><img src="hosts.png" alt="screehshot" /></p>
-<pre><code class="language-csharp">using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
-using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Windows.Forms;
-using System.IO;
-using System.Text.RegularExpressions;
-
-namespace Hosts
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="parse-windows-hosts-entries-into-a-winforms-grid">Parse Windows hosts entries into a WinForms grid</h1>
+<p>My editor used a typed <code>hostsDataSet</code> and a grid bound to its Hosts table. It read the system hosts file, then prompted on closing if the dataset had changed.</p>
+<p>The original save path rewrote the whole file from a regex that only captured IPv4 rows. That would lose comments, IPv6 entries and blank lines. Here’s the read step isolated from the write, with a separate preview for edited rows. The second column includes aliases and any trailing comment.</p>
+<pre><code class="language-csharp">var path = Path.Combine(Environment.SystemDirectory, @&quot;drivers\etc\hosts&quot;);
+foreach (var line in File.ReadAllLines(path))
 {
-    public partial class Form1 : Form
-    {
-        private string _hostsFilePath = string.Format(&quot;{0}\\drivers\\etc\\hosts&quot;, System.Environment.SystemDirectory);
+    var match = Regex.Match(line, @&quot;^\s*(\d+\.\d+\.\d+\.\d+)\s+(.+)$&quot;);
+    if (match.Success)
+        hostsDataSet.Hosts.AddHostsRow(match.Groups[1].Value, match.Groups[2].Value.Trim());
+}
+hostsDataSet.AcceptChanges();
 
-        public Form1()
-        {
-            if (!File.Exists(_hostsFilePath))
-            {
-                MessageBox.Show(&quot;Hosts file not found at: &quot; + _hostsFilePath, &quot;ERROR&quot;, MessageBoxButtons.OK, MessageBoxIcon.Error);
-                Application.Exit();
-            }
-
-            InitializeComponent();
-        }
-
-        private void Form1_Load(object sender, EventArgs e)
-        {
-            try
-            {
-                string hostFileText = File.ReadAllText(_hostsFilePath);
-                MatchCollection hostMatches = Regex.Matches(hostFileText, @&quot;^[\t\s ]*(\d+\.\d+\.\d+\.\d+)[\t\s ]+(.*)$&quot;, RegexOptions.Multiline);
-                foreach (Match hostMatch in hostMatches)
-                {
-                    string ip = hostMatch.Groups[1].Value.Trim();
-                    string domain = hostMatch.Groups[2].Value.Trim();
-                    hostsDataSet.Hosts.AddHostsRow(ip, domain);
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.Message, &quot;ERROR&quot;, MessageBoxButtons.OK, MessageBoxIcon.Error);
-                Application.Exit();
-            }
-        }
-
-        private void Form1_FormClosing(object sender, FormClosingEventArgs e)
-        {
-                try
-            {
-            if (hostsDataSet.HasChanges())
-            {
-                if (DialogResult.Yes == MessageBox.Show(&quot;You've made some changes, do you want save them?&quot;, &quot;Save changes?&quot;, MessageBoxButtons.YesNo, MessageBoxIcon.Question))
-                {
-                    List&lt;string&gt; hosts = new List&lt;string&gt;();
-                    foreach (DataRow row in hostsDataSet.Hosts.Rows)
-                    {
-                        hosts.Add(string.Format(&quot;{0,-16}{1}&quot;, row[0], row[1]));
-                    }
-
-                    string newHostsFileText = string.Join(Environment.NewLine, hosts.ToArray());
-
-                    File.WriteAllText(_hostsFilePath, newHostsFileText);
-                }
-            }
-            }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(ex.Message, &quot;ERROR&quot;, MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    Application.Exit();
-                }
-        }
-    }
+// After editing
+var preview = new List&lt;string&gt;();
+foreach (DataRow row in hostsDataSet.Hosts.Rows)
+{
+    if (row.RowState != DataRowState.Deleted)
+        preview.Add(string.Format(&quot;{0,-16}{1}&quot;, row[0], row[1]));
 }
 </code></pre>
-<p>For UAC. You must add application manifest file, and change there</p>
-<pre><code class="language-xml">&lt;requestedExecutionLevel level=&quot;requireAdministrator&quot; uiAccess=&quot;false&quot; /&gt;
-</code></pre>
-<p><a href="Hosts.zip">Hosts</a></p>
+<p><img src="hosts.png" alt="WinForms grid showing hosts file entries" /></p>
+<p>The <a href="Hosts.zip">original project</a> requested elevation via <code>requestedExecutionLevel</code> set to <code>requireAdministrator</code> for writing. Reading the file and preparing a preview usually don’t need elevation. Test changes on a copy and preserve unmatched lines before considering a write.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

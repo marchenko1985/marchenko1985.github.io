@@ -3,16 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ubuntu unzip · Notes</title>
+  <title>List and extract a ZIP archive on Ubuntu · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ubuntu-unzip/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ubuntu-unzip">Ubuntu unzip</h1>
-<pre><code class="language-bash">$ sudo apt-get install unzip
-$ unzip wordpress.zip
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="list-and-extract-a-zip-archive-on-ubuntu">List and extract a ZIP archive on Ubuntu</h1>
+<p>Install <code>unzip</code> once. Check the archive layout with <code>-l</code> so you know whether the files already sit inside a top-level folder. Extract as your regular user into a fresh directory.</p>
+<pre><code class="language-bash">sudo apt-get install unzip
+unzip -l wordpress.zip
+unzip wordpress.zip -d extracted
 </code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

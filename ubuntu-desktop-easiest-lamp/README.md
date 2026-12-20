@@ -1,13 +1,15 @@
-# Ubuntu Desktop easiest LAMP
+# Install the Ubuntu LAMP task with tasksel
+
+On my 2011 Ubuntu desktop I used the interactive task selector to install Apache, MySQL and PHP. The second command runs `tasksel` itself. The original `apt-get tasksel` was a typo.
 
 ```bash
 sudo apt-get install tasksel
-sudo apt-get tasksel
+sudo tasksel
 ```
 
-Then choose LAMP, this is all.
+Choose **LAMP server** if that task is available in your release. The optional tools below were part of my development setup. The Ruby packages and PEAR channels are historical, including a retired Google Code repository.
 
-To install stufs like scss
+## Haml and Compass
 
 ```bash
 sudo apt-get install rubygems
@@ -15,13 +17,13 @@ sudo gem install haml
 sudo gem install compass
 ```
 
-Pear
+## PEAR
 
 ```bash
 sudo apt-get install php-pear
 ```
 
-Some tools
+## Original PHPUnit, phpDocumentor and Zend commands
 
 ```bash
 sudo pear channel-discover pear.phpunit.de

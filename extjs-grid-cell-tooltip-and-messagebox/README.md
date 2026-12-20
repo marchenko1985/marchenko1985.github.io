@@ -1,40 +1,31 @@
-# ExtJs grid cell tooltip and messagebox
+# Show the inputs behind a calculated Ext JS grid cell
 
-Here is code, for displaying tooltip or message box.
+The `cust` field is the sum of `hdn1` and `hdn2`. In Ext JS 3 I displayed the sum in the grid and exposed the inputs in a QuickTip and a click dialog. Keep the numeric sum in the store so sorting and filtering see it. With remote sorting, the server must understand that field too.
+
+This version uses the grid’s `cellclick` event to avoid putting the message inside an inline JavaScript attribute. The sample expects numeric inputs and local check and cancel icons.
 
 ```js
-function cust(val, meta, record) {
-  var hdn1 = record.data.hdn1
-  var hdn2 = record.data.hdn2
+Ext.QuickTips.init()
 
-  var icon = val > 5 ? 'http://rabota.ua/Theme/img/chek_icon.gif' : 'http://rabota.ua/Theme/img/cancel_icon.gif'
-
-  var tip = "<img src='" + icon + "' /><br />"
-  tip += 'hdn1: ' + hdn1 + '<br />'
-  tip += 'hdn2: ' + hdn2 + '<br />'
-  tip += '<br />'
-  tip += '<b>SUM:</b> ' + val + '<br />'
-
-  meta.attr = 'ext:qtip="' + tip + '" ext:qtitle="Tip FOR CUSTOM FIELD"'
-
-  var mt = ''
-  mt += '&lt;b&gt;Cusomt info&lt;/b&gt;&lt;br /&gt;'
-  mt += '&lt;img src=&quot;' + icon + '&quot; /&gt;&lt;br /&gt;'
-  mt += '&lt;i&gt;hdn1:&lt;/i&gt; ' + hdn1 + '&lt;br /&gt;'
-  mt += '&lt;i&gt;hdn2:&lt;/i&gt; ' + hdn2 + '&lt;br /&gt;'
-  mt += '&lt;br /&gt;'
-  mt += '&lt;b style=&quot;color:red&quot;&gt;SUM:&lt;/b&gt; ' + val
-
-  mt +=
-    '&lt;br /&gt;&lt;br /&gt;&lt;small&gt;via &lt;a href=&quot;http://rabota.ua&quot; target=&quot;_blank&quot;&gt;rabota.ua&lt;/a&gt; and yes, mac was here :)&lt;/small&gt;'
-
-  var ret =
-    '<a href="javascript:void(0)" onclick="Ext.MessageBox.alert(\'Info for custom field\', \'' + mt + '\');return false;">' + val + '</a>'
-  //console.log(record);
-  return ret
+function details(record) {
+  var sum = Number(record.get('cust'))
+  var icon = sum > 5 ? 'check.gif' : 'cancel.gif'
+  return '<img alt="" src="' + icon + '"><br>' +
+    'hdn1: ' + Number(record.get('hdn1')) + '<br>' +
+    'hdn2: ' + Number(record.get('hdn2')) + '<br>' +
+    '<b>Sum:</b> ' + sum
 }
+
+function cust(value, meta, record) {
+  meta.attr = 'ext:qtip="' + Ext.util.Format.htmlEncode(details(record)) + '"'
+  return String(Number(value))
+}
+
+// After constructing the grid with renderer: cust on the cust column
+grid.on('cellclick', function (grid, row, column) {
+  if (grid.getColumnModel().getDataIndex(column) !== 'cust') return
+  Ext.MessageBox.alert('Sum', details(grid.getStore().getAt(row)))
+})
 ```
 
-It is renderer used for field that contain sum of two other fields.
-
-Data for this field must be prepared on server, in other case you will not be able to sort\filter field.
+The [local filtering demo](../extjs-grid-filter/README.md) shows how the data is populated.

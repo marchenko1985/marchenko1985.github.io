@@ -1,8 +1,10 @@
-# Ubuntu configure network
+# Configure DHCP and two static IPv4 addresses with Ubuntu ifupdown
+
+These settings are for an older Ubuntu installation where `ifupdown` managed `eth0`. Check which interface and network manager are active before applying them. A Netplan or NetworkManager setup uses different configuration.
 
 http://www.ubuntugeek.com/ubuntu-networking-configuration-using-command-line.html
 
-Configs are here:
+The examples below use the interfaces file. Choose DHCP or static configuration for the primary address.
 
 ```
 /etc/network/interfaces
@@ -27,37 +29,41 @@ network 192.168.7.0
 broadcast 192.168.7.255
 ```
 
-Static second IP on the same interface
+## Add a second static address
+
+Keep the default gateway on the primary interface. The alias only needs its additional address and subnet.
 
 ```
 auto eth0:1
 iface eth0:1 inet static
 address 192.168.7.102
-gateway 192.168.7.1
 netmask 255.255.255.0
 network 192.168.7.0
 broadcast 192.168.7.255
 ```
 
-Apply settings
+## Apply changes from a local console
+
+Restarting networking can disconnect an SSH session.
 
 ```
 sudo /etc/init.d/networking restart
 ```
 
-Hostname
+## Change the running hostname until reboot
 
 ```
 sudo /bin/hostname newname
 ```
 
-DNS
+## DNS
 
+A resolver manager may regenerate this file.
 ```
 sudo nano /etc/resolv.conf
 ```
 
-in config:
+Example resolver configuration
 
 ```
 search example.com

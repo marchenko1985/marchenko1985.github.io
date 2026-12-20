@@ -1,6 +1,8 @@
-# ExtJs grid filter
+# Filter a local Ext JS 3.3.1 grid by field type
 
-Example of simple grid with filters
+I generated 30 rows in an `ArrayStore` and attached `Ext.ux.grid.GridFilters` through the grid’s `plugins` setting. `local: true` makes the menus filter the rows already in memory. Each `dataIndex` must match a store field, including `cust`, which holds the sum of the two hidden numbers.
+
+The example expects the Ext JS distribution and its `examples/ux/gridfilters` scripts and styles at the paths shown. The revised sample generates Date objects on days 1–28 to avoid invalid February dates. See the [separate renderer note](../extjs-grid-cell-tooltip-and-messagebox/README.md) for a click handler that avoids inline JavaScript.
 
 ```html
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
@@ -47,13 +49,8 @@ Example of simple grid with filters
       for (var i = 1; i <= 30; i++) {
         var row = [] //<-- row
 
-        var d = getRandomInt(1, 30)
         var m = getRandomInt(1, 12)
-        var y = 2011
-        var h = getRandomInt(1, 23)
-        var mm = getRandomInt(1, 59)
-        var s = getRandomInt(1, 59)
-        var dd = y + '/' + m + '/' + d + ' 00:00:00'
+        var dd = new Date(2011, m - 1, getRandomInt(1, 28))
 
         row.push(dd) //<-- col1: data
 
@@ -92,7 +89,7 @@ Example of simple grid with filters
     <!-- STORE -->
     <script type="text/javascript">
       var store = new Ext.data.ArrayStore({
-        //<-- declare local storege and its fields
+        //<-- declare local storage and its fields
         fields: [
           { name: 'lastdate', type: 'date' },
           { name: 'id', type: 'int' },
@@ -156,7 +153,7 @@ Example of simple grid with filters
         meta.attr = 'ext:qtip="' + tip + '" ext:qtitle="Tip FOR CUSTOM FIELD"'
 
         var mt = ''
-        mt += '&lt;b&gt;Cusomt info&lt;/b&gt;&lt;br /&gt;'
+        mt += '&lt;b&gt;Custom info&lt;/b&gt;&lt;br /&gt;'
         mt += '&lt;img src=&quot;' + icon + '&quot; /&gt;&lt;br /&gt;'
         mt += '&lt;i&gt;hdn1:&lt;/i&gt; ' + hdn1 + '&lt;br /&gt;'
         mt += '&lt;i&gt;hdn2:&lt;/i&gt; ' + hdn2 + '&lt;br /&gt;'

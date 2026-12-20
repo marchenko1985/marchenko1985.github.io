@@ -3,48 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ExtJs grid cell tooltip and messagebox · Notes</title>
+  <title>Show the inputs behind a calculated Ext JS grid cell · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/extjs-grid-cell-tooltip-and-messagebox/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="extjs-grid-cell-tooltip-and-messagebox">ExtJs grid cell tooltip and messagebox</h1>
-<p>Here is code, for displaying tooltip or message box.</p>
-<pre><code class="language-js">function cust(val, meta, record) {
-  var hdn1 = record.data.hdn1
-  var hdn2 = record.data.hdn2
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="show-the-inputs-behind-a-calculated-ext-js-grid-cell">Show the inputs behind a calculated Ext JS grid cell</h1>
+<p>The <code>cust</code> field is the sum of <code>hdn1</code> and <code>hdn2</code>. In Ext JS 3 I displayed the sum in the grid and exposed the inputs in a QuickTip and a click dialog. Keep the numeric sum in the store so sorting and filtering see it. With remote sorting, the server must understand that field too.</p>
+<p>This version uses the grid’s <code>cellclick</code> event to avoid putting the message inside an inline JavaScript attribute. The sample expects numeric inputs and local check and cancel icons.</p>
+<pre><code class="language-js">Ext.QuickTips.init()
 
-  var icon = val &gt; 5 ? 'http://rabota.ua/Theme/img/chek_icon.gif' : 'http://rabota.ua/Theme/img/cancel_icon.gif'
-
-  var tip = &quot;&lt;img src='&quot; + icon + &quot;' /&gt;&lt;br /&gt;&quot;
-  tip += 'hdn1: ' + hdn1 + '&lt;br /&gt;'
-  tip += 'hdn2: ' + hdn2 + '&lt;br /&gt;'
-  tip += '&lt;br /&gt;'
-  tip += '&lt;b&gt;SUM:&lt;/b&gt; ' + val + '&lt;br /&gt;'
-
-  meta.attr = 'ext:qtip=&quot;' + tip + '&quot; ext:qtitle=&quot;Tip FOR CUSTOM FIELD&quot;'
-
-  var mt = ''
-  mt += '&amp;lt;b&amp;gt;Cusomt info&amp;lt;/b&amp;gt;&amp;lt;br /&amp;gt;'
-  mt += '&amp;lt;img src=&amp;quot;' + icon + '&amp;quot; /&amp;gt;&amp;lt;br /&amp;gt;'
-  mt += '&amp;lt;i&amp;gt;hdn1:&amp;lt;/i&amp;gt; ' + hdn1 + '&amp;lt;br /&amp;gt;'
-  mt += '&amp;lt;i&amp;gt;hdn2:&amp;lt;/i&amp;gt; ' + hdn2 + '&amp;lt;br /&amp;gt;'
-  mt += '&amp;lt;br /&amp;gt;'
-  mt += '&amp;lt;b style=&amp;quot;color:red&amp;quot;&amp;gt;SUM:&amp;lt;/b&amp;gt; ' + val
-
-  mt +=
-    '&amp;lt;br /&amp;gt;&amp;lt;br /&amp;gt;&amp;lt;small&amp;gt;via &amp;lt;a href=&amp;quot;http://rabota.ua&amp;quot; target=&amp;quot;_blank&amp;quot;&amp;gt;rabota.ua&amp;lt;/a&amp;gt; and yes, mac was here :)&amp;lt;/small&amp;gt;'
-
-  var ret =
-    '&lt;a href=&quot;javascript:void(0)&quot; onclick=&quot;Ext.MessageBox.alert(\'Info for custom field\', \'' + mt + '\');return false;&quot;&gt;' + val + '&lt;/a&gt;'
-  //console.log(record);
-  return ret
+function details(record) {
+  var sum = Number(record.get('cust'))
+  var icon = sum &gt; 5 ? 'check.gif' : 'cancel.gif'
+  return '&lt;img alt=&quot;&quot; src=&quot;' + icon + '&quot;&gt;&lt;br&gt;' +
+    'hdn1: ' + Number(record.get('hdn1')) + '&lt;br&gt;' +
+    'hdn2: ' + Number(record.get('hdn2')) + '&lt;br&gt;' +
+    '&lt;b&gt;Sum:&lt;/b&gt; ' + sum
 }
+
+function cust(value, meta, record) {
+  meta.attr = 'ext:qtip=&quot;' + Ext.util.Format.htmlEncode(details(record)) + '&quot;'
+  return String(Number(value))
+}
+
+// After constructing the grid with renderer: cust on the cust column
+grid.on('cellclick', function (grid, row, column) {
+  if (grid.getColumnModel().getDataIndex(column) !== 'cust') return
+  Ext.MessageBox.alert('Sum', details(grid.getStore().getAt(row)))
+})
 </code></pre>
-<p>It is renderer used for field that contain sum of two other fields.</p>
-<p>Data for this field must be prepared on server, in other case you will not be able to sort\filter field.</p>
+<p>The <a href="/extjs-grid-filter/">local filtering demo</a> shows how the data is populated.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

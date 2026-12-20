@@ -1,6 +1,8 @@
-# Modify wordpress admin
+# Hide WordPress dashboard panels, menu items and editor boxes
 
-Hide unused panels, dashbords etc
+I wanted a simpler admin screen for a small site. Each screen uses a different hook. Dashboard widgets live in `wp_dashboard_setup`, menu entries in `admin_menu` and classic editor panels in `add_meta_boxes`. The list tables have their own column filters.
+
+This revision uses menu slugs because comparing the first word of translated labels failed for multiword names. The old dashboard IDs vary by WordPress release. These changes affect everyone who loads the code and only change visibility. Use capabilities to control access.
 
 ```php
 function remove_dashboard_widgets(){
@@ -15,17 +17,12 @@ function remove_dashboard_widgets(){
 add_action('wp_dashboard_setup', 'remove_dashboard_widgets');
 
 function remove_menu_items() {
-  global $menu;
-  //$restricted = array(__('Links'), __('Comments'), __('Media'), __('Plugins'), __('Tools'), __('Users'));
-  $restricted = array(__('Links'), __('Comments'), __('Media'), __('Tools'), __('Users'));
-  end ($menu);
-  while (prev($menu)) {
-    $value = explode(' ',$menu[key($menu)][0]);
-    if(in_array($value[0] != NULL?$value[0]:"" , $restricted)){
-      unset($menu[key($menu)]);}
-  }
+    foreach (array('link-manager.php', 'edit-comments.php', 'upload.php',
+                   'tools.php', 'users.php') as $slug) {
+        remove_menu_page($slug);
+    }
 }
-add_action('admin_menu', 'remove_menu_items');
+add_action('admin_menu', 'remove_menu_items', 99);
 
 function customize_meta_boxes() {
   /* Removes meta boxes from Posts */
@@ -46,7 +43,7 @@ function customize_meta_boxes() {
   remove_meta_box('revisionsdiv','page','normal');
 
 }
-add_action('admin_init','customize_meta_boxes');
+add_action('add_meta_boxes','customize_meta_boxes');
 
 function custom_post_columns($defaults) {
   unset($defaults['comments']);

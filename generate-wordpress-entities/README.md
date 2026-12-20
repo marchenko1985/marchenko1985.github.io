@@ -1,19 +1,19 @@
-# Generate WordPress Entities
+# Generate WordPress test content with the GWE plugin
 
-Generate wordpress pages, posts, categories, comments for development enviroment in few clicks
+I used Generate WordPress Entities to populate a development site with pages, posts, categories and comments. Use a disposable database for a bulk generation run. The original plugin ZIP and video are historical references.
 
-[Download GWE Plugin link](http://downloads.wordpress.org/plugin/generate-wordpress-entities.zip)
+[Download GWE Plugin link](https://downloads.wordpress.org/plugin/generate-wordpress-entities.zip)
 
-How it works:
+## Walkthrough
 
-[![video](http://img.youtube.com/vi/6pMOfc28Pc0/0.jpg)](http://www.youtube.com/watch?v=6pMOfc28Pc0)
+[![GWE walkthrough](https://img.youtube.com/vi/6pMOfc28Pc0/0.jpg)](https://www.youtube.com/watch?v=6pMOfc28Pc0)
 
-Screenshots:
+## Settings
 
-![screenshot](gwe_screenshot1.png)
+![GWE settings](gwe_screenshot1.png)
 
-![screenshot](gwe_screenshot2.png)
+![Test site generation options](gwe_screenshot2.png)
 
-![screenshot](gwe_screenshot3.png)
+![WordPress admin during the test](gwe_screenshot3.png)
 
-![screehshot](gwe_screenshot4.png)
+![Category generation and post parameters](gwe_screenshot4.png)

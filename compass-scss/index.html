@@ -3,35 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Compass &amp; SCSS · Notes</title>
+  <title>Compile SCSS and scope a reset with Compass · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/compass-scss/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="compass-scss">Compass &amp; SCSS</h1>
-<p>Рульная штука с целой кучей примочек.</p>
-<p>Установка</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="compile-scss-and-scope-a-reset-with-compass">Compile SCSS and scope a reset with Compass</h1>
+<p>I used the Ruby-based <a href="http://compass-style.org/docs/reference/compass/">Compass mixins</a> to generate browser-specific CSS in 2011. These commands describe that toolchain. Current <a href="https://sass-lang.com/">Sass</a> doesn’t include Compass.</p>
+<p>Install the Ruby gem</p>
 <pre><code class="language-bash">gem install compass
 </code></pre>
-<p>Создание проекта</p>
+<p>Create a project</p>
 <pre><code class="language-bash">compass create my1
 </code></pre>
-<p>В созданном проекте в папке src, лежат сырки scss.</p>
-<p>Компиляция</p>
+<p>Compile the SCSS sources in the generated project (the original used <code>src</code>)</p>
 <pre><code class="language-bash">compass compile my1
 </code></pre>
-<p>Плюшки</p>
-<p><a href="http://compass-style.org/docs/reference/compass/">http://compass-style.org/docs/reference/compass/</a></p>
-<p>Например в SCSS</p>
+<p>Import the mixin before including it</p>
 <pre><code class="language-scss">@import 'compass/css3/border-radius';
 
 .simple {
   @include border-radius(5px);
 }
 </code></pre>
-<p>На выходе:</p>
+<p>The historical compiler emitted these prefixes</p>
 <pre><code class="language-css">.simple {
   -moz-border-radius: 5px;
   -webkit-border-radius: 5px;
@@ -41,35 +38,30 @@
   border-radius: 5px;
 }
 </code></pre>
-<p>И там такого добра целая куча.</p>
-<p>Компиляция для продакшена</p>
+<p>Force a production build</p>
 <pre><code class="language-bash">compass compile -e production --force my1
 </code></pre>
-<p>Компиляция с полным ужатием</p>
+<p>Request compressed output explicitly</p>
 <pre><code class="language-bash">compass compile --output-style compressed --force my1
 </code></pre>
-<p>В самом простом случае, если нужно что то добавить идем в доки <a href="http://compass-style.org/docs/reference/compass/">http://compass-style.org/docs/reference/compass/</a></p>
-<p>смотрим что надо заимпортить, наприм.:</p>
+<p>For inline blocks, load the corresponding module</p>
 <pre><code class="language-scss">@import 'compass/css3/inline-block';
 </code></pre>
-<p>потом уже можно писать</p>
+<p>Include the mixin inside a selector</p>
 <pre><code class="language-scss">.test {
   @include inline-block;
 }
 </code></pre>
-<p>Спека по SASS/SCSS: <a href="http://sass-lang.com/">http://sass-lang.com/</a></p>
-<p>Пожалуй самое прикольное:</p>
+<p>The most useful feature for me was <code>nested-reset</code>. It limited reset rules to a component’s descendants. Other styles could still reach them through inheritance and the cascade.</p>
 <pre><code class="language-scss">@import 'compass/reset/utilities';
 
 .my {
   @include nested-reset;
 }
 </code></pre>
-<p>и можно начинать действительно блочную и абсолютно не зависимую верстку</p>
-<p>Для беспрерывной компиляции используем:</p>
+<p>Watch the project and rebuild when a source file changes</p>
 <pre><code class="language-bash">compass watch my1
 </code></pre>
-<p>Compass вешается на изменение исходников и если видит их то сам компилирует проект.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

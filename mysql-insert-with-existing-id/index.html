@@ -17,6 +17,7 @@ SET `ensembl_transcript_id` = 'ENSORGT00000000001',
 `transcript_chrom_start` = 12345,
 `transcript_chrom_end` = 12678;
 </code></pre>
+<p>Here <code>ensembl_transcript_id</code> needs a primary or unique index for a repeated ID to trigger replacement. Without one, the same statement can add a second row.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

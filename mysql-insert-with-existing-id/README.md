@@ -8,3 +8,6 @@ SET `ensembl_transcript_id` = 'ENSORGT00000000001',
 `transcript_chrom_start` = 12345,
 `transcript_chrom_end` = 12678;
 ```
+
+
+Here `ensembl_transcript_id` needs a primary or unique index for a repeated ID to trigger replacement. Without one, the same statement can add a second row.

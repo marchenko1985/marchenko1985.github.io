@@ -3,24 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>php normal gaussian distribution min max · Notes</title>
+  <title>Generate normal samples in PHP with the Box–Muller transform · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/php-normal-gaussian-distribution-min-max/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="php-normal-gaussian-distribution-min-max">php normal gaussian distribution min max</h1>
-<p><img src="rnd_vb_gauss.png" alt="screenshot" /></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="generate-normal-samples-in-php-with-the-boxmuller-transform">Generate normal samples in PHP with the Box–Muller transform</h1>
+<p>I plotted ten uniform integers from 1 to 10 alongside ten rounded normal samples. The original function called its inputs <code>min</code> and <code>max</code>, but a normal distribution has no hard bounds. Its formula <code>(max - min) / 2</code> gave 4.5 for this example. The midpoint of 1 and 10 is 5.5.</p>
+<p><img src="rnd_vb_gauss.png" alt="Original ten draws plotted as two series" /></p>
+<p>This revision accepts the mean and standard deviation directly. The first uniform draw must stay above zero because <code>log(0)</code> is undefined. Rounding changes the distribution and still allows values outside 1–10. To see the shape, count frequencies over many draws. A ten-point trace only shows individual samples.</p>
 <pre><code class="language-php">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
 &lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
 &lt;head&gt;
 &lt;meta http-equiv=&quot;Content-Type&quot; content=&quot;text/html; charset=utf-8&quot; /&gt;
 &lt;title&gt;Gauss test&lt;/title&gt;
-&lt;script type=&quot;text/javascript&quot; src=&quot;https://www.google.com/jsapi&quot;&gt;&lt;/script&gt;
+&lt;script type=&quot;text/javascript&quot; src=&quot;https://www.gstatic.com/charts/loader.js&quot;&gt;&lt;/script&gt;
 &lt;script type=&quot;text/javascript&quot;&gt;
-google.load(&quot;visualization&quot;, &quot;1&quot;, {packages:[&quot;corechart&quot;]});
-google.setOnLoadCallback(drawChart);
+google.charts.load(&quot;current&quot;, {packages:[&quot;corechart&quot;]});
+google.charts.setOnLoadCallback(drawChart);
 function drawChart() {
     var data = new google.visualization.DataTable();
     data.addColumn('string', 'Iteration');
@@ -51,23 +53,18 @@ function drawChart() {
 &lt;/html&gt;
 &lt;?php
 
-function gauss($min = 0, $max = 1) {
-    $mean = ($max - $min) / 2;
-    $std_dev = 1;
-
-    $x=(float)rand()/(float)getrandmax();
-    $y=(float)rand()/(float)getrandmax();
-
-    $u=sqrt(-2*log($x))*cos(2*pi()*$y);
-
-    return $u*$std_dev+$mean;
+function gauss($mean, $std_dev) {
+    $x = (rand() + 1.0) / (getrandmax() + 1.0);
+    $y = rand() / (getrandmax() + 1.0);
+    $u = sqrt(-2 * log($x)) * cos(2 * pi() * $y);
+    return $mean + $std_dev * $u;
 }
 
 function genrows() {
     $rows = array();
     for($i = 1; $i &lt;= 10; $i++) {
         $r = rand(1,10);
-        $g = round(gauss(1,10));
+        $g = round(gauss(5.5, 1));
         $rows[] = &quot;['$i', $r, $g]&quot;;
     }
     echo implode(',', $rows);

@@ -1,44 +1,30 @@
-# mysql from c#
+# Read WordPress post titles from MySQL in C#
 
-http://dev.mysql.com/downloads/connector/net/5.2.html
+For this WinForms experiment I used MySQL Connector/NET 5.2.7. I referenced `MySql.Data.dll` from the connector’s `Binaries\.NET 2.0` directory and set **Copy Local** to **True** so the DLL traveled with the executable.
 
-Sample code:
+The example assumes a database called `wp4dev` with the default `wp_` prefix. Set `NOTES_MYSQL_CONNECTION` to a connection string for a read-only account. This query also returns drafts and revisions because they share the same table.
 
 ```csharp
-MySqlConnectionStringBuilder connBuilder = new MySqlConnectionStringBuilder();
-connBuilder.Add("Database", "wp4dev");
-connBuilder.Add("Data Source", "localhost");
-connBuilder.Add("User Id", "root");
-connBuilder.Add("Password", "");
+using MySql.Data.MySqlClient;
+using System;
+using System.Text;
+using System.Windows.Forms;
 
-MySqlConnection connection = new MySqlConnection(connBuilder.ConnectionString);
-MySqlCommand cmd = connection.CreateCommand();
-
-connection.Open();
-
-//SELECT
-StringBuilder tmp = new StringBuilder();
-cmd.CommandText = "SELECT * FROM wp_posts";
-cmd.CommandType = CommandType.Text;
-
-MySqlDataReader reader = cmd.ExecuteReader();
-
-while (reader.Read())
+// Inside the form
+void ShowPosts()
 {
-    tmp.AppendLine(String.Format("({0}) {1}",
-        reader.GetInt32("ID"),reader.GetString("post_title")
-    ));
+    var titles = new StringBuilder();
+    using (var db = new MySqlConnection(Environment.GetEnvironmentVariable("NOTES_MYSQL_CONNECTION")))
+    using (var cmd = db.CreateCommand())
+    {
+        cmd.CommandText = "SELECT ID, post_title FROM wp_posts ORDER BY ID";
+        db.Open();
+        using (var reader = cmd.ExecuteReader())
+        {
+            while (reader.Read())
+                titles.AppendLine(string.Format("({0}) {1}", reader["ID"], reader["post_title"]));
+        }
+    }
+    MessageBox.Show(titles.ToString());
 }
-
-reader.Close();
-MessageBox.Show(tmp.ToString());
-
-//MySqlTransaction tran = connection.BeginTransaction();
-//MySqlCommand cmd2 = tran.Connection.CreateCommand();
-
-connection.Close();
 ```
-
-For program work you need add reference to `C:\Program Files(x86)\MySQL\MySQL Connector Net 5.2.7\Binaries\.NET 2.0\MySql.Data.dll`
-
-And do not forget to change `Copy Local` property of reference  to `True`

@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Modify wordpress admin · Notes</title>
+  <title>Hide WordPress dashboard panels, menu items and editor boxes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/modify-wordpress-admin/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="modify-wordpress-admin">Modify wordpress admin</h1>
-<p>Hide unused panels, dashbords etc</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="hide-wordpress-dashboard-panels-menu-items-and-editor-boxes">Hide WordPress dashboard panels, menu items and editor boxes</h1>
+<p>I wanted a simpler admin screen for a small site. Each screen uses a different hook. Dashboard widgets live in <code>wp_dashboard_setup</code>, menu entries in <code>admin_menu</code> and classic editor panels in <code>add_meta_boxes</code>. The list tables have their own column filters.</p>
+<p>This revision uses menu slugs because comparing the first word of translated labels failed for multiword names. The old dashboard IDs vary by WordPress release. These changes affect everyone who loads the code and only change visibility. Use capabilities to control access.</p>
 <pre><code class="language-php">function remove_dashboard_widgets(){
   global $wp_meta_boxes;
   unset($wp_meta_boxes['dashboard']['normal']['core']['dashboard_plugins']);
@@ -24,17 +25,12 @@
 add_action('wp_dashboard_setup', 'remove_dashboard_widgets');
 
 function remove_menu_items() {
-  global $menu;
-  //$restricted = array(__('Links'), __('Comments'), __('Media'), __('Plugins'), __('Tools'), __('Users'));
-  $restricted = array(__('Links'), __('Comments'), __('Media'), __('Tools'), __('Users'));
-  end ($menu);
-  while (prev($menu)) {
-    $value = explode(' ',$menu[key($menu)][0]);
-    if(in_array($value[0] != NULL?$value[0]:&quot;&quot; , $restricted)){
-      unset($menu[key($menu)]);}
-  }
+    foreach (array('link-manager.php', 'edit-comments.php', 'upload.php',
+                   'tools.php', 'users.php') as $slug) {
+        remove_menu_page($slug);
+    }
 }
-add_action('admin_menu', 'remove_menu_items');
+add_action('admin_menu', 'remove_menu_items', 99);
 
 function customize_meta_boxes() {
   /* Removes meta boxes from Posts */
@@ -55,7 +51,7 @@ function customize_meta_boxes() {
   remove_meta_box('revisionsdiv','page','normal');
 
 }
-add_action('admin_init','customize_meta_boxes');
+add_action('add_meta_boxes','customize_meta_boxes');
 
 function custom_post_columns($defaults) {
   unset($defaults['comments']);

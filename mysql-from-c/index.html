@@ -3,51 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>mysql from c# · Notes</title>
+  <title>Read WordPress post titles from MySQL in C# · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mysql-from-c/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mysql-from-c">mysql from c#</h1>
-<p><a href="http://dev.mysql.com/downloads/connector/net/5.2.html">http://dev.mysql.com/downloads/connector/net/5.2.html</a></p>
-<p>Sample code:</p>
-<pre><code class="language-csharp">MySqlConnectionStringBuilder connBuilder = new MySqlConnectionStringBuilder();
-connBuilder.Add(&quot;Database&quot;, &quot;wp4dev&quot;);
-connBuilder.Add(&quot;Data Source&quot;, &quot;localhost&quot;);
-connBuilder.Add(&quot;User Id&quot;, &quot;root&quot;);
-connBuilder.Add(&quot;Password&quot;, &quot;&quot;);
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="read-wordpress-post-titles-from-mysql-in-c">Read WordPress post titles from MySQL in C#</h1>
+<p>For this WinForms experiment I used MySQL Connector/NET 5.2.7. I referenced <code>MySql.Data.dll</code> from the connector’s <code>Binaries\.NET 2.0</code> directory and set <strong>Copy Local</strong> to <strong>True</strong> so the DLL traveled with the executable.</p>
+<p>The example assumes a database called <code>wp4dev</code> with the default <code>wp_</code> prefix. Set <code>NOTES_MYSQL_CONNECTION</code> to a connection string for a read-only account. This query also returns drafts and revisions because they share the same table.</p>
+<pre><code class="language-csharp">using MySql.Data.MySqlClient;
+using System;
+using System.Text;
+using System.Windows.Forms;
 
-MySqlConnection connection = new MySqlConnection(connBuilder.ConnectionString);
-MySqlCommand cmd = connection.CreateCommand();
-
-connection.Open();
-
-//SELECT
-StringBuilder tmp = new StringBuilder();
-cmd.CommandText = &quot;SELECT * FROM wp_posts&quot;;
-cmd.CommandType = CommandType.Text;
-
-MySqlDataReader reader = cmd.ExecuteReader();
-
-while (reader.Read())
+// Inside the form
+void ShowPosts()
 {
-    tmp.AppendLine(String.Format(&quot;({0}) {1}&quot;,
-        reader.GetInt32(&quot;ID&quot;),reader.GetString(&quot;post_title&quot;)
-    ));
+    var titles = new StringBuilder();
+    using (var db = new MySqlConnection(Environment.GetEnvironmentVariable(&quot;NOTES_MYSQL_CONNECTION&quot;)))
+    using (var cmd = db.CreateCommand())
+    {
+        cmd.CommandText = &quot;SELECT ID, post_title FROM wp_posts ORDER BY ID&quot;;
+        db.Open();
+        using (var reader = cmd.ExecuteReader())
+        {
+            while (reader.Read())
+                titles.AppendLine(string.Format(&quot;({0}) {1}&quot;, reader[&quot;ID&quot;], reader[&quot;post_title&quot;]));
+        }
+    }
+    MessageBox.Show(titles.ToString());
 }
-
-reader.Close();
-MessageBox.Show(tmp.ToString());
-
-//MySqlTransaction tran = connection.BeginTransaction();
-//MySqlCommand cmd2 = tran.Connection.CreateCommand();
-
-connection.Close();
 </code></pre>
-<p>For program work you need add reference to <code>C:\Program Files(x86)\MySQL\MySQL Connector Net 5.2.7\Binaries\.NET 2.0\MySql.Data.dll</code></p>
-<p>And do not forget to change <code>Copy Local</code> property of reference  to <code>True</code></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

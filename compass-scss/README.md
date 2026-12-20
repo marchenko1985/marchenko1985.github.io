@@ -1,32 +1,26 @@
-# Compass &#038; SCSS
+# Compile SCSS and scope a reset with Compass
 
-Рульная штука с целой кучей примочек.
+I used the Ruby-based [Compass mixins](http://compass-style.org/docs/reference/compass/) to generate browser-specific CSS in 2011. These commands describe that toolchain. Current [Sass](https://sass-lang.com/) doesn’t include Compass.
 
-Установка
+Install the Ruby gem
 
 ```bash
 gem install compass
 ```
 
-Создание проекта
+Create a project
 
 ```bash
 compass create my1
 ```
 
-В созданном проекте в папке src, лежат сырки scss.
-
-Компиляция
+Compile the SCSS sources in the generated project (the original used `src`)
 
 ```bash
 compass compile my1
 ```
 
-Плюшки
-
-http://compass-style.org/docs/reference/compass/
-
-Например в SCSS
+Import the mixin before including it
 
 ```scss
 @import 'compass/css3/border-radius';
@@ -36,7 +30,7 @@ http://compass-style.org/docs/reference/compass/
 }
 ```
 
-На выходе:
+The historical compiler emitted these prefixes
 
 ```css
 .simple {
@@ -49,29 +43,25 @@ http://compass-style.org/docs/reference/compass/
 }
 ```
 
-И там такого добра целая куча.
-
-Компиляция для продакшена
+Force a production build
 
 ```bash
 compass compile -e production --force my1
 ```
 
-Компиляция с полным ужатием
+Request compressed output explicitly
 
 ```bash
 compass compile --output-style compressed --force my1
 ```
 
-В самом простом случае, если нужно что то добавить идем в доки http://compass-style.org/docs/reference/compass/
-
-смотрим что надо заимпортить, наприм.:
+For inline blocks, load the corresponding module
 
 ```scss
 @import 'compass/css3/inline-block';
 ```
 
-потом уже можно писать
+Include the mixin inside a selector
 
 ```scss
 .test {
@@ -79,9 +69,7 @@ compass compile --output-style compressed --force my1
 }
 ```
 
-Спека по SASS/SCSS: http://sass-lang.com/
-
-Пожалуй самое прикольное:
+The most useful feature for me was `nested-reset`. It limited reset rules to a component’s descendants. Other styles could still reach them through inheritance and the cascade.
 
 ```scss
 @import 'compass/reset/utilities';
@@ -91,12 +79,8 @@ compass compile --output-style compressed --force my1
 }
 ```
 
-и можно начинать действительно блочную и абсолютно не зависимую верстку
-
-Для беспрерывной компиляции используем:
+Watch the project and rebuild when a source file changes
 
 ```bash
 compass watch my1
 ```
-
-Compass вешается на изменение исходников и если видит их то сам компилирует проект.

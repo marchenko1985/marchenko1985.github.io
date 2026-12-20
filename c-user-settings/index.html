@@ -3,17 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>C# user settings · Notes</title>
+  <title>Persist a user-scoped setting in a C# desktop application · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/c-user-settings/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="c-user-settings">C# user settings</h1>
-<p>Settings are configured in <code>project properties\settings</code>.</p>
-<p>Do not forget to set User scope for setting or it will be read only.</p>
-<p>Code sample:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="persist-a-user-scoped-setting-in-a-c-desktop-application">Persist a user-scoped setting in a C# desktop application</h1>
+<p>In the .NET Framework project settings designer, add an integer <code>Port</code> with scope <code>User</code>. Application-scoped settings are read-only through the generated property. Assigning the new value updates memory. Call <code>Save()</code> to persist it for the current Windows user.</p>
 <pre><code class="language-csharp">int currentPort = Properties.Settings.Default.Port;
 int newPort = currentPort + 1;
 
@@ -22,6 +20,7 @@ Properties.Settings.Default.Save();
 
 MessageBox.Show(string.Format(&quot;WAS: {0}\nNOW: {1}&quot;, currentPort, newPort));
 </code></pre>
+<p>The dialog shows the two local values. Restart the application to check persistence. If this is a real TCP port, guard against incrementing past 65535.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

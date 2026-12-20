@@ -3,46 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>XPath · Notes</title>
+  <title>XPath 1.0 examples for HTML links, text and positions · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/xpath/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="xpath">XPath</h1>
-<p>Все ссылки:</p>
-<pre><code>//a
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="xpath-1.0-examples-for-html-links-text-and-positions">XPath 1.0 examples for HTML links, text and positions</h1>
+<p>Use parentheses when a position applies to the entire result. <code>//a[last()]</code> can return one link per parent. <code>(//a)[last()]</code> returns the last link in document order. Positions start at one.</p>
+<pre><code class="language-xpath">//a
+(//a)[last()]
+(//table[@class='datatable']//input[@type='checkbox'])[2]
+(//td[@class='order_cpu'])[position() &gt; 2]
 </code></pre>
-<p>Ссылки содержащие класс:</p>
-<pre><code>//a[contains(@class, 'vacancyName')]
+<p>The last two examples select the second checkbox across matching tables and skip the first two matching cells. They assume an exact class attribute. To match a class token among other classes, pad the normalized value with spaces. This avoids matching <code>vacancyNameExtra</code>. I kept the original spelling of <code>proffesional_vacancyitem</code> because the selector must match the page.</p>
+<pre><code class="language-xpath">//a[contains(concat(' ', normalize-space(@class), ' '), ' vacancyName ')]
+//div[contains(concat(' ', normalize-space(@class), ' '), ' proffesional_vacancyitem ')]//a[contains(concat(' ', normalize-space(@class), ' '), ' vacancyName ')]
 </code></pre>
-<p>Выборка дочерних ссылок:</p>
-<pre><code>//div[contains(@class, 'proffesional_vacancyitem')]//a[contains(@class, 'vacancyName')]
+<p><code>.</code> includes descendant text. Use a predicate on <code>text()</code> to test each direct text node separately. In XPath 1.0, <code>contains(text(), 'Hello')</code> would inspect only the first such node.</p>
+<pre><code class="language-xpath">//div[contains(., 'mebel')]
+//*[text()[contains(., 'Hello')]]
+//div[contains(., 'mebel') and contains(concat(' ', normalize-space(@class), ' '), ' y6 ')]
+//*[name()='title' or name()='link']
 </code></pre>
-<p>Выбор по индексу:</p>
-<pre><code>(//table[@class='datatable']//input[@type='checkbox'])[2]
-</code></pre>
-<p><em>Индекс начинается с единицы</em></p>
-<p>Выборка по содержанию:</p>
-<pre><code>//div[contains(.,'mebel')]
-</code></pre>
-<p>Еще один пример выборки по содержанию:</p>
-<pre><code>//*[contains(text(),'Hello')]
-</code></pre>
-<p>Выборка по нескольким критериям:</p>
-<pre><code>//div[contains(.,'mebel') and contains(@class,'y6')]
-</code></pre>
-<p>По названию тега</p>
-<pre><code>//*[name()='title' or name()='link']
-</code></pre>
-<p>Пропустить несколько элементов:</p>
-<pre><code>(//td[@class='order_cpu'])[position()&gt;2]
-</code></pre>
-<p>Последний элемент:</p>
-<pre><code>//a[last()]
-</code></pre>
-</article>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

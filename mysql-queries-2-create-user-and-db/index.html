@@ -3,24 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MySQL queries 2 create user and db · Notes</title>
+  <title>Create a MySQL database and a local development account · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mysql-queries-2-create-user-and-db/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mysql-queries-2-create-user-and-db">MySQL queries 2 create user and db</h1>
-<p>Create:</p>
-<pre><code class="language-sql">CREATE USER 'USER_LOGIN'@'%' IDENTIFIED BY 'USER_PASSWORD';
-GRANT USAGE ON * . * TO 'USER_LOGIN'@'%' IDENTIFIED BY 'USER_PASSWORD' WITH MAX_QUERIES_PER_HOUR 0 MAX_CONNECTIONS_PER_HOUR 0 MAX_UPDATES_PER_HOUR 0 MAX_USER_CONNECTIONS 0 ;
-CREATE DATABASE IF NOT EXISTS `USER_LOGIN` ;
-GRANT ALL PRIVILEGES ON `USER_LOGIN` . * TO 'USER_LOGIN'@'%';
-ALTER DATABASE `USER_LOGIN` DEFAULT CHARACTER SET utf8 COLLATE utf8_general_ci
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="create-a-mysql-database-and-a-local-development-account">Create a MySQL database and a local development account</h1>
+<p>For a disposable project, give the account access to one database. This version uses MySQL 8 syntax and <code>utf8mb4</code>. The original used a wildcard host and the older <code>utf8</code> character set. Replace the password placeholder before running the example.</p>
+<pre><code class="language-sql">CREATE DATABASE notes_dev CHARACTER SET utf8mb4;
+CREATE USER 'notes_dev'@'localhost' IDENTIFIED BY '&lt;LOCAL_PASSWORD&gt;';
+GRANT ALL PRIVILEGES ON notes_dev.* TO 'notes_dev'@'localhost';
+SHOW GRANTS FOR 'notes_dev'@'localhost';
 </code></pre>
-<p>Delete:</p>
-<pre><code class="language-sql">DROP USER 'USER_LOGIN'@'%';
-DROP DATABASE IF EXISTS `USER_LOGIN` ;
+<p>The host is part of the account name. Dropping the user leaves the database intact. The last statement below permanently removes all project tables and data.</p>
+<pre><code class="language-sql">DROP USER 'notes_dev'@'localhost';
+DROP DATABASE notes_dev;
 </code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

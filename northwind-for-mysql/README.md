@@ -1,7 +1,5 @@
-# Northwind for MySQL
+# Sakila as a MySQL sample database for practicing joins
 
-sakila database is something like northwind database in mssql and access, can be downloaded here:
+I went looking for a MySQL equivalent of Northwind. [Sakila](https://dev.mysql.com/doc/sakila/en/) serves the same purpose with a DVD rental schema. To find the title behind a rental, follow `rental.inventory_id` to a physical copy and then `inventory.film_id` to the film.
 
-http://dev.mysql.com/doc/index-other.html#sampledb
-
-here is link: http://downloads.mysql.com/docs/sakila-db.zip
+Import `sakila-schema.sql` before `sakila-data.sql` from the [sample database ZIP](https://downloads.mysql.com/docs/sakila-db.zip) in a disposable instance. The schema script can replace an existing Sakila database.

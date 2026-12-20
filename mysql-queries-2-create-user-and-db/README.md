@@ -1,18 +1,17 @@
-# MySQL queries 2 create user and db
+# Create a MySQL database and a local development account
 
-Create:
+For a disposable project, give the account access to one database. This version uses MySQL 8 syntax and `utf8mb4`. The original used a wildcard host and the older `utf8` character set. Replace the password placeholder before running the example.
 
 ```sql
-CREATE USER 'USER_LOGIN'@'%' IDENTIFIED BY 'USER_PASSWORD';
-GRANT USAGE ON * . * TO 'USER_LOGIN'@'%' IDENTIFIED BY 'USER_PASSWORD' WITH MAX_QUERIES_PER_HOUR 0 MAX_CONNECTIONS_PER_HOUR 0 MAX_UPDATES_PER_HOUR 0 MAX_USER_CONNECTIONS 0 ;
-CREATE DATABASE IF NOT EXISTS `USER_LOGIN` ;
-GRANT ALL PRIVILEGES ON `USER_LOGIN` . * TO 'USER_LOGIN'@'%';
-ALTER DATABASE `USER_LOGIN` DEFAULT CHARACTER SET utf8 COLLATE utf8_general_ci
+CREATE DATABASE notes_dev CHARACTER SET utf8mb4;
+CREATE USER 'notes_dev'@'localhost' IDENTIFIED BY '<LOCAL_PASSWORD>';
+GRANT ALL PRIVILEGES ON notes_dev.* TO 'notes_dev'@'localhost';
+SHOW GRANTS FOR 'notes_dev'@'localhost';
 ```
 
-Delete:
+The host is part of the account name. Dropping the user leaves the database intact. The last statement below permanently removes all project tables and data.
 
 ```sql
-DROP USER 'USER_LOGIN'@'%';
-DROP DATABASE IF EXISTS `USER_LOGIN` ;
+DROP USER 'notes_dev'@'localhost';
+DROP DATABASE notes_dev;
 ```

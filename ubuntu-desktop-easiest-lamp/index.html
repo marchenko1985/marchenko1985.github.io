@@ -3,27 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ubuntu Desktop easiest LAMP · Notes</title>
+  <title>Install the Ubuntu LAMP task with tasksel · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ubuntu-desktop-easiest-lamp/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ubuntu-desktop-easiest-lamp">Ubuntu Desktop easiest LAMP</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="install-the-ubuntu-lamp-task-with-tasksel">Install the Ubuntu LAMP task with tasksel</h1>
+<p>On my 2011 Ubuntu desktop I used the interactive task selector to install Apache, MySQL and PHP. The second command runs <code>tasksel</code> itself. The original <code>apt-get tasksel</code> was a typo.</p>
 <pre><code class="language-bash">sudo apt-get install tasksel
-sudo apt-get tasksel
+sudo tasksel
 </code></pre>
-<p>Then choose LAMP, this is all.</p>
-<p>To install stufs like scss</p>
+<p>Choose <strong>LAMP server</strong> if that task is available in your release. The optional tools below were part of my development setup. The Ruby packages and PEAR channels are historical, including a retired Google Code repository.</p>
+<h2 id="haml-and-compass">Haml and Compass</h2>
 <pre><code class="language-bash">sudo apt-get install rubygems
 sudo gem install haml
 sudo gem install compass
 </code></pre>
-<p>Pear</p>
+<h2 id="pear">PEAR</h2>
 <pre><code class="language-bash">sudo apt-get install php-pear
 </code></pre>
-<p>Some tools</p>
+<h2 id="original-phpunit-phpdocumentor-and-zend-commands">Original PHPUnit, phpDocumentor and Zend commands</h2>
 <pre><code class="language-bash">sudo pear channel-discover pear.phpunit.de
 sudo pear install phpunit/PHPUnit
 

@@ -1,90 +1,28 @@
-# Hosts editor
+# Parse Windows hosts entries into a WinForms grid
 
-![screehshot](hosts.png)
+My editor used a typed `hostsDataSet` and a grid bound to its Hosts table. It read the system hosts file, then prompted on closing if the dataset had changed.
+
+The original save path rewrote the whole file from a regex that only captured IPv4 rows. That would lose comments, IPv6 entries and blank lines. Here’s the read step isolated from the write, with a separate preview for edited rows. The second column includes aliases and any trailing comment.
 
 ```csharp
-using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
-using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Windows.Forms;
-using System.IO;
-using System.Text.RegularExpressions;
-
-namespace Hosts
+var path = Path.Combine(Environment.SystemDirectory, @"drivers\etc\hosts");
+foreach (var line in File.ReadAllLines(path))
 {
-    public partial class Form1 : Form
-    {
-        private string _hostsFilePath = string.Format("{0}\\drivers\\etc\\hosts", System.Environment.SystemDirectory);
+    var match = Regex.Match(line, @"^\s*(\d+\.\d+\.\d+\.\d+)\s+(.+)$");
+    if (match.Success)
+        hostsDataSet.Hosts.AddHostsRow(match.Groups[1].Value, match.Groups[2].Value.Trim());
+}
+hostsDataSet.AcceptChanges();
 
-        public Form1()
-        {
-            if (!File.Exists(_hostsFilePath))
-            {
-                MessageBox.Show("Hosts file not found at: " + _hostsFilePath, "ERROR", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                Application.Exit();
-            }
-
-            InitializeComponent();
-        }
-
-        private void Form1_Load(object sender, EventArgs e)
-        {
-            try
-            {
-                string hostFileText = File.ReadAllText(_hostsFilePath);
-                MatchCollection hostMatches = Regex.Matches(hostFileText, @"^[\t\s ]*(\d+\.\d+\.\d+\.\d+)[\t\s ]+(.*)$", RegexOptions.Multiline);
-                foreach (Match hostMatch in hostMatches)
-                {
-                    string ip = hostMatch.Groups[1].Value.Trim();
-                    string domain = hostMatch.Groups[2].Value.Trim();
-                    hostsDataSet.Hosts.AddHostsRow(ip, domain);
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.Message, "ERROR", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                Application.Exit();
-            }
-        }
-
-        private void Form1_FormClosing(object sender, FormClosingEventArgs e)
-        {
-                try
-            {
-            if (hostsDataSet.HasChanges())
-            {
-                if (DialogResult.Yes == MessageBox.Show("You've made some changes, do you want save them?", "Save changes?", MessageBoxButtons.YesNo, MessageBoxIcon.Question))
-                {
-                    List<string> hosts = new List<string>();
-                    foreach (DataRow row in hostsDataSet.Hosts.Rows)
-                    {
-                        hosts.Add(string.Format("{0,-16}{1}", row[0], row[1]));
-                    }
-
-                    string newHostsFileText = string.Join(Environment.NewLine, hosts.ToArray());
-
-                    File.WriteAllText(_hostsFilePath, newHostsFileText);
-                }
-            }
-            }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(ex.Message, "ERROR", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    Application.Exit();
-                }
-        }
-    }
+// After editing
+var preview = new List<string>();
+foreach (DataRow row in hostsDataSet.Hosts.Rows)
+{
+    if (row.RowState != DataRowState.Deleted)
+        preview.Add(string.Format("{0,-16}{1}", row[0], row[1]));
 }
 ```
 
-For UAC. You must add application manifest file, and change there
+![WinForms grid showing hosts file entries](hosts.png)
 
-```xml
-<requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
-```
-
-[Hosts](Hosts.zip)
+The [original project](Hosts.zip) requested elevation via `requestedExecutionLevel` set to `requireAdministrator` for writing. Reading the file and preparing a preview usually don’t need elevation. Test changes on a copy and preserve unmatched lines before considering a write.

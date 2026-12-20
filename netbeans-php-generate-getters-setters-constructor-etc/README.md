@@ -1,5 +1,5 @@
-# Netbeans php generate getters setters constructor etc
+# Generate a PHP constructor, getters and setters in NetBeans
 
-Article found http://netbeans.dzone.com/news/generate-constructor-getters-a
+Place the caret inside the class and press `Alt+Insert` to open **Generate Code**. Choose the constructor or accessors, then select the fields to include. The shortcut depends on the active keymap.
 
-All u need to do is put cursor somewhere in class and press `Alt+Ins`
+[Original NetBeans tip](http://netbeans.dzone.com/news/generate-constructor-getters-a)

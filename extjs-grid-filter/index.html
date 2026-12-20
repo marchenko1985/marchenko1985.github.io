@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ExtJs grid filter · Notes</title>
+  <title>Filter a local Ext JS 3.3.1 grid by field type · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/extjs-grid-filter/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="extjs-grid-filter">ExtJs grid filter</h1>
-<p>Example of simple grid with filters</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="filter-a-local-ext-js-3.3.1-grid-by-field-type">Filter a local Ext JS 3.3.1 grid by field type</h1>
+<p>I generated 30 rows in an <code>ArrayStore</code> and attached <code>Ext.ux.grid.GridFilters</code> through the grid’s <code>plugins</code> setting. <code>local: true</code> makes the menus filter the rows already in memory. Each <code>dataIndex</code> must match a store field, including <code>cust</code>, which holds the sum of the two hidden numbers.</p>
+<p>The example expects the Ext JS distribution and its <code>examples/ux/gridfilters</code> scripts and styles at the paths shown. The revised sample generates Date objects on days 1–28 to avoid invalid February dates. See the <a href="/extjs-grid-cell-tooltip-and-messagebox/">separate renderer note</a> for a click handler that avoids inline JavaScript.</p>
 <pre><code class="language-html">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
 &lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
   &lt;head&gt;
@@ -56,13 +57,8 @@
       for (var i = 1; i &lt;= 30; i++) {
         var row = [] //&lt;-- row
 
-        var d = getRandomInt(1, 30)
         var m = getRandomInt(1, 12)
-        var y = 2011
-        var h = getRandomInt(1, 23)
-        var mm = getRandomInt(1, 59)
-        var s = getRandomInt(1, 59)
-        var dd = y + '/' + m + '/' + d + ' 00:00:00'
+        var dd = new Date(2011, m - 1, getRandomInt(1, 28))
 
         row.push(dd) //&lt;-- col1: data
 
@@ -101,7 +97,7 @@
     &lt;!-- STORE --&gt;
     &lt;script type=&quot;text/javascript&quot;&gt;
       var store = new Ext.data.ArrayStore({
-        //&lt;-- declare local storege and its fields
+        //&lt;-- declare local storage and its fields
         fields: [
           { name: 'lastdate', type: 'date' },
           { name: 'id', type: 'int' },
@@ -165,7 +161,7 @@
         meta.attr = 'ext:qtip=&quot;' + tip + '&quot; ext:qtitle=&quot;Tip FOR CUSTOM FIELD&quot;'
 
         var mt = ''
-        mt += '&amp;lt;b&amp;gt;Cusomt info&amp;lt;/b&amp;gt;&amp;lt;br /&amp;gt;'
+        mt += '&amp;lt;b&amp;gt;Custom info&amp;lt;/b&amp;gt;&amp;lt;br /&amp;gt;'
         mt += '&amp;lt;img src=&amp;quot;' + icon + '&amp;quot; /&amp;gt;&amp;lt;br /&amp;gt;'
         mt += '&amp;lt;i&amp;gt;hdn1:&amp;lt;/i&amp;gt; ' + hdn1 + '&amp;lt;br /&amp;gt;'
         mt += '&amp;lt;i&amp;gt;hdn2:&amp;lt;/i&amp;gt; ' + hdn2 + '&amp;lt;br /&amp;gt;'

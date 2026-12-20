@@ -3,16 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>XAMPP use Virtual Host but keep localhost · Notes</title>
+  <title>Keep localhost when adding an Apache virtual host in XAMPP · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/xampp-use-virtual-host-but-keep-localhost/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="xampp-use-virtual-host-but-keep-localhost">XAMPP use Virtual Host but keep localhost</h1>
-<p><code>C:\xampp\apache\conf\extra\httpd-vhosts.conf</code></p>
-<pre><code>NameVirtualHost 127.0.0.1:85
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="keep-localhost-when-adding-an-apache-virtual-host-in-xampp">Keep localhost when adding an Apache virtual host in XAMPP</h1>
+<p>I wanted <code>http://localhost:85/</code> to keep serving <code>htdocs</code> and <code>http://dumper.test:85/</code> to serve the project subdirectory. Apache uses the first matching virtual host for unknown hostnames, so list localhost first.</p>
+<p>Map <code>127.0.0.1 dumper.test</code> in the Windows hosts file and enable the include for <code>C:\xampp\apache\conf\extra\httpd-vhosts.conf</code>. Add the loopback listener only if the port isn’t already covered by a <code>Listen</code> directive. This revision uses Apache 2.4 syntax. The old example used <code>NameVirtualHost</code> and Apache 2.2 access rules.</p>
+<pre><code class="language-apache">Listen 127.0.0.1:85
 
 &lt;VirtualHost 127.0.0.1:85&gt;
     ServerName localhost
@@ -20,17 +21,16 @@
 &lt;/VirtualHost&gt;
 
 &lt;VirtualHost 127.0.0.1:85&gt;
-    ServerName dumper.local
+    ServerName dumper.test
     DocumentRoot &quot;C:/xampp/htdocs/dumper&quot;
     &lt;Directory &quot;C:/xampp/htdocs/dumper&quot;&gt;
-        Options Indexes FollowSymLinks
-        AllowOverride All
-        Order allow,deny
-        Allow from all
+        Require local
     &lt;/Directory&gt;
 &lt;/VirtualHost&gt;
 </code></pre>
-</article>
+<p>Run <code>httpd.exe -t</code> to check syntax and <code>httpd.exe -S</code> to inspect virtual host selection before restarting Apache.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

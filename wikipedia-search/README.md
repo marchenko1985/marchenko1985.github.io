@@ -1,89 +1,56 @@
-# Wikipedia search
+# Search two Wikipedia editions and rank exact titles first
 
-Requests wikipedia search results for given word, and return results as json
+I wanted up to three suggestions for selected text, looking in Russian and English. The first version sliced the combined list to the number of exact matches. That discarded every suggestion when there was no exact title. Collect both groups independently and apply the limit after merging.
 
 ```php
 <?php
-header ('Content-type: application/json; charset=utf-8');
-
-$langs2search = array('ru', 'en');
-
-$q = isset($_REQUEST['q']) ? $_REQUEST['q'] : '';
-
-if(empty($q)) return;
-
-$res = array();
-$exact = array();
-foreach($langs2search as $lang) {
-    try {
-        $url = 'http://'.$lang.'.wikipedia.org/w/api.php?action=opensearch&format=json&search='.$q;
-        //$content = file_get_contents($url);
-
-        $agents[] = "Mozilla/4.0 (compatible; MSIE 7.0; Windows NT 6.0; WOW64; SLCC1; .NET CLR 2.0.50727; .NET CLR 3.0.04506; Media Center PC 5.0)";
-        $agents[] = "Mozilla/4.0 (compatible; MSIE 6.0; Windows NT 5.0)";
-        $agents[] = "Opera/9.63 (Windows NT 6.0; U; ru) Presto/2.1.1";
-        $agents[] = "Mozilla/5.0 (Windows; U; Windows NT 6.0; en-US; rv:1.9.0.5) Gecko/2008120122 Firefox/3.0.5";
-        $agents[] = "Mozilla/5.0 (X11; U; Linux i686 (x86_64); en-US; rv:1.8.1.18) Gecko/20081203 Firefox/2.0.0.18";
-        $agents[] = "Mozilla/5.0 (Windows; U; Windows NT 5.1; en-US; rv:1.8.1.16) Gecko/20080702 Firefox/2.0.0.16";
-        $agents[] = "Mozilla/5.0 (Macintosh; U; Intel Mac OS X 10_5_6; en-us) AppleWebKit/525.27.1 (KHTML, like Gecko) Version/3.2.1 Safari/525.27.1";
-
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $url);
-        curl_setopt($ch, CURLOPT_HEADER, false);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, TRUE);
-        curl_setopt($ch, CURLOPT_USERAGENT, $agents[rand(0, (count($agents) - 1))]);
-        $content = curl_exec($ch);
-        curl_close($ch);
-
-        if(empty($content)) continue;
-    }
-    catch(Exception $e) {
-        echo $e->getMessaget();
-        continue;
-    }
-
-    $data = json_decode($content);
-
-    if(count($data) == 0 || count($data[1]) == 0) continue;
-
-    foreach($data[1] as $link) {
-        if(strtolower($link) == strtolower($q)) {
-            $exact[] = array(
-                'title' => $link,
-                'lang' => $lang,
-                'url' => 'http://'.$lang.'.wikipedia.org/wiki/' . $link
-            );
-        }
-        else {
-            if(count($exact) == 0) {
-                $res[] = array(
-                    'title' => $link,
-                    'lang' => $lang,
-                    'url' => 'http://'.$lang.'.wikipedia.org/wiki/' . $link
-                );
-            }
-        }
-    }
-
+function topResults(array $exact, array $other): array {
+    return array_slice(array_merge($exact, $other), 0, 3);
 }
-asort($exact);
-asort($res);
 
-$res = array_merge($exact, $res);
-$res = array_slice($res, 0, min(count($exact), 3));
+header('Content-Type: application/json; charset=utf-8');
+$q = trim(is_string($_GET['q'] ?? null) ? $_GET['q'] : '');
+if ($q === '') {
+    echo '[]';
+    exit;
+}
 
-echo json_encode($res);
+$exact = $other = [];
+foreach (['ru', 'en'] as $lang) {
+    $params = http_build_query(['action' => 'opensearch', 'format' => 'json', 'search' => $q]);
+    $ch = curl_init("https://{$lang}.wikipedia.org/w/api.php?" . $params);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 5,
+        CURLOPT_USERAGENT => 'NotesLookup/1.0 (https://example.org/contact)'
+    ]);
+    $body = curl_exec($ch);
+    if ($body === false || curl_getinfo($ch, CURLINFO_HTTP_CODE) !== 200) continue;
+    $data = json_decode($body, true);
+    foreach ($data[1] ?? [] as $i => $title) {
+        if (!isset($data[3][$i])) continue;
+        $item = ['title' => $title, 'lang' => $lang, 'url' => $data[3][$i]];
+        if (mb_strtolower($title, 'UTF-8') === mb_strtolower($q, 'UTF-8')) {
+            $exact[] = $item;
+        } else {
+            $other[] = $item;
+        }
+    }
+}
+echo json_encode(topResults($exact, $other));
 ```
 
-So now from page:
+This PHP endpoint needs cURL and mbstring. Replace the example contact URL with a real one. The OpenSearch response pairs titles at index 1 with URLs at index 3. If one edition fails, the other can still contribute. An empty list here doesn’t distinguish two failed requests from no matches.
+
+In the original jQuery page, `selection` held the highlighted text. Pass it as a parameter so characters like `&` survive URL encoding.
 
 ```js
-$.get('wikipedia.php?q='+selection, function(data) {
-    if(data.length > 0) {
-        var html = '<ol>';
-        for(var i = 0; i < data.length; i++) {
-            html += '<li><a href="'+data[i].url+'" title="'+data[i].url+'">'+data[i].title+' ('+data[i].lang+')</a></li>';
-        }
-        html += '</ol>';
-...
+$.getJSON('wikipedia.php', { q: selection }, function (items) {
+  var list = $('<ol>')
+  items.forEach(function (item) {
+    var link = $('<a>').attr('href', item.url).text(item.title + ' (' + item.lang + ')')
+    list.append($('<li>').append(link))
+  })
+  $('#results').empty().append(list)
+})
 ```
