@@ -192,6 +192,8 @@ while ($true) {
   }
   elseif ($res.output.type -eq "function_call" -and $res.output.name -eq "set_volume_level") {
     $level = $res.output.arguments | ConvertFrom-Json | Select-Object -ExpandProperty level
+    if ($level -isnot [long] -and $level -isnot [int]) { throw 'Expected an integer level' }
+    if ($level -lt 0 -or $level -gt 100) { throw 'Expected a level from 0 to 100' }
     osascript -e "set volume output volume $level"
     $conversation += @{
       type    = "function_call_output"

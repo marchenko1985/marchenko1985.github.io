@@ -3,148 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OpenAI Agents SDK via PowerShell · Notes</title>
+  <title>Implement a model handoff in PowerShell with the Responses API · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/openai-powershell-agents/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="openai-agents-sdk-via-powershell">OpenAI Agents SDK via PowerShell</h1>
-<p>After figuring out how to use <a href="/openai-powershell-functions/">functions</a></p>
-<p>It is time to play with Agents</p>
-<p>Key idea here is that we can not pass bazillion of tools into the model, and need to find some way to split them into chunks.</p>
-<p>There is an <a href="https://github.com/openai/openai-agents-python/blob/main/examples/customer_service/main.py">customer_service</a> example which does exactly this</p>
-<p>If you play little bit with code and put few print statements here and ther, you may get full log of requests which will be something like <a href="log.txt">this</a></p>
-<h2 id="how-does-it-work">How does it work?</h2>
-<p>At the top level we have <strong>Triage Agent</strong> its job is to decide to which other agent user message should be sent</p>
-<p>We are achieving this by passing corresponding instructions and tool definitions</p>
-<p>Here is an brief exapmle:</p>
-<p><code>hello.ps1</code></p>
-<pre><code class="language-powershell">$headers = @{ Authorization = &quot;Bearer $env:OPENAI_API_KEY&quot; }
-
-$baseInstructions = @&quot;
-# System context
-
-You are part of a multi-agent system called the Agents SDK, designed to make agent coordination and execution easy.
-
-Agents uses two primary abstraction: **Agents** and **Handoffs**.
-
-An agent encompasses instructions and tools and can hand off a conversation to another agent when appropriate.
-
-Handoffs are achieved by calling a handoff function, generally named `transfer_to_&lt;agent_name&gt;`.
-
-Transfers between agents are handled seamlessly in the background; do not mention or draw attention to these transfers in your conversation with the user.
-&quot;@
-
-$triageAgentInstructions = @&quot;
-$baseInstructions
-
-You are a helpful triaging agent. You can use your tools to delegate questions to other appropriate agents.
-&quot;@
-
-# note: tools here, are kind of fake functions to switch between available agents
-$triageAgentTools = @(
-  @{
-    name        = &quot;transfer_to_faq_agent&quot;
-    parameters  = @{
-      additionalProperties = $false
-      type                 = &quot;object&quot;
-      properties           = @{}
-      required             = @()
-    }
-    strict      = $true
-    type        = &quot;function&quot;
-    description = &quot;Handoff to the FAQ Agent agent to handle the request. A helpful agent that can answer questions about the airline.&quot;
-  }
-  @{
-    name        = &quot;transfer_to_seat_booking_agent&quot;
-    parameters  = @{
-      additionalProperties = $false
-      type                 = &quot;object&quot;
-      properties           = @{}
-      required             = @()
-    }
-    strict      = $true
-    type        = &quot;function&quot;
-    description = &quot;Handoff to the Seat Booking Agent agent to handle the request. A helpful agent that can update a seat on a flight.&quot;
-  }
-)
-
-
-$res = Invoke-RestMethod -Method Post -Uri &quot;https://api.openai.com/v1/responses&quot; -Headers $headers -ContentType &quot;application/json; charset=utf-8&quot; -Body (ConvertTo-Json -Depth 100 -InputObject @{
-    input        = @(
-      @{
-        role    = &quot;user&quot;
-        content = &quot;lets book a seat&quot;
-      }
-    )
-    model        = &quot;gpt-4o&quot;
-    include      = @()
-    instructions = $triageAgentInstructions
-    stream       = $false
-    tools        = $triageAgentTools
-  })
-
-$res.output | ConvertTo-Json -Depth 100
-</code></pre>
-<p>which will respond like so:</p>
-<pre><code class="language-json">{
-  &quot;type&quot;: &quot;function_call&quot;,
-  &quot;id&quot;: &quot;fc_67dd8bce982481929f5f2d56f88799aa08e37110f459307f&quot;,
-  &quot;call_id&quot;: &quot;call_goIRf9LIVdFCGVPEtL1gnVKs&quot;,
-  &quot;name&quot;: &quot;transfer_to_seat_booking_agent&quot;,
-  &quot;arguments&quot;: &quot;{}&quot;,
-  &quot;status&quot;: &quot;completed&quot;
-}
-</code></pre>
-<p>So, our triage agent decided to switch context to seat booking agent based on user input, and asks us to call corresponding function.</p>
-<p>There is no <code>transfer_to_seat_booking_agent</code> function, but, the key here is that:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="implement-a-model-handoff-in-powershell-with-the-responses-api">Implement a model handoff in PowerShell with the Responses API</h1>
+<p>I wanted to keep an airline support conversation while narrowing the tools available at each turn. A triage agent chose between FAQ and seat booking. The handoff was a <a href="/openai-powershell-functions/">function call</a> that changed the active instructions and tools in my PowerShell loop.</p>
 <ol>
-<li>we will append this response as is to conversation</li>
-<li>we will append fake response like this <code>{&quot;type&quot;: &quot;function_call_output&quot;, &quot;call_id&quot;: &quot;call_VbNO0xX5vd4a6RfonLs1A0nw&quot;, &quot;output&quot;: &quot;{</code>&quot;assistant<code>&quot;: </code>&quot;Seat Booking Agent<code>&quot;}&quot;}</code></li>
-<li>change instructions and tools definition to ones belong to seat booking agent</li>
-<li>pass all this back to OpenAI</li>
+<li>The model returned <code>transfer_to_seat_booking_agent</code> with a call ID. Preserve the response output items in conversation order.</li>
+<li>Match the function name against the allowed transitions for the current agent. Set the active agent to seat booking and append a matching result.</li>
 </ol>
-<p>e.g.: subsequent request will be:</p>
-<p><a href="hello2.ps1">Full example <code>hello2.ps1</code></a></p>
-<p>which will respond with:</p>
 <pre><code class="language-json">{
-  &quot;type&quot;: &quot;message&quot;,
-  &quot;id&quot;: &quot;msg_67dd8e004e208192b3ea40b3a369b8a108e37110f459307f&quot;,
-  &quot;status&quot;: &quot;completed&quot;,
-  &quot;role&quot;: &quot;assistant&quot;,
-  &quot;content&quot;: [
-    {
-      &quot;type&quot;: &quot;output_text&quot;,
-      &quot;text&quot;: &quot;Sure! Please provide your confirmation number.&quot;,
-      &quot;annotations&quot;: []
-    }
-  ]
+  &quot;type&quot;: &quot;function_call_output&quot;,
+  &quot;call_id&quot;: &quot;call_example&quot;,
+  &quot;output&quot;: &quot;{\&quot;assistant\&quot;:\&quot;seat_booking\&quot;}&quot;
 }
 </code></pre>
-<p>user will enter his confirmation number and we will call model with current instructions and tools still set to seat booking agent, which will then ask for seat number and at the end call update seat function</p>
-<p>whenever user asks for something that current agent can not recognize - it will fallback to triage agent which will decide what to do</p>
-<h2 id="powershell-customer-support-agent">PowerShell customer support agent</h2>
-<p>here is full example of commands ran one by one:</p>
-<p><a href="playground.ps1">Full example <code>playground.ps1</code></a></p>
-<p>and the same but with everything <a href="inlined.ps1">inlined</a></p>
-<h2 id="interactive-sample">Interactive sample</h2>
-<p>of course we do want something interactive, so here is combined script</p>
-<p><a href="interactive.ps1">Full example <code>interactive.ps1</code></a></p>
-<p>and its transcript:</p>
-<pre><code class="language-log">Enter your message: lets book a seat
-Could you please provide your confirmation number?
-Enter your message: 123
-What seat number would you like to book?
-Enter your message: 2B
-Your seat has been successfully updated to 2B. Safe travels! If you need further assistance, feel free to ask.
-Enter your message: how much bags can i bring?
-You are allowed to bring one bag on the plane, and it must be under 50 pounds with dimensions not exceeding 22 inches x 14 inches x 9 inches.
-</code></pre>
-<p>So, key idea here is that we may have many different agents definted, with specific instructions and tools and can reuse/combine them and at the top level we will have this triage agent to choose correct agent to pass request to</p>
+<ol start="3">
+<li>Send the updated conversation with the seat agent’s instructions and tools. Keep that state while the user supplies a confirmation number. Route unrelated requests back to triage.</li>
+<li>A successful transfer only changes who handles the next turn. It does not change a reservation. The application must authorize an actual seat update and check its result separately.</li>
+</ol>
+<p>The <a href="hello2.ps1">first handoff</a>, <a href="playground.ps1">scripted customer support conversation</a> and <a href="interactive.ps1">interactive version</a> illustrate the mechanism. They call a live model if configured. I would cap the number of transitions and stop on an unknown call or repeated loop. This reproduces a handoff pattern without depending on the Agents SDK.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

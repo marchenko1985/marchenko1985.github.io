@@ -3,70 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>trace running dotnet app (flame graph) · Notes</title>
+  <title>Capture a flame graph from a running .NET process in Kubernetes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dotnet-trace-running-app/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="trace-running-dotnet-app-flame-graph">trace running dotnet app (flame graph)</h1>
-<p>finally after figuring out how to do it with nodejs</p>
-<p><a href="https://www.youtube.com/watch?v=P-SqxhVvSwI">Earlier experiment with Node.js on YouTube</a></p>
-<p>it is turn for dotnet</p>
-<p>imagine we have an application running inside Kubernetes</p>
-<p>it is behaves bad and we literally have no idea why</p>
-<p>here is how it may be done</p>
-<p>choose victim pod</p>
-<pre><code class="language-bash">kubectl get po -l app=my-awesome-app
-</code></pre>
-<p>connect to it</p>
-<pre><code class="language-bash">kubectl exec -it my-awesome-app-xxxx-yyyy -- sh
-</code></pre>
-<p>install required software if needed</p>
-<pre><code class="language-bash">apk add wget
-apk add bash
-</code></pre>
-<p>install corresponding dotnet sdk</p>
-<pre><code class="language-bash">wget https://dot.net/v1/dotnet-install.sh
-chmod +x dotnet-install.sh
-./dotnet-install.sh --channel 7.0
-export PATH=&quot;$HOME/.dotnet:$PATH&quot;
-</code></pre>
-<p>install dotnet trace tool</p>
-<pre><code class="language-bash">dotnet tool install --global dotnet-trace
-export PATH=&quot;$PATH:/root/.dotnet/tools&quot;
-</code></pre>
-<p>find process id (pid) of your app</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="capture-a-flame-graph-from-a-running.net-process-in-kubernetes">Capture a flame graph from a running .NET process in Kubernetes</h1>
+<p>I needed a CPU profile from an already running pod. I originally installed a .NET 7 SDK inside the container. Prefer a compatible diagnostics image or a prepared environment with access to the process and its diagnostics socket.</p>
 <pre><code class="language-bash">dotnet-trace ps
+dotnet-trace collect -p 1 --duration 00:00:30 --output /tmp/demo.nettrace
 </code></pre>
-<p>it should output something like this:</p>
-<pre><code class="language-log">1  dotnet  share/dotnet/dotnet  dotnet Api.dll
+<p>Run these where the target is visible, substituting the actual PID from <code>dotnet-trace ps</code>. The app ran as PID 1 in this pod. Verify matching permissions, diagnostics settings, shared temporary directory and free space. Collect during the slow operation.</p>
+<p>Run the following on the workstation before the pod is replaced.</p>
+<pre><code class="language-bash">kubectl cp -n &quot;$namespace&quot; -c &quot;$container&quot; &quot;$pod:/tmp/demo.nettrace&quot; demo.nettrace
+dotnet-trace convert --format Speedscope demo.nettrace
 </code></pre>
-<p>where <code>1</code> is your pid</p>
-<p>start collecting data for pid 1</p>
-<pre><code class="language-bash">dotnet-trace collect -p 1
-</code></pre>
-<p>it will start collecting data and after pressing enter stop in logs you will see</p>
-<pre><code class="language-log">Press &lt;Enter&gt; or &lt;Ctrl+C&gt; to exit
-Output File    : /app/dotnet_20250402_074040.nettrace
-</code></pre>
-<p>now you need to copy this file from pod to your local machine</p>
-<pre><code class="language-bash">kubectl cp my-awesome-app-xxxx-yyyy:/app/dotnet_20250402_074040.nettrace demo.nettrace
-</code></pre>
-<blockquote>
-<p>note: nettrace files can be opened with <a href="https://www.jetbrains.com/profiler/">dotTrace</a> if you have it</p>
-</blockquote>
-<p>the next step will be to convert it to json</p>
-<pre><code class="language-bash">dotnet-trace convert --format speedscope --output demo.json demo.nettrace
-</code></pre>
-<blockquote>
-<p>for this to work you need to install dotnet trace tool locally as well</p>
-</blockquote>
-<p>and finally</p>
-<pre><code class="language-bash">open https://www.speedscope.app
-</code></pre>
-<p>and upload your json file, you should see an flame graph with details of whats going on</p>
+<p><code>kubectl cp</code> requires tar on the container side. Open the resulting Speedscope JSON in a trusted viewer. A wide stack accounts for many samples. It does not by itself prove an individual call was slow. Traces can include sensitive data. Use a short capture, protect the files and remove the temporary copy when done.</p>
+<p><a href="https://www.youtube.com/watch?v=P-SqxhVvSwI">Earlier Node.js experiment</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

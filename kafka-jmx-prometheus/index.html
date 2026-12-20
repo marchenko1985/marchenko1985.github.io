@@ -3,312 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kafka JMX Prometheus Metrics · Notes</title>
+  <title>Expose Kafka JMX metrics to Prometheus and check the labels · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/kafka-jmx-prometheus/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="kafka-jmx-prometheus-metrics">Kafka JMX Prometheus Metrics</h1>
-<p>At moment of writing, minial docker example is</p>
-<pre><code class="language-bash">docker run -it --rm --name=kafka -p 9092:9092 \
-  -e CLUSTER_ID=DDFn9qNCTrin1hUV7Rd6nQ \
-  -e KAFKA_NODE_ID=1 \
-  -e KAFKA_PROCESS_ROLES=broker,controller \
-  -e KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093 \
-  -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://localhost:9092 \
-  -e KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093 \
-  -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER \
-  -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1 \
-  -e KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0 \
-  -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 \
-  -e KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1 \
-  confluentinc/cp-kafka:7.9.0
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="expose-kafka-jmx-metrics-to-prometheus-and-check-the-labels">Expose Kafka JMX metrics to Prometheus and check the labels</h1>
+<p>I used <code>confluentinc/cp-kafka:7.9.0</code> as a single broker and controller. After creating topic1 I produced and consumed a few records to make sure I was debugging metrics rather than a failed broker.</p>
+<p>Port 9101 was for JMX inspection with JConsole. The Prometheus endpoint was a Java agent listening on 9999. Mount <code>jmx.yml</code> and set <code>KAFKA_OPTS</code> in the broker. Check the exporter JAR path in the selected image.</p>
+<pre><code class="language-text">-javaagent:/usr/share/java/cp-base-new/jmx_prometheus_javaagent-0.18.0.jar=9999:/etc/kafka/jmx.yml
 </code></pre>
-<p>to check if everything ok run following examples:</p>
-<pre><code class="language-bash"># create topic
-docker exec -it kafka kafka-topics --bootstrap-server localhost:9092 --create --topic topic1
-
-# consume
-docker exec -it kafka kafka-console-consumer --bootstrap-server localhost:9092 --topic topic1
-
-# produce
-docker exec -it kafka kafka-console-producer --bootstrap-server localhost:9092 --topic topic1
-</code></pre>
-<h2 id="metrics">Metrics</h2>
-<p>minimally to get up and running we need following</p>
-<p><strong>jmx.yml</strong></p>
-<pre><code class="language-yml">rules:
-  - pattern: '.*'
-</code></pre>
-<p>plus following environment variables:</p>
-<ul>
-<li><code>KAFKA_JMX_PORT=9101</code></li>
-<li><code>KAFKA_JMX_HOSTNAME=localhost</code></li>
-<li><code>KAFKA_OPTS=-javaagent:/usr/share/java/cp-base-new/jmx_prometheus_javaagent-0.18.0.jar=9999:/etc/kafka/jmx.yml</code></li>
-</ul>
-<p>last one, will use <code>jmx_prometheus_javaagent</code> baked into container, it will listen <code>9999</code> port and be configured with <code>/etc/kafka/jmx.yml</code> which we need to mount, aka</p>
-<pre><code class="language-bash">docker run -it --rm --name=kafka -p 9092:9092 -p 9101:9101 -p 9999:9999 \
-  -e CLUSTER_ID=DDFn9qNCTrin1hUV7Rd6nQ \
-  -e KAFKA_NODE_ID=1 \
-  -e KAFKA_PROCESS_ROLES=broker,controller \
-  -e KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093 \
-  -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://localhost:9092 \
-  -e KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093 \
-  -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER \
-  -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1 \
-  -e KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0 \
-  -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 \
-  -e KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1 \
-  -e KAFKA_JMX_PORT=9101 \
-  -e KAFKA_JMX_HOSTNAME=localhost \
-  -e KAFKA_OPTS=-javaagent:/usr/share/java/cp-base-new/jmx_prometheus_javaagent-0.18.0.jar=9999:/etc/kafka/jmx.yml \
-  -v &quot;$PWD/jmx.yml:/etc/kafka/jmx.yml&quot; \
-  confluentinc/cp-kafka:7.9.0
-</code></pre>
-<p>note: we are exposing <code>9101</code> JMX port, you may want to use <code>jconsole</code> and connect to it, to see what metrics are available, you may need it while configuring prometheus agent</p>
-<p>and you should have your metrics here: http://localhost:9999/metrics</p>
-<p>detailed docs about metrics can be found here: <a href="https://docs.confluent.io/platform/current/kafka/monitoring.html">https://docs.confluent.io/platform/current/kafka/monitoring.html</a></p>
-<h2 id="rules">Rules</h2>
-<p>By default, our config does expose all metrics as is, which produces bazillion of metrics, from one some of them are weird, it is not always easy to understand whether metric is gauge or counter and after all we do not need all of them</p>
-<p>Instead of</p>
-<pre><code class="language-yml">rules:
-  - pattern: '.*'
-</code></pre>
-<p>we may create dedicated rules</p>
-<p>let's start from simplest possible one</p>
-<pre><code class="language-yml">rules:
-  # https://docs.confluent.io/platform/current/kafka/monitoring.html#linux-disk-write-bytes
-  # mbean: kafka.server:type=KafkaServer,name=linux-disk-write-bytes
-  - pattern: kafka.server&lt;type=KafkaServer, name=linux-disk-write-bytes&gt;&lt;&gt;Value
-    name: kafka_server_disk_write_bytes_total
-    help: The total number of bytes written by the broker process, including writes from all disks
-    type: COUNTER
-  - pattern: kafka.server&lt;type=Fetch&gt;&lt;&gt;queue-size
-  # - pattern: '.*' # uncomment me to see the rest
-</code></pre>
-<p>notes:</p>
-<ul>
-<li>even so we have defined exact metrics we want, exporter still will produce some jvm and process based metrics</li>
-<li>keep an eye on metric names for given example <code>kafka_server_disk_write_bytes</code> will be incorrect and it wants <code>_total</code> prefix, keep an eye on generated comments</li>
-<li>be careful to choose <code>COUNTER</code> vs <code>GAUGE</code></li>
-</ul>
-<h2 id="regex">Regex</h2>
-<p>there is a way to catch multiple metrics by using regular expressions here is an example</p>
-<p>for example if we want to keep trak controller metrics we may do something like this:</p>
-<pre><code class="language-yml">rules:
-  # https://docs.confluent.io/platform/current/kafka/monitoring.html#activecontrollercount
-  # kafka.controller:type=KafkaController,name=ActiveControllerCount
-  - pattern: kafka.controller&lt;type=KafkaController, name=ActiveControllerCount&gt;&lt;&gt;Value
+<p>I first used <code>pattern: '.*'</code> to discover the available names. Then I narrowed the rules. This example keeps topic and partition as labels.</p>
+<pre><code class="language-yaml">rules:
+  - pattern: 'kafka.controller&lt;type=KafkaController, name=ActiveControllerCount&gt;&lt;&gt;Value'
     name: kafka_controller_active_controller_count
-    help: The number of active controllers in the cluster. Valid values are 0 or 1. Alert if the aggregated sum across all brokers in the cluster is anything other than 1 because there should be exactly one controller per cluster.
     type: GAUGE
-
-  # https://docs.confluent.io/platform/current/kafka/monitoring.html#activebrokercount
-  # kafka.controller:type=KafkaController,name=ActiveBrokerCount
-  - pattern: kafka.controller&lt;type=KafkaController, name=ActiveBrokerCount&gt;&lt;&gt;Value
-    name: kafka_controller_active_broker_count
-    help: The number of active brokers as observed by this controller.
-    type: GAUGE
-</code></pre>
-<p>it will produce:</p>
-<pre><code class="language-py"># HELP kafka_controller_active_controller_count The number of active controllers in the cluster. Valid values are 0 or 1. Alert if the aggregated sum across all brokers in the cluster is anything other than 1 because there should be exactly one controller per cluster.
-# TYPE kafka_controller_active_controller_count gauge
-kafka_controller_active_controller_count 1.0
-# HELP kafka_controller_active_broker_count The number of active brokers as observed by this controller.
-# TYPE kafka_controller_active_broker_count gauge
-kafka_controller_active_broker_count 1.0
-</code></pre>
-<p>or, instead, we may do:</p>
-<pre><code class="language-yml">rules:
-  - pattern: kafka.controller&lt;type=KafkaController, name=(.+)&gt;&lt;&gt;Value
-    name: kafka_controller_$1_count
-    type: GAUGE
-</code></pre>
-<p>which will give us:</p>
-<pre><code class="language-py"># HELP kafka_controller_LastAppliedRecordOffset_count Attribute exposed for management kafka.controller:name=LastAppliedRecordOffset,type=KafkaController,attribute=Value
-# TYPE kafka_controller_LastAppliedRecordOffset_count gauge
-kafka_controller_LastAppliedRecordOffset_count 4165.0
-...
-# HELP kafka_controller_EventQueueOperationsStartedCount_count Attribute exposed for management kafka.controller:name=EventQueueOperationsStartedCount,type=KafkaController,attribute=Value
-# TYPE kafka_controller_EventQueueOperationsStartedCount_count gauge
-kafka_controller_EventQueueOperationsStartedCount_count 9631.0
-</code></pre>
-<p>if we do not want all of them we may do:</p>
-<pre><code class="language-yml">rules:
-  - pattern: kafka.controller&lt;type=KafkaController, name=(ActiveControllerCount|ActiveBrokerCount)&gt;&lt;&gt;Value
-    name: kafka_controller_$1_count
-    type: GAUGE
-</code></pre>
-<p>and output will be:</p>
-<pre><code class="language-py"># HELP kafka_controller_ActiveControllerCount_count Attribute exposed for management kafka.controller:name=ActiveControllerCount,type=KafkaController,attribute=Value
-# TYPE kafka_controller_ActiveControllerCount_count gauge
-kafka_controller_ActiveControllerCount_count 1.0
-# HELP kafka_controller_ActiveBrokerCount_count Attribute exposed for management kafka.controller:name=ActiveBrokerCount,type=KafkaController,attribute=Value
-# TYPE kafka_controller_ActiveBrokerCount_count gauge
-kafka_controller_ActiveBrokerCount_count 1.0
-</code></pre>
-<p>to lowercase metrics do this:</p>
-<pre><code class="language-yml">lowercaseOutputName: true
-lowercaseOutputLabelNames: true
-rules:
-  - pattern: kafka.controller&lt;type=KafkaController, name=(ActiveControllerCount|ActiveBrokerCount)&gt;&lt;&gt;Value
-    name: kafka_controller_$1_count
-    type: GAUGE
-</code></pre>
-<pre><code class="language-py"># HELP kafka_controller_activecontrollercount_count Attribute exposed for management kafka.controller:name=ActiveControllerCount,type=KafkaController,attribute=Value
-# TYPE kafka_controller_activecontrollercount_count gauge
-kafka_controller_activecontrollercount_count 1.0
-# HELP kafka_controller_activebrokercount_count Attribute exposed for management kafka.controller:name=ActiveBrokerCount,type=KafkaController,attribute=Value
-# TYPE kafka_controller_activebrokercount_count gauge
-kafka_controller_activebrokercount_count 1.0
-</code></pre>
-<p>note: so technically it is an question of if you want dedicated help messages and metrics or if you want do everything at once</p>
-<h2 id="labels">Labels</h2>
-<p>there is also an way to relabel metrics like so</p>
-<pre><code class="language-yml">lowercaseOutputName: true
-lowercaseOutputLabelNames: true
-rules:
-  - pattern: kafka.controller&lt;type=KafkaController, name=(ActiveControllerCount|ActiveBrokerCount)&gt;&lt;&gt;Value
-    name: kafka_controller_count
-    labels:
-      type: $1
-    type: GAUGE
-</code></pre>
-<pre><code class="language-py"># HELP kafka_controller_count Attribute exposed for management kafka.controller:name=ActiveBrokerCount,type=KafkaController,attribute=Value
-# TYPE kafka_controller_count gauge
-kafka_controller_count{type=&quot;ActiveBrokerCount&quot;,} 1.0
-kafka_controller_count{type=&quot;ActiveControllerCount&quot;,} 1.0
-</code></pre>
-<p>you may really want labels for topic related metrics</p>
-<p>here is little bit different way of commands to run</p>
-<pre><code class="language-bash"># start kafka
-docker run -it --rm --name=kafka -p 9999:9999 \
-  -e CLUSTER_ID=DDFn9qNCTrin1hUV7Rd6nQ \
-  -e KAFKA_NODE_ID=1 \
-  -e KAFKA_PROCESS_ROLES=broker,controller \
-  -e KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093 \
-  -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092 \
-  -e KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093 \
-  -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER \
-  -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1 \
-  -e KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0 \
-  -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 \
-  -e KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1 \
-  -e KAFKA_JMX_PORT=9101 \
-  -e KAFKA_JMX_HOSTNAME=localhost \
-  -e KAFKA_OPTS=-javaagent:/usr/share/java/cp-base-new/jmx_prometheus_javaagent-0.18.0.jar=9999:/etc/kafka/jmx.yml \
-  -v &quot;$PWD/jmx.yml:/etc/kafka/jmx.yml&quot; \
-  confluentinc/cp-kafka:7.9.0
-
-# create topic
-docker run -it --rm --link=kafka confluentinc/cp-kafka:7.9.0 kafka-topics --bootstrap-server kafka:9092 --create --topic topic1
-
-# start consumer
-docker run -it --rm --link=kafka confluentinc/cp-kafka:7.9.0 kafka-console-consumer --bootstrap-server kafka:9092 --topic topic1
-
-# start producer
-docker run -it --rm --link=kafka confluentinc/cp-kafka:7.9.0 kafka-console-producer --bootstrap-server kafka:9092 --topic topic1
-
-# type something in producer, press enter, repeat few times
-# then create few more topics and repeat steps
-</code></pre>
-<p>let's try to expose MessagesInPerSec, BytesInPerSec and BytesOutPerSec for topics</p>
-<pre><code class="language-yml">rules:
-  # https://docs.confluent.io/platform/current/kafka/monitoring.html#messagesinpersec
-  # kafka.server:type=BrokerTopicMetrics,name=MessagesInPerSec,topic={topicName}
-  - pattern: kafka.server&lt;type=BrokerTopicMetrics, name=MessagesInPerSec, topic=(.+)&gt;&lt;&gt;Count
-    name: kafka_messages_total
-    help: The incoming message rate per topic.
-    labels:
-      topic: $1
-    type: COUNTER
-  # https://docs.confluent.io/platform/current/kafka/monitoring.html#bytesinpersec
-  # kafka.server:type=BrokerTopicMetrics,name=BytesInPerSec,topic={topicName}
-  - pattern: kafka.server&lt;type=BrokerTopicMetrics, name=BytesInPerSec, topic=(.+)&gt;&lt;&gt;Count
-    name: kafka_incoming_bytes_total
-    help: The incoming byte rate from clients, per topic.
-    labels:
-      topic: $1
-    type: COUNTER
-  # https://docs.confluent.io/platform/current/kafka/monitoring.html#bytesoutpersec
-  # kkafka.server:type=BrokerTopicMetrics,name=BytesOutPerSec,topic={topicName}
-  - pattern: kafka.server&lt;type=BrokerTopicMetrics, name=BytesOutPerSec, topic=(.+)&gt;&lt;&gt;Count
-    name: kafka_outgoing_bytes_total
-    help: The outgoing byte rate to clients per topic.
-    labels:
-      topic: $1
-    type: COUNTER
-</code></pre>
-<pre><code class="language-py"># HELP kafka_outgoing_bytes_total The outgoing byte rate to clients per topic.
-# TYPE kafka_outgoing_bytes_total counter
-kafka_outgoing_bytes_total{topic=&quot;topic1&quot;,} 300.0
-kafka_outgoing_bytes_total{topic=&quot;topic2&quot;,} 146.0
-# HELP kafka_messages_total The incoming message rate per topic.
-# TYPE kafka_messages_total counter
-kafka_messages_total{topic=&quot;topic1&quot;,} 5.0
-kafka_messages_total{topic=&quot;__consumer_offsets&quot;,} 6.0
-kafka_messages_total{topic=&quot;topic2&quot;,} 2.0
-# HELP kafka_incoming_bytes_total The incoming byte rate from clients, per topic.
-# TYPE kafka_incoming_bytes_total counter
-kafka_incoming_bytes_total{topic=&quot;topic1&quot;,} 300.0
-kafka_incoming_bytes_total{topic=&quot;topic2&quot;,} 146.0
-kafka_incoming_bytes_total{topic=&quot;__consumer_offsets&quot;,} 1410.0
-</code></pre>
-<p>Here is one more example with topics + paritions</p>
-<pre><code class="language-yml">rules:
-  # https://docs.confluent.io/platform/current/kafka/monitoring.html#messagesinpersec
-  # kafka.log:type=Log,name=Size,topic=topic1,partition=0
-  - pattern: kafka.log&lt;type=Log, name=Size, topic=(.+), partition=(.+)&gt;&lt;&gt;Value
-    name: kafka_log_size_bytes
-    help: A metric for the total size in bytes of all log segments that belong to a given partition.
-    labels:
-      topic: $1
-      partition: $2
-    type: GAUGE
-  # https://docs.confluent.io/platform/current/kafka/monitoring.html#logstartoffset
-  # kafka.log:type=Log,name=LogStartOffset,topic=topic1,partition=0
-  - pattern: kafka.log&lt;type=Log, name=LogStartOffset, topic=(.+), partition=(.+)&gt;&lt;&gt;Value
-    name: kafka_log_start_offset
-    help: The offset of the first message in a partition. Use with LogEndOffset to calculate the current message count for a topic.
-    labels:
-      topic: $1
-      partition: $2
-    type: GAUGE
-  # https://docs.confluent.io/platform/current/kafka/monitoring.html#logendoffset
-  # kafka.log:type=Log,name=LogEndOffset,topic=topic1,partition=0
-  - pattern: kafka.log&lt;type=Log, name=LogEndOffset, topic=(.+), partition=(.+)&gt;&lt;&gt;Value
+  - pattern: 'kafka.log&lt;type=Log, name=LogEndOffset, topic=(.+), partition=(.+)&gt;&lt;&gt;Value'
     name: kafka_log_end_offset
-    help: The offset of the last message in a partition. Use with LogStartOffset to calculate the current message count for a topic.
     labels:
-      topic: $1
-      partition: $2
+      topic: &quot;$1&quot;
+      partition: &quot;$2&quot;
     type: GAUGE
 </code></pre>
-<pre><code class="language-py"># HELP kafka_log_end_offset The offset of the last message in a partition. Use with LogStartOffset to calculate the current message count for a topic.
-# TYPE kafka_log_end_offset gauge
-kafka_log_end_offset{partition=&quot;0&quot;,topic=&quot;topic1&quot;,} 5.0
-kafka_log_end_offset{partition=&quot;0&quot;,topic=&quot;topic2&quot;,} 2.0
-# HELP kafka_log_start_offset The offset of the first message in a partition. Use with LogEndOffset to calculate the current message count for a topic.
-# TYPE kafka_log_start_offset gauge
-kafka_log_start_offset{partition=&quot;0&quot;,topic=&quot;topic1&quot;,} 0.0
-kafka_log_start_offset{partition=&quot;0&quot;,topic=&quot;topic2&quot;,} 0.0
-# HELP kafka_log_size_bytes A metric for the total size in bytes of all log segments that belong to a given partition.
-# TYPE kafka_log_size_bytes gauge
-kafka_log_size_bytes{partition=&quot;0&quot;,topic=&quot;topic2&quot;,} 146.0
-kafka_log_size_bytes{partition=&quot;0&quot;,topic=&quot;topic1&quot;,} 300.0
-</code></pre>
-<p>So, if you want, you may filter metrics as much as you want, probably key ones are mentioned in <a href="https://docs.confluent.io/platform/current/kafka/monitoring.html">docs</a></p>
-<blockquote>
-<p>There are many metrics reported at the broker and controller level that can be monitored and used to troubleshoot issues with your cluster. At minimum, you should monitor and set alerts on <code>ActiveControllerCount</code>, <code>OfflinePartitionsCount</code>, and <code>UncleanLeaderElectionsPerSec</code>.</p>
-</blockquote>
-<p>But if you are not sure, probably it should be ok to stick with defaults</p>
-<pre><code class="language-yml">startDelaySeconds: 10
-rules:
-  - pattern: '.*'
-</code></pre>
-<p>note: <code>startDelaySeconds</code> is used to give app some time to initialize everything, in some examples there are even values like <code>120</code></p>
+<p>Inspect <code>/metrics</code> for the actual exported names and types. Match specific rules before a catch-all. JVM and process metrics can remain present. Use counters for cumulative message and byte counts, check the <code>_total</code> suffix and apply <code>rate</code> over an interval. Offsets and current size are gauges.</p>
+<p>My partition-zero samples had end offsets 5 and 2, start offsets 0 and sizes 300 and 146 bytes. The end offset points past the last record. End minus start is an offset span, which can include gaps. Consumer lag also needs the consumer group’s committed offset.</p>
+<p>Monitor the cluster’s active controller count, offline partitions and unclean leader elections. Keep management ports private. <a href="https://docs.confluent.io/platform/current/kafka/monitoring.html">Confluent monitoring reference</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

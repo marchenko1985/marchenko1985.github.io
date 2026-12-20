@@ -3,19 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MacOS Launchd · Notes</title>
+  <title>Schedule a PowerShell task with a macOS LaunchAgent · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/macos-launchd/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="macos-launchd">MacOS Launchd</h1>
-<p>Launchd in MacOS is kind of combination of systemctl and crontab</p>
-<p>There are system and user services, we are interested in user services only</p>
-<p>Each service configuration file lives here: <code>~/Library/LaunchAgents/*.plist</code></p>
-<p>&quot;plist&quot; - stands for &quot;properties list&quot; and is good old XML file (yes, not YAML)</p>
-<p>Here is an example of such file to run powershell script on schedule</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="schedule-a-powershell-task-with-a-macos-launchagent">Schedule a PowerShell task with a macOS LaunchAgent</h1>
+<p>I wanted a per-user task that ran at login and at 14:00 on Mondays and Fridays. Save this as <code>~/Library/LaunchAgents/sample.plist</code> after replacing the executable and user paths. Create the working and log directories first.</p>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
 &lt;!DOCTYPE plist PUBLIC &quot;-//Apple//DTD PLIST 1.0//EN&quot; &quot;http://www.apple.com/DTDs/PropertyList-1.0.dtd&quot;&gt;
 &lt;plist version=&quot;1.0&quot;&gt;
@@ -30,10 +26,10 @@
     &lt;key&gt;ProgramArguments&lt;/key&gt;
     &lt;array&gt;
       &lt;string&gt;/usr/local/bin/pwsh&lt;/string&gt;
-      &lt;string&gt;/Users/mini/Desktop/sample/sample.ps1&lt;/string&gt;
+      &lt;string&gt;/Users/example/Desktop/sample/sample.ps1&lt;/string&gt;
     &lt;/array&gt;
     &lt;key&gt;WorkingDirectory&lt;/key&gt;
-    &lt;string&gt;/Users/mini/Desktop/sample&lt;/string&gt;
+    &lt;string&gt;/Users/example/Desktop/sample&lt;/string&gt;
 
     &lt;key&gt;EnvironmentVariables&lt;/key&gt;
     &lt;dict&gt;
@@ -62,172 +58,21 @@
     &lt;/array&gt;
 
     &lt;key&gt;StandardOutPath&lt;/key&gt;
-    &lt;string&gt;/Users/mini/Desktop/sample/sample.log&lt;/string&gt;
+    &lt;string&gt;/Users/example/Desktop/sample/sample.log&lt;/string&gt;
 
     &lt;key&gt;StandardErrorPath&lt;/key&gt;
-    &lt;string&gt;/Users/mini/Desktop/sample/sample.log&lt;/string&gt;
+    &lt;string&gt;/Users/example/Desktop/sample/sample.log&lt;/string&gt;
   &lt;/dict&gt;
 &lt;/plist&gt;
 </code></pre>
-<p>Notes:</p>
-<ul>
-<li>no <code>$PATH</code> defined</li>
-<li>no user environment variables defined</li>
-<li>usually <code>Label</code> contains inversed FQDN, aka <code>ua.org.mac-blog.sample</code>, and file name is named <code>ua.org.mac-blog.sample.plist</code></li>
-<li>carefully read <code>man launchd.plist</code> to see what you can configure in plist, it is not so big but quite interesting and has all the answers</li>
-</ul>
-<p>If you decide to store files somewhere else you can always symlink them:</p>
-<pre><code class="language-bash">ln -s ~/Desktop/sample/sample.plist ~/Library/LaunchAgents/sample.plist
+<p>A LaunchAgent does not inherit your interactive shell startup files. Use absolute paths in <code>ProgramArguments</code> and specify required environment variables. Each argument gets its own string. <code>RunAtLoad</code> also runs when you load the agent manually.</p>
+<pre><code class="language-bash">file=&quot;$HOME/Library/LaunchAgents/sample.plist&quot;
+domain=&quot;gui/$(id -u)&quot;
+plutil -lint &quot;$file&quot;
+launchctl bootstrap &quot;$domain&quot; &quot;$file&quot;
+launchctl print &quot;$domain/sample&quot;
 </code></pre>
-<p>Once file is in place you can enable/disable it like so:</p>
-<pre><code class="language-bash">launchctl load ~/Library/LaunchAgents/sample.plist
-launchctl unload ~/Library/LaunchAgents/sample.plist
-</code></pre>
-<p>aka it is the same as <code>systemctl enable sample</code></p>
-<p>Note: there are also start and stop commands, start is usefull for cronjobs, like this:</p>
-<pre><code class="language-bash">launchctl start ~/Library/LaunchAgents/sample.plist
-</code></pre>
-<p>To list loaded agents use:</p>
-<pre><code class="language-bash">launchctl list
-launchctl list ua.org.mac-blog.sample
-</code></pre>
-<p>This one may be usefull to see if agent is running or not and what was exit code.</p>
-<p>Here is one more example for dotnet service</p>
-<pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
-&lt;!DOCTYPE plist PUBLIC &quot;-//Apple//DTD PLIST 1.0//EN&quot; &quot;http://www.apple.com/DTDs/PropertyList-1.0.dtd&quot;&gt;
-&lt;plist version=&quot;1.0&quot;&gt;
-  &lt;dict&gt;
-    &lt;!-- Basic service information --&gt;
-    &lt;key&gt;Label&lt;/key&gt;
-    &lt;string&gt;cflog&lt;/string&gt;
-
-    &lt;key&gt;LimitLoadToSessionType&lt;/key&gt;
-    &lt;array&gt;
-      &lt;string&gt;Aqua&lt;/string&gt;
-      &lt;string&gt;Background&lt;/string&gt;
-      &lt;string&gt;LoginWindow&lt;/string&gt;
-      &lt;string&gt;StandardIO&lt;/string&gt;
-      &lt;string&gt;System&lt;/string&gt;
-    &lt;/array&gt;
-
-    &lt;!-- Command to execute and its arguments --&gt;
-    &lt;key&gt;ProgramArguments&lt;/key&gt;
-    &lt;array&gt;
-      &lt;string&gt;/Users/mini/.dotnet/dotnet&lt;/string&gt;
-      &lt;string&gt;run&lt;/string&gt;
-    &lt;/array&gt;
-
-    &lt;!-- Environment variables if needed --&gt;
-    &lt;key&gt;EnvironmentVariables&lt;/key&gt;
-    &lt;dict&gt;
-      &lt;key&gt;ASPNETCORE_URLS&lt;/key&gt;
-      &lt;string&gt;http://+:5000&lt;/string&gt;
-    &lt;/dict&gt;
-
-    &lt;!-- Working directory for the web server --&gt;
-    &lt;key&gt;WorkingDirectory&lt;/key&gt;
-    &lt;string&gt;/Users/mini/Desktop/cflog&lt;/string&gt;
-
-    &lt;!-- Run configuration --&gt;
-    &lt;key&gt;RunAtLoad&lt;/key&gt;
-    &lt;true/&gt;
-    &lt;key&gt;KeepAlive&lt;/key&gt;
-    &lt;true/&gt;
-
-    &lt;!-- Log files --&gt;
-    &lt;key&gt;StandardOutPath&lt;/key&gt;
-    &lt;string&gt;/Users/mini/Desktop/cflog/stdout.log&lt;/string&gt;
-    &lt;key&gt;StandardErrorPath&lt;/key&gt;
-    &lt;string&gt;/Users/mini/Desktop/cflog/stderr.log&lt;/string&gt;
-  &lt;/dict&gt;
-&lt;/plist&gt;
-</code></pre>
-<p>Note: <code>brew services list</code> actually doing something similar, and copying files from <code>/opt/homebrew/Cellar/traefik/3.3.4/homebrew.mxcl.traefik.plist</code> to <code>~/Library/LaunchAgents/homebrew.mxcl.traefik.plist</code></p>
-<p>For convenience here is small script to make life little bit easier:</p>
-<p><code>services.sh</code></p>
-<pre><code class="language-bash">#!/usr/bin/env bash
-
-list() {
-  printf &quot;%-8s %-8s %s\n&quot; &quot;PID&quot; &quot;STATUS&quot; &quot;LABEL&quot;
-  for f in ~/Library/LaunchAgents/*.plist
-  do
-    label=$(plutil -convert json -o - $f | jq -r '.Label')
-    if [ &quot;$label&quot; == &quot;null&quot; ]
-    then
-      continue
-    fi
-    pid=$(launchctl list | grep $label | cut -f1)
-    # if empty set to -
-    if [ -z &quot;$pid&quot; ]
-    then
-      pid=&quot;-&quot;
-    fi
-    status=$(launchctl list | grep $label | cut -f2)
-    if [ -z &quot;$status&quot; ]
-    then
-      status=&quot;-&quot;
-    fi
-    printf &quot;%-8s %-8s %s\n&quot; $pid $status $label
-  done
-}
-
-enable() {
-  if [ -f ~/Library/LaunchAgents/$1.plist ]
-  then
-    launchctl load ~/Library/LaunchAgents/$1.plist
-  else
-    echo &quot;File '~/Library/LaunchAgents/$1.plist' does not exist&quot;
-    exit 1
-  fi
-}
-
-disable() {
-  if [ -f ~/Library/LaunchAgents/$1.plist ]
-  then
-    launchctl unload ~/Library/LaunchAgents/$1.plist
-  else
-    echo &quot;File '~/Library/LaunchAgents/$1.plist' does not exist&quot;
-    exit 1
-  fi
-}
-
-start() {
-  if [ -f ~/Library/LaunchAgents/$1.plist ]
-  then
-    launchctl start ~/Library/LaunchAgents/$1.plist
-  else
-    echo &quot;File '~/Library/LaunchAgents/$1.plist' does not exist&quot;
-    exit 1
-  fi
-}
-
-case $1 in
-  list)
-    list
-    ;;
-  enable)
-    enable $2
-    ;;
-  disable)
-    disable $2
-    ;;
-  start)
-    start $2
-    ;;
-  *)
-    echo &quot;Usage:&quot;
-    echo &quot;services list&quot;
-    echo &quot;services enable nginx&quot;
-    echo &quot;services disable nginx&quot;
-    exit 1
-    ;;
-esac
-</code></pre>
-<p>There is an GUI application - <a href="https://www.soma-zone.com/LaunchControl/">LaunchControl</a></p>
-<p>And as you can guess it is quite easy to create some small web ui to manage the thing</p>
-<p>To manually run cronjob you may:</p>
-<pre><code class="language-bash">launchctl kickstart -k gui/$(id -u)/mavis
-</code></pre>
+<p>To trigger one run use <code>launchctl kickstart &quot;$domain/sample&quot;</code>. The service target ends with the Label, unlike the plist path used to bootstrap. Check the last exit status and logs. A scheduled job can be loaded with no current PID. Use <code>launchctl bootout &quot;$domain/sample&quot;</code> before reloading an edited definition. For long-lived services consider <code>KeepAlive</code> separately. It can turn a one-shot task into a restart loop.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

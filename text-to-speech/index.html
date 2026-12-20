@@ -3,104 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>text to speech · Notes</title>
+  <title>Read a notification aloud on macOS or in a browser · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/text-to-speech/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="text-to-speech">text to speech</h1>
-<p>Usually, when I need some oversimplified text to speech, good old:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="read-a-notification-aloud-on-macos-or-in-a-browser">Read a notification aloud on macOS or in a browser</h1>
+<p>For a short reminder I usually use the system voice.</p>
 <pre><code class="language-bash">say &quot;Hello World&quot;
 </code></pre>
-<p>is good, enough</p>
-<p>If, there is need for something similar in web we may use</p>
-<pre><code class="language-js">speechSynthesis.speak(new SpeechSynthesisUtterance('Hello World'))
+<p>In a browser, call this from a button so the user chooses when playback starts.</p>
+<pre><code class="language-javascript">speechSynthesis.speak(new SpeechSynthesisUtterance('Hello World'))
 </code></pre>
-<p>But, if you need more than few words, you will quickly realize that built in tools are kind of now good enough</p>
-<p>I have played with few available text to speech apis but they all are not good enough as well</p>
-<p>Here is an example I have ended up so far</p>
-<h2 id="murf">Murf</h2>
-<p><code>murf.ps1</code></p>
-<pre><code class="language-powershell">$style = @(
-  &quot;Promo&quot;,
-  &quot;Narration&quot;,
-  &quot;Newscast Formal&quot;,
-  &quot;Meditative&quot;,
-  &quot;Sad&quot;,
-  &quot;Angry&quot;,
-  &quot;Conversational&quot;,
-  &quot;Newscast Casual&quot;,
-  &quot;Furious&quot;,
-  &quot;Sorrowful&quot;,
-  &quot;Terrified&quot;,
-  &quot;Inspirational&quot;
-) | Get-Random
-
-$notification = &quot;Processed 1000 items ins 05:23:05. Go check out results.&quot;
-
-$res = Invoke-RestMethod -Method Post -Uri &quot;https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-lite:generateContent?key=$($env:GEMINI_API_KEY)&quot; -ContentType &quot;application/json&quot; -Body (ConvertTo-Json -Depth 100 -InputObject @{
-    contents          = @(
-      @{
-        role  = &quot;user&quot;
-        parts = @(
-          @{
-            text = $notification
-          }
-        )
-      }
-    )
-    systemInstruction = @{
-      parts = @(
-        @{
-          text = &quot;You will receive an event message. Your goal is to rewrite it in human friendly short message that will be passed via text to speech, using $style style. Output message max length is 250.&quot;
-        }
-      )
-    }
-    generationConfig  = @{
-      temperature      = 1
-      topK             = 40
-      topP             = 0.95
-      maxOutputTokens  = 300
-      responseMimeType = &quot;text/plain&quot;
-    }
-  })
-
-$notification = $res.candidates[0].content.parts[0].text
-
-$res = Invoke-RestMethod -Method Post -Uri &quot;https://api.murf.ai/v1/speech/generate&quot; -ContentType &quot;application/json&quot; -Headers @{ &quot;api-key&quot; = $env:MURF_API_KEY } -Body (ConvertTo-Json -Depth 100 -InputObject @{
-    voiceId                 = &quot;en-US-natalie&quot;
-    style                   = $style
-    text                    = $notification
-    rate                    = 0
-    pitch                   = 0
-    sampleRate              = 48000
-    format                  = &quot;MP3&quot;
-    channelType             = &quot;MONO&quot;
-    pronunciationDictionary = @{}
-    encodeAsBase64          = $false
-    variation               = 1
-    audioDuration           = 0
-    modelVersion            = &quot;GEN2&quot;
-    multiNativeLocale       = &quot;en-US&quot;
-  })
-
-Invoke-WebRequest -Uri $res.audioFile -OutFile &quot;notification.mp3&quot;
-file notification.mp3
-afplay notification.mp3
-Remove-Item murf.mp3
-</code></pre>
-<p><audio controls src="murf.mp3"></audio></p>
-<p>Note: there are free plans in both Geminni and Murft, which is quite perfect if you do not need call it often</p>
-<h2 id="openai">OpenAI</h2>
-<p>Just got an notification about <a href="https://www.openai.fm">openai.fm</a> which does also performs quite well</p>
-<p><a href="openai.ps1">Full example <code>openai.ps1</code></a></p>
-<p><audio controls src="openai.mp3"></audio></p>
-<h2 id="sesame">Sesame</h2>
-<p>This one is probably most promesing at the moment of writing, but there is no api yet</p>
+<p>For longer notifications I tried separating the text from the delivery style. In the first version Gemini wrote the announcement and Murf rendered it. The second used a text model and <code>gpt-4o-mini-tts</code> with a voice and spoken delivery instructions. The same voice could sound calm or dramatic depending on the requested pace and pauses.</p>
+<p>The archive retains both MP3s. The static site does not publish audio files. The <a href="openai.ps1">PowerShell experiment</a> contains the style prompts, writes a unique temporary MP3 and plays it with <code>afplay</code>. It calls paid services when configured. Use synthetic text when trying voices and remove the temporary audio after listening.</p>
+<p>Sesame was another candidate at the time. I did not test an API integration.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

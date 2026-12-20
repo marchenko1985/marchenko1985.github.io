@@ -3,25 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GO Lang AES Encrypt/Decrypt · Notes</title>
+  <title>Protect short-lived Go cookies with authenticated encryption · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/go-aes/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="go-lang-aes-encryptdecrypt">GO Lang AES Encrypt/Decrypt</h1>
-<p>From time to time there is a need to encrypt/decrypt something</p>
-<p>Based on <a href="https://github.com/mac2000/cryptography">previous notes</a> here is small helper</p>
-<p><a href="main.go">Full example <code>main.go</code></a></p>
-<p>Notes:</p>
-<ul>
-<li>in my case, it is used to encrypt/decrypt short living cookies, so by intent, i want <code>key</code> to be generated each time - aka it will rotate eventually and there is no need to hide/steal it</li>
-<li>in case of persistance is required just pass key from outside</li>
-<li>for AES key must be 32 bytes and IV - 16 bytes</li>
-<li>to simplify things we are writing/reading IV first, and then dealing with rest of the bytes, otherwise they should be passed separate</li>
-</ul>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="protect-short-lived-go-cookies-with-authenticated-encryption">Protect short-lived Go cookies with authenticated encryption</h1>
+<p>I wanted a cookie that would stop working when the process restarted. The original helper generated a random 32-byte key at startup, prefixed a random 16-byte IV to an AES-CTR ciphertext and Base64url-encoded the result. That format provided no authentication. For cookies I would use an established session library or the authenticated construction below.</p>
+<p><a href="main.go">Go example</a> using Go 1.24 or newer. <code>cipher.NewGCMWithRandomNonce</code> handles the nonce prefix. <code>Open</code> checks authentication before returning plaintext. This changes the format, so old cookies must be invalidated. The 32-byte key selects AES-256. AES also accepts 16 and 24 bytes.</p>
+<p>A process-local key invalidates sessions on restart and prevents different replicas from reading each other’s cookies. If that is undesirable, use managed shared keys with a rotation plan. Bind the cookie name as associated data. Enforce expiry in the authenticated payload and set Secure, HttpOnly and an appropriate SameSite policy on the HTTP cookie. Encryption alone does not limit the lifetime.</p>
+<p><a href="dependencies.txt">Original project settings before the Go 1.24 revision</a></p>
 </article>
   </main>
 </body>

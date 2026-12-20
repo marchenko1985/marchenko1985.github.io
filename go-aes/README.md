@@ -1,16 +1,9 @@
-# GO Lang AES Encrypt/Decrypt
+# Protect short-lived Go cookies with authenticated encryption
 
-From time to time there is a need to encrypt/decrypt something
+I wanted a cookie that would stop working when the process restarted. The original helper generated a random 32-byte key at startup, prefixed a random 16-byte IV to an AES-CTR ciphertext and Base64url-encoded the result. That format provided no authentication. For cookies I would use an established session library or the authenticated construction below.
 
-Based on [previous notes](https://github.com/mac2000/cryptography) here is small helper
+[Go example](main.go) using Go 1.24 or newer. `cipher.NewGCMWithRandomNonce` handles the nonce prefix. `Open` checks authentication before returning plaintext. This changes the format, so old cookies must be invalidated. The 32-byte key selects AES-256. AES also accepts 16 and 24 bytes.
 
-[Full example `main.go`](main.go)
+A process-local key invalidates sessions on restart and prevents different replicas from reading each other’s cookies. If that is undesirable, use managed shared keys with a rotation plan. Bind the cookie name as associated data. Enforce expiry in the authenticated payload and set Secure, HttpOnly and an appropriate SameSite policy on the HTTP cookie. Encryption alone does not limit the lifetime.
 
-Notes:
-
-- in my case, it is used to encrypt/decrypt short living cookies, so by intent, i want `key` to be generated each time - aka it will rotate eventually and there is no need to hide/steal it
-- in case of persistance is required just pass key from outside
-- for AES key must be 32 bytes and IV - 16 bytes
-- to simplify things we are writing/reading IV first, and then dealing with rest of the bytes, otherwise they should be passed separate
-
-[Original dependencies and project settings](dependencies.txt)
+[Original project settings before the Go 1.24 revision](dependencies.txt)

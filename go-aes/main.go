@@ -5,115 +5,52 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"encoding/base64"
-	"errors"
-	"io"
+	"fmt"
 )
 
-func main() {
-	text := "Hello, World!"
-
-	cryptographer, err := New()
-	if err != nil {
-		panic(err)
-	}
-
-	encrypted, err := cryptographer.Encrypt(text)
-	if err != nil {
-		panic(err)
-	}
-
-	decrypted, err := cryptographer.Decrypt(encrypted)
-	if err != nil {
-		panic(err)
-	}
-
-	if text != decrypted {
-		panic("decrypted text does not match original")
-	}
-
-	println("Original:", text)
-	println("Encrypted:", encrypted)
-	println("Decrypted:", decrypted)
-}
-
-type Cryptographer struct {
-	block cipher.Block
-}
-
-// func NewWithKey(secret []byte) (*Cryptographer, error) {
-// 	if len(secret) != 32 {
-// 		return nil, errors.New("cryptographer: invalid key size")
-// 	}
-
-// 	block, err := aes.NewCipher(secret)
-// 	if err != nil {
-// 		return nil, err
-// 	}
-
-// 	return &Cryptographer{block: block}, nil
-// }
+type Cryptographer struct{ aead cipher.AEAD }
 
 func New() (*Cryptographer, error) {
-	secret := make([]byte, 32)
-	_, err := rand.Read(secret)
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		return nil, err
+	}
+	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
 	}
-
-	block, err := aes.NewCipher(secret)
+	aead, err := cipher.NewGCMWithRandomNonce(block)
 	if err != nil {
 		return nil, err
 	}
-
-	return &Cryptographer{block: block}, nil
+	return &Cryptographer{aead}, nil
 }
 
-func (c *Cryptographer) Encrypt(input string) (string, error) {
-	if input == "" {
-		return "", errors.New("cryptographer: empty input")
-	}
+func (c *Cryptographer) Encrypt(value string) string {
+	sealed := c.aead.Seal(nil, nil, []byte(value), []byte("session"))
+	return base64.RawURLEncoding.EncodeToString(sealed)
+}
 
-	bytes := []byte(input)
-	output := make([]byte, aes.BlockSize+len(bytes))
-
-	iv := output[:aes.BlockSize]           // get first N (aes.BlockSize) bytes
-	_, err := io.ReadFull(rand.Reader, iv) // fill the iv with random bytes
+func (c *Cryptographer) Decrypt(cookie string) (string, error) {
+	data, err := base64.RawURLEncoding.DecodeString(cookie)
 	if err != nil {
 		return "", err
 	}
-
-	// encrypt
-	stream := cipher.NewCTR(c.block, iv)
-	stream.XORKeyStream(output[aes.BlockSize:], bytes)
-
-	// encode
-	return base64.URLEncoding.EncodeToString(output), nil
-}
-
-func (c *Cryptographer) Decrypt(input string) (string, error) {
-	if input == "" {
-		return "", errors.New("cryptographer: empty input")
-	}
-
-	// decode
-	bytes, err := base64.URLEncoding.DecodeString(input)
+	value, err := c.aead.Open(nil, nil, data, []byte("session"))
 	if err != nil {
 		return "", err
 	}
+	return string(value), nil
+}
 
-	if len(bytes) < aes.BlockSize {
-		return "", errors.New("cryptographer: ciphertext too short")
+func main() {
+	c, err := New()
+	if err != nil {
+		panic(err)
 	}
-
-	// split bytes into iv and encrypted
-	iv := bytes[:aes.BlockSize]
-	encrypted := bytes[aes.BlockSize:]
-
-	output := make([]byte, len(encrypted))
-
-	// decrypt
-	stream := cipher.NewCTR(c.block, iv)
-	stream.XORKeyStream(output, encrypted)
-
-	return string(output), nil
+	value, err := c.Decrypt(c.Encrypt("Hello, World!"))
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(value)
 }

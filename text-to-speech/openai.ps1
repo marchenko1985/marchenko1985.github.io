@@ -1,3 +1,4 @@
+$audio = Join-Path ([IO.Path]::GetTempPath()) "$([guid]::NewGuid()).mp3"
 $vibe = @(
   @{
     name   = "Calm"
@@ -480,7 +481,7 @@ $res = Invoke-RestMethod -Method Post -Uri "https://api.openai.com/v1/responses"
     temperature       = 1
     max_output_tokens = 2048
     top_p             = 1
-    store             = $true
+    store             = $false
   })
 
 $notification = $res.output.content[0].text
@@ -492,8 +493,8 @@ Invoke-RestMethod -Method Post -Uri "https://api.openai.com/v1/audio/speech" -He
     input           = $notification
     instructions    = $vibe.prompt
     response_format = "mp3"
-  }) -OutFile openai.mp3
+  }) -OutFile $audio
 
-file openai.mp3
-afplay openai.mp3
-Remove-Item openai.mp3
+file $audio
+afplay $audio
+Write-Host "Audio saved to $audio"

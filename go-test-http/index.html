@@ -3,234 +3,42 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GO Lang testing HTTP client and server · Notes</title>
+  <title>Test both sides of a Go HTTP call with httptest and RoundTripper · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/go-test-http/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="go-lang-testing-http-client-and-server">GO Lang testing HTTP client and server</h1>
-<p>Huge thanks to <a href="https://www.youtube.com/@boldlygo">Boldly Go</a> for making quite short and exactly wanted videos</p>
-<h2 id="testing-http-client"><a href="https://www.youtube.com/watch?v=ebEfF1wzc54">Testing HTTP client</a></h2>
-<p>Here is sample http client</p>
-<p><code>client/main.go</code></p>
-<pre><code class="language-go">package main
-
-import (
-	&quot;encoding/json&quot;
-	&quot;fmt&quot;
-	&quot;net/http&quot;
-)
-
-func main() {
-	r := NewRepository(&quot;https://catfact.ninja/fact&quot;)
-	fact, err := r.GetRandomFactAboutCats()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(fact)
-}
-
-type repository struct {
-	address string
-	client  *http.Client
-}
-
-func NewRepository(address string) *repository {
-	return &amp;repository{
-		address: address,
-		client:  &amp;http.Client{},
-	}
-}
-
-func (r *repository) GetRandomFactAboutCats() (string, error) {
-	resp, err := r.client.Get(r.address)
-	if err != nil {
-		return &quot;&quot;, err
-	}
-	defer resp.Body.Close()
-	var data struct {
-		Fact string `json:&quot;fact&quot;`
-	}
-	err = json.NewDecoder(resp.Body).Decode(&amp;data)
-	if err != nil {
-		return &quot;&quot;, err
-	}
-	return data.Fact, nil
-}
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="test-both-sides-of-a-go-http-call-with-httptest-and-roundtripper">Test both sides of a Go HTTP call with httptest and RoundTripper</h1>
+<p>I tried four tests against the same two boundaries. The HTTP client reads a cat fact from JSON. The server writes <code>Hello World</code> followed by a newline.</p>
+<table>
+<thead>
+<tr>
+<th>Target</th>
+<th>With a loopback socket</th>
+<th>Without a socket</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="client/main.go">Client</a></td>
+<td>Give the repository <code>httptest.NewServer</code>’s URL</td>
+<td>Inject an <code>http.Client</code> with a fake <code>RoundTripper</code></td>
+</tr>
+<tr>
+<td><a href="server/main.go">Handler</a></td>
+<td>Start a test server wrapping the handler</td>
+<td>Call the handler with <code>httptest.NewRequest</code> and <code>NewRecorder</code></td>
+</tr>
+</tbody>
+</table>
+<p>In the <a href="client/main_test.go">client tests</a>, the fake returns an <code>http.Response</code> with a readable body. This exercises decoding and is convenient for transport errors. Use the test server when the actual method, path, headers or encoding matter. A 404 is an HTTP response, so check the status separately from the Go error.</p>
+<p>The <a href="server/main_test.go">handler tests</a> compare the response body including the trailing newline. A recorder calls the handler directly and skips routing middleware unless you pass the mux instead. Keep the pairs in separate directories because both use package main.</p>
+<pre><code class="language-bash">go test client/main.go client/main_test.go
+go test server/main.go server/main_test.go
 </code></pre>
-<p>notes:</p>
-<ul>
-<li>does not matter if we are passing <code>adress</code> or not, key point here is to be able to pass <code>http.Client</code> it self</li>
-</ul>
-<p>And here are examples of two approaches</p>
-<p><code>client/main_test.go</code></p>
-<pre><code class="language-go">package main
-
-import (
-	&quot;encoding/json&quot;
-	&quot;io&quot;
-	&quot;net/http&quot;
-	&quot;net/http/httptest&quot;
-	&quot;strings&quot;
-	&quot;testing&quot;
-)
-
-func TestWithServer(t *testing.T) {
-	want := &quot;cats have nine lives&quot;
-
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// here we may write as much conditions as we want
-		// e.g.:
-		// if r.Method != http.MethodGet { ... }
-		// if r.URL.Path != &quot;/fact&quot; { ... }
-		w.Header().Set(&quot;Content-Type&quot;, &quot;application/json&quot;)
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			&quot;fact&quot;: want,
-		})
-	}))
-	defer s.Close()
-
-	// `s.URL` is the URL of the test server
-	// if, we would pass `http.Client` as a parameter to the repository
-	// we would pass `s.Client()` instead of `http.Client`
-	r := NewRepository(s.URL)
-	got, err := r.GetRandomFactAboutCats()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != want {
-		t.Errorf(&quot;got %q, want %q&quot;, got, want)
-	}
-}
-
-func TestWithFake(t *testing.T) {
-	client := &amp;http.Client{
-		Transport: FakeService(func(req *http.Request) (*http.Response, error) {
-			// the same way, here we may introduce as much conditions as we want
-			return &amp;http.Response{
-				StatusCode: http.StatusOK,
-				Header: http.Header{
-					&quot;Content-Type&quot;: []string{&quot;application/json&quot;},
-				},
-				Body: io.NopCloser(strings.NewReader(`{&quot;fact&quot;:&quot;cats have nine lives&quot;}`)),
-			}, nil
-		}),
-	}
-
-	// once again, at the very end the goal is to pass `http.Client`
-	r := &amp;repository{
-		client: client,
-	}
-
-	got, err := r.GetRandomFactAboutCats()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	want := &quot;cats have nine lives&quot;
-	if got != want {
-		t.Errorf(&quot;got %q, want %q&quot;, got, want)
-	}
-}
-
-// our fake service definition
-type FakeService func(*http.Request) (*http.Response, error)
-
-// with single method, that will be called instead of http.Client
-func (fake FakeService) RoundTrip(req *http.Request) (*http.Response, error) {
-	return fake(req)
-}
-</code></pre>
-<p>notes:</p>
-<ul>
-<li>in both cases, at the very end, we are passing <code>http.Client</code> so make sure it is &quot;injectable&quot;</li>
-</ul>
-<h2 id="testing-http-server"><a href="https://www.youtube.com/watch?v=tCAl8fdqDnM">Testing HTTP server</a></h2>
-<p>Second one is about HTTP servers, so here is our server example:</p>
-<p><code>server/main.go</code></p>
-<pre><code class="language-go">package main
-
-import (
-	&quot;fmt&quot;
-	&quot;log&quot;
-	&quot;net/http&quot;
-)
-
-func main() {
-	http.HandleFunc(&quot;/&quot;, hello)
-	log.Fatal(http.ListenAndServe(&quot;:8080&quot;, nil))
-}
-
-func hello(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set(&quot;Content-Type&quot;, &quot;text/plain&quot;)
-	fmt.Fprintln(w, &quot;Hello World&quot;)
-}
-</code></pre>
-<p>and corresponding test</p>
-<p><code>server/main_test.go</code></p>
-<pre><code class="language-go">package main
-
-import (
-	&quot;io&quot;
-	&quot;net/http&quot;
-	&quot;net/http/httptest&quot;
-	&quot;testing&quot;
-)
-
-func TestWithServer(t *testing.T) {
-	// note: we are bootstraping whole server here
-	s := httptest.NewServer(http.HandlerFunc(hello))
-	defer s.Close()
-
-	req, err := http.NewRequest(http.MethodGet, s.URL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// note - we are using `http.DefaultClient` here, so actual requests will be sent
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	body, err := io.ReadAll(res.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := string(body)
-	want := &quot;Hello World\n&quot;
-	if got != want {
-		t.Errorf(&quot;got %q, want %q&quot;, got, want)
-	}
-}
-
-func TestWithRecorder(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, &quot;/&quot;, nil)
-	recorder := httptest.NewRecorder()
-
-	// instead of real request, we are calling our handler directly
-	// passing `recorder` as a response writer
-	hello(recorder, req)
-
-	// after handler is called we can extract response from recorder
-	res := recorder.Result()
-
-	// rest is the same as in the previous test
-	defer res.Body.Close()
-	body, err := io.ReadAll(res.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := string(body)
-	want := &quot;Hello World\n&quot;
-	if got != want {
-		t.Errorf(&quot;got %q, want %q&quot;, got, want)
-	}
-}
-</code></pre>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p><a href="dependencies.txt">Original dependencies</a> · <a href="https://www.youtube.com/watch?v=ebEfF1wzc54">Client tutorial</a> · <a href="https://www.youtube.com/watch?v=tCAl8fdqDnM">Server tutorial</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
