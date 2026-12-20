@@ -3,79 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ingress Allow Access Only From Certain IP Addresses · Notes</title>
+  <title>Limit ingress-nginx requests to a source CIDR · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ingress-nginx-whitelist/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ingress-allow-access-only-from-certain-ip-addresses">Ingress Allow Access Only From Certain IP Addresses</h1>
-<p>Whitelist annotations depend on which concrete ingress is used by for nginx one it will be:</p>
-<p><code>nginx.ingress.kubernetes.io/whitelist-source-range</code></p>
-<pre><code class="language-yml">---
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: nginx
-  labels:
-    app: nginx
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: nginx
-  template:
-    metadata:
-      labels:
-        app: nginx
-    spec:
-      containers:
-        - name: nginx
-          image: nginx:alpine
-          ports:
-            - name: nginx
-              containerPort: 80
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: nginx
-spec:
-  type: ClusterIP
-  selector:
-    app: nginx
-  ports:
-    - name: nginx
-      protocol: TCP
-      port: 80
-      targetPort: 80
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: nginx
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="limit-ingress-nginx-requests-to-a-source-cidr">Limit ingress-nginx requests to a source CIDR</h1>
+<p>This annotation belonged to the community ingress-nginx controller. Other controllers can ignore it. In this fragment replace the documentation address with the permitted client’s actual egress IP.</p>
+<pre><code class="language-yaml">metadata:
   annotations:
-    # https://medium.com/@maninder.bindra/using-nginx-ingress-controller-to-restrict-access-by-ip-ip-whitelisting-for-a-service-deployed-to-bd5c86dc66d6
-    # nginx.ingress.kubernetes.io/whitelist-source-range: 168.140.34.181/32
-    # https://blog.container-solutions.com/kubernetes-quick-tip
-    # ingress.kubernetes.io/whitelist-source-range: 168.140.34.181/32
-    # https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/annotations/#whitelist-source-range
-    nginx.ingress.kubernetes.io/whitelist-source-range: 168.140.34.181/32
+    nginx.ingress.kubernetes.io/whitelist-source-range: &quot;192.0.2.15/32&quot;
 spec:
-  rules:
-    - host: nginx.marchenko1985.github.io
-      http:
-        paths:
-          - backend:
-              service:
-                name: nginx
-                port:
-                  number: 80
-            path: /
-            pathType: ImplementationSpecific
+  ingressClassName: nginx
 </code></pre>
-<p>More annotations can be found <a href="https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/annotations/">here</a></p>
+<p>A /32 allows one IPv4 address. Use comma-separated CIDRs for several networks. Check which address the controller sees after any load balancer or reverse proxy. Accept forwarded headers only from trusted proxies. Test from both sides of the boundary before relying on the policy. <a href="https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/annotations/#whitelist-source-range">Original annotation reference</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

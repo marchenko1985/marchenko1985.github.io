@@ -3,189 +3,45 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SonarCloud register GitHub repository via API · Notes</title>
+  <title>Register a GitHub repository in SonarCloud before its first analysis · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/sonar-cloud-api-register-project/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sonarcloud-register-github-repository-via-api">SonarCloud register GitHub repository via API</h1>
-<p>Going to fully automate SonarCloud in GitHub Actions</p>
-<p>Ideally for any new project all we need to do is something like:</p>
-<pre><code class="language-yml">- uses: actions/sonar
-  with:
-    dotnet: '6.0'
-    token: ${{ secrets.SONAR_TOKEN }}
-</code></pre>
-<p>And everything else will be handled automatically</p>
-<p>And if with github action itself everything is convinient then the only missing part is addition of sonar cloud project</p>
-<p>Set of API call to register new repository in sonarcloud</p>
-<pre><code class="language-bash">export SONAR_URL=&quot;https://sonarcloud.io&quot;
-export SONAR_TOKEN=&quot;************&quot;
-export SONAR_ORG=&quot;acme&quot;
-export GITHUB_ORG=&quot;contoso&quot;
-export REPO=&quot;demo&quot;
-export KEY=&quot;contoso_demo&quot;
-</code></pre>
-<h2 id="projects">Projects</h2>
-<h3 id="search">Search</h3>
-<pre><code class="language-bash">curl -s -u &quot;$SONAR_TOKEN:&quot; &quot;$SONAR_URL/api/projects/search?organization=$SONAR_ORG&amp;q=$REPO&quot;
-</code></pre>
-<p><strong>200 found</strong></p>
-<pre><code class="language-json">{
-  &quot;paging&quot;: { &quot;pageIndex&quot;: 1, &quot;pageSize&quot;: 100, &quot;total&quot;: 1 },
-  &quot;components&quot;: [
-    {
-      &quot;organization&quot;: &quot;acme&quot;,
-      &quot;key&quot;: &quot;contoso_demo&quot;,
-      &quot;name&quot;: &quot;demo&quot;,
-      &quot;qualifier&quot;: &quot;TRK&quot;,
-      &quot;visibility&quot;: &quot;private&quot;,
-      &quot;lastAnalysisDate&quot;: &quot;2021-11-17T22:18:11+0100&quot;,
-      &quot;revision&quot;: &quot;27ea89546a654e4cf09b63719ee5b6daf72979c0&quot;
-    }
-  ]
-}
-</code></pre>
-<p><strong>200 not found</strong></p>
-<pre><code class="language-json">{
-  &quot;paging&quot;: { &quot;pageIndex&quot;: 1, &quot;pageSize&quot;: 100, &quot;total&quot;: 0 },
-  &quot;components&quot;: []
-}
-</code></pre>
-<p><strong>400</strong></p>
-<pre><code class="language-json">{
-  &quot;errors&quot;: [
-    {
-      &quot;msg&quot;: &quot;The 'organization' parameter is missing&quot;
-    }
-  ]
-}
-</code></pre>
-<h3 id="create">Create</h3>
-<pre><code class="language-bash">curl -s -X POST -u &quot;$SONAR_TOKEN:&quot; &quot;$SONAR_URL/api/projects/create&quot; -d &quot;name=$REPO&amp;project=${GITHUB_ORG}_$REPO&amp;organization=$SONAR_ORG&amp;visibility=private&quot;
-</code></pre>
-<p><strong>200 found</strong></p>
-<pre><code class="language-json">{
-  &quot;project&quot;: {
-    &quot;key&quot;: &quot;contoso_demo&quot;,
-    &quot;name&quot;: &quot;demo&quot;,
-    &quot;qualifier&quot;: &quot;TRK&quot;,
-    &quot;visibility&quot;: &quot;private&quot;
-  }
-}
-</code></pre>
-<p><strong>400</strong></p>
-<pre><code class="language-json">{
-  &quot;errors&quot;: [
-    {
-      &quot;msg&quot;: &quot;Could not create Project, key already exists: contoso_demo&quot;
-    }
-  ]
-}
-</code></pre>
-<h2 id="branches">Branches</h2>
-<h3 id="list">List</h3>
-<pre><code class="language-bash">curl -s -X POST -u &quot;$SONAR_TOKEN:&quot; &quot;$SONAR_URL/api/project_branches/list&quot; -d &quot;project=${GITHUB_ORG}_$REPO&quot;
-</code></pre>
-<p><strong>200 found</strong></p>
-<pre><code class="language-json">{
-  &quot;branches&quot;: [
-    {
-      &quot;name&quot;: &quot;main&quot;,
-      &quot;isMain&quot;: false,
-      &quot;type&quot;: &quot;SHORT&quot;,
-      &quot;mergeBranch&quot;: &quot;master&quot;,
-      &quot;status&quot;: {
-        &quot;qualityGateStatus&quot;: &quot;OK&quot;,
-        &quot;bugs&quot;: 0,
-        &quot;vulnerabilities&quot;: 0,
-        &quot;codeSmells&quot;: 0
-      },
-      &quot;analysisDate&quot;: &quot;2021-11-18T08:57:05+0100&quot;,
-      &quot;commit&quot;: {
-        &quot;sha&quot;: &quot;27ea89546a654e4cf09b63719ee5b6daf72979c0&quot;
-      }
-    },
-    {
-      &quot;name&quot;: &quot;master&quot;,
-      &quot;isMain&quot;: true,
-      &quot;type&quot;: &quot;LONG&quot;,
-      &quot;status&quot;: {}
-    }
-  ]
-}
-</code></pre>
-<p><strong>404</strong></p>
-<pre><code class="language-json">{
-  &quot;errors&quot;: [
-    {
-      &quot;msg&quot;: &quot;Component key 'contoso_demo' not found&quot;
-    }
-  ]
-}
-</code></pre>
-<h3 id="delete">Delete</h3>
-<pre><code class="language-bash">curl -s -X POST -u &quot;$SONAR_TOKEN:&quot; &quot;$SONAR_URL/api/project_branches/delete&quot; -d &quot;project=${GITHUB_ORG}_$REPO&amp;branch=main&quot;
-</code></pre>
-<p><strong>200 found</strong></p>
-<p>empty response</p>
-<p><strong>404</strong></p>
-<pre><code class="language-json">{
-  &quot;errors&quot;: [
-    {
-      &quot;msg&quot;: &quot;Branch 'main' not found for project 'contoso_demo'&quot;
-    }
-  ]
-}
-</code></pre>
-<h3 id="rename">Rename</h3>
-<pre><code class="language-bash">curl -s -X POST -u &quot;$SONAR_TOKEN:&quot; &quot;$SONAR_URL/api/project_branches/rename&quot; -d &quot;project=${GITHUB_ORG}_$REPO&amp;name=main&quot;
-</code></pre>
-<p><strong>200</strong></p>
-<p>empty response</p>
-<p><strong>404</strong></p>
-<pre><code class="language-json">{
-  &quot;errors&quot;: [
-    {
-      &quot;msg&quot;: &quot;Project key 'contoso_demo' not found&quot;
-    }
-  ]
-}
-</code></pre>
-<p>In my case I had repo with <code>main</code> bracnh and sonar expects <code>master</code> so need to delete main branch and rename master to main</p>
-<p>Note: seems like api does not care about method and everywhere post can be used</p>
-<p>Short note, how to get main branch name from git:</p>
-<pre><code class="language-bash">git symbolic-ref refs/remotes/origin/HEAD | sed 's@^refs/remotes/origin/@@'
-</code></pre>
-<p>So the action can be something like:</p>
-<p><a href="action.yml">Full example <code>action.yml</code></a></p>
-<p>Which allow use it as simple as:</p>
-<pre><code class="language-yml">name: main
-on:
-  push:
-    branches: [main]
-jobs:
-  main:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: ./github/actions/actions-dotnet-sonar
-        with:
-          sonar_token: ${{ secrets.SONAR_TOKEN }}
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          dotnet_version: '6.0'
-          sonar_org: demo
-          # sonar_key: demo # automated with dedicated sonar registration action
-</code></pre>
-<p>And here is starting point for sonar registration action:</p>
-<p><a href="sonar.ts">Full example <code>sonar.ts</code></a></p>
-<h2 id="links">Links</h2>
-<ul>
-<li><a href="https://sonarcloud.io/web_api">SonarCloud Web API</a></li>
-</ul>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="register-a-github-repository-in-sonarcloud-before-its-first-analysis">Register a GitHub repository in SonarCloud before its first analysis</h1>
+<p>I wanted a .NET 6 GitHub Actions workflow to derive the project key and register the project once. My example used GitHub organization <code>contoso</code>, repository <code>demo</code>, Sonar organization <code>acme</code> and project key <code>contoso_demo</code>. The organization names are independent.</p>
+<table>
+<thead>
+<tr>
+<th>Step in the original <a href="https://sonarcloud.io/web_api">Web API</a></th>
+<th>Parameters or check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/projects/search</code></td>
+<td>Set <code>organization=acme</code> and <code>q=demo</code>. Compare the exact key in the result.</td>
+</tr>
+<tr>
+<td><code>POST /api/projects/create</code></td>
+<td>For an absent key use <code>organization=acme</code>, <code>name=demo</code> and <code>project=contoso_demo</code>.</td>
+</tr>
+<tr>
+<td><code>GET /api/project_branches/list</code></td>
+<td>Supply <code>project=contoso_demo</code> and inspect which branch is marked main.</td>
+</tr>
+<tr>
+<td><code>POST /api/project_branches/rename</code></td>
+<td>With a verified naming mismatch and no conflict, supply <code>project=contoso_demo</code> and <code>name=main</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>An empty search and a failed request are different outcomes. I saw <code>The 'organization' parameter is missing</code> when the organization was omitted. If two builds race to create the project, read the exact key again before deciding what failed.</p>
+<p>My GitHub default was <code>main</code> while Sonar expected <code>master</code>. I originally deleted a conflicting branch before renaming. That can lose analysis history. Check the current main-branch controls and preserve existing analysis first. <code>git symbolic-ref --short refs/remotes/origin/HEAD</code> shows the local remote default when available. A shallow Actions checkout can lack that reference.</p>
+<p>The <a href="sonar.ts">TypeScript prototype</a> records the original API flow. Review its branch operations before use and supply credentials privately.</p>
+</article>
   </main>
 </body>
 </html>

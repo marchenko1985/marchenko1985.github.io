@@ -1,55 +1,35 @@
-# Google Webmaster Search Console API
+# Read the top pages by Google Search clicks with Node.js
 
-Suppose we have web site, and want to grab its page stats via webmaster api
+Enable the [Search Console API](https://console.cloud.google.com/apis/library/searchconsole.googleapis.com) and grant the service account access to the exact Search Console property. These are separate steps. Install `googleapis` and use Application Default Credentials. For a local service account file set `GOOGLE_APPLICATION_CREDENTIALS` to a private path.
 
-There is dedicated [search analytics query](https://developers.google.com/webmaster-tools/search-console-api-original/v3/how-tos/search_analytics#top-10-pages,-sorted-by-click-count,-descending) which will return top 10 pages sorted by click count
+The [Search Analytics query](https://developers.google.com/webmaster-tools/v1/searchanalytics/query) groups results by page. Pass inclusive Pacific calendar dates within the available history. The original code subtracted eight days and one day from today, which spans eight dates, and converted them using UTC.
 
-To do so we gonna need to enable [Google Search Console API](https://console.cloud.google.com/marketplace/product/google/searchconsole.googleapis.com) in our project
+```js
+const { google } = require('googleapis')
 
-Then we gonna need to [create service account](https://console.cloud.google.com/apis/api/searchconsole.googleapis.com/credentials) and grab its json key
-
-Put this key somewhere and point `GOOGLE_APPLICATION_CREDENTIALS` environment variable to its path
-
-Now go to [Google Search Console](https://search.google.com/search-console/users) and add email of added service account to your site
-
-After all this steps done we might query our stats:
-
-`demo.js`
-
-```javascript
-const { google } = require("googleapis");
-
-const main = async () => {
-  const webmasters = google.webmasters("v3");
+async function topPages(siteUrl, startDate, endDate) {
   const auth = new google.auth.GoogleAuth({
-    scopes: ["https://www.googleapis.com/auth/webmasters.readonly"],
-  });
+    scopes: ['https://www.googleapis.com/auth/webmasters.readonly']
+  })
+  const api = google.searchconsole({version: 'v1', auth})
+  const { data } = await api.searchanalytics.query({
+    siteUrl,
+    requestBody: { startDate, endDate, dimensions: ['page'], rowLimit: 5 }
+  })
+  return data.rows || []
+}
 
-  google.options({
-    auth: await auth.getClient(),
-  });
-
-  const {
-    data: { rows },
-  } = await webmasters.searchanalytics.query({
-    siteUrl: "https://marchenko1985.github.io",
-    requestBody: {
-      startDate: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString().split("T").shift(),
-      endDate: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString().split("T").shift(),
-      dimensions: ["page"],
-      rowLimit: 5,
-    },
-  });
-
-  return rows;
-};
-
-main().then(console.log).catch(console.error);
+topPages(...process.argv.slice(2)).then(console.table).catch(error => {
+  console.error(error.message)
+  process.exitCode = 1
+})
 ```
 
-And if everything fine will retrieve our results:
+Save as `demo.js` and run `node demo.js https://marchenko1985.github.io/ START_DATE END_DATE` with dates in `YYYY-MM-DD` format. Use the property exactly as returned by `sites.list`. A domain property uses `sc-domain:example.org`.
 
-`output.json`
+## Archived sample
+
+The old note said ten results but requested five. Its saved response contained the following rows. The sample has no fixed query dates, so it cannot establish when a domain migration affected search.
 
 ```json
 [
@@ -90,3 +70,5 @@ And if everything fine will retrieve our results:
   }
 ]
 ```
+
+These are pages with search activity, sorted by clicks. This endpoint cannot tell whether a missing page is indexed. Check URL Inspection separately.

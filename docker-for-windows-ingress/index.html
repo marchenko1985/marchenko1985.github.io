@@ -3,29 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Nginx Ingress Controller in Docker for Windows · Notes</title>
+  <title>Route a local hostname through Docker Desktop Kubernetes on Windows · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/docker-for-windows-ingress/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="nginx-ingress-controller-in-docker-for-windows">Nginx Ingress Controller in Docker for Windows</h1>
-<p>Docker for Windows is a great product which has build in Kubernetes</p>
-<p>All magic with networking done by <a href="https://github.com/moby/vpnkit">vpnkit</a> which makes so you can localhost into your deployments, but how about ingress?</p>
-<p>Here is a simple and easy way to get ingress up and running</p>
-<p>First of all we gonna need to deploy ingress controller:</p>
-<pre><code class="language-bash">kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.0.4/deploy/static/provider/cloud/deploy.yaml
-</code></pre>
-<p>Quickstart and fresh versions are available <a href="https://kubernetes.github.io/ingress-nginx/deploy/#quick-start">here</a></p>
-<blockquote>
-<p>Note: be sure to turn off IIS or any other software which might listen ports 80 and 443</p>
-</blockquote>
-<p>To make life easier mark <code>nginx</code> as default ingress class</p>
-<pre><code class="language-bash">kubectl patch ingressclass nginx --patch &quot;{\&quot;metadata\&quot;:{\&quot;annotations\&quot;:{\&quot;ingressclass.kubernetes.io/is-default-class\&quot;:\&quot;true\&quot;}}}&quot;
-</code></pre>
-<p>And test whether it works:</p>
-<p><code>nginx.yml</code></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="route-a-local-hostname-through-docker-desktop-kubernetes-on-windows">Route a local hostname through Docker Desktop Kubernetes on Windows</h1>
+<p>Docker Desktop exposed the ingress controller on localhost. I wanted a hostname to select a service behind it. In 2021 I installed ingress-nginx 1.0.4 using the cloud provider manifest. For a new cluster choose a maintained controller and check its class with <code>kubectl get ingressclass</code>. This test uses a class named <code>nginx</code> explicitly.</p>
 <pre><code class="language-yaml">---
 apiVersion: apps/v1
 kind: Deployment
@@ -69,6 +55,7 @@ metadata:
     app: nginx
   name: nginx
 spec:
+  ingressClassName: nginx
   rules:
     - host: nginx.vcap.me
       http:
@@ -81,9 +68,7 @@ spec:
             path: /
             pathType: ImplementationSpecific
 </code></pre>
-<blockquote>
-<p>Note <code>*.vcap.me</code> is a free wildcard dns which resolves to localhost, so you should be able to open <a href="http://nginx.vcap.me">nginx.vcap.me</a></p>
-</blockquote>
+<p>Save as <code>demo.yaml</code> and apply with <code>kubectl apply -f demo.yaml</code> in the local context. I used <code>nginx.vcap.me</code> for its loopback DNS. To isolate routing from DNS, run <code>curl --resolve nginx.vcap.me:80:127.0.0.1 http://nginx.vcap.me/</code>. If the controller cannot bind the port, check what else is using it.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

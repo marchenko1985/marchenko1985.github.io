@@ -1,0 +1,63 @@
+const assert = require('assert')
+const { resolve } = require('path')
+
+exports.createPages = async ({ graphql, actions }) => {
+  const seen = new Set()
+  const { data } = await graphql(`
+    query {
+      allMarkdownRemark {
+        nodes {
+          # id will be passed as a page context
+          id
+          fields {
+            # here is our custom field
+            # for: src/notes/2021/2021-11-14-hello/README.md
+            # outputs: hello
+            path
+          }
+        }
+      }
+    }
+  `)
+
+  data.allMarkdownRemark.nodes.forEach((node) => {
+    const path = node?.fields?.path
+
+    // just in case, we are not allowing same names
+    if (seen.has(path)) {
+      assert.fail(`"${path}" already exists`)
+    }
+    seen.add(path)
+
+    actions.createPage({
+      path,
+      component: resolve('./src/templates/note.js'),
+      context: {
+        id: node?.id // pass page id to context
+      }
+    })
+  })
+}
+
+// Example of adding custom fields to a node
+exports.onCreateNode = ({ node, actions }) => {
+  const { createNodeField } = actions
+
+  // we are dealing only with markdown
+  if (node.internal.type === 'MarkdownRemark') {
+    // extract usefull pieces from file absolute path
+    const match = node.fileAbsolutePath.match(/\/(\d{4})\/(\d{4}-\d{2}-\d{2})-([^/]+)\/README\.md/)
+    if (match) {
+      createNodeField({
+        node,
+        name: 'year',
+        value: parseInt(match[1])
+      })
+      createNodeField({
+        node,
+        name: 'path',
+        value: match[3]
+      })
+    }
+  }
+}

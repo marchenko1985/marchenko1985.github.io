@@ -1,10 +1,8 @@
-# Adding custom fields to Markdown Remark nodes
+# Derive Gatsby MarkdownRemark fields from a note directory
 
-In my case I moving from Jekyl to Gatsby so has bazillion of `YYYY-MM-DD-title.md` files.
+During the Jekyll migration I moved each `YYYY-MM-DD-title.md` file into a folder so the note and its attachments could travel together. The first heading supplied the title. The directory supplied the year and URL slug without front matter.
 
-Moved everything to:
-
-```
+```text
 src/
 └── notes/
     └── YYYY/
@@ -12,88 +10,19 @@ src/
             └── README.md
 ```
 
-Which allows my to hold some related assets side by side with note itself.
-
-Oh and finally I get rid of frontmatter stuff in markdown files.
-
-Idea here is following:
-
-- folder name, without date will be and url path
-- first heading in markdown will be title
-
-So the question now how to tell Gatsby how to build site from this
-
-After few attempts ended up with following:
-
-`gatsby-node.js`
+The original [Gatsby hooks](gatsby-node.js.txt) used `onCreateNode` to add fields and `createPages` to check duplicate paths before passing the Markdown node ID to the page template. The pattern below is for the old tree. Normalize Windows separators before matching.
 
 ```javascript
-const assert = require('assert')
-const { resolve } = require('path')
-
-exports.createPages = async ({ graphql, actions }) => {
-  const seen = new Set()
-  const { data } = await graphql(`
-    query {
-      allMarkdownRemark {
-        nodes {
-          # id will be passed as a page context
-          id
-          fields {
-            # here is our custom field
-            # for: src/notes/2021/2021-11-14-hello/README.md
-            # outputs: hello
-            path
-          }
-        }
-      }
-    }
-  `)
-
-  data.allMarkdownRemark.nodes.forEach((node) => {
-    const path = node?.fields?.path
-
-    // just in case, we are not allowing same names
-    if (seen.has(path)) {
-      assert.fail(`"${path}" already exists`)
-    }
-    seen.add(path)
-
-    actions.createPage({
-      path,
-      component: resolve('./src/templates/note.js'),
-      context: {
-        id: node?.id // pass page id to context
-      }
-    })
-  })
-}
-
-// Example of adding custom fields to a node
-exports.onCreateNode = ({ node, actions }) => {
-  const { createNodeField } = actions
-
-  // we are dealing only with markdown
-  if (node.internal.type === 'MarkdownRemark') {
-    // extract usefull pieces from file absolute path
-    const match = node.fileAbsolutePath.match(/\/(\d{4})\/(\d{4}-\d{2}-\d{2})-([^/]+)\/README\.md/)
-    if (match) {
-      createNodeField({
-        node,
-        name: 'year',
-        value: parseInt(match[1])
-      })
-      createNodeField({
-        node,
-        name: 'path',
-        value: match[3]
-      })
-    }
-  }
+const file = node.fileAbsolutePath.replace(/\\/g, '/')
+const match = file.match(/\/(\d{4})\/(\d{4}-\d{2}-\d{2})-([^/]+)\/README\.md$/)
+if (match) {
+  createNodeField({ node, name: 'year', value: Number(match[1]) })
+  createNodeField({ node, name: 'path', value: match[3] })
+  createNodeField({ node, name: 'date', value: match[2] })
 }
 ```
 
-Now inside our template we can perform query like:
+The page template looked up one note by ID.
 
 ```graphql
 query GetNoteById($id: String!) {
@@ -107,19 +36,4 @@ query GetNoteById($id: String!) {
 }
 ```
 
-Or for example on a home page to get last articles:
-
-```graphql
-{
-  recent: allMarkdownRemark(sort: { fields: fields___year, order: DESC }, limit: 5) {
-    nodes {
-      fields {
-        path
-        year
-      }
-    }
-  }
-}
-```
-
-As you can see, we can not only query fields but also use them for filtering and sorting
+The original homepage sorted by year alone. That cannot select the latest five within one year. The added ISO date field gives a chronological sort key. The current archive uses `YYYY/MM/slug/README.md` and the old hook is preserved only for the migration history.

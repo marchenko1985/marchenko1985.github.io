@@ -3,379 +3,51 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kafka SASL SSL authentication like in Confluent · Notes</title>
+  <title>Connect to self-hosted Kafka 2.6.1 with SASL_SSL and a trusted certificate · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/kafka-sasl-ssl/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="kafka-sasl-ssl-authentication-like-in-confluent">Kafka SASL SSL authentication like in Confluent</h1>
-<p>Confluent changed pricing policy which forced us to move all dev environments down to the ground</p>
-<p>But configuring Kafka is not so easy as it seems, especially when we are talking about authentication</p>
-<p>In this note I'm going to recreate step by step actions required to get <code>SASL_SSL</code> authentication working same way as in Concluent cloud</p>
-<blockquote>
-<p>TLDR: Jump to &quot;Kafka SASL_SSL + LetsEncrypt&quot; for final configuration</p>
-</blockquote>
-<h2 id="confluent-kafka">Confluent Kafka</h2>
-<p>To simplify things suppose we have dedicated server with a public ip address</p>
-<p>We wont do any fancy containers/kubernetes for simplicity</p>
-<p>At the very end we want our client to connect to Kafka with config like:</p>
-<pre><code class="language-ini">bootstrap.servers=xxx-yyyyy.europe-west3.gcp.confluent.cloud:9092
-ssl.endpoint.identification.algorithm=https
-security.protocol=SASL_SSL
-sasl.mechanism=PLAIN
-sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username=&quot;mac&quot; password=&quot;123&quot;;
-</code></pre>
-<p>which was taken from confluent cloud</p>
-<h2 id="prerequisites">Prerequisites</h2>
-<p>Before anything else we need to perform some house keeping</p>
-<pre><code class="language-bash">echo $USER ALL=NOPASSWD: ALL | sudo tee /etc/sudoers.d/$USER
-sudo apt-get update &amp;&amp; sudo apt-get upgrade -y &amp;&amp; sudo apt-get dist-upgrade -y &amp;&amp; sudo reboot
-sudo apt autoremove -y &amp;&amp; sudo apt autoclean -y
-sudo timedatectl set-timezone Europe/Kiev
-</code></pre>
-<h2 id="plain-aka-anonymous-http">Plain - aka anonymous http</h2>
-<p>Before doing any authorization lets get up and running as is</p>
-<pre><code class="language-bash"># java is required
-sudo apt install -y default-jre
-
-# download kafka
-wget https://archive.apache.org/dist/kafka/2.6.1/kafka_2.12-2.6.1.tgz
-tar -xzf kafka_2.12-2.6.1.tgz
-cd kafka_2.12-2.6.1
-
-# start kafka and zookeeper
-bin/zookeeper-server-start.sh config/zookeeper.properties
-bin/kafka-server-start.sh config/server.properties
-
-# demo
-bin/kafka-topics.sh --create --topic demo --bootstrap-server localhost:9092
-bin/kafka-topics.sh --describe --topic demo --bootstrap-server localhost:9092
-bin/kafka-console-producer.sh --topic demo --bootstrap-server localhost:9092
-bin/kafka-console-consumer.sh --topic demo --from-beginning --bootstrap-server localhost:9092
-bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
-
-# cleanup
-rm -rf /tmp/kafka-logs /tmp/zookeeper
-</code></pre>
-<p>Because of how Kafka configured by default you wont be able to connect to it from outside</p>
-<p>Try this on a client machine</p>
-<pre><code class="language-bash">wget https://archive.apache.org/dist/kafka/2.6.1/kafka_2.12-2.6.1.tgz
-tar -xzf kafka_2.12-2.6.1.tgz
-cd kafka_2.12-2.6.1
-bin/kafka-topics.sh --bootstrap-server 178.20.154.77:9092 --list
-</code></pre>
-<p>You will receive an error complaining:</p>
-<pre><code class="language-log">[2021-11-14 22:41:35,906] WARN [AdminClient clientId=adminclient-1] Error connecting to node kafka:9092 (id: 0 rack: null) (org.apache.kafka.clients.NetworkClient)
-java.net.UnknownHostException: kafka
-</code></pre>
-<p>By default Kafka listens on all interfaces port 9092, but whenever client is connected Kafka asks him to send requests to its hostname, in my case it is <code>kafka</code> and it is not resolvable from outside and as a result not reachable (think of it like if you was trying to <code>ping kafka</code>, what is <code>kafka</code> where to find its ip address)</p>
-<p>Easy fix is to add kafka public ip address to your hosts like this:</p>
-<pre><code class="language-bash">echo '178.20.154.77 kafka' | sudo tee -a /etc/hosts
-</code></pre>
-<p>After this everything will work as expected</p>
-<p>Notes:</p>
-<ul>
-<li>do not forget to remove this hosts record we wont need it</li>
-<li>if your virtual machine has public ip address never ever leave kafka as is - technically it is publicly accessible and has no authentication at all</li>
-</ul>
-<p>Proper, but still insecure way will be to set hostname to something we can resolve:</p>
-<pre><code class="language-bash">sudo hostnamectl set-hostname kafka.marchenko.net.ua
-</code></pre>
-<p>For this to work - you need to restart kafka, it reads hostname on start only, also be sure to cleanup everything, kafka and zookeeper will rememeber previous setup, actually cleanup on each and every step</p>
-<p>So now we can try:</p>
-<pre><code class="language-bash">bin/kafka-topics.sh --bootstrap-server kafka.marchenko.net.ua:9092 --list
-bin/kafka-topics.sh --bootstrap-server 178.20.154.77:9092 --list
-</code></pre>
-<p>Both should work</p>
-<p><strong>Links:</strong></p>
-<ul>
-<li><a href="https://kafka.apache.org/quickstart">https://kafka.apache.org/quickstart</a></li>
-<li><a href="https://kafka.apache.org/downloads">https://kafka.apache.org/downloads</a></li>
-</ul>
-<p>we will need stop and cleanup kafka often so here is little <code>stop.sh</code> script</p>
-<pre><code class="language-bash">#!/usr/bin/env bash
-for pid in $(ps a | grep java | grep -v grep | awk '{print $1}')
-do
-	kill -9 $pid
-	echo $pid
-done
-rm -rf /tmp/kafka-logs /tmp/zookeeper
-</code></pre>
-<h2 id="listeners-advertised-listeners">Listeners &amp; Advertised Listeners</h2>
-<p>Before moving forward we need to figure out what exactly is <code>listeners</code> and <code>advertised.listeners</code>, why the heek we need second if we are not building cluster and just trying to build single node Kafka</p>
-<p>Both <code>listeners</code> and <code>advertised.listeners</code> is a comma separated lists of <code>PROTOCOL:IP:PORT</code></p>
-<p><code>listeners</code> are describing interfeces to which Kafka will bind on start (e.g. like <code>server.listen('0.0.0.0:9092')</code>)</p>
-<p><code>advertised.listeners</code> are instructions to clients to where send requests</p>
-<p>Even if you are running single node Kafka cluster it still speaks to itself via <code>advertised.listeners</code> rather than <code>listeners</code>, also it always prevers <code>PLAINTEXT</code></p>
-<p>Deep inside Kafka consists of series components, most important for us are server and controller</p>
-<p>Can viaualize it like</p>
-<pre class="mermaid">flowchart TD
-    subgraph Broker
-        Server --> Controller
-    end
-    Controller --> ZooKeeper
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="connect-to-self-hosted-kafka-2.6.1-with-sasl_ssl-and-a-trusted-certificate">Connect to self-hosted Kafka 2.6.1 with SASL_SSL and a trusted certificate</h1>
+<p>When moving development workloads off Confluent Cloud I wanted the same Java client settings to work against a self-hosted broker. I used Kafka 2.6.1 with ZooKeeper and tested three pieces separately. A successful TCP connection to the bootstrap address was only the first check.</p>
+<h2 id="check-the-advertised-host">Check the advertised host</h2>
+<p><code>listeners</code> chooses where the broker binds. <code>advertised.listeners</code> supplies the addresses clients receive in metadata. A remote client can reach the bootstrap server and then fail when Kafka advertises localhost. Each broker needs an address reachable by the clients that use that listener.</p>
+<pre class="mermaid">sequenceDiagram
+    Client->>Broker: Connect to bootstrap address
+    Broker-->>Client: Metadata with broker and partition leader addresses
+    Client->>Leader: Connect to advertised host
 </pre>
-<p>If we have multiple nodes</p>
-<pre class="mermaid">flowchart TD
-    subgraph B1["Broker 1"]
-        S1[Server 1] &lt;--> C1[Controller 1]
-    end
-    subgraph B2["Broker 2"]
-        S2[Server 2]
-        C2[Controller 2]
-    end
-    S2 &lt;--> C1
-    C1 --> ZooKeeper
-</pre>
-<p>In cluster only one controller is active master and others are chilling and is here only for failover</p>
-<p>Thats the reason why even in single node Kafka still goes via advertised listeners</p>
-<p>So in default config we have:</p>
-<pre><code class="language-ini"># The address the socket server listens on. It will get the value returned from
-# java.net.InetAddress.getCanonicalHostName() if not configured.
-#   FORMAT:
-#     listeners = listener_name://host_name:port
-#   EXAMPLE:
-#     listeners = PLAINTEXT://your.host.name:9092
-#listeners=PLAINTEXT://:9092
-
-# Hostname and port the broker will advertise to producers and consumers. If not set,
-# it uses the value for &quot;listeners&quot; if configured.  Otherwise, it will use the value
-# returned from java.net.InetAddress.getCanonicalHostName().
-#advertised.listeners=PLAINTEXT://your.host.name:9092
+<p>I temporarily used port 9093 for a separate plaintext listener and 9092 for the encrypted one. Advertising loopback does not restrict the bind address. Bind any local test listener explicitly to loopback and remove it afterward.</p>
+<h2 id="check-tls-without-changing-authentication">Check TLS without changing authentication</h2>
+<p>A self-signed certificate worked only after the client trusted its issuer. I then used a Let’s Encrypt certificate for the broker FQDN. The client JVM already trusted that chain. Connecting as <code>localhost</code> failed because that name was absent from the certificate.</p>
+<p>For this setup I combined the matching private key and full chain into a PKCS#12 keystore. The export command prompts for a password. Keep the output readable only by the broker account.</p>
+<pre><code class="language-bash">umask 077
+openssl pkcs12 -export -in fullchain.pem -inkey privkey.pem   -name kafka -out server.keystore.p12
 </code></pre>
-<p>Note that both <code>listeners</code> and <code>advertised.listeners</code> are configured with <code>PLAINTEXT</code> procol which actually means allow anonymous access</p>
-<p>Also <code>listeners</code> does not specify ip address which means that we gonna listen all interfaces (aka 0.0.0.0) and our kafka will be open to the whole world IF <code>advertised.listeners</code> is not set and hostname can be resolved to reachable ip address</p>
-<p>So for example if we have public ip address <code>178.20.154.77</code> and a domain name pointing to it we can configure kafka like</p>
-<pre><code class="language-ini">listeners=PLAINTEXT://0.0.0.0:9092
-advertised.listeners=PLAINTEXT://178.20.154.77:9092
-</code></pre>
-<p>Will allow anonymous connections from inside and outside</p>
-<p>And following config</p>
-<pre><code class="language-ini">listeners=PLAINTEXT://127.0.0.1:9092
-advertised.listeners=PLAINTEXT://127.0.0.1:9092
-</code></pre>
-<p>Will allow only local connection</p>
-<p>The reason for all this madness will be solved later with authentication, because each option can have comma separated list and brokers tent to use plaintext communications idea here is to have plaintext over private local network for inter broker communications and sasl ssl over public one for clients</p>
-<h2 id="kafka-authentication-and-encryption">Kafka Authentication and Encryption</h2>
-<p>Before jumping into both authentication and encryption we need to define some kind of terms</p>
-<h3 id="encryption">Encryption</h3>
-<p>Whenever we are talking aboun encryption in Kafka it is literally the same as talking about HTTP (PLAINTEXT) and HTTPS (SSL)</p>
-<h3 id="authentication">Authentication</h3>
-<p>Under the hood Kafka uses <a href="https://en.wikipedia.org/wiki/Java_Authentication_and_Authorization_Service">JAAS</a> (Java Authentication and Authorization Service)</p>
-<p>JAAS has set of so called mechanisms - ways to verify credentials and prpotocols - thats story about http vs https</p>
-<p>There are numerous of available mechnisms like kerberos and whatsoever, but we are looking for a <code>plain</code> one because it is used by confluent cloud and we wish to have exactly the same</p>
-<h3 id="kafka-security-http-analogy">Kafka Security HTTP Analogy</h3>
-<p>In simple words imagine you have web site</p>
-<p><strong>http, anonymous</strong></p>
-<pre><code class="language-ini">listeners=PLAINTEXT://0.0.0.0:9092
-advertised.listeners=PLAINTEXT://kafka.marchenko.net.ua:9092
-</code></pre>
-<p><strong>https, anonymous</strong></p>
-<pre><code class="language-ini">listeners=SSL://0.0.0.0:9092
-advertised.listeners=SSL://kafka.marchenko.net.ua:9092
-</code></pre>
-<p><strong>http, basic auth</strong></p>
-<pre><code class="language-ini">listeners=PLAINTEXT://0.0.0.0:9092
-advertised.listeners=PLAINTEXT://kafka.marchenko.net.ua:9092
-
-security.protocol=SASL_PLAINTEXT
-sasl.enabled.mechanisms=PLAIN
-</code></pre>
-<p><strong>https, basic auth</strong></p>
-<pre><code class="language-ini">listeners=SSL://0.0.0.0:9092
-advertised.listeners=SSL://kafka.marchenko.net.ua:9092
-
-security.protocol=SASL_SSL
-sasl.enabled.mechanisms=PLAIN
-</code></pre>
-<p>Plus specific options, step by step we are going to configure this options till we get desired <code>SASL_SSL</code></p>
-<h2 id="sasl_plaintext-aka-http-basic-auth">SASL_PLAINTEXT - aka HTTP Basic Auth</h2>
-<p>The easiest possible way to start with authentication is <code>SASL_PLAINTEXT</code> for it to work we are using following config on a server:</p>
-<pre><code class="language-ini">listeners=PLAINTEXT://0.0.0.0:9093,SASL_PLAINTEXT://0.0.0.0:9092
-advertised.listeners=PLAINTEXT://127.0.0.1:9093,SASL_PLAINTEXT://kafka.marchenko.net.ua:9092
-
-security.protocol=SASL_PLAINTEXT
-sasl.enabled.mechanisms=PLAIN
-
-listener.name.sasl_plaintext.plain.sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required \
-  username=&quot;admin&quot; \
-  password=&quot;hello&quot; \
-  user_admin=&quot;hello&quot; \
-  user_mac=&quot;123&quot;;
-</code></pre>
-<p>Notes:</p>
-<ul>
-<li>take a look how we are preventing <code>PLAINTEXT</code> access from outside (it will be used by kafka itself)</li>
-<li>take attention to this huge JAAS config, its key has <code>sasl_plaintext</code> inside, it is important and should match chosen <code>security.protocol</code> (e.g. when you will try <code>SASL_SSL</code> do not forget to change it also)</li>
-<li>value of JAAS config has <code>username</code> and <code>password</code> which are kind of <code>root</code> user and will be used by kafka itself if there is no <code>PLAINTEXT</code> available, all other stings are describing available users in form <code>user_[username]=&quot;[password]&quot;</code></li>
-<li>be sure to not have any spaces after <code>\</code></li>
-<li>if you put everything into single line be sure to escape equal signs</li>
-<li>take a note on ports, because we can not bind multiple times we are using non default 9093 port for plain text</li>
-</ul>
-<p>And now on a client side we need config file:</p>
-<p><strong>client.properties</strong></p>
-<pre><code class="language-ini">sasl.mechanism=PLAIN
-security.protocol=SASL_PLAINTEXT
-sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username\=&quot;mac&quot; password\=&quot;123&quot;;
-</code></pre>
-<p>And try to connect:</p>
-<pre><code class="language-bash">bin/kafka-topics.sh --bootstrap-server kafka.marchenko.net.ua:9092 --command-config client.properties --list
-</code></pre>
-<p>Everything should work fine, but if you will try to connect without providing password it should fail with timeout - here you have your at least very very basic auth</p>
-<pre><code class="language-bash">bin/kafka-topics.sh --bootstrap-server kafka.marchenko.net.ua:9093 --list
-</code></pre>
-<p>Note that still from a server we can connect without any passwords because of plaintext, we can remove it, so even local connections will go with authentication</p>
-<h3 id="sasl_plaintext-interbroker">SASL_PLAINTEXT interbroker</h3>
-<p>To require authentication even between brokers we need following config:</p>
-<pre><code class="language-ini">listeners=SASL_PLAINTEXT://0.0.0.0:9092
-advertised.listeners=SASL_PLAINTEXT://kafka.marchenko.net.ua:9092
-
-security.inter.broker.protocol=SASL_PLAINTEXT
-sasl.mechanism.inter.broker.protocol=PLAIN
-sasl.enabled.mechanisms=PLAIN
-
-listener.name.sasl_plaintext.plain.sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required \
-  username=&quot;admin&quot; \
-  password=&quot;hello&quot; \
-  user_admin=&quot;hello&quot; \
-  user_mac=&quot;123&quot;;
-</code></pre>
-<p>Same way as for client we are defining mechanism and protocol to use</p>
-<p><strong>IMPORTANT:</strong> make sure that your username ini jaas config appears two times, like admin in our example, otherwise Kafka wont start complaining that it can not connect to itsefl because of invalid username or password</p>
-<p>From now on you gonna need <code>client.properties</code> on both server and client</p>
-<p>It is the same as configuring basic auth for a http server (still without https)</p>
-<h2 id="ssl">SSL</h2>
-<p>In this part we are going to leave authentication for a moment and configure SSL (HTTPS)</p>
-<h3 id="self-signed-certificates">Self Signed Certificates</h3>
-<p>For our &quot;https&quot; to work we gonna need certificates, you can create self signed certificates like so:</p>
-<pre><code class="language-bash">openssl req -subj &quot;/CN=kafka.marchenko.net.ua/&quot; -newkey rsa:2048 -nodes -keyout kafka.marchenko.net.ua.key -x509 -days 365 -out kafka.marchenko.net.ua.pem
-</code></pre>
-<p>This command will create <code>kafka.marchenko.net.ua.key</code> which is our private key and should be kept in secret and <code>kafka.marchenko.net.ua.pem</code> which is our certificate and can be sent to anyone</p>
-<p>For Kafka to work with this certificates we need to pack them into so called <code>pk12</code> keychain</p>
-<pre><code class="language-bash">openssl pkcs12 -export -out server.keystore.p12 -in kafka.marchenko.net.ua.pem -inkey kafka.marchenko.net.ua.key
-</code></pre>
-<p>This one will generate <code>server.keystore.p12</code> which will be used by kafka server and inside contains both private key and certificate created before</p>
-<p>But also we need one more so called truststore <code>jks</code> for clients (think of it as adding self signed certificates to trusted root)</p>
-<pre><code class="language-bash">keytool -keystore client.truststore.jks -import -file kafka.marchenko.net.ua.pem
-</code></pre>
-<h2 id="kafka-ssl">Kafka SSL</h2>
-<p>As with basic auth lets start with both plaintext and ssl in our server properties</p>
-<pre><code class="language-ini">listeners=PLAINTEXT://localhost:9093,SSL://:9092
-advertised.listeners=PLAINTEXT://localhost:9093,SSL://kafka.marchenko.net.ua:9092
-
-ssl.keystore.location=/home/mac/kafka_2.12-2.6.1/server.keystore.p12
-ssl.keystore.password=123456
-</code></pre>
-<p>Now for the client we must grab trust store</p>
-<pre><code class="language-bash">scp kafka:kafka_2.12-2.6.1/client.truststore.jks .
-</code></pre>
-<p>And following <code>ssl.properties</code></p>
-<pre><code class="language-ini">security.protocol=SSL
-
-ssl.truststore.location=/Users/mac/Downloads/kafka_2.12-2.6.1/client.truststore.jks
-ssl.truststore.password=123456
-</code></pre>
-<p>Now if we will try to connect from client</p>
-<pre><code class="language-bash">bin/kafka-topics.sh --bootstrap-server kafka.marchenko.net.ua:9092 --command-config ssl.properties --list
-</code></pre>
-<h3 id="letsencrypt">Letsencrypt</h3>
-<p>As you can guess it is not actually the same as in confluent cloud, for us to be the same we gonna need valid certificate so it will work without trustore</p>
-<p>First of all install certbot</p>
-<pre><code class="language-bash">sudo apt install certbot
-</code></pre>
-<p>And start certificate creation wizerd</p>
-<pre><code class="language-bash">sudo certbot certonly --standalone
-</code></pre>
-<p>Note that with method expects that port 80 is free and will be used for a challanged, certbot will bring its own web service for this</p>
-<p>After certificates are created you should see congratulations message with following info:</p>
-<ul>
-<li>certificate: /etc/letsencrypt/live/kafka.marchenko.net.ua/fullchain.pem</li>
-<li>private key: /etc/letsencrypt/live/kafka.marchenko.net.ua/privkey.pem</li>
-<li>secrets for upgrade: /etc/letsencrypt</li>
-<li>recommendation to backup this folder</li>
-<li>command to renew certificate: <code>certbot renew</code></li>
-</ul>
-<p>Kafka wants p12 keystore so once again lets create it:</p>
-<pre><code class="language-bash"># just cleaning up everything
-rm kafka.marchenko.net.ua.* client.truststore.jks server.keystore.p12
-sudo cp /etc/letsencrypt/live/kafka.marchenko.net.ua/fullchain.pem .
-sudo cp /etc/letsencrypt/live/kafka.marchenko.net.ua/privkey.pem .
-sudo chown mac:mac fullchain.pem
-sudo chown mac:mac privkey.pem
-
-# create jks keychain for java/kafka, password 123456
-openssl pkcs12 -export -out server.keystore.p12 -in fullchain.pem -inkey privkey.pem
-</code></pre>
-<p>No need to change anything in server properties, file path and password left the same, but now our client properties might be as simple as <code>le.properties</code></p>
-<pre><code class="language-ini">security.protocol=SSL
-</code></pre>
-<p>And everything should work</p>
-<pre><code class="language-bash">bin/kafka-topics.sh --bootstrap-server kafka.marchenko.net.ua:9092 --command-config le.properties --list
-</code></pre>
-<p>One final touch, lets configure our server to work only via ssl</p>
-<pre><code class="language-ini">listeners=SSL://:9092
-advertised.listeners=SSL://kafka.marchenko.net.ua:9092
-security.inter.broker.protocol=SSL
-
-ssl.keystore.location=/home/mac/kafka_2.12-2.6.1/server.keystore.p12
-ssl.keystore.password=123456
-</code></pre>
-<p>Note that from now on even local connections shold be made to fqdn, localhost does not work anymore because certificate was signed for our domain</p>
-<h2 id="kafka-sasl_ssl-letsencrypt">Kafka SASL_SSL + LetsEncrypt</h2>
-<p>Now it is time to combine pieces together - our SSL (HTTPS) and SASL_PLAINTEXT (Basic Auth)</p>
-<p>Once again starting with a PLAINTEXT for simplicity</p>
-<p>Our server properties now will look like</p>
-<pre><code class="language-ini">listeners=PLAINTEXT://:9093,SASL_SSL://:9092
-advertised.listeners=PLAINTEXT://127.0.0.1:9093,SASL_SSL://kafka.marchenko.net.ua:9092
-
-security.protocol=SASL_SSL
-sasl.enabled.mechanisms=PLAIN
-
-ssl.keystore.location=/home/mac/kafka_2.12-2.6.1/server.keystore.p12
-ssl.keystore.password=123456
-
-# do not forget to replace sasl_plaintext to sasl_ssl
-listener.name.sasl_ssl.plain.sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required \
-  username=&quot;admin&quot; \
-  password=&quot;hello&quot; \
-  user_admin=&quot;hello&quot; \
-  user_mac=&quot;123&quot;;
-</code></pre>
-<p>And once again our final touch to allow only secure and basic auth so need to configure server</p>
-<h2 id="so-here-is-our-final-setup">So here is our final setup</h2>
-<p><strong>server.properties</strong></p>
-<pre><code class="language-ini">listeners=SASL_SSL://:9092
-advertised.listeners=SASL_SSL://kafka.marchenko.net.ua:9092
-
+<p>Certbot’s standalone HTTP challenge needed port 80. Renewing the PEM files alone does not replace the exported keystore. Rebuild it as part of renewal, then reload or restart the broker as appropriate and check the served certificate.</p>
+<h2 id="add-sasl">Add SASL</h2>
+<p>PLAIN is the SASL mechanism. TLS supplies confidentiality and server authentication. <code>SASL_PLAINTEXT</code> was useful for isolating the login configuration in a local lab but exposes credentials on the wire.</p>
+<p>These are the non-secret fields from the final single-broker setup, with the keystore type made explicit.</p>
+<pre><code class="language-properties">listeners=SASL_SSL://:9092
+advertised.listeners=SASL_SSL://kafka.example.org:9092
 security.inter.broker.protocol=SASL_SSL
 sasl.mechanism.inter.broker.protocol=PLAIN
-
-security.protocol=SASL_SSL
 sasl.enabled.mechanisms=PLAIN
-
-ssl.keystore.location=/home/mac/kafka_2.12-2.6.1/server.keystore.p12
-ssl.keystore.password=123456
-
-listener.name.sasl_ssl.plain.sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required \
-  username=&quot;admin&quot; \
-  password=&quot;hello&quot; \
-  user_admin=&quot;hello&quot; \
-  user_mac=&quot;123&quot;;
+ssl.keystore.type=PKCS12
+ssl.keystore.location=/etc/kafka/server.keystore.p12
 </code></pre>
-<p><strong>client.properties</strong></p>
-<pre><code class="language-ini">ssl.endpoint.identification.algorithm=https
-sasl.mechanism=PLAIN
+<p>The broker also needs the keystore and key passwords and <code>listener.name.sasl_ssl.plain.sasl.jaas.config</code>. The historical <code>PlainLoginModule</code> configuration included the broker’s login for outbound connections and <code>user_&lt;name&gt;</code> entries for accepted inbound users. Keep the real values in protected configuration. In a multiline Java properties file a continuation backslash must be the last character on its line.</p>
+<p>My client used these settings plus a private <code>sasl.jaas.config</code> for its own identity.</p>
+<pre><code class="language-properties">bootstrap.servers=kafka.example.org:9092
 security.protocol=SASL_SSL
-sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required serviceName\=&quot;Kafka&quot; username\=&quot;mac&quot; password\=&quot;123&quot;;
+ssl.endpoint.identification.algorithm=https
+sasl.mechanism=PLAIN
 </code></pre>
-<h2 id="todo">TODO</h2>
-<ul>
-<li>Schema Registry</li>
-<li>Rest Proxy</li>
-<li>Connect</li>
-</ul>
+<pre><code class="language-bash">bin/kafka-topics.sh --bootstrap-server kafka.example.org:9092   --command-config client.properties --list
+</code></pre>
+<p>Check TLS trust and hostname errors before SASL login errors, then check ACLs if authentication succeeds but a topic operation is denied. Authorization needs its own policy. Schema Registry, REST Proxy and Connect configuration were left for later.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.12.2/dist/mermaid.min.js" integrity="sha384-1ggI9FC3CkghppRD/XCR4aD+jp4DxwXlJIW0wxhyTLNKuiZEW3c4BwcjKXl0iVAJ" crossorigin="anonymous"></script>

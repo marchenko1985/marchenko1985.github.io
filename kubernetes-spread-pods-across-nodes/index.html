@@ -3,46 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kubernetes spread pods evenly accross nodes · Notes</title>
+  <title>Spread Deployment replicas across Kubernetes nodes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/kubernetes-spread-pods-across-nodes/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="kubernetes-spread-pods-evenly-accross-nodes">Kubernetes spread pods evenly accross nodes</h1>
-<p>Suppose we have 3 node cluster and deploying simple deployment</p>
-<p><code>deployment.yml</code></p>
-<pre><code class="language-yaml">apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: demo
-  labels:
-    app: demo
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: demo
-  template:
-    metadata:
-      labels:
-        app: demo
-    spec:
-      containers:
-        - name: nginx
-          image: nginx:alpine
-</code></pre>
-<p>And after that scaling it:</p>
-<pre><code class="language-bash">kubectl scale deployment demo --replicas=10
-</code></pre>
-<p>And check what happens:</p>
-<pre><code class="language-bash">kubectl get po -l app=demo -o wide
-</code></pre>
-<p>Depending on a situation we can have all ten pods on single node</p>
-<p>From one side kubernetes does not really care, from another it sees that ony of nodes already have image downloaded and there is also bazillion of other conditions</p>
-<p>Here is example of deployment with <code>topologySpreadConstraints</code> which will ask Kubernetes to spread pods accross all nodes</p>
-<p><code>spread.yml</code></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="spread-deployment-replicas-across-kubernetes-nodes">Spread Deployment replicas across Kubernetes nodes</h1>
+<p>With three nodes I wanted ten nginx pods distributed as evenly as capacity allowed. Match the topology selector to the pod template labels and count by hostname. Save this Deployment as <code>deployment.yaml</code>.</p>
 <pre><code class="language-yaml">apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -72,7 +41,7 @@ spec:
         - name: nginx
           image: nginx:alpine
 </code></pre>
-<p>Note: that still if two of three nodes are full, then Kubernetes will have no other options rather than creating all ten pods on a third one</p>
+<p>Apply it, then run <code>kubectl scale deployment demo --replicas=10</code> and inspect <code>kubectl get pods -l app=demo -o wide</code>. A 4/3/3 split has skew one. <code>ScheduleAnyway</code> is a preference. If two nodes lack resources the third can still receive more pods. Use <code>DoNotSchedule</code> for a hard constraint and check eligible domains and <code>minDomains</code> support if the number of distinct nodes matters. Scheduling rules do not automatically relocate existing pods.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

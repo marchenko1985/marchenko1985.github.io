@@ -3,144 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>deckhouse.io and github actions controller · Notes</title>
+  <title>Supply the Actions Runner Controller webhook certificate on Deckhouse · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/deckhouse-github-actions/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="deckhouse.io-and-github-actions-controller">deckhouse.io and github actions controller</h1>
-<p>There is <a href="https://github.com/actions-runner-controller/actions-runner-controller">actions-runner-controller</a> which perfectly runs on usual clusters</p>
-<p>But in deckhouse there is modified cert-manager which makes everything little bit harder and setup as is wont work</p>
-<p>Long story short we going to grab given yaml files and split them into pieces</p>
-<p>We gonna need to create self signed certificate</p>
-<p>Before deploying webhook we need to add <code>caBundle</code> to them</p>
-<p>At moment actual verion is <a href="https://github.com/actions-runner-controller/actions-runner-controller/releases/download/v0.20.2/actions-runner-controller.yaml">0.20.2</a></p>
-<p>Before anything else we are going to create namespace:</p>
-<p><strong>00_ns.yml</strong></p>
-<p><code>00_ns.yml</code></p>
-<pre><code class="language-yaml">apiVersion: v1
-kind: Namespace
-metadata:
-  labels:
-    control-plane: controller-manager
-  name: actions-runner-system
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="supply-the-actions-runner-controller-webhook-certificate-on-deckhouse">Supply the Actions Runner Controller webhook certificate on Deckhouse</h1>
+<p>On our Deckhouse cluster the cert-manager integration differed from the one assumed by <a href="https://github.com/actions/actions-runner-controller/releases/tag/v0.20.2">actions-runner-controller 0.20.2</a>. The API server had to trust the admission webhook before it could create runner resources.</p>
+<p>I split the release manifest into namespace, controller resources and webhook configurations. The three values that had to agree were the Service DNS name, the certificate mounted by the controller and the CA bundle in each webhook.</p>
+<ol>
+<li>Create <code>actions-runner-system</code>. Check the service name in <code>clientConfig.service</code>.</li>
+<li>I used <a href="https://github.com/cloudflare/cfssl/releases">CFSSL</a> to issue a server certificate with <code>webhook-service.actions-runner-system.svc</code> among its DNS names. Keep the signing key private.</li>
+<li>Create <code>webhook-server-cert</code> in the same namespace with the server certificate and key. Apply the CRDs, RBAC, Service and controller resources. Wait for ready endpoints.</li>
+<li>For each validating and mutating webhook, set <code>clientConfig.caBundle</code> to the base64-encoded <strong>CA certificate</strong>. Replace the automatic injection configuration if managing the bundle manually.</li>
+</ol>
+<pre><code class="language-bash">kubectl -n actions-runner-system create secret tls webhook-server-cert   --cert=webhook-service.pem --key=webhook-service-key.pem
+openssl base64 -A -in ca.pem
 </code></pre>
-<pre><code class="language-bash">kubectl apply -f 00_ns.yml
+<p>Before creating a runner, check the webhook service endpoints and the manager logs. The original runner pod was named <code>prom1-runner</code>.</p>
+<pre><code class="language-bash">kubectl -n actions-runner-system get endpoints webhook-service
+kubectl -n actions-runner-system logs deployment/controller-manager -c manager
+kubectl -n actions-runner-system logs prom1-runner -c runner
 </code></pre>
-<p>Now we need certificates</p>
-<p><strong>ca-config.json</strong></p>
-<p><code>ca-config.json</code></p>
-<pre><code class="language-json">{
-  &quot;signing&quot;: {
-    &quot;default&quot;: {
-      &quot;expiry&quot;: &quot;8760h&quot;
-    },
-    &quot;profiles&quot;: {
-      &quot;server&quot;: {
-        &quot;usages&quot;: [&quot;signing&quot;, &quot;key encipherment&quot;, &quot;server auth&quot;, &quot;client auth&quot;],
-        &quot;expiry&quot;: &quot;8760h&quot;
-      }
-    }
-  }
-}
-</code></pre>
-<p><strong>ca-csr.json</strong></p>
-<p><code>ca-csr.json</code></p>
-<pre><code class="language-json">{
-  &quot;hosts&quot;: [&quot;cluster.local&quot;],
-  &quot;key&quot;: {
-    &quot;algo&quot;: &quot;rsa&quot;,
-    &quot;size&quot;: 2048
-  },
-  &quot;names&quot;: [
-    {
-      &quot;C&quot;: &quot;UA&quot;,
-      &quot;L&quot;: &quot;Kiev&quot;,
-      &quot;ST&quot;: &quot;Kiev&quot;,
-      &quot;O&quot;: &quot;rabota&quot;,
-      &quot;OU&quot;: &quot;stage&quot;
-    }
-  ]
-}
-</code></pre>
-<p>Create certs</p>
-<pre><code class="language-bash">docker run -it --rm -v $pwd:/certs -w /certs --entrypoint=bash cfssl/cfssl
-
-cfssl gencert -initca ca-csr.json | cfssljson -bare /tmp/ca
-
-cfssl gencert \
-  -ca=/tmp/ca.pem \
-  -ca-key=/tmp/ca-key.pem \
-  -config=ca-config.json \
-  -hostname=&quot;webhook-service,webhook-service.actions-runner-system,webhook-service.actions-runner-system.svc,webhook-service.actions-runner-system.svc.cluster.local,localhost,127.0.0.1&quot; \
-  -profile=server \
-  ca-csr.json | cfssljson -bare /tmp/webhook-service
-
-cat &lt;&lt;EOF &gt; 01_secret.yaml
-apiVersion: v1
-kind: Secret
-metadata:
-  name: webhook-server-cert
-  namespace: actions-runner-system
-type: Opaque
-data:
-  tls.crt: $(cat /tmp/webhook-service.pem | base64 | tr -d '\n')
-  tls.key: $(cat /tmp/webhook-service-key.pem | base64 | tr -d '\n')
-EOF
-
-openssl base64 -A &lt;&quot;/tmp/ca.pem&quot; &gt; caBundle.txt
-</code></pre>
-<p>So now we have our <code>01_secret.yml</code> which we should apply</p>
-<p><strong>01_secret.yml</strong></p>
-<p><code>01_secret.yml</code></p>
-<pre><code class="language-yaml">apiVersion: v1
-kind: Secret
-metadata:
-  name: webhook-server-cert
-  namespace: actions-runner-system
-type: Opaque
-data:
-  tls.crt: &lt;BASE64_TLS_CRT&gt;
-  tls.key: &lt;BASE64_TLS_KEY&gt;
-</code></pre>
-<p>And also we need to create secret with github identifiers and private key</p>
-<pre><code class="language-bash">kubectl apply -f 01_secret.yml
-
-kubectl create secret generic controller-manager -n actions-runner-system --from-literal=github_app_id=123456 --from-literal=github_app_installation_id=12345678 --from-file=github_app_private_key=private-key.pem
-</code></pre>
-<p>Now we need to apply rest of original yaml file except webhooks (crd, rbac, deployment)</p>
-<p>As about webhook we need to add <code>caBundle</code> to each, aka:</p>
-<pre><code class="language-yml">---
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingWebhookConfiguration
-metadata:
-  name: validating-webhook-configuration
-webhooks:
-  - admissionReviewVersions:
-      - v1beta1
-    clientConfig:
-      # ADDED from caBundle.txt
-      caBundle: xxxxxxxxxxxxxxxxxxxx
-
-      service:
-        name: webhook-service
-        namespace: actions-runner-system
-        path: /validate-actions-summerwind-dev-v1alpha1-runner
-</code></pre>
-<p>And finaly apply runner which should work as expected</p>
-<p>Logs can be found here:</p>
-<pre><code class="language-bash">kubectl -n actions-runner-system logs controller-manager-5876d679c9-zjsml -c manager -f
-
-kubectl -n actions-runner-system logs prom1-runner -c runner -f
-</code></pre>
-<p>Links:</p>
-<ul>
-<li><a href="https://gist.github.com/tirumaraiselvan/b7eb1831d25dd9d59a785c11bd46c84b">https://gist.github.com/tirumaraiselvan/b7eb1831d25dd9d59a785c11bd46c84b</a></li>
-<li><a href="https://github.com/marcel-dempers/docker-development-youtube-series/blob/master/kubernetes/admissioncontrollers/introduction/tls/ssl_generate_self_signed.md">https://github.com/marcel-dempers/docker-development-youtube-series/blob/master/kubernetes/admissioncontrollers/introduction/tls/ssl_generate_self_signed.md</a></li>
-<li><a href="https://github.com/cloudflare/cfssl/releases">https://github.com/cloudflare/cfssl/releases</a></li>
-</ul>
+<p>Manual issuance also means tracking expiry and rotating the mounted certificate and trust bundle. These resource names belong to the old controller release.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

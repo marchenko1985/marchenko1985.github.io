@@ -3,193 +3,65 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cloudflare SSL/TLS Modes and How to Use Them · Notes</title>
+  <title>What Cloudflare validates between the browser, edge and nginx · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/cloudflare-ssl-ttls-modes/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="cloudflare-ssltls-modes-and-how-to-use-them">Cloudflare SSL/TLS Modes and How to Use Them</h1>
-<p>CloudFlare has following SSL/TSL modes:</p>
-<ul>
-<li><strong>Off</strong> - no encryption</li>
-<li><strong>Flexible</strong> - encrypts traffic between the browser and Cloudflare</li>
-<li><strong>Full</strong> - encrypts end-to-end, using a self signed certificate on the server</li>
-<li><strong>Full (Strict)</strong> - encrypts end-to-end, but requires a trusted CA or Cloudflare Origin CA certificate on the server</li>
-</ul>
-<p>Also this settings can be overriden in page rules section, so for example one subdomain might work in flexible mode and another in full</p>
-<p>For experiments we have dedicated VM with a public network and subdomain</p>
-<ul>
-<li>IP: <code>161.35.222.169</code></li>
-<li>DNS: <code>cf.marchenko1985.github.io</code></li>
-</ul>
-<p>On server all we did is:</p>
-<pre><code class="language-bash">apt update
-apt install -y nginx
-curl http://161.35.222.169
-</code></pre>
-<h2 id="flexible">Flexible</h2>
-<p>Is the easiest way to become &quot;secure&quot;</p>
-<p>Cloudflare will handle all TLS related things and you do not to do anything at all</p>
-<p>Underneath it will be something like:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="what-cloudflare-validates-between-the-browser-edge-and-nginx">What Cloudflare validates between the browser, edge and nginx</h1>
+<p>I ran nginx on a VM behind a proxied Cloudflare hostname. The browser showed a valid certificate even when the origin could not prove its identity. The browser and nginx negotiate separate connections with Cloudflare.</p>
 <pre class="mermaid">flowchart LR
-    user[User] -->|HTTPS 443| cf[Cloudflare]
-    cf -->|HTTP 80| server[Server]
+  browser[Browser] -->|Edge certificate| cf[Cloudflare]
+  cf -->|Origin connection| nginx[nginx]
 </pre>
-<p>Take a note that if user knows server ip address he can send requests directly to it bypassing cloudflare</p>
-<p>Cloudflare has a <a href="https://www.cloudflare.com/ips/">list of its ip addresses</a> so we can do something like:</p>
-<p><strong>/etc/nginx/cloudflare.conf</strong></p>
-<pre><code class="language-bash">allow 173.245.48.0/20;
-allow 103.21.244.0/22;
-allow 103.22.200.0/22;
-allow 103.31.4.0/22;
-allow 141.101.64.0/18;
-allow 108.162.192.0/18;
-allow 190.93.240.0/20;
-allow 188.114.96.0/20;
-allow 197.234.240.0/22;
-allow 198.41.128.0/17;
-allow 162.158.0.0/15;
-allow 104.16.0.0/13;
-allow 104.24.0.0/14;
-allow 172.64.0.0/13;
-allow 131.0.72.0/22;
-
-allow 2400:cb00::/32;
-allow 2606:4700::/32;
-allow 2803:f800::/32;
-allow 2405:b500::/32;
-allow 2405:8100::/32;
-allow 2a06:98c0::/29;
-allow 2c0f:f248::/32;
-
-deny all;
+<table>
+<thead>
+<tr>
+<th>Mode tested</th>
+<th>Edge to origin for an HTTPS request</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Off</td>
+<td>HTTPS disabled in this historical configuration</td>
+</tr>
+<tr>
+<td>Flexible</td>
+<td>HTTP, with no TLS on this leg</td>
+</tr>
+<tr>
+<td>Full</td>
+<td>TLS without verifying the origin certificate</td>
+</tr>
+<tr>
+<td>Full (strict)</td>
+<td>TLS with certificate chain, validity and hostname checks</td>
+</tr>
+</tbody>
+</table>
+<p><img src="flexible.png" alt="Flexible mode in the original dashboard" /></p>
+<p>The plain HTTP origin worked with Flexible. Redirecting all HTTP requests to HTTPS there can cause a redirect loop. With a self-signed origin certificate Full worked, but switching to strict validation produced <strong>526 Invalid SSL certificate</strong>.</p>
+<p><img src="invalid_certificate.png" alt="Cloudflare rejects the untrusted origin" /></p>
+<h2 id="give-the-origin-a-certificate">Give the origin a certificate</h2>
+<p>A publicly trusted certificate such as one issued by Let’s Encrypt works for both direct clients and Cloudflare. Cloudflare Origin CA certificates are intended for the proxied leg. My long-lived Origin CA certificate was a separate option. Browsers normally do not trust that CA.</p>
+<p><img src="create_certificate.png" alt="Selecting the origin hostnames and validity" /></p>
+<p>The dashboard offered to generate a key or accept a CSR. With the CSR workflow the private key stays on the server. Include the actual origin hostnames as subject alternative names. Install the issued certificate with the matching key, then check the nginx configuration before reloading.</p>
+<pre><code class="language-nginx">listen 443 ssl;
+server_name notes.example.org;
+ssl_certificate /etc/nginx/tls/origin.pem;
+ssl_certificate_key /etc/nginx/tls/origin.key;
 </code></pre>
-<p>And inside our site config add somewhere this line:</p>
-<pre><code class="language-nginx">include /etc/nginx/cloudflare.conf;
+<pre><code class="language-bash">sudo nginx -t &amp;&amp; sudo systemctl reload nginx
 </code></pre>
-<p>Reload nginx: <code>systemctl reload nginx</code></p>
-<p>And test it from outside: <code>curl --resolve cf.marchenko1985.github.io:80:161.35.222.169 http://cf.marchenko1985.github.io/</code></p>
-<p>If everything ok you should receive forbidden response, but if you open it in browser, everything will work fine</p>
-<p><img src="flexible.png" alt="flexible" /></p>
-<h2 id="full">Full</h2>
-<p>This time our schema will look like</p>
-<pre class="mermaid">flowchart LR
-    user[User] -->|HTTPS 443| cf[Cloudflare]
-    cf -->|HTTPS 443, self-signed certificate| server[Server]
-</pre>
-<p>First of all we need self signed certificate:</p>
-<pre><code class="language-bash">openssl req -subj &quot;/CN=cf.marchenko1985.github.io/&quot; -newkey rsa:2048 -nodes -keyout tls.key -x509 -days 365 -out tls.pem
-</code></pre>
-<p>Notes:</p>
-<ul>
-<li>this cert without <code>SAN</code> so can be used only for a given <code>CN</code></li>
-<li><code>tls.key</code> will hold private key which should be keept safe</li>
-<li><code>tls.pem</code> is a certificate which may be publisheed</li>
-</ul>
-<p>And here is config:</p>
-<pre><code class="language-nginx">server {
-        # for experiment to be sure that cloudflare will not land here
-        # listen 80 default_server;
-        # listen [::]:80 default_server;
-
-        # added
-        listen 443 ssl default_server;
-        listen [::]:443 ssl default_server;
-        ssl_certificate /etc/nginx/tls.pem;
-        ssl_certificate_key /etc/nginx/tls.key;
-
-        # include /etc/nginx/cloudflare.conf;
-
-        root /var/www/html;
-        index index.html index.htm index.nginx-debian.html;
-
-        server_name _;
-
-        location / {
-                try_files $uri $uri/ =404;
-        }
-}
-</code></pre>
-<p>Now your server should listen only 433 but not 80, e.g:</p>
-<pre><code class="language-bash">curl https://cf.marchenko1985.github.io/
-</code></pre>
-<p>Also you can watch for logs:</p>
-<pre><code class="language-bash">tail /var/log/nginx/access.log -f
-</code></pre>
-<p>You will see your requests, comming from cloudflare ip addresses</p>
-<p>Lets try to bypass cloudflare</p>
-<pre><code class="language-bash">curl --resolve cf.marchenko1985.github.io:80:161.35.222.169 http://cf.marchenko1985.github.io/
-# curl: (7) Failed to connect to cf.marchenko1985.github.io port 80: Connection refused
-
-curl --resolve cf.marchenko1985.github.io:443:161.35.222.169 https://cf.marchenko1985.github.io/
-# curl: (77) schannel: next InitializeSecurityContext failed: SEC_E_UNTRUSTED_ROOT (0x80090325) - The certificate chain was issued by an authority that is not trusted.
-
-curl -k --resolve cf.marchenko1985.github.io:443:161.35.222.169 https://cf.marchenko1985.github.io/
-# works - but only because we commented out cloudflare ip rules
-</code></pre>
-<h2 id="strict">Strict</h2>
-<p>Is same as Full, the only difference now that CloudFlare wont believe self signed requests and will require valid certificates, or certificates signed by CloudFlare</p>
-<p>If you turn this on, immediatelly you will start receive invalid certifiacte errors</p>
-<p><img src="invalid_certificate.png" alt="Error 526: Invalid SSL certificate" /></p>
-<p>There are two options, you can let cloudflare to do its work and generate certs for you, or you can create private key and certificate signing request and ask cloudflare to sign it</p>
-<h3 id="cloudflare-strict-aka-letsencrypt-for-15-years">Cloudflare Strict - aka LetsEncrypt for 15 years</h3>
-<p>Easiest way will be to let Cloudflare generate certs, good thing here is that by default they are generated for 15 year, yep it might be not secure but for home lab it is much better than 1 month certs from letsencrypt</p>
-<p>So navigate to SSL/TLS \ Origin Server \ Origin Certifiacetes \ Create Certificate</p>
-<p><img src="create_certificate.png" alt="Cloudflare Origin Certificate" /></p>
-<p>Leave all settings as is and press Create button</p>
-<p><img src="result.png" alt="Cloudflare Generated Certificate Result" /></p>
-<p>Replace contents of <code>tls.pem</code> and <code>tls.key</code> created earlier by <strong>Origin Certificate</strong> and <strong>Private Key</strong> respecively and reload nginx</p>
-<p>And everything should work again</p>
-<blockquote>
-<p>Note that technically it is same as with self signed certificates, so if you will try to bypass cloudflare it will behave exactly the same, the only difference here is that this certificate is trusted by cloudflare out of the box</p>
-</blockquote>
-<h3 id="cloudflare-strict-with-certificate-signing-request">Cloudflare Strict - with Certificate Signing Request</h3>
-<p>Suppose for some reason you can not use given certs, there is another options then</p>
-<p>Firstly create private key</p>
-<pre><code class="language-bash"># cleanup
-systemctl stop nginx
-rm tls.*
-
-# create private key and certificate signing request (csr)
-openssl req -new -newkey rsa:2048 -nodes -keyout tls.key -out tls.csr
-# Country Name (2 letter code) [AU]:UA
-# State or Province Name (full name) [Some-State]:Kiev
-# Locality Name (eg, city) []:Kiev
-# Organization Name (eg, company) [Internet Widgits Pty Ltd]:marchenko1985.github.io
-# Organizational Unit Name (eg, section) []:cf
-# Common Name (e.g. server FQDN or YOUR name) []:cf.marchenko1985.github.io
-# Email Address []:marchenko.alexandr@gmail.com
-
-# Please enter the following 'extra' attributes
-# to be sent with your certificate request
-# A challenge password []:
-# An optional company name []:
-
-# you can check what is inside our tls.csr like so
-openssl req -noout -text -in tls.csr
-</code></pre>
-<p>Once again navigate to SSL/TLS \ Origin Server \ Origin Certifiacetes \ Create Certificate</p>
-<p>But now choose &quot;Use my private key and CSR&quot; and paste contents of <code>tls.csr</code></p>
-<p><img src="csr.png" alt="Cloudflare creating certificate from certificate signing request" /></p>
-<p>Press create and you will get your certificate which should be saved to <code>tls.pem</code></p>
-<p><img src="result2.png" alt="screensho" /></p>
-<p>Now you can start nginx and everything should work</p>
-<h3 id="cloudflare-access-or-get-rid-of-vpn">CloudFlare Access or get rid of VPN</h3>
-<p>Technicaly, because of wildcard and 15 years this approach can be used for a home lab without dealing with LetsEncrypt</p>
-<p>Also we can put this certificates for Kubernetes instead of its self signed ones</p>
-<p>And even more, because of CloudFlare Access project we can restrict access without dealing with VPN, it is free up to 50 users</p>
-<p>At the very minimum all you need to do:</p>
-<ul>
-<li>restrict access only to cloudflare</li>
-<li>inside cloudflare enable access</li>
-<li>add single rule</li>
-</ul>
-<p><img src="access_rule.png" alt="CloudFlare example of Access Rule" /></p>
-<p>And from now on if you will try to connect to your app you will see something like:</p>
-<p><img src="access_in_action.png" alt="CloudFlare Acccess in action" /></p>
-<p>Just submit your email and you will get your TOTP token to login</p>
+<p>Check any per-host overrides as well as the zone default. Strict TLS authenticates the origin to Cloudflare. It does not require visitors to come through Cloudflare. Limit direct access at the network layer and validate requests for the intended application.</p>
+<h2 id="access-policy">Access policy</h2>
+<p>For a private hostname I also configured an identity provider and a Cloudflare Access allow policy. The login prompt appears before forwarding authorized requests.</p>
+<p><img src="access_rule.png" alt="Access application policy" /></p>
+<p><img src="access_in_action.png" alt="Sign-in prompt on the protected hostname" /></p>
+<p>See the <a href="/ingres-cloudflare-access/">Kubernetes ingress experiment</a> for the certificate and authentication checks at the cluster boundary.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/nginx.min.js" integrity="sha384-CppArOy5YFkx1rJ0ZUWNnkF+CAV5OO9pHj3Fk7Kox4p/9H581UDmEck1buzehnjF" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

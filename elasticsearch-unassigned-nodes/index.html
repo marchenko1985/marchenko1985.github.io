@@ -3,63 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ElasticSearc unassigned nodes · Notes</title>
+  <title>Find the disk watermark blocking Elasticsearch replica allocation · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/elasticsearch-unassigned-nodes/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="elasticsearc-unassigned-nodes">ElasticSearc unassigned nodes</h1>
-<p>Посмотреть что происходит можно вот этой командой</p>
-<pre><code>GET /_cluster/allocation/explain?pretty
-</code></pre>
-<p><a href="http://www.elastichq.org/app/index.php#nodediagnostics">http://www.elastichq.org/app/index.php#nodediagnostics</a> - не плохой тул, через vpn, без установки можно подключиться к кластеру и снять общую статистику</p>
-<p><a href="https://t37.net/how-to-fix-your-elasticsearch-cluster-stuck-in-initializing-shards-mode.html">https://t37.net/how-to-fix-your-elasticsearch-cluster-stuck-in-initializing-shards-mode.html</a></p>
-<pre><code class="language-bash">curl -XGET http://192.168.0.11:9200/\_cat/shards | grep UNASSIGNED
-
-resumelist4 4 r UNASSIGNED
-resumelist4 0 r UNASSIGNED
-resumelist4 3 r UNASSIGNED
-resumelist4 1 r UNASSIGNED
-resumelist4 2 r UNASSIGNED
-</code></pre>
-<p>В этой штуке нас интересует второй столбец, это те самые шарды что в <a href="http://192.168.0.15:9200/_plugin/head/">http://192.168.0.15:9200/_plugin/head/</a> обозначаются серыми квадратиками</p>
-<p>Дальше самое интересное, при попытке выполнить комманду:</p>
-<pre><code>POST /_cluster/reroute
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="find-the-disk-watermark-blocking-elasticsearch-replica-allocation">Find the disk watermark blocking Elasticsearch replica allocation</h1>
+<p>The cluster UI showed five gray squares for <code>resumelist4</code>. The shard listing showed <code>UNASSIGNED</code> for IDs 0 through 4. The <code>r</code> marker identified replicas. Ask the allocator about one specific copy.</p>
+<pre><code class="language-http">GET /_cat/shards/resumelist4?v
+GET /_cluster/allocation/explain
 {
-  &quot;commands&quot;: [
-    {
-      &quot;allocate&quot;: {
-        &quot;index&quot;: &quot;resumelist4&quot;,
-        &quot;shard&quot;: 0,
-        &quot;node&quot;: &quot;SRV11&quot;,
-        &quot;allow_primary&quot;: true
-      }
-    }
-  ]
+  &quot;index&quot;: &quot;resumelist4&quot;,
+  &quot;shard&quot;: 0,
+  &quot;primary&quot;: false
 }
 </code></pre>
-<p>Получил киллометровую ошибку с перечислением Yes/No почему комманда не может быть выполнено - в самом конце списка - было сообщение о том что мы уперлись в свободное место на диске.</p>
-<p>Полечил</p>
-<pre><code>PUT /_cluster/settings?flat_settings=true
-{
-  &quot;transient&quot;: {
-    &quot;cluster.routing.allocation.disk.watermark.low&quot;: &quot;95%&quot;,
-    &quot;cluster.routing.allocation.disk.watermark.high&quot;: &quot;99%&quot;
-  }
-}
-</code></pre>
-<p>В такой ситуации переключение количества реплик:</p>
-<pre><code>PUT /resumelist4/_settings
-{
-    &quot;index&quot; : {
-        &quot;number_of_replicas&quot;: 2
-    }
-}
-</code></pre>
-<p>В один и затем назад в два ничего не дает</p>
+<p>The decisive line was buried at the end of the long response to a manual reroute attempt. Available disk space ruled out the node. Reducing the replica count to one and putting it back to two made no difference.</p>
+<p>I temporarily raised the low and high watermarks to 95% and 99% <strong>used</strong> space. That left almost no safety margin. Check <code>GET /_cat/allocation?v</code>, restore free capacity and verify the relevant version’s flood-stage threshold before adjusting limits. Recheck allocation after disk statistics refresh.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

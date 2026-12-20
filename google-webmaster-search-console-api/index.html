@@ -3,53 +3,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Google Webmaster Search Console API · Notes</title>
+  <title>Read the top pages by Google Search clicks with Node.js · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/google-webmaster-search-console-api/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="google-webmaster-search-console-api">Google Webmaster Search Console API</h1>
-<p>Suppose we have web site, and want to grab its page stats via webmaster api</p>
-<p>There is dedicated <a href="https://developers.google.com/webmaster-tools/search-console-api-original/v3/how-tos/search_analytics#top-10-pages,-sorted-by-click-count,-descending">search analytics query</a> which will return top 10 pages sorted by click count</p>
-<p>To do so we gonna need to enable <a href="https://console.cloud.google.com/marketplace/product/google/searchconsole.googleapis.com">Google Search Console API</a> in our project</p>
-<p>Then we gonna need to <a href="https://console.cloud.google.com/apis/api/searchconsole.googleapis.com/credentials">create service account</a> and grab its json key</p>
-<p>Put this key somewhere and point <code>GOOGLE_APPLICATION_CREDENTIALS</code> environment variable to its path</p>
-<p>Now go to <a href="https://search.google.com/search-console/users">Google Search Console</a> and add email of added service account to your site</p>
-<p>After all this steps done we might query our stats:</p>
-<p><code>demo.js</code></p>
-<pre><code class="language-javascript">const { google } = require(&quot;googleapis&quot;);
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="read-the-top-pages-by-google-search-clicks-with-node.js">Read the top pages by Google Search clicks with Node.js</h1>
+<p>Enable the <a href="https://console.cloud.google.com/apis/library/searchconsole.googleapis.com">Search Console API</a> and grant the service account access to the exact Search Console property. These are separate steps. Install <code>googleapis</code> and use Application Default Credentials. For a local service account file set <code>GOOGLE_APPLICATION_CREDENTIALS</code> to a private path.</p>
+<p>The <a href="https://developers.google.com/webmaster-tools/v1/searchanalytics/query">Search Analytics query</a> groups results by page. Pass inclusive Pacific calendar dates within the available history. The original code subtracted eight days and one day from today, which spans eight dates, and converted them using UTC.</p>
+<pre><code class="language-js">const { google } = require('googleapis')
 
-const main = async () =&gt; {
-  const webmasters = google.webmasters(&quot;v3&quot;);
+async function topPages(siteUrl, startDate, endDate) {
   const auth = new google.auth.GoogleAuth({
-    scopes: [&quot;https://www.googleapis.com/auth/webmasters.readonly&quot;],
-  });
+    scopes: ['https://www.googleapis.com/auth/webmasters.readonly']
+  })
+  const api = google.searchconsole({version: 'v1', auth})
+  const { data } = await api.searchanalytics.query({
+    siteUrl,
+    requestBody: { startDate, endDate, dimensions: ['page'], rowLimit: 5 }
+  })
+  return data.rows || []
+}
 
-  google.options({
-    auth: await auth.getClient(),
-  });
-
-  const {
-    data: { rows },
-  } = await webmasters.searchanalytics.query({
-    siteUrl: &quot;https://marchenko1985.github.io&quot;,
-    requestBody: {
-      startDate: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString().split(&quot;T&quot;).shift(),
-      endDate: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString().split(&quot;T&quot;).shift(),
-      dimensions: [&quot;page&quot;],
-      rowLimit: 5,
-    },
-  });
-
-  return rows;
-};
-
-main().then(console.log).catch(console.error);
+topPages(...process.argv.slice(2)).then(console.table).catch(error =&gt; {
+  console.error(error.message)
+  process.exitCode = 1
+})
 </code></pre>
-<p>And if everything fine will retrieve our results:</p>
-<p><code>output.json</code></p>
+<p>Save as <code>demo.js</code> and run <code>node demo.js https://marchenko1985.github.io/ START_DATE END_DATE</code> with dates in <code>YYYY-MM-DD</code> format. Use the property exactly as returned by <code>sites.list</code>. A domain property uses <code>sc-domain:example.org</code>.</p>
+<h2 id="archived-sample">Archived sample</h2>
+<p>The old note said ten results but requested five. Its saved response contained the following rows. The sample has no fixed query dates, so it cannot establish when a domain migration affected search.</p>
 <pre><code class="language-json">[
   {
     &quot;keys&quot;: [&quot;https://marchenko1985.github.io/kafka-command-line-tools/&quot;],
@@ -88,6 +73,7 @@ main().then(console.log).catch(console.error);
   }
 ]
 </code></pre>
+<p>These are pages with search activity, sorted by clicks. This endpoint cannot tell whether a missing page is indexed. Check URL Inspection separately.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

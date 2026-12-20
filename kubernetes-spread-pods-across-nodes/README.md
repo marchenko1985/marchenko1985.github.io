@@ -1,50 +1,6 @@
-# Kubernetes spread pods evenly accross nodes
+# Spread Deployment replicas across Kubernetes nodes
 
-Suppose we have 3 node cluster and deploying simple deployment
-
-`deployment.yml`
-
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: demo
-  labels:
-    app: demo
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: demo
-  template:
-    metadata:
-      labels:
-        app: demo
-    spec:
-      containers:
-        - name: nginx
-          image: nginx:alpine
-```
-
-And after that scaling it:
-
-```bash
-kubectl scale deployment demo --replicas=10
-```
-
-And check what happens:
-
-```bash
-kubectl get po -l app=demo -o wide
-```
-
-Depending on a situation we can have all ten pods on single node
-
-From one side kubernetes does not really care, from another it sees that ony of nodes already have image downloaded and there is also bazillion of other conditions
-
-Here is example of deployment with `topologySpreadConstraints` which will ask Kubernetes to spread pods accross all nodes
-
-`spread.yml`
+With three nodes I wanted ten nginx pods distributed as evenly as capacity allowed. Match the topology selector to the pod template labels and count by hostname. Save this Deployment as `deployment.yaml`.
 
 ```yaml
 apiVersion: apps/v1
@@ -77,4 +33,4 @@ spec:
           image: nginx:alpine
 ```
 
-Note: that still if two of three nodes are full, then Kubernetes will have no other options rather than creating all ten pods on a third one
+Apply it, then run `kubectl scale deployment demo --replicas=10` and inspect `kubectl get pods -l app=demo -o wide`. A 4/3/3 split has skew one. `ScheduleAnyway` is a preference. If two nodes lack resources the third can still receive more pods. Use `DoNotSchedule` for a hard constraint and check eligible domains and `minDomains` support if the number of distinct nodes matters. Scheduling rules do not automatically relocate existing pods.
