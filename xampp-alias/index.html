@@ -3,49 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Xampp alias · Notes</title>
+  <title>Scope an Apache alias to one XAMPP virtual host · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/xampp-alias/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="xampp-alias">Xampp alias</h1>
-<p>To add global aliases like phpmyadmin add them to <code>C:\Users\mac\xampp\apache\conf\extra\httpd-xampp.conf</code> at the end, like this:</p>
-<pre><code>#
-# My GLOBAL aliases
-#
-&lt;IfModule alias_module&gt;
-    # Alias for phpMyAdmin
-    Alias &quot;/pma&quot; &quot;C:\Users\mac\xampp\phpMyAdmin/&quot;
-    &lt;Directory &quot;C:\Users\mac\xampp\phpMyAdmin/&quot;&gt;
-        Options Indexes FollowSymlinks MultiViews Includes
-            AllowOverride All
-            Order allow,deny
-            Allow from all
-    &lt;/Directory&gt;
-&lt;/IfModule&gt;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="scope-an-apache-alias-to-one-xampp-virtual-host">Scope an Apache alias to one XAMPP virtual host</h1>
+<p>I wanted a short URL for phpMyAdmin. An <code>Alias</code> in the main server configuration can apply across hosts. To limit the mapping to one site, put it inside that site’s <code>VirtualHost</code> block in <code>apache\conf\extra\httpd-vhosts.conf</code>.</p>
+<p>This Apache 2.4 example assumes the <a href="/xampp-use-virtual-host-but-keep-localhost/">local virtual host on port 85</a> already exists. Add these lines inside it and visit <code>http://dumper.test:85/pma2/</code>.</p>
+<pre><code class="language-apache">Alias &quot;/pma2/&quot; &quot;C:/xampp/phpMyAdmin/&quot;
+&lt;Directory &quot;C:/xampp/phpMyAdmin/&quot;&gt;
+    Require local
+&lt;/Directory&gt;
 </code></pre>
-<p>And if u want alias for specific host, add it to <code>C:\Users\mac\xampp\apache\conf\extra\httpd-vhosts.conf</code> like this:</p>
-<pre><code>&lt;VirtualHost dumper.local:85&gt;
-    ServerName dumper.local
-    DocumentRoot &quot;C:\Users\mac\Dropbox\htdocs\dumper/&quot;
-    &lt;Directory &quot;C:\Users\mac\Dropbox\htdocs\dumper/&quot;&gt;
-        Options Indexes FollowSymLinks
-        AllowOverride All
-        Order allow,deny
-        Allow from all
-    &lt;/Directory&gt;
-    Alias &quot;/pma2&quot; &quot;C:\Users\mac\xampp\phpMyAdmin/&quot;
-    &lt;Directory &quot;C:\Users\mac\xampp\phpMyAdmin/&quot;&gt;
-        Options Indexes FollowSymlinks MultiViews Includes
-        AllowOverride All
-        Order allow,deny
-        Allow from all
-    &lt;/Directory&gt;
-&lt;/VirtualHost&gt;
-</code></pre>
-</article>
+<p>The original global mapping was <code>/pma</code> in <code>apache\conf\extra\httpd-xampp.conf</code>. Keep the trailing slash consistent on both sides. A host-specific alias doesn’t remove any other routes already configured for phpMyAdmin.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

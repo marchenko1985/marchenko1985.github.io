@@ -3,19 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Windows 7 add virtual network cards · Notes</title>
+  <title>Add a Microsoft Loopback Adapter on Windows 7 · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/windows-7-add-virtual-network-cards/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="windows-7-add-virtual-network-cards">Windows 7 add virtual network cards</h1>
-<p>Run cmd as Administrator and run <code>hdwwiz.exe</code></p>
-<p>Then select Next \ Install the hardware that I manually select from a list \ Network adapters</p>
-<p>Select Microsoft as manufacturer and Microsoft Loopback Adapter</p>
-<p>Then again Next \ Next ...</p>
-<p>All done, you will now have newly added virtual network adapter, don't forget to give it ip.</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="add-a-microsoft-loopback-adapter-on-windows-7">Add a Microsoft Loopback Adapter on Windows 7</h1>
+<p>I used the legacy hardware wizard to create a virtual network interface with its own address.</p>
+<ol>
+<li>Run <code>hdwwiz.exe</code> from an elevated command prompt.</li>
+<li>Choose <strong>Install the hardware that I manually select from a list</strong> and then <strong>Network adapters</strong>.</li>
+<li>Select <strong>Microsoft</strong> and <strong>Microsoft Loopback Adapter</strong>. Finish the wizard.</li>
+<li>Open <code>ncpa.cpl</code> and assign an unused address in the new adapter’s IPv4 properties.</li>
+</ol>
+<p>Check <code>ipconfig</code> for the new interface before binding a local site to its address.</p>
 </article>
   </main>
 </body>

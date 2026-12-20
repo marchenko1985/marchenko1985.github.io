@@ -3,16 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Asp.net string to Type · Notes</title>
+  <title>Resolve a namespace-qualified type in a classic ASP.NET application · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/asp-net-string-to-type/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="asp.net-string-to-type">Asp.net string to Type</h1>
-<p>I have string with class name, and want convert it to Type, here how it can be done:</p>
-<p><em>Do not forget</em> - class name must be full with namespace, for example <code>RabotaUA.Entity.Model.SaleCompanyInfo</code></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="resolve-a-namespace-qualified-type-in-a-classic-asp.net-application">Resolve a namespace-qualified type in a classic ASP.NET application</h1>
+<p>I had a name such as <code>RabotaUA.Entity.Model.SaleCompanyInfo</code> without its assembly name. Search the assemblies already loaded into this AppDomain. The lookup is case-sensitive and returns the first match, or null if the defining assembly hasn’t loaded.</p>
 <pre><code class="language-csharp">public class Tmp
 {
     public static Type StringToType(string typeName)
@@ -28,7 +27,8 @@
     }
 }
 </code></pre>
-<p>In some cases this class will be also very useful</p>
+<h2 id="include-assemblies-referenced-by-asp.net">Include assemblies referenced by ASP.NET</h2>
+<p>The alternative <code>AssemblyLocator.GetAssemblies()</code> uses <code>System.Web.Compilation.BuildManager</code>. Its second list intersects those references with DLLs in the application’s bin folder. This assumes managed DLLs. <code>AssemblyName.GetAssemblyName</code> can fail on native binaries and prevent the static initializer from completing.</p>
 <pre><code class="language-csharp">public static class AssemblyLocator
 {
     private static readonly ReadOnlyCollection&lt;Assembly&gt; AllAssemblies;

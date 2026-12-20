@@ -3,38 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>JavaScriptSerializer serrialize any object · Notes</title>
+  <title>Avoid circular references when using JavaScriptSerializer · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/javascriptserializer-serrialize-any-object/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="javascriptserializer-serrialize-any-object">JavaScriptSerializer serrialize any object</h1>
-<p>When object is simple there is no problems and all work like a charm.</p>
-<p>Here is some simple example:</p>
-<pre><code class="language-csharp">using System.Web.Script.Serialization;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="avoid-circular-references-when-using-javascriptserializer">Avoid circular references when using JavaScriptSerializer</h1>
+<p>My ASP.NET handler appeared to hang while serializing a company object with links back to other objects. The response only needed a few fields. I projected the public scalar properties into a dictionary to stop the serializer traversing the relationships.</p>
+<pre><code class="language-csharp">using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Web.Script.Serialization;
 
-JavaScriptSerializer js = new JavaScriptSerializer();
-string resp = js.Serialize(obj);
-</code></pre>
-<p>But when object have some recursive links etc, serializer hungs.</p>
-<p>So here is code:</p>
-<pre><code class="language-csharp">NotebookCompanyInfo company = NotebookCompanyDAC.NotebookCompanyGetInfo(NotebookId, 0);
-
-Dictionary&lt;string, object&gt; obj = new Dictionary&lt;string, object&gt;();
-System.Reflection.PropertyInfo[] propInfo = company.GetType().GetProperties(System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public);
-foreach (System.Reflection.PropertyInfo info in propInfo) {
-    if(!info.PropertyType.IsPrimitive &amp;&amp; !info.PropertyType.Equals(typeof(string))) continue;
-    try {
-        object val = Convert.ChangeType(info.GetValue(company, null), info.PropertyType);
-        obj.Add(info.Name, val);
-    } catch (Exception) {}
+// Inside the handler
+string CompanyJson(object company)
+{
+    var data = new Dictionary&lt;string, object&gt;();
+    foreach (var p in company.GetType().GetProperties(BindingFlags.Instance | BindingFlags.Public))
+    {
+        if (p.GetGetMethod() == null || p.GetIndexParameters().Length != 0) continue;
+        if (!p.PropertyType.IsPrimitive &amp;&amp; p.PropertyType != typeof(string)) continue;
+        data.Add(p.Name, p.GetValue(company, null));
+    }
+    return new JavaScriptSerializer().Serialize(new { success = true, message = &quot;ok&quot;, data });
 }
-
-//Form responce
-string response = &quot;{'success':true,'message':'ok','data':&quot; + js.Serialize(obj) + &quot;}&quot;;
 </code></pre>
+<p>This is the .NET Framework serializer. <code>IsPrimitive</code> excludes decimals, dates and nullable types. Property getters can still execute code. For a public response, explicitly select the fields the caller may see. Serializing the entire envelope also avoids the invalid single-quoted JSON in my original string concatenation.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

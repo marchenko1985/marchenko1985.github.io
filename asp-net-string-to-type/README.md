@@ -1,8 +1,6 @@
-# Asp.net string to Type
+# Resolve a namespace-qualified type in a classic ASP.NET application
 
-I have string with class name, and want convert it to Type, here how it can be done:
-
-_Do not forget_ - class name must be full with namespace, for example `RabotaUA.Entity.Model.SaleCompanyInfo`
+I had a name such as `RabotaUA.Entity.Model.SaleCompanyInfo` without its assembly name. Search the assemblies already loaded into this AppDomain. The lookup is case-sensitive and returns the first match, or null if the defining assembly hasn’t loaded.
 
 ```csharp
 public class Tmp
@@ -21,7 +19,9 @@ public class Tmp
 }
 ```
 
-In some cases this class will be also very useful
+## Include assemblies referenced by ASP.NET
+
+The alternative `AssemblyLocator.GetAssemblies()` uses `System.Web.Compilation.BuildManager`. Its second list intersects those references with DLLs in the application’s bin folder. This assumes managed DLLs. `AssemblyName.GetAssemblyName` can fail on native binaries and prevent the static initializer from completing.
 
 ```csharp
 public static class AssemblyLocator

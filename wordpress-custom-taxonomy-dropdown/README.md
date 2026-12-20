@@ -1,14 +1,12 @@
-# WordPress custom taxonomy dropdown
+# Show one taxonomy choice in the classic WordPress editor
 
-Taxonomies in wp can be used as tags (simple input) or as categories (list of checkboxes).
+I wanted a dropdown for a hierarchical taxonomy. Keep the original checkboxes in the form so WordPress still handles saving. The select mirrors their state. This is a UI constraint only. Imports and API calls can still assign multiple terms.
 
-Here is code, to add custom taxonomy that will allow only one selection.
-
-**functions.php**
+## functions.php
 
 ```php
 function register_my_taxonomies() {
-    register_taxonomy('mytaxname', 'post', array(
+    register_taxonomy('priority', 'post', array(
         'label' => 'My taxonomy',
         'hierarchical' => true,
     ));
@@ -18,74 +16,38 @@ function my_admin_scripts() {
     wp_register_script('my_admin_scripts', get_bloginfo('template_url') . '/my_admin_scripts.js', array('jquery'));
     wp_enqueue_script('my_admin_scripts');
 }
-add_action('admin_print_scripts', 'my_admin_scripts');
+add_action('admin_enqueue_scripts', 'my_admin_scripts');
 ```
 
-**my_admin_scripts.js**
+## my_admin_scripts.js
+
+The taxonomy slug must match the registration. My first sample registered `mytaxname` but looked for `priority`. It also compared a boolean checked flag with the selected ID, so choosing term 1 could leave a previous term checked.
 
 ```js
-jQuery(document).ready(function ($) {
-  var opts = '<option value="0">- не указан -</option>'
-  $('#taxonomy-priority #prioritychecklist label.selectit').each(function () {
-    var v = $(this).find('input:checkbox').val()
-    var k = $(this).text().trim()
-    var c = $(this).find('input:checkbox').get(0).checked ? ' selected="selected" ' : ''
-    opts += '<option value="' + v + '" ' + c + '>' + k + '</option>'
-  })
-  $(
-    '<div id="taxonomy-priority-dropdown-holder"><select id="taxonomy-priority-dropdown" style="width:100%;">' + opts + '</select></div>'
-  ).insertAfter('#taxonomy-priority')
+jQuery(function ($) {
+  function makeDropdown(name) {
+    var panel = $('#taxonomy-' + name)
+    var boxes = panel.find('#' + name + 'checklist input:checkbox')
+    if (!boxes.length || boxes.filter(':checked').length > 1) return
 
-  $('#taxonomy-priority-dropdown').change(function () {
-    var val = $(this).val()
-    $('#prioritychecklist input:checkbox').each(function () {
-      var v = $(this).val()
-      var k = $(this).parent().text().trim()
-      var c = this.checked
-      if (c == true && c != val) $(this).click()
-      if (c == false && v == val) $(this).click()
+    var select = $('<select>').attr('aria-label', name)
+    select.append($('<option>').val('').text('None'))
+    boxes.each(function () {
+      var label = $(this).closest('label').text().trim()
+      select.append($('<option>').val(this.value).text(label).prop('selected', this.checked))
     })
-  })
-  $('#taxonomy-priority').hide()
+    select.on('change', function () {
+      var id = this.value
+      boxes.each(function () {
+        this.checked = this.value === id
+      })
+    })
+    select.insertAfter(panel)
+    panel.hide()
+  }
+  makeDropdown('priority')
+  makeDropdown('relevance')
 })
 ```
 
-Some fix for many custom taxonomies:
-
-```js
-jQuery(document).ready(function ($) {
-  make_dropdown($, 'priority')
-  make_dropdown($, 'relevance')
-})
-
-function make_dropdown($, taxonomy) {
-  var opts = '<option value="0">- n/a -</option>'
-  $('#taxonomy-' + taxonomy + ' #' + taxonomy + 'checklist label.selectit').each(function () {
-    var v = $(this).find('input:checkbox').val()
-    var k = $(this).text().trim()
-    var c = $(this).find('input:checkbox').get(0).checked ? ' selected="selected" ' : ''
-    opts += '<option value="' + v + '" ' + c + '>' + k + '</option>'
-  })
-  $(
-    '<div id="taxonomy-' +
-      taxonomy +
-      '-dropdown-holder"><select id="taxonomy-' +
-      taxonomy +
-      '-dropdown" style="width:100%;">' +
-      opts +
-      '</select></div>'
-  ).insertAfter('#taxonomy-' + taxonomy)
-
-  $('#taxonomy-' + taxonomy + '-dropdown').change(function () {
-    var val = $(this).val()
-    $('#' + taxonomy + 'checklist input:checkbox').each(function () {
-      var v = $(this).val()
-      var k = $(this).parent().text().trim()
-      var c = this.checked
-      if (c == true && c != val) $(this).click()
-      if (c == false && v == val) $(this).click()
-    })
-  })
-  $('#taxonomy-' + taxonomy).hide()
-}
-```
+The second call works if `relevance` is registered separately. If an existing post has several terms, leave its checklist visible so the editor can decide which to keep. This revision uses jQuery 1.7 or later.

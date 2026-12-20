@@ -1,41 +1,14 @@
-# Xampp alias
+# Scope an Apache alias to one XAMPP virtual host
 
-To add global aliases like phpmyadmin add them to `C:\Users\mac\xampp\apache\conf\extra\httpd-xampp.conf` at the end, like this:
+I wanted a short URL for phpMyAdmin. An `Alias` in the main server configuration can apply across hosts. To limit the mapping to one site, put it inside that site’s `VirtualHost` block in `apache\conf\extra\httpd-vhosts.conf`.
 
-```
-#
-# My GLOBAL aliases
-#
-<IfModule alias_module>
-    # Alias for phpMyAdmin
-    Alias "/pma" "C:\Users\mac\xampp\phpMyAdmin/"
-    <Directory "C:\Users\mac\xampp\phpMyAdmin/">
-        Options Indexes FollowSymlinks MultiViews Includes
-            AllowOverride All
-            Order allow,deny
-            Allow from all
-    </Directory>
-</IfModule>
+This Apache 2.4 example assumes the [local virtual host on port 85](../../01/xampp-use-virtual-host-but-keep-localhost/README.md) already exists. Add these lines inside it and visit `http://dumper.test:85/pma2/`.
+
+```apache
+Alias "/pma2/" "C:/xampp/phpMyAdmin/"
+<Directory "C:/xampp/phpMyAdmin/">
+    Require local
+</Directory>
 ```
 
-And if u want alias for specific host, add it to `C:\Users\mac\xampp\apache\conf\extra\httpd-vhosts.conf` like this:
-
-```
-<VirtualHost dumper.local:85>
-    ServerName dumper.local
-    DocumentRoot "C:\Users\mac\Dropbox\htdocs\dumper/"
-    <Directory "C:\Users\mac\Dropbox\htdocs\dumper/">
-        Options Indexes FollowSymLinks
-        AllowOverride All
-        Order allow,deny
-        Allow from all
-    </Directory>
-    Alias "/pma2" "C:\Users\mac\xampp\phpMyAdmin/"
-    <Directory "C:\Users\mac\xampp\phpMyAdmin/">
-        Options Indexes FollowSymlinks MultiViews Includes
-        AllowOverride All
-        Order allow,deny
-        Allow from all
-    </Directory>
-</VirtualHost>
-```
+The original global mapping was `/pma` in `apache\conf\extra\httpd-xampp.conf`. Keep the trailing slash consistent on both sides. A host-specific alias doesn’t remove any other routes already configured for phpMyAdmin.

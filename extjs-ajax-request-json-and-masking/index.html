@@ -3,61 +3,49 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ExtJs ajax request, json and masking · Notes</title>
+  <title>Keep an Ext JS loading mask visible until requests finish · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/extjs-ajax-request-json-and-masking/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="extjs-ajax-request-json-and-masking">ExtJs ajax request, json and masking</h1>
-<p>Links:</p>
-<p><a href="http://www.extensions.extjs.com/learn/Ext_FAQ_Ajax">http://www.extensions.extjs.com/learn/Ext_FAQ_Ajax</a></p>
-<p><a href="http://snipplr.com/view/9692/extjs--simple-ajax-request-with-callback-and-json-to-object-deserialization/">http://snipplr.com/view/9692/extjs--simple-ajax-request-with-callback-and-json-to-object-deserialization/</a></p>
-<p>Code:</p>
-<pre><code class="language-html">&lt;%-- MASKING AJAX --%&gt;
-&lt;script type=&quot;text/javascript&quot;&gt;
-  var maskingAjax = new Ext.data.Connection({
-    listeners: {
-      beforerequest: {
-        fn: function (con, opt) {
-          Ext.get(document.body).mask('Loading...')
-        },
-        scope: this
-      },
-      requestcomplete: {
-        fn: function (con, res, opt) {
-          Ext.get(document.body).unmask()
-        },
-        scope: this
-      },
-      requestexception: {
-        fn: function (con, res, opt) {
-          Ext.get(document.body).unmask()
-        },
-        scope: this
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="keep-an-ext-js-loading-mask-visible-until-requests-finish">Keep an Ext JS loading mask visible until requests finish</h1>
+<p>I used a separate <code>Ext.data.Connection</code> for requests that should mask the page. Both <code>requestcomplete</code> and <code>requestexception</code> need to release the mask. A counter handles overlapping requests so the first response doesn’t uncover the page while another request is pending.</p>
+<pre><code class="language-js">var pending = 0
+function finishRequest() {
+  if (pending &gt; 0 &amp;&amp; --pending === 0) Ext.getBody().unmask()
+}
+
+var maskingAjax = new Ext.data.Connection({
+  listeners: {
+    beforerequest: function () {
+      if (++pending === 1) Ext.getBody().mask('Loading...')
+    },
+    requestcomplete: finishRequest,
+    requestexception: finishRequest
+  }
+})
+
+function getCompanyInfo(id) {
+  maskingAjax.request({
+    url: '/json/NotebookCompanyInfo/read.ashx',
+    params: { NotebookId: id },
+    failure: function () { alert('Request failed') },
+    success: function (response) {
+      var company
+      try {
+        company = Ext.decode(response.responseText)
+      } catch (error) {
+        alert('Expected JSON')
+        return
       }
+      // Populate the view from company here.
     }
   })
-&lt;/script&gt;
-
-&lt;%-- GET RABOTA.UA COMPANY INFO --%&gt;
-&lt;script type=&quot;text/javascript&quot;&gt;
-  function getCompanyInfo(id) {
-    maskingAjax.request({
-      url: '&lt;%= ResolveUrl(&quot;~/json/NotebookCompanyInfo/read.ashx&quot;)%&gt;',
-      failure: function () {
-        alert('err')
-      },
-      success: function (r, o) {
-        var company = Ext.decode(r.responseText)
-        alert('all ok') //reloadDRStore();
-      },
-      params: { NotebookId: id }
-    })
-  }
-&lt;/script&gt;
+}
 </code></pre>
+<p>The original Web Forms page used <code>ResolveUrl</code> to account for virtual directories. The path above assumes the application runs at the site root. The counter assumes each started request produces one completion or exception. Check cancellation handling separately if requests can be aborted.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

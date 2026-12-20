@@ -3,19 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WordPress custom taxonomy dropdown · Notes</title>
+  <title>Show one taxonomy choice in the classic WordPress editor · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/wordpress-custom-taxonomy-dropdown/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="wordpress-custom-taxonomy-dropdown">WordPress custom taxonomy dropdown</h1>
-<p>Taxonomies in wp can be used as tags (simple input) or as categories (list of checkboxes).</p>
-<p>Here is code, to add custom taxonomy that will allow only one selection.</p>
-<p><strong>functions.php</strong></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="show-one-taxonomy-choice-in-the-classic-wordpress-editor">Show one taxonomy choice in the classic WordPress editor</h1>
+<p>I wanted a dropdown for a hierarchical taxonomy. Keep the original checkboxes in the form so WordPress still handles saving. The select mirrors their state. This is a UI constraint only. Imports and API calls can still assign multiple terms.</p>
+<h2 id="functions.php">functions.php</h2>
 <pre><code class="language-php">function register_my_taxonomies() {
-    register_taxonomy('mytaxname', 'post', array(
+    register_taxonomy('priority', 'post', array(
         'label' =&gt; 'My taxonomy',
         'hierarchical' =&gt; true,
     ));
@@ -25,71 +24,36 @@ function my_admin_scripts() {
     wp_register_script('my_admin_scripts', get_bloginfo('template_url') . '/my_admin_scripts.js', array('jquery'));
     wp_enqueue_script('my_admin_scripts');
 }
-add_action('admin_print_scripts', 'my_admin_scripts');
+add_action('admin_enqueue_scripts', 'my_admin_scripts');
 </code></pre>
-<p><strong>my_admin_scripts.js</strong></p>
-<pre><code class="language-js">jQuery(document).ready(function ($) {
-  var opts = '&lt;option value=&quot;0&quot;&gt;- не указан -&lt;/option&gt;'
-  $('#taxonomy-priority #prioritychecklist label.selectit').each(function () {
-    var v = $(this).find('input:checkbox').val()
-    var k = $(this).text().trim()
-    var c = $(this).find('input:checkbox').get(0).checked ? ' selected=&quot;selected&quot; ' : ''
-    opts += '&lt;option value=&quot;' + v + '&quot; ' + c + '&gt;' + k + '&lt;/option&gt;'
-  })
-  $(
-    '&lt;div id=&quot;taxonomy-priority-dropdown-holder&quot;&gt;&lt;select id=&quot;taxonomy-priority-dropdown&quot; style=&quot;width:100%;&quot;&gt;' + opts + '&lt;/select&gt;&lt;/div&gt;'
-  ).insertAfter('#taxonomy-priority')
+<h2 id="my_admin_scripts.js">my_admin_scripts.js</h2>
+<p>The taxonomy slug must match the registration. My first sample registered <code>mytaxname</code> but looked for <code>priority</code>. It also compared a boolean checked flag with the selected ID, so choosing term 1 could leave a previous term checked.</p>
+<pre><code class="language-js">jQuery(function ($) {
+  function makeDropdown(name) {
+    var panel = $('#taxonomy-' + name)
+    var boxes = panel.find('#' + name + 'checklist input:checkbox')
+    if (!boxes.length || boxes.filter(':checked').length &gt; 1) return
 
-  $('#taxonomy-priority-dropdown').change(function () {
-    var val = $(this).val()
-    $('#prioritychecklist input:checkbox').each(function () {
-      var v = $(this).val()
-      var k = $(this).parent().text().trim()
-      var c = this.checked
-      if (c == true &amp;&amp; c != val) $(this).click()
-      if (c == false &amp;&amp; v == val) $(this).click()
+    var select = $('&lt;select&gt;').attr('aria-label', name)
+    select.append($('&lt;option&gt;').val('').text('None'))
+    boxes.each(function () {
+      var label = $(this).closest('label').text().trim()
+      select.append($('&lt;option&gt;').val(this.value).text(label).prop('selected', this.checked))
     })
-  })
-  $('#taxonomy-priority').hide()
+    select.on('change', function () {
+      var id = this.value
+      boxes.each(function () {
+        this.checked = this.value === id
+      })
+    })
+    select.insertAfter(panel)
+    panel.hide()
+  }
+  makeDropdown('priority')
+  makeDropdown('relevance')
 })
 </code></pre>
-<p>Some fix for many custom taxonomies:</p>
-<pre><code class="language-js">jQuery(document).ready(function ($) {
-  make_dropdown($, 'priority')
-  make_dropdown($, 'relevance')
-})
-
-function make_dropdown($, taxonomy) {
-  var opts = '&lt;option value=&quot;0&quot;&gt;- n/a -&lt;/option&gt;'
-  $('#taxonomy-' + taxonomy + ' #' + taxonomy + 'checklist label.selectit').each(function () {
-    var v = $(this).find('input:checkbox').val()
-    var k = $(this).text().trim()
-    var c = $(this).find('input:checkbox').get(0).checked ? ' selected=&quot;selected&quot; ' : ''
-    opts += '&lt;option value=&quot;' + v + '&quot; ' + c + '&gt;' + k + '&lt;/option&gt;'
-  })
-  $(
-    '&lt;div id=&quot;taxonomy-' +
-      taxonomy +
-      '-dropdown-holder&quot;&gt;&lt;select id=&quot;taxonomy-' +
-      taxonomy +
-      '-dropdown&quot; style=&quot;width:100%;&quot;&gt;' +
-      opts +
-      '&lt;/select&gt;&lt;/div&gt;'
-  ).insertAfter('#taxonomy-' + taxonomy)
-
-  $('#taxonomy-' + taxonomy + '-dropdown').change(function () {
-    var val = $(this).val()
-    $('#' + taxonomy + 'checklist input:checkbox').each(function () {
-      var v = $(this).val()
-      var k = $(this).parent().text().trim()
-      var c = this.checked
-      if (c == true &amp;&amp; c != val) $(this).click()
-      if (c == false &amp;&amp; v == val) $(this).click()
-    })
-  })
-  $('#taxonomy-' + taxonomy).hide()
-}
-</code></pre>
+<p>The second call works if <code>relevance</code> is registered separately. If an existing post has several terms, leave its checklist visible so the editor can decide which to keep. This revision uses jQuery 1.7 or later.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

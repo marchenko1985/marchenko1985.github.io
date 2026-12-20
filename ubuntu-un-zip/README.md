@@ -1,22 +1,25 @@
-# Ubuntu (un)zip
+# Create and extract ZIP archives on Ubuntu
 
-Install zip:
+To keep a folder name at the archive root, change to its parent before running `zip -r`. Passing an absolute path can preserve more directory components than you intended. See [how to inspect the contents first](../../01/ubuntu-unzip/README.md).
+
+Install both tools
 
 ```bash
 sudo apt-get install zip
 sudo apt-get install unzip
 ```
 
-Unzip:
+Extract the archive
 
 ```bash
 unzip myarchive.zip
 ```
 
-Zip folder:
+Archive a directory recursively
 
 ```bash
-zip -r myarchive.zip /path/to/my/folder
+cd /path/to/my
+zip -r myarchive.zip folder
 ```
 
 http://help.ubuntu.com/community/FileCompression

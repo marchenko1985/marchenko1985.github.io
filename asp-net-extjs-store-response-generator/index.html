@@ -3,19 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Asp.net ExtJs store response generator · Notes</title>
+  <title>Generate Ext JS store metadata from an ASP.NET handler · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/asp-net-extjs-store-response-generator/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="asp.net-extjs-store-response-generator">Asp.net ExtJs store response generator</h1>
-<p>When using ExtJs grids we always describe the same handlers to retrive data, wich contains some metadata and properties like: success, total etc...</p>
-<p>So main idea is to generate all this automaticaly.</p>
-<p>Here is class diagram:</p>
-<p><img src="15.png" alt="screenshot" /></p>
-<p>And here is how now my ashx looks like:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="generate-ext-js-store-metadata-from-an-asp.net-handler">Generate Ext JS store metadata from an ASP.NET handler</h1>
+<p>I kept writing the same <code>.ashx</code> response for each grid. <code>ResponseReader&lt;T&gt;</code> combines a typed list with its total count and builds the field descriptions once per response from <code>typeof(T)</code>. The sample returns the entire cached manager list. When paging, supply the total number of matching rows before applying the page limit.</p>
+<p><img src="15.png" alt="Relationships between the response, metadata and field factory classes" /></p>
+<p>The cache and <code>DataInfo</code> come from the original application. Use a dedicated response type because the metadata filter only controls field descriptions. Json.NET can still serialize other public properties of each row.</p>
 <pre><code class="language-csharp">using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -41,9 +39,9 @@ namespace RabotaUA.Sales.json.Manager
                 ResponseReader&lt;DataInfo&gt; resp = new ResponseReader&lt;DataInfo&gt;(itemsList, itemsList.Count, &quot;Id&quot;, &quot;Id&quot;, &quot;ASC&quot;);
                 context.Response.Write(resp);
             }
-            catch (Exception e)
+            catch (Exception)
             {
-                ResponseBase resp = new ResponseBase(false, e.Message);
+                ResponseBase resp = new ResponseBase(false, &quot;Could not load managers&quot;);
                 context.Response.Write(resp);
             }
         }
@@ -58,8 +56,8 @@ namespace RabotaUA.Sales.json.Manager
     }
 }
 </code></pre>
-<p>Now I dont care if some fields changed etc, all metadata will be regenerated, all I need to do now is to correctly describe ExtJs dataGrid.</p>
-<p>Code of classes:</p>
+<p>The grid still needs a column definition for each displayed field. The server regenerates the reader metadata from the row type even if the result is empty.</p>
+<h2 id="response-classes">Response classes</h2>
 <p><strong>MetaDataFieldBase</strong></p>
 <pre><code class="language-csharp">public class MetaDataFieldBase
 {
@@ -104,7 +102,8 @@ namespace RabotaUA.Sales.json.Manager
         System.Reflection.PropertyInfo[] propInfo = type.GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
         foreach (System.Reflection.PropertyInfo info in propInfo)
         {
-            if (!info.PropertyType.IsPrimitive &amp;&amp; !info.PropertyType.Equals(typeof(string)) &amp;&amp; !info.PropertyType.Equals(typeof(DateTime))) continue;
+            if (info.GetGetMethod() == null || info.GetIndexParameters().Length != 0) continue;
+            if (info.PropertyType != typeof(decimal) &amp;&amp; !info.PropertyType.IsPrimitive &amp;&amp; !info.PropertyType.Equals(typeof(string)) &amp;&amp; !info.PropertyType.Equals(typeof(DateTime))) continue;
 
             fields.Add(MetaDataFieldFactory.Create(info));
         }
@@ -120,9 +119,9 @@ namespace RabotaUA.Sales.json.Manager
     {
         switch (Type.GetTypeCode(type))
         {
-            case TypeCode.Byte:
             case TypeCode.Boolean: return &quot;bool&quot;;
 
+            case TypeCode.Byte:
             case TypeCode.Int16:
             case TypeCode.Int32:
             case TypeCode.Int64:
@@ -159,8 +158,7 @@ namespace RabotaUA.Sales.json.Manager
     public string totalProperty = &quot;total&quot;;
     public string successProperty = &quot;success&quot;;
     public string messageProperty = &quot;message&quot;;
-    public string sortInfo;
-    public string direction;
+    public object sortInfo;
     public List&lt;MetaDataFieldBase&gt; fields;
 
     public MetaData()
@@ -170,8 +168,7 @@ namespace RabotaUA.Sales.json.Manager
     public MetaData(Type type, string id_column_name, string order_by_column_name, string order_by_direction)
     {
         this.idProperty = id_column_name;
-        this.sortInfo = order_by_column_name;
-        this.direction = order_by_direction;
+        this.sortInfo = new { field = order_by_column_name, direction = order_by_direction };
         this.fields = MetaDataFieldFactory.CreateListFromType(type);
     }
 }
@@ -196,7 +193,7 @@ namespace RabotaUA.Sales.json.Manager
 
     public override string ToString()
     {
-        return Newtonsoft.Json.JsonConvert.SerializeObject(this, Newtonsoft.Json.Formatting.Indented, new Newtonsoft.Json.Converters.JavaScriptDateTimeConverter());
+        return Newtonsoft.Json.JsonConvert.SerializeObject(this, Newtonsoft.Json.Formatting.Indented);
     }
 }
 </code></pre>
@@ -215,7 +212,7 @@ namespace RabotaUA.Sales.json.Manager
     }
 }
 </code></pre>
-<p>And yep this is not ideal, but hey it works :)</p>
+<p>The original emitted JavaScript date constructors. This revision lets Json.NET serialize dates as strings. Match the reader’s date format to the serializer version. The field mapper now recognizes decimal properties and maps bytes to numbers. Nullable values still need explicit handling.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

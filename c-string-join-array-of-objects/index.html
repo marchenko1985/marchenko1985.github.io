@@ -3,16 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>C# string join array of objects · Notes</title>
+  <title>Join an object array with commas in C# · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/c-string-join-array-of-objects/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="c-string-join-array-of-objects">C# string join array of objects</h1>
-<pre><code class="language-csharp">string.Join(&quot;,&quot;, Array.ConvertAll&lt;object, string&gt;((object[])value, Convert.ToString))
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="join-an-object-array-with-commas-in-c">Join an object array with commas in C#</h1>
+<p>I had an <code>object</code> whose runtime value was an <code>object[]</code>. Convert each item to text before calling the string-array overload. A null entry leaves an empty field.</p>
+<pre><code class="language-csharp">object value = new object[] { 7, null, &quot;blue&quot; };
+string text = string.Join(&quot;,&quot;, Array.ConvertAll&lt;object, string&gt;((object[])value, Convert.ToString));
+// 7,,blue
 </code></pre>
+<p>The cast won’t turn an <code>int[]</code> into an <code>object[]</code>. For a typed array on .NET 4 or later, <code>string.Join(&quot;,&quot;, numbers)</code> can use the generic overload directly.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

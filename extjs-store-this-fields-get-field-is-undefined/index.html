@@ -3,32 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ExtJs store this.fields.get(field) is undefined · Notes</title>
+  <title>Ext JS JsonStore error when sorting fields supplied by metadata · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/extjs-store-this-fields-get-field-is-undefined/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="extjs-store-this.fields.getfield-is-undefined">ExtJs store this.fields.get(field) is undefined</h1>
-<p>Here is simple example of store:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ext-js-jsonstore-error-when-sorting-fields-supplied-by-metadata">Ext JS JsonStore error when sorting fields supplied by metadata</h1>
+<p>My store loaded city records from <code>Cities.ashx</code>. With local sorting I saw <code>this.fields.get(field) is undefined</code>. Enabling <code>remoteSort</code> avoided the local lookup in this setup. It also made the handler responsible for returning the requested sort order.</p>
 <pre><code class="language-js">var cityStore = new Ext.data.JsonStore({
   url: '&lt;%= ResolveUrl(&quot;~/json/Dictionaries/Cities.ashx&quot;)%&gt;',
-  //remoteSort: true,
+  remoteSort: true,
   autoLoad: true
 })
 </code></pre>
-<p>And here is responce from cities.ashx:</p>
+<p>The original response sent <code>sortInfo</code> as a string and <code>direction</code> as a sibling. For local sorting, check that <code>sortInfo.field</code> names a declared field with the same case. Here is the corrected metadata shape with two of the original cities. The original result had 34 rows.</p>
 <pre><code class="language-json">{
-  &quot;total&quot;: 34,
+  &quot;total&quot;: 2,
   &quot;metaData&quot;: {
     &quot;idProperty&quot;: &quot;Id&quot;,
     &quot;root&quot;: &quot;data&quot;,
     &quot;totalProperty&quot;: &quot;total&quot;,
     &quot;successProperty&quot;: &quot;success&quot;,
     &quot;messageProperty&quot;: &quot;message&quot;,
-    &quot;sortInfo&quot;: &quot;Id&quot;,
-    &quot;direction&quot;: &quot;ASC&quot;,
+    &quot;sortInfo&quot;: {
+      &quot;field&quot;: &quot;Id&quot;,
+      &quot;direction&quot;: &quot;ASC&quot;
+    },
     &quot;fields&quot;: [
       {
         &quot;name&quot;: &quot;Id&quot;,
@@ -54,16 +56,13 @@
       &quot;Id&quot;: 30,
       &quot;Name&quot;: &quot;Горловка&quot;,
       &quot;Count&quot;: 0
-    },
-    ...
+    }
   ],
   &quot;success&quot;: true,
   &quot;message&quot;: &quot;ok&quot;
 }
 </code></pre>
-<p>If u will not add remoteSort:true u will get error:</p>
-<pre><code>this.fields.get(field) is undefined
-</code></pre>
+<p>See the <a href="/asp-net-extjs-store-response-generator/">ASP.NET response generator</a> for the server-side field mapping.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

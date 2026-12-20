@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WordPress widget display random pages by parent · Notes</title>
+  <title>Display random child pages in a WordPress sidebar · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/wordpress-widget-display-random-pages-by-parent/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="wordpress-widget-display-random-pages-by-parent">WordPress widget display random pages by parent</h1>
-<p>Widget must display links to random pages by parent page id</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="display-random-child-pages-in-a-wordpress-sidebar">Display random child pages in a WordPress sidebar</h1>
+<p>My <code>RndByPID</code> widget had three settings, a title, a parent page and a maximum number of links. <code>post_parent</code> selects direct children only. I borrowed the menu classes from the custom menu widget so the theme could reuse its styles.</p>
+<p>This revision uses <code>get_posts</code> without advancing the main loop. A missing parent or a count of zero hides the widget. Random ordering can be expensive for a large set of children, and a page cache can keep the same selection visible across requests.</p>
 <pre><code class="language-php">&lt;?php
 /*
 Plugin Name: RndByPID
 Plugin URI: http://wordpress.org/
-Description: Plugin4murka
+Description: List random child pages
 Author: mac
 Version: 1
-Author URI: http://ma.tt/
 */
 
 add_action( 'widgets_init', 'widgets_init_RndByPID' );
@@ -30,96 +30,47 @@ function widgets_init_RndByPID() {
 
 class RndByPID_Widget extends WP_Widget {
 
-    function RndByPID_Widget() {
-        parent::WP_Widget(false, $name = 'RndByPID_Widget');
+    function __construct() {
+        parent::__construct('rndbypid_widget', 'Random child pages');
     }
 
-    function widget( $args, $instance ) {
-        extract( $args );
-
-        $pid = isset($instance['pid']) ? $instance['pid'] : false;
-        $nop = isset($instance['nop']) ? $instance['nop'] : 0;
-        $tit = isset($instance['tit']) ? $instance['tit'] : 'Random articles';
-
-        echo $before_widget;
-
-        echo '&lt;div class=&quot;widget-title&quot;&gt;&lt;h3&gt;' . $tit . '&lt;/h3&gt;&lt;/div&gt;';
-
-        if ( $pid ) {
-            $res = '&lt;div class=&quot;menu-custom-container&quot;&gt;&lt;ul id=&quot;menu-custom&quot; class=&quot;menu&quot;&gt;';
-            wp_reset_query();
-            $my_query = null;
-            $my_query = new WP_Query(array(
-                'post_type' =&gt; 'page',
-                'post_status' =&gt; 'publish',
-                'post_parent' =&gt; $pid,
-                'posts_per_page' =&gt; $nop,
-                'orderby' =&gt; 'rand',
-                'caller_get_posts'=&gt; 1
-            ));
-            if( $my_query-&gt;have_posts() ) {
-                while ($my_query-&gt;have_posts()) : $my_query-&gt;the_post();
-                    $res = $res . '&lt;li id=&quot;menu-item-' . get_the_ID() . '&quot; class=&quot;menu-item menu-item-type-custom menu-item-' . get_the_ID() . '&quot;&gt;';
-                    $res = $res . '&lt;a href=&quot;' . get_permalink() . '&quot;&gt;' . get_the_title() . '&lt;/a&gt;';
-                    $res = $res . '&lt;/li&gt;';
-                endwhile;
-            }
-            wp_reset_query();
-            $res = $res . '&lt;/ul&gt;&lt;/div&gt;';
-
-            echo $res;
-        }
-        echo $after_widget;
-    }
-
-    function update( $new_instance, $old_instance ) {
-        $instance = $old_instance;
-        $instance['pid'] = $new_instance['pid'];
-        $instance['nop'] = $new_instance['nop'];
-        $instance['tit'] = $new_instance['tit'];
-        return $instance;
-    }
-
-    function form( $instance ) {
-        //title
-        $tit = isset($instance['tit']) ? $instance['tit'] : 'Random articles';
-        echo '&lt;p&gt;&lt;label for=&quot;' . $this-&gt;get_field_id( 'tit' ) . '&quot;&gt;Title:&lt;/label&gt;&lt;input id=&quot;' . $this-&gt;get_field_id( 'tit' ) . '&quot; name=&quot;' . $this-&gt;get_field_name( 'tit' ) . '&quot; class=&quot;widefat&quot; style=&quot;width:100%;&quot; value=&quot;' . $tit . '&quot; /&gt;&lt;/p&gt;';
-
-        //parent page
-        $pid = isset($instance['pid']) ? $instance['pid'] : 0;
-        $opts = '';
-        wp_reset_query();
-        $my_query = null;
-        $my_query = new WP_Query(array(
-            'post_type' =&gt; 'page',
-            'post_status' =&gt; 'publish',
-            'posts_per_page' =&gt; -1,
-            'caller_get_posts'=&gt; 1
+    function widget($args, $instance) {
+        $pid = absint($instance['pid'] ?? 0);
+        $count = absint($instance['nop'] ?? 0);
+        if (!$pid || !$count) return;
+        $pages = get_posts(array(
+            'post_type' =&gt; 'page', 'post_status' =&gt; 'publish',
+            'post_parent' =&gt; $pid, 'posts_per_page' =&gt; min(99, $count),
+            'orderby' =&gt; 'rand'
         ));
-        if( $my_query-&gt;have_posts() ) {
-            while ($my_query-&gt;have_posts()) : $my_query-&gt;the_post();
-                $sel = ($pid == get_the_ID()) ? ' selected=&quot;selected&quot; ' : '';
-                $opts = $opts . '&lt;option ' . $sel . ' value=&quot;' . get_the_ID() . '&quot;&gt;' . get_the_title() . '&lt;/option&gt;';
-            endwhile;
+        if (!$pages) return;
+        echo $args['before_widget'];
+        echo $args['before_title'], esc_html($instance['tit'] ?? ''), $args['after_title'];
+        echo '&lt;ul class=&quot;menu&quot;&gt;';
+        foreach ($pages as $page) {
+            printf('&lt;li class=&quot;menu-item&quot;&gt;&lt;a href=&quot;%s&quot;&gt;%s&lt;/a&gt;&lt;/li&gt;',
+                esc_url(get_permalink($page)), esc_html(get_the_title($page)));
         }
-        wp_reset_query();
+        echo '&lt;/ul&gt;', $args['after_widget'];
+    }
 
-        echo '&lt;p&gt;&lt;label for=&quot;' . $this-&gt;get_field_id( 'pid' ) . '&quot;&gt;Page parent:&lt;/label&gt;&lt;select id=&quot;' . $this-&gt;get_field_id( 'pid' ) . '&quot; name=&quot;' . $this-&gt;get_field_name( 'pid' ) . '&quot; class=&quot;widefat&quot; style=&quot;width:100%;&quot;&gt;&lt;option value=&quot;0&quot;&gt;- select -&lt;/option&gt;' . $opts . '&lt;/select&gt;&lt;/p&gt;';
+    function update($new, $old) {
+        return array('tit' =&gt; sanitize_text_field($new['tit']),
+                     'pid' =&gt; absint($new['pid']), 'nop' =&gt; min(99, absint($new['nop'])));
+    }
 
-        //number of pages to display
-        $nop = isset($instance['nop']) ? $instance['nop'] : 0;
-        $opts = '';
-        for($i = 0; $i &lt; 100; $i++) {
-            $sel = ($nop == $i) ? ' selected=&quot;selected&quot; ' : '';
-            $opts = $opts . '&lt;option ' . $sel . ' value=&quot;' . $i . '&quot;&gt;' . $i . '&lt;/option&gt;';
-        }
-        echo '&lt;p&gt;&lt;label for=&quot;' . $this-&gt;get_field_id( 'nop' ) . '&quot;&gt;Show posts:&lt;/label&gt;&lt;select id=&quot;' . $this-&gt;get_field_id( 'nop' ) . '&quot; name=&quot;' . $this-&gt;get_field_name( 'nop' ) . '&quot; class=&quot;widefat&quot; style=&quot;width:100%;&quot;&gt;&lt;option value=&quot;0&quot;&gt;- select -&lt;/option&gt;' . $opts . '&lt;/select&gt;&lt;/p&gt;';
+    function form($instance) {
+        printf('&lt;label&gt;Title &lt;input name=&quot;%s&quot; value=&quot;%s&quot;&gt;&lt;/label&gt;',
+            esc_attr($this-&gt;get_field_name('tit')), esc_attr($instance['tit'] ?? 'Random articles'));
+        wp_dropdown_pages(array(
+            'name' =&gt; $this-&gt;get_field_name('pid'), 'id' =&gt; $this-&gt;get_field_id('pid'),
+            'selected' =&gt; absint($instance['pid'] ?? 0), 'show_option_none' =&gt; 'Select parent'
+        ));
+        printf('&lt;label&gt;Pages &lt;input type=&quot;number&quot; min=&quot;0&quot; max=&quot;99&quot; name=&quot;%s&quot; value=&quot;%d&quot;&gt;&lt;/label&gt;',
+            esc_attr($this-&gt;get_field_name('nop')), absint($instance['nop'] ?? 5));
     }
 }
-?&gt;
 </code></pre>
-<p>Widget has only 3 params: title, parent page id and number of pages to display.</p>
-<p>Output copied from <code>Custom_Menu</code> widget so probably widget will be displayed normaly on any theme.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

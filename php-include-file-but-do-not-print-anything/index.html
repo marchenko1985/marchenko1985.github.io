@@ -3,27 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Php include file but do not print anything · Notes</title>
+  <title>Capture a PHP include’s output as a string · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/php-include-file-but-do-not-print-anything/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="php-include-file-but-do-not-print-anything">Php include file but do not print anything</h1>
-<pre><code class="language-php">$string = get_include_contents('somefile.php');
-
-function get_include_contents($filename) {
-    if (is_file($filename)) {
-        ob_start();
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="capture-a-php-includes-output-as-a-string">Capture a PHP include’s output as a string</h1>
+<p><code>include</code> returns a value separately from what the file prints. Start a buffer, include the trusted template and read the buffer before discarding it. The <code>finally</code> block also runs if the template throws.</p>
+<pre><code class="language-php">function get_include_contents($filename) {
+    if (!is_file($filename)) return false;
+    ob_start();
+    try {
         include $filename;
-        $contents = ob_get_contents();
+        return ob_get_contents();
+    } finally {
         ob_end_clean();
-        return $contents;
     }
-    return false;
 }
+
+$html = get_include_contents(__DIR__ . '/somefile.php');
 </code></pre>
+<p>A missing file returns <code>false</code>. An empty template returns an empty string. The included code runs in the function’s scope and must leave the buffer stack intact.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

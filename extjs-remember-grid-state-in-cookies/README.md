@@ -1,4 +1,8 @@
-# Extjs remember grid state in cookies
+# Restore Ext JS 3 grid preferences from a cookie
+
+Register `Ext.state.CookieProvider` before constructing the grid. I set a seven-day expiration and gave each column a stable ID so the state manager could recognize it after a reload. The example uses Ext JS 3.3.0.
+
+Move a column and reload to check restoration. The rows are loaded again from `myData`. If several grids share a site, give them unique state keys so their preferences don’t overwrite each other.
 
 ```html
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
@@ -82,7 +86,7 @@
             { dataIndex: 'lastChange', id: 'lastChange', header: 'Last Updated' }
           ]
         }),
-        stateful: true //enable rememebering state
+        stateful: true //remember grid state
       })
     </script>
     <!-- ON PAGE LOAD -->

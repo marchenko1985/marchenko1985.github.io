@@ -3,14 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Extjs remember grid state in cookies · Notes</title>
+  <title>Restore Ext JS 3 grid preferences from a cookie · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/extjs-remember-grid-state-in-cookies/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="extjs-remember-grid-state-in-cookies">Extjs remember grid state in cookies</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="restore-ext-js-3-grid-preferences-from-a-cookie">Restore Ext JS 3 grid preferences from a cookie</h1>
+<p>Register <code>Ext.state.CookieProvider</code> before constructing the grid. I set a seven-day expiration and gave each column a stable ID so the state manager could recognize it after a reload. The example uses Ext JS 3.3.0.</p>
+<p>Move a column and reload to check restoration. The rows are loaded again from <code>myData</code>. If several grids share a site, give them unique state keys so their preferences don’t overwrite each other.</p>
 <pre><code class="language-html">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
 &lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
   &lt;head&gt;
@@ -92,7 +94,7 @@
             { dataIndex: 'lastChange', id: 'lastChange', header: 'Last Updated' }
           ]
         }),
-        stateful: true //enable rememebering state
+        stateful: true //remember grid state
       })
     &lt;/script&gt;
     &lt;!-- ON PAGE LOAD --&gt;

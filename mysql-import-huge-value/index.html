@@ -3,41 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MySql import huge value · Notes</title>
+  <title>Check max_allowed_packet when a MySQL import disconnects · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mysql-import-huge-value/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mysql-import-huge-value">MySql import huge value</h1>
-<p>If you getting errors like &quot;MySQL server has gone away&quot; while trying to restore backup, probably you have some very large even huge values in inserts.</p>
-<p>To fix this: connect to mysql, set bigger restriction value for <code>max_allowed_packet</code> and try import backup again.</p>
-<pre><code>set global max_allowed_packet=128*1024*1024;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="check-max_allowed_packet-when-a-mysql-import-disconnects">Check max_allowed_packet when a MySQL import disconnects</h1>
+<p>While restoring a dump on MySQL 5.5.8, I suspected a large INSERT after seeing <code>MySQL server has gone away</code>. Check the largest statement, which may contain many rows, against both the client and server packet limits. The error alone can also indicate a timeout or server restart.</p>
+<pre><code class="language-sql">SELECT @@GLOBAL.max_allowed_packet, @@SESSION.max_allowed_packet;
 </code></pre>
-<p>Here is how it will look:</p>
-<pre><code class="language-bash">C:\Users\mac&gt;mysql -u root -p[ENTER]
-Enter password:[ENTER]
-Welcome to the MySQL monitor.  Commands end with ; or \g.
-Your MySQL connection id is 414
-Server version: 5.5.8 MySQL Community Server (GPL)
-
-Copyright (c) 2000, 2010, Oracle and/or its affiliates. All rights reserved.
-
-Oracle is a registered trademark of Oracle Corporation and/or its
-affiliates. Other names may be trademarks of their respective
-owners.
-
-Type 'help;' or '\h' for help. Type '\c' to clear the current input statement.
-
-mysql&gt; set global max_allowed_packet=128*1024*1024;[ENTER]
-Query OK, 0 rows affected (0.03 sec)
-
-mysql&gt; exit[ENTER]
-Bye
-
-C:\Users\mac&gt;mysql -u root --password= myhugedb &lt; C:\Users\mac\Desktop\myhugedb.sql[ENTER]
+<p>My test raised the server’s global limit to 128 MiB. This affects new connections and requires administrative privileges. Record the old value first and reconnect before retrying.</p>
+<pre><code class="language-sql">SET GLOBAL max_allowed_packet = 128 * 1024 * 1024;
 </code></pre>
+<pre><code class="language-text">Query OK, 0 rows affected (0.03 sec)
+</code></pre>
+<p>That response confirms the setting changed. I didn’t save the result of the subsequent import. Check for partially imported rows before repeating a restore.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

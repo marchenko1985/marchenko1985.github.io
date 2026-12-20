@@ -3,22 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Flash Action Script 3 desaturate image · Notes</title>
+  <title>Desaturate a Flash movie clip with ActionScript 3 · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/flash-action-script-3-desaturate-image/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="flash-action-script-3-desaturate-image">Flash Action Script 3 desaturate image</h1>
-<p>For image desaturation use this code:</p>
-<pre><code>var matrix:Array = new Array(0.309, 0.609, 0.082, 0, 0, 0.309, 0.609, 0.082, 0, 0, 0.309, 0.609, 0.082, 0, 0, 0, 0, 0, 1, 0);
-var cmFilter:ColorMatrixFilter = new ColorMatrixFilter(matrix);
-myMovieClip.filters = [cmFilter];
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="desaturate-a-flash-movie-clip-with-actionscript-3">Desaturate a Flash movie clip with ActionScript 3</h1>
+<p>Load the image into the clip first. Each of the first three rows computes the same weighted brightness, so the output has equal red, green and blue components. The last row preserves alpha.</p>
+<pre><code class="language-actionscript">import flash.filters.ColorMatrixFilter;
+
+var matrix:Array = [
+    0.309, 0.609, 0.082, 0, 0,
+    0.309, 0.609, 0.082, 0, 0,
+    0.309, 0.609, 0.082, 0, 0,
+    0,     0,     0,     1, 0
+];
+myMovieClip.filters = [new ColorMatrixFilter(matrix)];
 </code></pre>
-<p>Notice, u desaturating movie clip - so image must be loaded into it</p>
-<p>Used for &lt;/110/&gt;</p>
-</article>
+<p>This replaces the clip’s existing filter list. The original note pointed to an example at <code>/110/</code> whose target I couldn’t identify in the archive.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

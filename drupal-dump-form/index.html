@@ -3,25 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal dump form · Notes</title>
+  <title>Identify a Drupal form before altering it · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-dump-form/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-dump-form">Drupal dump form</h1>
-<p><a href="http://drupal.org/node/651106">http://drupal.org/node/651106</a></p>
-<pre><code class="language-php">&lt;?php
-/**
-  * Implementation of HOOK_form_alter()
-  */
-function mymodule_form_alter(&amp;$form, $form_state, $form_id) {
-  drupal_set_message(&quot;Form ID is : &quot; . $form_id);
-  drupal_set_message(print_R($form, TRUE));
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="identify-a-drupal-form-before-altering-it">Identify a Drupal form before altering it</h1>
+<p>In a local Drupal module I used <code>hook_form_alter</code> to discover the form ID and the top-level keys. Replace <code>mymodule</code> with the module’s machine name. A page can build several forms, so narrow the hook to the intended ID before changing anything.</p>
+<pre><code class="language-php">function mymodule_form_alter(&amp;$form, &amp;$form_state, $form_id) {
+    drupal_set_message(check_plain($form_id . ': ' . implode(', ', array_keys($form))));
 }
-?&gt;
 </code></pre>
+<p>The original dumped the whole form, including hidden values. This Drupal 7 diagnostic lists keys only. Remove it after debugging.</p>
+<p><a href="https://www.drupal.org/node/651106">Original Drupal reference</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

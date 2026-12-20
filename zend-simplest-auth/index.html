@@ -3,171 +3,42 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Zend simplest auth · Notes</title>
+  <title>Follow a login through Zend_Auth in Zend Framework 1 · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/zend-simplest-auth/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="zend-simplest-auth">Zend simplest auth</h1>
-<p><strong>Data base:</strong></p>
-<pre><code class="language-sql">CREATE TABLE IF NOT EXISTS credential (
-    email varchar(100) NOT NULL,
-    password varchar(100) NOT NULL,
-    PRIMARY KEY (email)
-) ENGINE=MyISAM DEFAULT CHARSET=utf8;
-
-INSERT INTO credential VALUES('alexandrm@rabota.ua', '123');
-</code></pre>
-<p><strong>Application.ini:</strong></p>
-<pre><code class="language-ini">resources.db.adapter = &quot;PDO_MYSQL&quot;
-resources.db.params.host = &quot;localhost&quot;
-resources.db.params.username = &quot;root&quot;
-resources.db.params.password = &quot;&quot;
-resources.db.params.dbname = &quot;simpleauth_zf&quot;
-resources.db.isDefaultTableAdapter = true
-</code></pre>
-<p><strong>User Controller:</strong></p>
-<pre><code class="language-php">&lt;?php
-class UserController extends Zend_Controller_Action
-{
-    public function preDispatch()
-    {
-        if (Zend_Auth::getInstance()-&gt;hasIdentity()) {
-            // If the user is logged in, we don't want to show the login form;
-            // however, the logout action should still be available
-            if ('logout' != $this-&gt;getRequest()-&gt;getActionName()) {
-                $this-&gt;_helper-&gt;redirector('index', 'index');
-            }
-        }
-    }
-
-    public function indexAction()
-    {
-        // action body
-    }
-
-    public function loginAction()
-    {
-        $form = new Application_Form_Login(array(
-            'action' =&gt; '/user/login',
-            'method' =&gt; 'post',
-        ));
-
-        if ($this-&gt;getRequest()-&gt;isPost()) {
-            if ($form-&gt;isValid($_POST)) {
-
-                $authAdapter = new Zend_Auth_Adapter_DbTable(Zend_Db_Table::getDefaultAdapter(), 'credential', 'email', 'password');
-
-                $authAdapter-&gt;setIdentity($form-&gt;getValue('email'));
-                $authAdapter-&gt;setCredential($form-&gt;getValue('password'));
-
-                $result = Zend_Auth::getInstance()-&gt;authenticate($authAdapter);
-
-                if (!$result-&gt;isValid()) {
-                    var_dump('FAILURE');
-                } else {
-                    $this-&gt;_helper-&gt;redirector('index','index');
-                }
-
-                /*switch ($result-&gt;getCode()) {
-                    case Zend_Auth_Result::FAILURE_IDENTITY_NOT_FOUND:
-                        var_dump('FAILURE_IDENTITY_NOT_FOUND');
-                        break;
-                    case Zend_Auth_Result::FAILURE_CREDENTIAL_INVALID:
-                        var_dump('FAILURE_CREDENTIAL_INVALID');
-                        break;
-                    case Zend_Auth_Result::SUCCESS:
-                        $this-&gt;_helper-&gt;redirector('index','index');
-                        break;
-                    default:
-                        break;
-                }*/
-            }
-        }
-
-        $this-&gt;view-&gt;form = $form;
-    }
-
-    public function logoutAction()
-    {
-        Zend_Auth::getInstance()-&gt;clearIdentity();
-        $this-&gt;_helper-&gt;redirector('index','index');
-    }
-
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="follow-a-login-through-zend_auth-in-zend-framework-1">Follow a login through Zend_Auth in Zend Framework 1</h1>
+<p>My original example used an email address as the primary key of a MySQL <code>credential</code> table. <code>UserController::loginAction</code> validated a <code>Zend_Form</code> and passed an adapter to <code>Zend_Auth</code>. The distinction I wanted to remember was where the identity survived the next request.</p>
+<h2 id="login">Login</h2>
+<p>After a valid POST, authenticate through the singleton. The adapter below stands for a configured <code>Zend_Auth_Adapter_Interface</code> implementation that returns the email as its identity.</p>
+<pre><code class="language-php">$auth = Zend_Auth::getInstance();
+$result = $auth-&gt;authenticate($adapter);
+if ($result-&gt;isValid()) {
+    Zend_Session::regenerateId();
+    $this-&gt;_helper-&gt;redirector('index', 'index');
+} else {
+    $this-&gt;view-&gt;error = 'Login failed';
 }
 </code></pre>
-<p><strong>Index Controoler:</strong></p>
-<pre><code class="language-php">&lt;?php
-
-class IndexController extends Zend_Controller_Action
-{
-    public function indexAction()
-    {
-        if (Zend_Auth::getInstance()-&gt;hasIdentity()) {
-            $username = Zend_Auth::getInstance()-&gt;getIdentity();
-            $profile = 'Welcome, ' . $username . ' &lt;a href=&quot;/user/logout&quot;&gt;logout&lt;/a&gt;';
-        } else {
-            $profile = '&lt;a href=&quot;/user/login&quot;&gt;Login&lt;/a&gt;';
-        }
-
-        $this-&gt;view-&gt;profile = $profile;
-    }
-}
+<p>The original database adapter compared passwords directly, then I tried a SQL hash expression. Neither belongs in a new implementation. Look up the account by email and use <code>password_verify</code> against a hash created with <code>password_hash</code> in the adapter. Only normalize the email. Trimming the password changes what the user entered.</p>
+<p>For the old <code>Zend_Db_Table</code> model I set <code>protected $_sequence = false;</code> because the application supplied the email key. That setting belongs to the table model and is independent of authentication.</p>
+<h2 id="the-next-request">The next request</h2>
+<p>By default <code>Zend_Auth</code> stores a successful identity in the session. <code>preDispatch</code> redirected signed-in users away from the login form, with an exception for logout. The index action read the identity from the same storage.</p>
+<pre><code class="language-php">$auth = Zend_Auth::getInstance();
+$this-&gt;view-&gt;email = $auth-&gt;hasIdentity() ? $auth-&gt;getIdentity() : null;
 </code></pre>
-<p><strong>Login form:</strong></p>
-<pre><code class="language-php">&lt;?php
-
-//zf create form Login
-class Application_Form_Login extends Zend_Form
-{
-
-    public function init()
-    {
-        $email = new Zend_Form_Element_Text('email');
-        $email-&gt;setLabel('Email:');
-        $email-&gt;setRequired();
-        $email-&gt;addValidator(new Zend_Validate_EmailAddress());
-        $email-&gt;addFilters(array(
-            new Zend_Filter_StringTrim(),
-            new Zend_Filter_StringToLower(),
-        ));
-        $email-&gt;setAttrib('size', 30);
-        $this-&gt;addElement($email);
-
-        $password = new Zend_Form_Element_Password('password');
-        $password-&gt;setLabel('Password:');
-        $password-&gt;setRequired();
-        $password-&gt;addFilters(array(
-            new Zend_Filter_StringTrim()
-        ));
-        $password-&gt;setAttrib('size', 30);
-        $this-&gt;addElement($password);
-
-        $this-&gt;addElement('submit', 'submit', array('label' =&gt; 'Submit'));
-    }
-
-}
+<p>Escape the email in the view.</p>
+<pre><code class="language-php">&lt;?php if ($this-&gt;email !== null): ?&gt;
+    Welcome, &lt;?php echo $this-&gt;escape($this-&gt;email); ?&gt;
+&lt;?php else: ?&gt;
+    &lt;a href=&quot;/user/login&quot;&gt;Login&lt;/a&gt;
+&lt;?php endif; ?&gt;
 </code></pre>
-<p>User/login view:</p>
-<pre><code class="language-php">&lt;h3&gt;login&lt;/h3&gt;
-&lt;?php echo $this-&gt;form-&gt;render()?&gt;
-</code></pre>
-<p>Index/index view:</p>
-<pre><code class="language-php">&lt;h3&gt;Hello World&lt;/h3&gt;
-&lt;?php echo $this-&gt;profile?&gt;
-</code></pre>
-<p>Examples copy pasted from:</p>
-<p><a href="http://weierophinney.net/matthew/archives/165-Login-and-Authentication-with-Zend-Framework.html">http://weierophinney.net/matthew/archives/165-Login-and-Authentication-with-Zend-Framework.html</a></p>
-<p><a href="http://framework.zend.com/manual/en/zend.auth.adapter.dbtable.html">http://framework.zend.com/manual/en/zend.auth.adapter.dbtable.html</a></p>
-<p>If you want create data table adapter, do not forget to add</p>
-<pre><code class="language-php">protected $_sequence = false;
-</code></pre>
-<p>to it.</p>
-<p>Passwords should be encrypted with some functions like MD5. To do it change code like this:</p>
-<pre><code class="language-php">$authAdapter = new Zend_Auth_Adapter_DbTable(Zend_Db_Table::getDefaultAdapter(), 'credential', 'email', 'password', 'MD5(?)');
-</code></pre>
+<p>The logout action calls <code>Zend_Auth::getInstance()-&gt;clearIdentity()</code>. Use a CSRF-protected POST for logout. Clearing the identity leaves other session data alone.</p>
+<p><a href="http://weierophinney.net/matthew/archives/165-Login-and-Authentication-with-Zend-Framework.html">Login and Authentication with Zend Framework</a> · <a href="http://framework.zend.com/manual/en/zend.auth.adapter.dbtable.html">Original database adapter manual</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

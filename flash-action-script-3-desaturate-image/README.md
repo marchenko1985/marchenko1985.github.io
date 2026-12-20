@@ -1,13 +1,17 @@
-# Flash Action Script 3 desaturate image
+# Desaturate a Flash movie clip with ActionScript 3
 
-For image desaturation use this code:
+Load the image into the clip first. Each of the first three rows computes the same weighted brightness, so the output has equal red, green and blue components. The last row preserves alpha.
 
+```actionscript
+import flash.filters.ColorMatrixFilter;
+
+var matrix:Array = [
+    0.309, 0.609, 0.082, 0, 0,
+    0.309, 0.609, 0.082, 0, 0,
+    0.309, 0.609, 0.082, 0, 0,
+    0,     0,     0,     1, 0
+];
+myMovieClip.filters = [new ColorMatrixFilter(matrix)];
 ```
-var matrix:Array = new Array(0.309, 0.609, 0.082, 0, 0, 0.309, 0.609, 0.082, 0, 0, 0.309, 0.609, 0.082, 0, 0, 0, 0, 0, 1, 0);
-var cmFilter:ColorMatrixFilter = new ColorMatrixFilter(matrix);
-myMovieClip.filters = [cmFilter];
-```
 
-Notice, u desaturating movie clip - so image must be loaded into it
-
-Used for </110/>
+This replaces the clip’s existing filter list. The original note pointed to an example at `/110/` whose target I couldn’t identify in the archive.

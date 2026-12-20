@@ -3,19 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal taxonomy name in $body_classes · Notes</title>
+  <title>Add a Drupal body class from a category path alias · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-taxonomy-name-in-body-classes/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-taxonomy-name-in-body_classes">Drupal taxonomy name in $body_classes</h1>
-<p>Edit <code>template.php</code>, <code>phptemplate_preprocess_page</code> function and add:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="add-a-drupal-body-class-from-a-category-path-alias">Add a Drupal body class from a category path alias</h1>
+<p>In the Drupal 6 PHPTemplate theme I added this to <code>phptemplate_preprocess_page</code> in <code>template.php</code>. The alias <code>category/Web Design/news</code> gives <code>taxonomy-web-design</code>. This depends on the alias convention. Renaming the term without changing its alias leaves the class unchanged.</p>
 <pre><code class="language-php">$path = drupal_get_path_alias($_GET['q']);
 if(strpos($path, 'category/') === 0) {
     $path = explode('/', $path);
-    if(isset($path[1]) &amp;&amp; !empty($path[1])) {
+    if(isset($path[1]) &amp;&amp; $path[1] !== '') {
         $taxonomy_name = $path[1];
         $taxonomy_name = strtolower(preg_replace('/[^a-zA-Z0-9_-]+/', '-', $taxonomy_name));
         $taxonomy_name = 'taxonomy-' . $taxonomy_name;
@@ -23,6 +23,7 @@ if(strpos($path, 'category/') === 0) {
     }
 }
 </code></pre>
+<p>The character filter only keeps ASCII letters, digits, underscores and hyphens. Use a stable term ID when translated aliases need to share a style.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

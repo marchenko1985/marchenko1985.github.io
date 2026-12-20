@@ -3,23 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MySql create toor user · Notes</title>
+  <title>Check which MySQL account a local connection uses · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mysql-create-toor-user/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mysql-create-toor-user">MySql create toor user</h1>
-<pre><code class="language-bash">    mysql --user=root mysql
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="check-which-mysql-account-a-local-connection-uses">Check which MySQL account a local connection uses</h1>
+<p>The old setup created several <code>toor</code> accounts with the same username and different host parts. MySQL treats each user and host pair as a distinct account. A local socket connection and a TCP connection can match different grants.</p>
+<pre><code class="language-sql">SELECT USER(), CURRENT_USER();
+SHOW GRANTS FOR CURRENT_USER;
 </code></pre>
-<pre><code class="language-sql">CREATE USER 'toor'@'localhost' IDENTIFIED BY 'toor';
-GRANT ALL PRIVILEGES ON *.* TO 'toor'@'localhost' WITH GRANT OPTION;
-CREATE USER 'toor'@'%' IDENTIFIED BY 'toor';
-GRANT ALL PRIVILEGES ON *.* TO 'toor'@'%' WITH GRANT OPTION;
-CREATE USER 'toor'@'127.0.0.1' IDENTIFIED BY 'toor';
-GRANT ALL PRIVILEGES ON *.* TO 'toor'@'127.0.0.1' WITH GRANT OPTION;
-</code></pre>
+<p><code>USER()</code> describes the login and client host. <code>CURRENT_USER()</code> identifies the account MySQL selected for authorization in this session. I’ve left out the original server-wide grants. For an application database, see the <a href="/mysql-queries-2-create-user-and-db/">single-database account example</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

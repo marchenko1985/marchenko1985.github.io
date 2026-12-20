@@ -3,28 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Windows 7 iis 7.5 listen specific ip and port · Notes</title>
+  <title>Separate IIS 7.5 site bindings from the HTTP.sys IP listen list · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/windows-7-iis-7-5-listen-specific-ip-and-port/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="windows-7-iis-7.5-listen-specific-ip-and-port">Windows 7 iis 7.5 listen specific ip and port</h1>
-<pre><code class="language-bash">net stop http /y
-
-netsh http add iplisten ipaddress=192.168.1.1:80
-netsh http show iplisten
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="separate-iis-7.5-site-bindings-from-the-http.sys-ip-listen-list">Separate IIS 7.5 site bindings from the HTTP.sys IP listen list</h1>
+<p>To serve one site on a specific address and port, open <strong>Bindings</strong> in IIS Manager and edit its HTTP binding. For example, select the local address <code>192.168.1.1</code> and enter <code>80</code> in the separate port field.</p>
+<p>My Windows 7 notes combined the address and port in <code>netsh http add iplisten</code>. That command controls the system-wide HTTP.sys address list. It takes an IP address alone and can affect other applications.</p>
+<pre><code class="language-bat">netsh http show iplisten
 </code></pre>
-<p>Deleting:</p>
-<pre><code class="language-bash">netsh http delete ::0.1.0.128
+<p>An empty list normally allows all addresses. Adding the first entry restricts the listener, so check dependent services before changing it. The matching add and remove commands for one address are shown separately below. Use an elevated prompt only if this machine-wide change is intended.</p>
+<pre><code class="language-bat">netsh http add iplisten ipaddress=192.168.1.1
 </code></pre>
-<p>In Windows 8:</p>
-<pre><code class="language-bash">netsh http delete iplisten ipaddress=192.168.5.47
+<p>Remove that entry with the same address.</p>
+<pre><code class="language-bat">netsh http delete iplisten ipaddress=192.168.1.1
 </code></pre>
-<p>Use IPv6 localhost:</p>
-<pre><code class="language-bash">netsh http add iplisten ipaddress=[0:0:0:0:0:0:0:1]:80
-</code></pre>
+<p>The same distinction applies to IPv6 loopback (<code>::1</code>). The original Windows 8 example removed <code>192.168.5.47</code>. Always use the address actually listed on the machine.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

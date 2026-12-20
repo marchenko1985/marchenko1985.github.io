@@ -1,54 +1,40 @@
-# ExtJs ajax request, json and masking
+# Keep an Ext JS loading mask visible until requests finish
 
-Links:
+I used a separate `Ext.data.Connection` for requests that should mask the page. Both `requestcomplete` and `requestexception` need to release the mask. A counter handles overlapping requests so the first response doesn’t uncover the page while another request is pending.
 
-http://www.extensions.extjs.com/learn/Ext_FAQ_Ajax
+```js
+var pending = 0
+function finishRequest() {
+  if (pending > 0 && --pending === 0) Ext.getBody().unmask()
+}
 
-http://snipplr.com/view/9692/extjs--simple-ajax-request-with-callback-and-json-to-object-deserialization/
+var maskingAjax = new Ext.data.Connection({
+  listeners: {
+    beforerequest: function () {
+      if (++pending === 1) Ext.getBody().mask('Loading...')
+    },
+    requestcomplete: finishRequest,
+    requestexception: finishRequest
+  }
+})
 
-Code:
-
-```html
-<%-- MASKING AJAX --%>
-<script type="text/javascript">
-  var maskingAjax = new Ext.data.Connection({
-    listeners: {
-      beforerequest: {
-        fn: function (con, opt) {
-          Ext.get(document.body).mask('Loading...')
-        },
-        scope: this
-      },
-      requestcomplete: {
-        fn: function (con, res, opt) {
-          Ext.get(document.body).unmask()
-        },
-        scope: this
-      },
-      requestexception: {
-        fn: function (con, res, opt) {
-          Ext.get(document.body).unmask()
-        },
-        scope: this
+function getCompanyInfo(id) {
+  maskingAjax.request({
+    url: '/json/NotebookCompanyInfo/read.ashx',
+    params: { NotebookId: id },
+    failure: function () { alert('Request failed') },
+    success: function (response) {
+      var company
+      try {
+        company = Ext.decode(response.responseText)
+      } catch (error) {
+        alert('Expected JSON')
+        return
       }
+      // Populate the view from company here.
     }
   })
-</script>
-
-<%-- GET RABOTA.UA COMPANY INFO --%>
-<script type="text/javascript">
-  function getCompanyInfo(id) {
-    maskingAjax.request({
-      url: '<%= ResolveUrl("~/json/NotebookCompanyInfo/read.ashx")%>',
-      failure: function () {
-        alert('err')
-      },
-      success: function (r, o) {
-        var company = Ext.decode(r.responseText)
-        alert('all ok') //reloadDRStore();
-      },
-      params: { NotebookId: id }
-    })
-  }
-</script>
+}
 ```
+
+The original Web Forms page used `ResolveUrl` to account for virtual directories. The path above assumes the application runs at the site root. The counter assumes each started request produces one completion or exception. Check cancellation handling separately if requests can be aborted.

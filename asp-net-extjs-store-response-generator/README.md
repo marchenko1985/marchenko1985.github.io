@@ -1,14 +1,10 @@
-# Asp.net ExtJs store response generator
+# Generate Ext JS store metadata from an ASP.NET handler
 
-When using ExtJs grids we always describe the same handlers to retrive data, wich contains some metadata and properties like: success, total etc...
+I kept writing the same `.ashx` response for each grid. `ResponseReader<T>` combines a typed list with its total count and builds the field descriptions once per response from `typeof(T)`. The sample returns the entire cached manager list. When paging, supply the total number of matching rows before applying the page limit.
 
-So main idea is to generate all this automaticaly.
+![Relationships between the response, metadata and field factory classes](15.png)
 
-Here is class diagram:
-
-![screenshot](15.png)
-
-And here is how now my ashx looks like:
+The cache and `DataInfo` come from the original application. Use a dedicated response type because the metadata filter only controls field descriptions. Json.NET can still serialize other public properties of each row.
 
 ```csharp
 using System;
@@ -36,9 +32,9 @@ namespace RabotaUA.Sales.json.Manager
                 ResponseReader<DataInfo> resp = new ResponseReader<DataInfo>(itemsList, itemsList.Count, "Id", "Id", "ASC");
                 context.Response.Write(resp);
             }
-            catch (Exception e)
+            catch (Exception)
             {
-                ResponseBase resp = new ResponseBase(false, e.Message);
+                ResponseBase resp = new ResponseBase(false, "Could not load managers");
                 context.Response.Write(resp);
             }
         }
@@ -54,9 +50,9 @@ namespace RabotaUA.Sales.json.Manager
 }
 ```
 
-Now I dont care if some fields changed etc, all metadata will be regenerated, all I need to do now is to correctly describe ExtJs dataGrid.
+The grid still needs a column definition for each displayed field. The server regenerates the reader metadata from the row type even if the result is empty.
 
-Code of classes:
+## Response classes
 
 **MetaDataFieldBase**
 
@@ -107,7 +103,8 @@ public static class MetaDataFieldFactory
         System.Reflection.PropertyInfo[] propInfo = type.GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
         foreach (System.Reflection.PropertyInfo info in propInfo)
         {
-            if (!info.PropertyType.IsPrimitive && !info.PropertyType.Equals(typeof(string)) && !info.PropertyType.Equals(typeof(DateTime))) continue;
+            if (info.GetGetMethod() == null || info.GetIndexParameters().Length != 0) continue;
+            if (info.PropertyType != typeof(decimal) && !info.PropertyType.IsPrimitive && !info.PropertyType.Equals(typeof(string)) && !info.PropertyType.Equals(typeof(DateTime))) continue;
 
             fields.Add(MetaDataFieldFactory.Create(info));
         }
@@ -126,9 +123,9 @@ public static class TypeMapper
     {
         switch (Type.GetTypeCode(type))
         {
-            case TypeCode.Byte:
             case TypeCode.Boolean: return "bool";
 
+            case TypeCode.Byte:
             case TypeCode.Int16:
             case TypeCode.Int32:
             case TypeCode.Int64:
@@ -168,8 +165,7 @@ public class MetaData
     public string totalProperty = "total";
     public string successProperty = "success";
     public string messageProperty = "message";
-    public string sortInfo;
-    public string direction;
+    public object sortInfo;
     public List<MetaDataFieldBase> fields;
 
     public MetaData()
@@ -179,8 +175,7 @@ public class MetaData
     public MetaData(Type type, string id_column_name, string order_by_column_name, string order_by_direction)
     {
         this.idProperty = id_column_name;
-        this.sortInfo = order_by_column_name;
-        this.direction = order_by_direction;
+        this.sortInfo = new { field = order_by_column_name, direction = order_by_direction };
         this.fields = MetaDataFieldFactory.CreateListFromType(type);
     }
 }
@@ -208,7 +203,7 @@ public class ResponseBase
 
     public override string ToString()
     {
-        return Newtonsoft.Json.JsonConvert.SerializeObject(this, Newtonsoft.Json.Formatting.Indented, new Newtonsoft.Json.Converters.JavaScriptDateTimeConverter());
+        return Newtonsoft.Json.JsonConvert.SerializeObject(this, Newtonsoft.Json.Formatting.Indented);
     }
 }
 ```
@@ -231,4 +226,4 @@ public class ResponseReader<T> : ResponseBase
 }
 ```
 
-And yep this is not ideal, but hey it works :)
+The original emitted JavaScript date constructors. This revision lets Json.NET serialize dates as strings. Match the reader’s date format to the serializer version. The field mapper now recognizes decimal properties and maps bytes to numbers. Nullable values still need explicit handling.

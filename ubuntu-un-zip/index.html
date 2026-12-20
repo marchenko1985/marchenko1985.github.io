@@ -3,23 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ubuntu (un)zip · Notes</title>
+  <title>Create and extract ZIP archives on Ubuntu · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ubuntu-un-zip/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ubuntu-unzip">Ubuntu (un)zip</h1>
-<p>Install zip:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="create-and-extract-zip-archives-on-ubuntu">Create and extract ZIP archives on Ubuntu</h1>
+<p>To keep a folder name at the archive root, change to its parent before running <code>zip -r</code>. Passing an absolute path can preserve more directory components than you intended. See <a href="/ubuntu-unzip/">how to inspect the contents first</a>.</p>
+<p>Install both tools</p>
 <pre><code class="language-bash">sudo apt-get install zip
 sudo apt-get install unzip
 </code></pre>
-<p>Unzip:</p>
+<p>Extract the archive</p>
 <pre><code class="language-bash">unzip myarchive.zip
 </code></pre>
-<p>Zip folder:</p>
-<pre><code class="language-bash">zip -r myarchive.zip /path/to/my/folder
+<p>Archive a directory recursively</p>
+<pre><code class="language-bash">cd /path/to/my
+zip -r myarchive.zip folder
 </code></pre>
 <p><a href="http://help.ubuntu.com/community/FileCompression">http://help.ubuntu.com/community/FileCompression</a></p>
 <p><a href="http://ubuntuforums.org/showthread.php?t=83877">http://ubuntuforums.org/showthread.php?t=83877</a></p>

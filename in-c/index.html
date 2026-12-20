@@ -3,28 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>T in c# · Notes</title>
+  <title>Infer a C# type from a list or keep it on a generic class · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/in-c/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="t-in-c">T in c#</h1>
-<p>Here is few simple samples of how its works:</p>
-<p><strong>&lt;T&gt; as method param</strong></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="infer-a-c-type-from-a-list-or-keep-it-on-a-generic-class">Infer a C# type from a list or keep it on a generic class</h1>
+<p>I used both patterns when generating <a href="/asp-net-extjs-store-response-generator/">Ext JS store metadata</a>. These sketches use project-specific metadata helpers. The method only needs <code>typeof(T)</code>. The response object also keeps the typed list.</p>
+<h2 id="infer-the-method-type-argument-from-list">Infer the method type argument from List<T></h2>
 <pre><code class="language-csharp">public class Json {
-    public static string Convert&lt;T&gt;(List&lt;T&gt; items, int totla_records) {
+    public static string Convert&lt;T&gt;(List&lt;T&gt; items, int totalRecords) {
         Type type = typeof(T);
-        return MetaData.Generate(type, totla_records);
+        return MetaData.Generate(type, totalRecords);
     }
 }
 </code></pre>
-<p><strong>Usage:</strong></p>
+<p>At the call site</p>
 <pre><code class="language-csharp">List&lt;SaleCompanyInfo&gt; list = dp.GetList(10);
 string response = Json.Convert(list, 10);
 </code></pre>
-<p><strong>&lt;T&gt; as class field:</strong></p>
+<h2 id="keep-the-type-parameter-on-the-class">Keep the type parameter on the class</h2>
 <pre><code class="language-csharp">public class ResponseReader&lt;T&gt; : ResponseBase
 {
     public int total;
@@ -39,7 +39,7 @@ string response = Json.Convert(list, 10);
     }
 }
 </code></pre>
-<p><strong>Usage:</strong></p>
+<p>At the call site</p>
 <pre><code class="language-csharp">List&lt;SaleCompanyInfo&gt; list = dp.GetList(10);
 ResponseReader&lt;SaleCompanyInfo&gt; resp = new ResponseReader&lt;SaleCompanyInfo&gt;(list, 10);
 </code></pre>
