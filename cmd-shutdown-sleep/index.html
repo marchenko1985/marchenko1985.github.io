@@ -3,17 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>cmd shutdown sleep · Notes</title>
+  <title>Putting Windows to sleep from the command line · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/cmd-shutdown-sleep/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="cmd-shutdown-sleep">cmd shutdown sleep</h1>
-<pre><code class="language-bash">rundll32.exe powrprof.dll,SetSuspendState 0,1,0
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="putting-windows-to-sleep-from-the-command-line">Putting Windows to sleep from the command line</h1>
+<p>The shortcut I saved in 2010 was <code>rundll32.exe powrprof.dll,SetSuspendState 0,1,0</code>. It can hibernate the machine unexpectedly. <code>SetSuspendState</code> takes three Boolean arguments and does not have the callback signature that <code>rundll32</code> expects.</p>
+<p>On Windows, check <code>powercfg /a</code> for supported sleep states. To explicitly request sleep in Windows PowerShell, save your work first and call the typed Windows Forms API.</p>
+<pre><code class="language-powershell">Add-Type -AssemblyName System.Windows.Forms
+[System.Windows.Forms.Application]::SetSuspendState(
+    [System.Windows.Forms.PowerState]::Suspend,
+    $false,
+    $false
+)
 </code></pre>
+<p>The Boolean arguments leave forced suspension and disabling wake events off. Available sleep states still depend on hardware and power policy.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

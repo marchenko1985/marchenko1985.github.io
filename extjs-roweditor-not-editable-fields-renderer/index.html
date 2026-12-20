@@ -3,57 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ExtJS RowEditor not editable fields renderer · Notes</title>
+  <title>Keeping Ext JS RowEditor display values out of the record · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/extjs-roweditor-not-editable-fields-renderer/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="extjs-roweditor-not-editable-fields-renderer">ExtJS RowEditor not editable fields renderer</h1>
-<p>RowEditor не использует рендерер таблицы, а вызывает <code>Ext.form.DisplayField</code>, для того чтобы исправить ситуацию, необходимо изменить метод <code>startEditing</code> в файле <code>RowEditor.js</code></p>
-<pre><code class="language-js">startEditing: function(rowIndex, doFocus) {
-    --//--
-            for(var i = 0, len = cm.getColumnCount(); i &lt; len; i++) {
-val = this.preEditValue(record, cm.getDataIndex(i));
-f = fields[i];
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="keeping-ext-js-roweditor-display-values-out-of-the-record">Keeping Ext JS RowEditor display values out of the record</h1>
+<p>In the legacy <code>RowEditor.js</code> plugin, a read-only column used <code>Ext.form.DisplayField</code>. Editing a row exposed the raw value because the field skipped the grid's renderer. Rendering it on entry fixed the display but introduced a second problem. Saving could write the formatted value back into the record.</p>
+<p>Inside the column loop in <code>startEditing</code>, apply the renderer only to columns without an editor.</p>
+<pre><code class="language-js">var column = cm.getColumnById(cm.getColumnId(i));
+var val = this.preEditValue(record, cm.getDataIndex(i));
+var f = fields[i];
 
-/////////////////////////////////////////////////////
-
-var column = cm.getColumnById(cm.getColumnId(i));
-                ed = column.getEditor();
-if(!ed){
-                val = column.renderer.call(column, val, {}, record);
-            }
-
-/////////////////////////////////////////////////////
-
+if (!column.getEditor()) {
+    val = column.renderer.call(column, val, {}, record);
+}
 f.setValue(val);
-
 this.values[f.id] = Ext.isEmpty(val) ? '' : val;
-            }
-            --//--
-}
 </code></pre>
-<p>так же для того чтобы не вылазило боков при редактировании необходимо подправить метод <code>stopEditing</code></p>
-<pre><code class="language-js">stopEditing : function(saveChanges){
-    --//--
-        for(var i = 0, len = cm.getColumnCount(); i &lt; len; i++){
-
-/////////////////////////////////////////////////////
-
-var column = cm.getColumnById(cm.getColumnId(i));
-ed = column.getEditor();
-if(!cm.isHidden(i) &amp;&amp; ed){
-
-/////////////////////////////////////////////////////
-
-//if(!cm.isHidden(i)){
+<p>Inside the save loop in <code>stopEditing</code>, skip hidden and read-only columns before the existing write-back logic.</p>
+<pre><code class="language-js">var column = cm.getColumnById(cm.getColumnId(i));
+if (cm.isHidden(i) || !column.getEditor()) {
+    continue;
+}
 var dindex = cm.getDataIndex(i);
-if(!Ext.isEmpty(dindex)){
-            --//--
-}
+// Keep the plugin's existing dataIndex check and record update here.
 </code></pre>
+<p>A useful regression test is a numeric status rendered as a label. Edit a different field and save. The status should still be numeric in the record. This excerpt assumes the renderer only needs the value, metadata and record.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

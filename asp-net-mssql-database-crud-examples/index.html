@@ -3,50 +3,44 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ASP.Net MsSQL DataBase CRUD examples · Notes</title>
+  <title>Choosing ExecuteReader, ExecuteScalar or ExecuteNonQuery in ASP.NET · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/asp-net-mssql-database-crud-examples/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="asp.net-mssql-database-crud-examples">ASP.Net MsSQL DataBase CRUD examples</h1>
-<p>Примеры crud для MsSQL из asp.net</p>
-<pre><code class="language-csharp">SqlConnection con = new SqlConnection(System.Configuration.ConfigurationManager.ConnectionStrings[&quot;RabotaUA&quot;].ToString());
-
-con.Open();
-//simplest
-//SqlCommand q = new SqlCommand(&quot;SELECT * FROM ChannelEvents&quot;, con);
-//SqlDataReader r = q.ExecuteReader();
-
-//params
-SqlCommand q = new SqlCommand(&quot;SELECT * FROM ChannelEvents WHERE EventId = @EventId&quot;, con);
-SqlParameter param  = new SqlParameter();
-param.ParameterName = &quot;@EventId&quot;;
-param.Value = 1;
-q.Parameters.Add(param);
-SqlDataReader r = q.ExecuteReader();
-
-//for update, delete
-//SqlCommand sqlComm = new SqlCommand(&quot;DELETE FROM users WHERE userid=1&quot;, sqlConn);
-//sqlComm.ExecuteNonQuery();
-
-//return first value from first column
-//SqlCommand sqlComm = new SqlCommand(&quot;SELECT COUNT(*) FROM users&quot;, sqlConn);
-//int userCount = (int)sqlComm.ExecuteScalar();
-
-StringBuilder sb = new StringBuilder();
-while (r.Read()) {
-    for(int i = 0; i &lt; r.FieldCount; i++) {
-        sb.AppendLine(r[i].ToString());
-        sb.AppendLine(&quot;&lt;br /&gt;&quot;);
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="choosing-executereader-executescalar-or-executenonquery-in-asp.net">Choosing ExecuteReader, ExecuteScalar or ExecuteNonQuery in ASP.NET</h1>
+<p>In this Web Forms example the return value determines which <code>SqlCommand</code> method to use. The connection string named <code>RabotaUA</code> comes from <code>Web.config</code>. The sample assumes <code>EventId</code> is a SQL Server <code>int</code>.</p>
+<pre><code class="language-csharp">using (var con = new SqlConnection(
+    ConfigurationManager.ConnectionStrings[&quot;RabotaUA&quot;].ConnectionString))
+using (var cmd = new SqlCommand(
+    &quot;SELECT * FROM ChannelEvents WHERE EventId = @EventId&quot;, con))
+{
+    cmd.Parameters.Add(&quot;@EventId&quot;, SqlDbType.Int).Value = 1;
+    con.Open();
+    var html = new StringBuilder();
+    using (var reader = cmd.ExecuteReader())
+    {
+        while (reader.Read())
+        {
+            for (int i = 0; i &lt; reader.FieldCount; i++)
+            {
+                html.Append(HttpUtility.HtmlEncode(reader[i].ToString()));
+                html.Append(&quot;&lt;br /&gt;&quot;);
+            }
+            html.Append(&quot;&lt;hr /&gt;&quot;);
+        }
     }
-    sb.AppendLine(&quot;&lt;hr /&gt;&quot;);
+    return html.ToString();
 }
-r.Close();
-con.Close();
-return sb.ToString();
 </code></pre>
+<p><code>ExecuteReader()</code> streams rows. The <code>using</code> blocks also release the reader and connection if rendering fails. SQL parameters protect the query boundary. HTML encoding protects the separate step of displaying a value in a page.</p>
+<p>For one value, use <code>ExecuteScalar()</code>. It returns the first column of the first row.</p>
+<pre><code class="language-csharp">using (var count = new SqlCommand(&quot;SELECT COUNT(*) FROM users&quot;, con))
+    return (int)count.ExecuteScalar();
+</code></pre>
+<p>For a write such as <code>DELETE FROM users WHERE userid = @id</code>, bind the ID and use <code>ExecuteNonQuery()</code>. Its return value can be −1 when row counts are suppressed. These alternatives assume an open connection and no active reader.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

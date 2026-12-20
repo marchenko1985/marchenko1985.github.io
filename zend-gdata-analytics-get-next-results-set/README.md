@@ -1,15 +1,13 @@
-# Zend gdata analytics get next results set
+# Paging through Google Analytics results with Zend Gdata
 
-gdata возвращает по умолчанию до 1000 результатов, можно выставить максимум 10 тыс. но если и этого мало - то надо делать серию запросов с использованием max-results и start-index.
+The old Analytics feed returned up to 1,000 rows by default. Even raising `max-results` to 10,000 could leave a browser/version report incomplete. Zend Gdata exposed the next page as `getNextFeed()`, saving the caller from calculating `start-index`.
 
-Благо в либе Zend Gdata уже предусмотрели все это дело и добавили метод getNextFeed
-
-Пример:
+This is a historical ClientLogin example. Google retired that authentication flow and feed. The reusable idea is to process the current page before following its next link.
 
 ```php
 $email = "LOGIN@gmail.com";
 $pass = "PASSWORD";
-$siteId = "ga:2266524";
+$siteId = "ga:PROFILE_ID";
 
 $currentDate = date("Y-m-01");
 $startDate = date("Y-m-d", strtotime(date("Y-m-d", strtotime($currentDate)) . " -6 month"));
@@ -36,9 +34,11 @@ $reportURL = "https://www.google.com/analytics/feeds/data" .
 $results = $gdClient->getFeed($reportURL);
 while($results != null) {
     echo count($results).'<br />';
-    try {
-        $results = $results->getNextFeed();
+    if (!$results->getLink('next')) {
+        break;
     }
-    catch(Exception $e) {$results = null;}
+    $results = $results->getNextFeed();
 }
 ```
+
+Setting `max-results` to 8 was a quick way to exercise pagination with a small report. The initial loop caught every exception and treated it as the end of the feed. Checking for a next link separately lets a failed request surface instead of silently truncating the report.

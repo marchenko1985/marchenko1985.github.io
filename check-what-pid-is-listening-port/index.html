@@ -3,20 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Check what PID is listening port · Notes</title>
+  <title>Finding the Windows process listening on TCP port 80 · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/check-what-pid-is-listening-port/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="check-what-pid-is-listening-port">Check what PID is listening port</h1>
-<pre><code class="language-bash">netstat -o -n -a | findstr 0.0:80
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="finding-the-windows-process-listening-on-tcp-port-80">Finding the Windows process listening on TCP port 80</h1>
+<p>On Windows with the NetTCPIP module, filter the local port and state before looking up the process. This covers listeners bound to specific addresses as well as wildcard addresses.</p>
+<pre><code class="language-powershell">Get-NetTCPConnection -LocalPort 80 -State Listen |
+    Select-Object -ExpandProperty OwningProcess -Unique |
+    ForEach-Object { Get-Process -Id $_ } |
+    Select-Object Id, ProcessName, Path
 </code></pre>
-<p>And here is more better way with powershell</p>
-<pre><code class="language-powershell">$pids_on_80 = netstat -o -n -a | select-string -pattern &quot;.*:80.*LISTENING.*&quot; | % { $_.Matches } | % { $_.Value.split(&quot; &quot;)[-1] }
-Get-Process | ? { $pids_on_80 -contains $_.Id}  | select Id, ProcessName, Path
+<p>The path may be unavailable without permission to inspect the process. If the owner is PID 4 (<code>System</code>), check <code>netsh http show servicestate</code> for HTTP.sys registrations.</p>
+<p>On older Windows versions the last column of <code>netstat -ano</code> is the PID. In an English command prompt:</p>
+<pre><code class="language-cmd">netstat -ano -p tcp | findstr /R /C:&quot;:80 .*LISTENING&quot;
 </code></pre>
+<p>The space after <code>:80</code> matters. The old substring match also found ports such as 8080.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

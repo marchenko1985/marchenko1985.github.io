@@ -3,19 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WordPress – добавляем аватар автора к статье · Notes</title>
+  <title>Showing the post author’s avatar in a WordPress theme · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/wordpress-dobavlyaem-avatar-avtora-k-state/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="wordpress">WordPress – добавляем аватар автора к статье</h1>
-<p>Wordpress использует сервис <a href="http://ru.gravatar.com/">Gravatar</a> для отображения аватарок. И имеет встроенные средства для их вывода. Все, как обычно, в духе wordpress, делается одной строчкой кода, итак чтобы отобразить аватар автора, необходимо написать:</p>
-<pre><code class="language-php">&lt;?php echo get_avatar( get_the_author_email() ); ?&gt;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="showing-the-post-authors-avatar-in-a-wordpress-theme">Showing the post author’s avatar in a WordPress theme</h1>
+<p>Inside the Loop, pass the current post author's user ID to <a href="https://developer.wordpress.org/reference/functions/get_avatar/">get_avatar()</a>. It returns the image markup, so echo the result.</p>
+<pre><code class="language-php">&lt;?php echo get_avatar( get_the_author_meta( 'ID' ), 48 ); ?&gt;
 </code></pre>
-<p>более подробно, об использовании аваторок, можно прочесть в <a href="http://codex.wordpress.org/Using_Gravatars">кодексе разработчиков</a> wordpress’а.</p>
-<p>Это очень удобно при создании новостных сайтов, так как позволит автоматом создать красивый и стильный сайт.</p>
+<p>The second argument requests a 48-pixel avatar. The original snippet used the deprecated <code>get_the_author_email()</code>. Passing the ID lets WordPress resolve the author and use its configured avatar provider, typically Gravatar. If nothing appears, check the avatar display setting under Settings → Discussion.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

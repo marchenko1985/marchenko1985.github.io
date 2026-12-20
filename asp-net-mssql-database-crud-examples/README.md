@@ -1,40 +1,39 @@
-# ASP.Net MsSQL DataBase CRUD examples
+# Choosing ExecuteReader, ExecuteScalar or ExecuteNonQuery in ASP.NET
 
-Примеры crud для MsSQL из asp.net
+In this Web Forms example the return value determines which `SqlCommand` method to use. The connection string named `RabotaUA` comes from `Web.config`. The sample assumes `EventId` is a SQL Server `int`.
 
 ```csharp
-SqlConnection con = new SqlConnection(System.Configuration.ConfigurationManager.ConnectionStrings["RabotaUA"].ToString());
-
-con.Open();
-//simplest
-//SqlCommand q = new SqlCommand("SELECT * FROM ChannelEvents", con);
-//SqlDataReader r = q.ExecuteReader();
-
-//params
-SqlCommand q = new SqlCommand("SELECT * FROM ChannelEvents WHERE EventId = @EventId", con);
-SqlParameter param  = new SqlParameter();
-param.ParameterName = "@EventId";
-param.Value = 1;
-q.Parameters.Add(param);
-SqlDataReader r = q.ExecuteReader();
-
-//for update, delete
-//SqlCommand sqlComm = new SqlCommand("DELETE FROM users WHERE userid=1", sqlConn);
-//sqlComm.ExecuteNonQuery();
-
-//return first value from first column
-//SqlCommand sqlComm = new SqlCommand("SELECT COUNT(*) FROM users", sqlConn);
-//int userCount = (int)sqlComm.ExecuteScalar();
-
-StringBuilder sb = new StringBuilder();
-while (r.Read()) {
-    for(int i = 0; i < r.FieldCount; i++) {
-        sb.AppendLine(r[i].ToString());
-        sb.AppendLine("<br />");
+using (var con = new SqlConnection(
+    ConfigurationManager.ConnectionStrings["RabotaUA"].ConnectionString))
+using (var cmd = new SqlCommand(
+    "SELECT * FROM ChannelEvents WHERE EventId = @EventId", con))
+{
+    cmd.Parameters.Add("@EventId", SqlDbType.Int).Value = 1;
+    con.Open();
+    var html = new StringBuilder();
+    using (var reader = cmd.ExecuteReader())
+    {
+        while (reader.Read())
+        {
+            for (int i = 0; i < reader.FieldCount; i++)
+            {
+                html.Append(HttpUtility.HtmlEncode(reader[i].ToString()));
+                html.Append("<br />");
+            }
+            html.Append("<hr />");
+        }
     }
-    sb.AppendLine("<hr />");
+    return html.ToString();
 }
-r.Close();
-con.Close();
-return sb.ToString();
 ```
+
+`ExecuteReader()` streams rows. The `using` blocks also release the reader and connection if rendering fails. SQL parameters protect the query boundary. HTML encoding protects the separate step of displaying a value in a page.
+
+For one value, use `ExecuteScalar()`. It returns the first column of the first row.
+
+```csharp
+using (var count = new SqlCommand("SELECT COUNT(*) FROM users", con))
+    return (int)count.ExecuteScalar();
+```
+
+For a write such as `DELETE FROM users WHERE userid = @id`, bind the ID and use `ExecuteNonQuery()`. Its return value can be −1 when row counts are suppressed. These alternatives assume an open connection and no active reader.

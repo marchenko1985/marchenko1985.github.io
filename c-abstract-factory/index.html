@@ -3,14 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>C# Abstract Factory · Notes</title>
+  <title>Selecting a C# method overload by reflection · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/c-abstract-factory/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="c-abstract-factory">C# Abstract Factory</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="selecting-a-c-method-overload-by-reflection">Selecting a C# method overload by reflection</h1>
+<p>The three calls select <code>Generate()</code>, <code>Generate(int)</code> and <code>Generate(int, int)</code> by inspecting the arguments at runtime. Only the first method is on <code>IGenerator</code>. This is a reflection-based factory, despite the original “Abstract Factory” title.</p>
+<p>The demo assumes the type is in the same namespace as <code>Number</code>, has a default constructor and receives non-null arguments with a matching overload. Keep the type names under application control. For a fixed set of generators, an explicit lookup makes these constraints easier to see.</p>
+<p><code>Random.Next</code> excludes the upper bound. This version uses 10 for a decimal digit. The original 9 excluded the digit 9. Sharing the generator avoids repeatedly seeding it in quick succession on older .NET Framework versions. The sample runs on one thread.</p>
 <pre><code class="language-csharp">using System;
 using System.Collections.Generic;
 using System.Text;
@@ -25,7 +28,7 @@ namespace ConsoleApplication1
 
             Console.WriteLine(Factory.Generate(&quot;Number&quot;));
             Console.WriteLine(Factory.Generate(&quot;Number&quot;, 1000));
-            Console.WriteLine(Factory.Generate(&quot;Number&quot;, 5000,5100));
+            Console.WriteLine(Factory.Generate(&quot;Number&quot;, 5000, 5100));
 
             Console.ReadKey();
         }
@@ -38,11 +41,11 @@ namespace ConsoleApplication1
 
     class Number : IGenerator
     {
-        public Random rnd = new Random();
+        private static readonly Random rnd = new Random();
 
         public string Generate()
         {
-            return Generate(0, 9);
+            return Generate(0, 10);
         }
 
         public string Generate(int max)
@@ -61,9 +64,7 @@ namespace ConsoleApplication1
         public static string Generate(string type, params object[] args)
         {
             Assembly assembly = Assembly.GetAssembly(typeof(Number));
-            AssemblyName assemblyName = assembly.GetName();
-
-            Type generatorType = assembly.GetType(assemblyName.Name + &quot;.&quot; + type);
+            Type generatorType = assembly.GetType(typeof(Number).Namespace + &quot;.&quot; + type);
 
             Type[] argTypes = new Type[args.Length];
             for (int i = 0; i &lt; args.Length; i++)

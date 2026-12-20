@@ -3,20 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Zend gdata analytics get next results set · Notes</title>
+  <title>Paging through Google Analytics results with Zend Gdata · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/zend-gdata-analytics-get-next-results-set/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="zend-gdata-analytics-get-next-results-set">Zend gdata analytics get next results set</h1>
-<p>gdata возвращает по умолчанию до 1000 результатов, можно выставить максимум 10 тыс. но если и этого мало - то надо делать серию запросов с использованием max-results и start-index.</p>
-<p>Благо в либе Zend Gdata уже предусмотрели все это дело и добавили метод getNextFeed</p>
-<p>Пример:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="paging-through-google-analytics-results-with-zend-gdata">Paging through Google Analytics results with Zend Gdata</h1>
+<p>The old Analytics feed returned up to 1,000 rows by default. Even raising <code>max-results</code> to 10,000 could leave a browser/version report incomplete. Zend Gdata exposed the next page as <code>getNextFeed()</code>, saving the caller from calculating <code>start-index</code>.</p>
+<p>This is a historical ClientLogin example. Google retired that authentication flow and feed. The reusable idea is to process the current page before following its next link.</p>
 <pre><code class="language-php">$email = &quot;LOGIN@gmail.com&quot;;
 $pass = &quot;PASSWORD&quot;;
-$siteId = &quot;ga:2266524&quot;;
+$siteId = &quot;ga:PROFILE_ID&quot;;
 
 $currentDate = date(&quot;Y-m-01&quot;);
 $startDate = date(&quot;Y-m-d&quot;, strtotime(date(&quot;Y-m-d&quot;, strtotime($currentDate)) . &quot; -6 month&quot;));
@@ -43,12 +42,13 @@ $reportURL = &quot;https://www.google.com/analytics/feeds/data&quot; .
 $results = $gdClient-&gt;getFeed($reportURL);
 while($results != null) {
     echo count($results).'&lt;br /&gt;';
-    try {
-        $results = $results-&gt;getNextFeed();
+    if (!$results-&gt;getLink('next')) {
+        break;
     }
-    catch(Exception $e) {$results = null;}
+    $results = $results-&gt;getNextFeed();
 }
 </code></pre>
+<p>Setting <code>max-results</code> to 8 was a quick way to exercise pagination with a small report. The initial loop caught every exception and treated it as the end of the feed. Checking for a next link separately lets a failed request surface instead of silently truncating the report.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,45 +3,50 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Asp.Net проверка MX домена · Notes</title>
+  <title>What an MX lookup can tell an ASP.NET registration form · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/asp-net-proverka-mx-domena/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="asp.net-mx">Asp.Net проверка MX домена</h1>
-<p>Частенько в при создании мало мальски больших веб приложений, приходиться возиться с пользователями, в частности с регистрацией, и отсеиванием всякого рода ботов. Поступила задача проверки MX записей домена, email которого пользователь выдает за свой.Да конечно можно отсылать email для подтверждения регистрации – но мы ведь никогда не ищем простых путей.</p>
-<p>Дале сам пример:</p>
-<pre><code class="language-csharp">string email = txtEmail.Text;
-string[] parts = email.Split('@');
-email = parts[parts.Length-1];
-string command = &quot;nslookup -type=MX &quot; + email;
-try
-{
-    System.Diagnostics.ProcessStartInfo procStartInfo = new System.Diagnostics.ProcessStartInfo(&quot;cmd&quot;, &quot;/c &quot; + command);
-    procStartInfo.RedirectStandardOutput = true;
-    procStartInfo.UseShellExecute = false;
-    procStartInfo.CreateNoWindow = true;
-    System.Diagnostics.Process proc = new System.Diagnostics.Process();
-    proc.StartInfo = procStartInfo;
-    proc.Start();
-    string result = proc.StandardOutput.ReadToEnd();
-
-    string[] resparts = result.Split(new string[] { &quot;\r\n&quot; }, StringSplitOptions.RemoveEmptyEntries);
-    if (resparts.Length == 2 &amp;&amp; resparts[0].StartsWith(&quot;Server: &quot;) &amp;&amp; resparts[1].StartsWith(&quot;Address: &quot;)) lblRes.Text = &quot;Domain not exists&quot;;
-    else if (result.Contains(&quot;Non-existent domain&quot;)) lblRes.Text = &quot;Domain not exists&quot;;
-    else if(result.Contains(&quot;DNS request timed out&quot;)) lblRes.Text = &quot;Timeout&quot;;
-    else lblRes.Text = &quot;OK&quot;;
-
-    lblRes.Text += &quot;&lt;br /&gt;&lt;br /&gt;&quot; + command;
-}
-catch (Exception objException)
-{
-    lblRes.Text = objException.Message;
-}
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="what-an-mx-lookup-can-tell-an-asp.net-registration-form">What an MX lookup can tell an ASP.NET registration form</h1>
+<p>The original goal was to filter bogus sign-ups by checking whether the domain in an email address could receive mail. A DNS lookup can catch some typos. Only a confirmation message tests whether the person registering can read mail at that address.</p>
+<p>For a manual check with a known domain:</p>
+<pre><code class="language-text">nslookup -type=MX example.com
 </code></pre>
-<p>Естественно, код &quot;грязный&quot; и требует доработки – но может стать отправной точкой для более изящных решений.</p>
+<p>The 2010 prototype split the input at <code>@</code>, passed the suffix to <code>cmd /c</code> and parsed English output from <code>nslookup</code>. That let untrusted input reach a shell and confused a missing record with a missing domain. In application code, parse the address and use a DNS resolver that returns structured answers.</p>
+<table>
+<thead>
+<tr>
+<th>DNS result</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ordinary MX records</td>
+<td>The domain advertises mail exchangers. The mailbox may still be absent.</td>
+</tr>
+<tr>
+<td>No MX records</td>
+<td>SMTP can fall back to the domain's address records.</td>
+</tr>
+<tr>
+<td>A single null MX (<code>0 .</code>)</td>
+<td>The domain explicitly declines mail.</td>
+</tr>
+<tr>
+<td>NXDOMAIN</td>
+<td>The queried domain does not exist.</td>
+</tr>
+<tr>
+<td>Timeout or SERVFAIL</td>
+<td>The lookup was inconclusive. Allow a retry.</td>
+</tr>
+</tbody>
+</table>
+<p>The <a href="https://www.rfc-editor.org/rfc/rfc5321#section-5.1">SMTP routing rules</a> explain address fallback. <a href="https://www.rfc-editor.org/rfc/rfc7505">Null MX</a> was standardized after the original experiment.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -1,72 +1,36 @@
-# 100% Flash background
+# Filling a Flash stage with a background image without stretching it
 
-## Зачем это нужно?
+The goal was the desktop wallpaper effect. Keep the image proportions, fill the stage and let the edges fall outside the viewport. On the web today the equivalent is `background-size: cover` with `background-position: center`.
 
-Для того чтобы на страничке был фон который растягивался бы на всю ширину страницы как обои на рабочем столе.
+The original ActionScript 3 example read the `bg` FlashVar and fell back to `bg.jpg`. The archived version inverted the aspect ratio for portrait images. The same calculation works for either orientation if you keep the original dimensions and choose the larger of the two scale factors.
 
-## Код
-
-```
+```actionscript
 stage.scaleMode = StageScaleMode.NO_SCALE;
 stage.align = StageAlign.TOP_LEFT;
-var wo:int = 0;
-var ho:int = 0;
-var ratio:Number;
-var l:Loader = new Loader();
-var p:String;
 
-var paramObj:Object = getFlashVars();
+var loader:Loader = new Loader();
+var bg:String = root.loaderInfo.parameters.bg;
+if (!bg) bg = "bg.jpg";
+var originalWidth:Number;
+var originalHeight:Number;
+loader.contentLoaderInfo.addEventListener(Event.COMPLETE, loaded);
+loader.load(new URLRequest(bg));
 
-if(paramObj.bg != undefined) p = paramObj.bg
-else {
-    p = "bg.jpg";
-    trace('Background parameter is undefined. Setting default background "bg.jpg"');
-}
-
-var r:URLRequest = new URLRequest(p);
-l.load(r);
-l.contentLoaderInfo.addEventListener( Event.INIT , loaded)
-var m:MovieClip = new MovieClip();
-this.addChild(m);
 function loaded(event:Event):void {
-    m.addChild(l.content);
-    wo = m.width;
-    ho = m.height;
-    ratio = getRatio(m);
-    stageResizeHandler();
+    addChildAt(loader, 0);
+    originalWidth = loader.width;
+    originalHeight = loader.height;
+    stage.addEventListener(Event.RESIZE, resizeBackground);
+    resizeBackground();
 }
 
-stage.addEventListener(Event.RESIZE, stageResizeHandler);
-
-function stageResizeHandler(event:Event = null):void{
-
-    m.width = stage.stageWidth;
-    m.height = m.width / ratio;
-
-    if(m.height < stage.stageHeight) {
-        m.height = stage.stageHeight;
-        m.width = m.height * ratio;
-    }
-
-    //centre
-    m.x = (stage.stageWidth - m.width) * .5;
-    m.y = (stage.stageHeight - m.height) * .5;
-}
-
-function getRatio(target:MovieClip):Number{
-    var ratio:Number;
-    target.width > target.height ? ratio = (target.width / target.height) : ratio = (target.height / target.width);
-    return ratio;
-}
-
-function getFlashVars() {
-    try {
-        var paramObj:Object = LoaderInfo( this.root.loaderInfo ).parameters;
-        return( paramObj );
-    } catch ( e:Error ) {
-        trace( "Error getting FlashVars" );
-    }
+function resizeBackground(event:Event = null):void {
+    var scale:Number = Math.max(stage.stageWidth / originalWidth,
+                                stage.stageHeight / originalHeight);
+    loader.scaleX = loader.scaleY = scale;
+    loader.x = (stage.stageWidth - loader.width) / 2;
+    loader.y = (stage.stageHeight - loader.height) / 2;
 }
 ```
 
-Файлы: [bg](bg.zip)
+[Original Flash project](bg.zip). The browser plugin has since been retired.

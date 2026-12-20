@@ -3,16 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ASP.Net Clear OutputCache · Notes</title>
+  <title>Invalidating one ASP.NET Web Forms output cache entry · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/asp-net-clear-outputcache/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="asp.net-clear-outputcache">ASP.Net Clear OutputCache</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="invalidating-one-asp.net-web-forms-output-cache-entry">Invalidating one ASP.NET Web Forms output cache entry</h1>
+<p>Pass the absolute virtual path of the cached page to <code>HttpResponse.RemoveOutputCacheItem</code>. Resolve the application-relative path first so the example also works under a virtual directory.</p>
+<p>Load <code>OutputCached.aspx</code> twice. The timestamp should stay fixed for up to an hour. Click the button on the second page and reload the first. The next request should render a fresh timestamp. This example uses the server cache on a single instance. Restrict access to the invalidation page.</p>
 <p><strong>OutputCached.aspx</strong></p>
-<pre><code class="language-csharp">&lt;%@ Page Language=&quot;VB&quot;  Debug=&quot;true&quot;  ContentType=&quot;text/html&quot; ResponseEncoding=&quot;iso-8859-1&quot; %&gt;
+<pre><code class="language-html">&lt;%@ Page Language=&quot;VB&quot;  ContentType=&quot;text/html&quot; ResponseEncoding=&quot;iso-8859-1&quot; %&gt;
 &lt;%@ OutputCache Duration=&quot;3600&quot; Location=&quot;Server&quot;  VaryByParam=&quot;none&quot; %&gt;
 &lt;html&gt;
     &lt;head&gt;
@@ -24,11 +26,11 @@
 &lt;/html&gt;
 </code></pre>
 <p><strong>ClearOutputCache.aspx</strong></p>
-<pre><code class="language-csharp">&lt;%@ Page Language=&quot;VB&quot;  Debug=&quot;true&quot;  ContentType=&quot;text/html&quot; ResponseEncoding=&quot;iso-8859-1&quot; %&gt;
+<pre><code class="language-html">&lt;%@ Page Language=&quot;VB&quot;  ContentType=&quot;text/html&quot; ResponseEncoding=&quot;iso-8859-1&quot; %&gt;
 &lt;script runat=&quot;server&quot;&gt;
     Private Sub Button1_Click(ByVal sender As Object, ByVal e As System.EventArgs)
         Dim path As String
-        path=&quot;/AbosoluteVitualPath/OutputCached.aspx&quot;
+        path = VirtualPathUtility.ToAbsolute(&quot;~/OutputCached.aspx&quot;)
         HttpResponse.RemoveOutputCacheItem(path)
     End Sub
 &lt;/script&gt;
@@ -38,7 +40,7 @@
     &lt;body&gt;
         &lt;p&gt;Clear Output Cache&lt;/p&gt;
         &lt;form id=&quot;Form1&quot; method=&quot;post&quot; runat=&quot;server&quot;&gt;
-            &lt;asp:Button id=&quot;Button1&quot; OnClick=&quot;Button1_Click&quot; runat=&quot;server&quot; Text=&quot;Button&quot;&gt;&lt;/asp:Button&gt;
+            &lt;asp:Button id=&quot;Button1&quot; OnClick=&quot;Button1_Click&quot; runat=&quot;server&quot; Text=&quot;Clear output cache&quot;&gt;&lt;/asp:Button&gt;
         &lt;/form&gt;
     &lt;/body&gt;
 &lt;/html&gt;

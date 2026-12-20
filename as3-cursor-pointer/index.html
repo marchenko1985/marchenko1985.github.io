@@ -3,19 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AS3 cursor pointer · Notes</title>
+  <title>Showing a hand cursor over an ActionScript 3 MovieClip · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/as3-cursor-pointer/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="as3-cursor-pointer">AS3 cursor pointer</h1>
-<pre><code>Set cursor = pointer for movieClip:
-myMC.buttonMode = true;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="showing-a-hand-cursor-over-an-actionscript-3-movieclip">Showing a hand cursor over an ActionScript 3 MovieClip</h1>
+<p>For a clickable <code>MovieClip</code>, enable button behavior and the hand cursor together.</p>
+<pre><code class="language-actionscript">myMC.buttonMode = true;
 myMC.useHandCursor = true;
 </code></pre>
-</article>
+<p>If the cursor changes when it moves over a child label, set <code>myMC.mouseChildren = false</code> only if the children do not need their own mouse events.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

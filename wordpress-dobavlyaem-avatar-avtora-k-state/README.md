@@ -1,11 +1,9 @@
-# WordPress – добавляем аватар автора к статье
+# Showing the post author’s avatar in a WordPress theme
 
-Wordpress использует сервис [Gravatar](http://ru.gravatar.com/) для отображения аватарок. И имеет встроенные средства для их вывода. Все, как обычно, в духе wordpress, делается одной строчкой кода, итак чтобы отобразить аватар автора, необходимо написать:
+Inside the Loop, pass the current post author's user ID to [get_avatar()](https://developer.wordpress.org/reference/functions/get_avatar/). It returns the image markup, so echo the result.
 
 ```php
-<?php echo get_avatar( get_the_author_email() ); ?>
+<?php echo get_avatar( get_the_author_meta( 'ID' ), 48 ); ?>
 ```
 
-более подробно, об использовании аваторок, можно прочесть в [кодексе разработчиков](http://codex.wordpress.org/Using_Gravatars) wordpress’а.
-
-Это очень удобно при создании новостных сайтов, так как позволит автоматом создать красивый и стильный сайт.
+The second argument requests a 48-pixel avatar. The original snippet used the deprecated `get_the_author_email()`. Passing the ID lets WordPress resolve the author and use its configured avatar provider, typically Gravatar. If nothing appears, check the avatar display setting under Settings → Discussion.

@@ -1,6 +1,6 @@
-# C# linq count distinct
+# Counting occurrences and summing by a composite key in LINQ
 
-Here is simple example:
+`Distinct().Count()` would give one number, 3. To get a frequency table, group by the value and count each group. Here `a` occurs three times, `b` twice and `c` once.
 
 ```csharp
 //var list = new List<string> { "a", "b", "a", "c", "a", "b" };
@@ -18,7 +18,9 @@ foreach (var x in q) {
 MessageBox.Show(sb.ToString());
 ```
 
-Чуть более сложный пример:
+## Summing page views by browser and version
+
+Use both fields in the grouping key. Grouping only by browser would combine Opera 9 and Opera 10. The class belongs at type scope and the query belongs in a separate method.
 
 ```csharp
 public class slice
@@ -54,7 +56,7 @@ foreach (var x in q) {
 MessageBox.Show(sb.ToString());
 ```
 
-На выходе даст текст:
+The four distinct browser/version pairs produce four rows.
 
 ```
 browser: Opera browserVersion: 9 pageViews: 2
@@ -63,4 +65,4 @@ browser: Chrome browserVersion: 6 pageViews: 2
 browser: Chrome browserVersion: 7 pageViews: 1
 ```
 
-В этом примере мы сгруппировали записи и посчитали суммы для pageViews.
+Every input row happens to have one page view. Change the first Opera 9 row to five views and the group still contains two rows, but the sum becomes six.

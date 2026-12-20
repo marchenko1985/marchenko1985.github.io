@@ -1,37 +1,21 @@
-# Asp.Net проверка MX домена
+# What an MX lookup can tell an ASP.NET registration form
 
-Частенько в при создании мало мальски больших веб приложений, приходиться возиться с пользователями, в частности с регистрацией, и отсеиванием всякого рода ботов. Поступила задача проверки MX записей домена, email которого пользователь выдает за свой.Да конечно можно отсылать email для подтверждения регистрации – но мы ведь никогда не ищем простых путей.
+The original goal was to filter bogus sign-ups by checking whether the domain in an email address could receive mail. A DNS lookup can catch some typos. Only a confirmation message tests whether the person registering can read mail at that address.
 
-Дале сам пример:
+For a manual check with a known domain:
 
-```csharp
-string email = txtEmail.Text;
-string[] parts = email.Split('@');
-email = parts[parts.Length-1];
-string command = "nslookup -type=MX " + email;
-try
-{
-    System.Diagnostics.ProcessStartInfo procStartInfo = new System.Diagnostics.ProcessStartInfo("cmd", "/c " + command);
-    procStartInfo.RedirectStandardOutput = true;
-    procStartInfo.UseShellExecute = false;
-    procStartInfo.CreateNoWindow = true;
-    System.Diagnostics.Process proc = new System.Diagnostics.Process();
-    proc.StartInfo = procStartInfo;
-    proc.Start();
-    string result = proc.StandardOutput.ReadToEnd();
-
-    string[] resparts = result.Split(new string[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
-    if (resparts.Length == 2 && resparts[0].StartsWith("Server: ") && resparts[1].StartsWith("Address: ")) lblRes.Text = "Domain not exists";
-    else if (result.Contains("Non-existent domain")) lblRes.Text = "Domain not exists";
-    else if(result.Contains("DNS request timed out")) lblRes.Text = "Timeout";
-    else lblRes.Text = "OK";
-
-    lblRes.Text += "<br /><br />" + command;
-}
-catch (Exception objException)
-{
-    lblRes.Text = objException.Message;
-}
+```text
+nslookup -type=MX example.com
 ```
 
-Естественно, код "грязный" и требует доработки – но может стать отправной точкой для более изящных решений.
+The 2010 prototype split the input at `@`, passed the suffix to `cmd /c` and parsed English output from `nslookup`. That let untrusted input reach a shell and confused a missing record with a missing domain. In application code, parse the address and use a DNS resolver that returns structured answers.
+
+| DNS result | Interpretation |
+|---|---|
+| Ordinary MX records | The domain advertises mail exchangers. The mailbox may still be absent. |
+| No MX records | SMTP can fall back to the domain's address records. |
+| A single null MX (`0 .`) | The domain explicitly declines mail. |
+| NXDOMAIN | The queried domain does not exist. |
+| Timeout or SERVFAIL | The lookup was inconclusive. Allow a retry. |
+
+The [SMTP routing rules](https://www.rfc-editor.org/rfc/rfc5321#section-5.1) explain address fallback. [Null MX](https://www.rfc-editor.org/rfc/rfc7505) was standardized after the original experiment.

@@ -1,19 +1,15 @@
-# Превью рисунки в WordPress 2.9+
+# Enabling featured images in a WordPress 2.9 theme
 
-В wordpress 2.9 появилась чудная возможность добавлять к статье превью рисунки, прямо из коробки, без использования сторонних плагинов.
-
-И как всегда, в духе wordpress, делается все парой строчек кода.Для того чтобы превью рисунки заработали, необходимо:
-
-Включить их. Для этого достаточно где ни буть в файле `functions.php` прописать вот такую строчку кода:
+WordPress 2.9 introduced built-in post thumbnails. A classic theme needs two pieces. First, enable support in `functions.php` so the editor can assign an image.
 
 ```php
 add_theme_support( 'post-thumbnails' );
 ```
 
-В необходимых файлах темы прописать их вывод, паример так:
+Then render the assigned image inside the Loop in the relevant template.
 
 ```php
-<?php the_post_thumbnail( 'thumbnail', array('class' => 'alignleft') ); ?>
+<?php the_post_thumbnail( 'thumbnail', array( 'class' => 'alignleft' ) ); ?>
 ```
 
-В функцию не обязательно передавать какие либо параметры. Так же вместо первого параметра можно передать массив из двух цыфр задающих размер для превью, например `array(200,200)`.
+`the_post_thumbnail()` works without arguments. The first argument can also be a size such as `array( 200, 200 )`. That requests a bounding box and does not guarantee a square crop.

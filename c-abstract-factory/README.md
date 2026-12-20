@@ -1,4 +1,10 @@
-# C# Abstract Factory
+# Selecting a C# method overload by reflection
+
+The three calls select `Generate()`, `Generate(int)` and `Generate(int, int)` by inspecting the arguments at runtime. Only the first method is on `IGenerator`. This is a reflection-based factory, despite the original “Abstract Factory” title.
+
+The demo assumes the type is in the same namespace as `Number`, has a default constructor and receives non-null arguments with a matching overload. Keep the type names under application control. For a fixed set of generators, an explicit lookup makes these constraints easier to see.
+
+`Random.Next` excludes the upper bound. This version uses 10 for a decimal digit. The original 9 excluded the digit 9. Sharing the generator avoids repeatedly seeding it in quick succession on older .NET Framework versions. The sample runs on one thread.
 
 ```csharp
 using System;
@@ -15,7 +21,7 @@ namespace ConsoleApplication1
 
             Console.WriteLine(Factory.Generate("Number"));
             Console.WriteLine(Factory.Generate("Number", 1000));
-            Console.WriteLine(Factory.Generate("Number", 5000,5100));
+            Console.WriteLine(Factory.Generate("Number", 5000, 5100));
 
             Console.ReadKey();
         }
@@ -28,11 +34,11 @@ namespace ConsoleApplication1
 
     class Number : IGenerator
     {
-        public Random rnd = new Random();
+        private static readonly Random rnd = new Random();
 
         public string Generate()
         {
-            return Generate(0, 9);
+            return Generate(0, 10);
         }
 
         public string Generate(int max)
@@ -51,9 +57,7 @@ namespace ConsoleApplication1
         public static string Generate(string type, params object[] args)
         {
             Assembly assembly = Assembly.GetAssembly(typeof(Number));
-            AssemblyName assemblyName = assembly.GetName();
-
-            Type generatorType = assembly.GetType(assemblyName.Name + "." + type);
+            Type generatorType = assembly.GetType(typeof(Number).Namespace + "." + type);
 
             Type[] argTypes = new Type[args.Length];
             for (int i = 0; i < args.Length; i++)

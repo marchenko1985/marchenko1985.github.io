@@ -3,23 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Превью рисунки в WordPress 2.9+ · Notes</title>
+  <title>Enabling featured images in a WordPress 2.9 theme · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/prevyu-risunki-v-wordpress-2-9/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="wordpress-2.9">Превью рисунки в WordPress 2.9+</h1>
-<p>В wordpress 2.9 появилась чудная возможность добавлять к статье превью рисунки, прямо из коробки, без использования сторонних плагинов.</p>
-<p>И как всегда, в духе wordpress, делается все парой строчек кода.Для того чтобы превью рисунки заработали, необходимо:</p>
-<p>Включить их. Для этого достаточно где ни буть в файле <code>functions.php</code> прописать вот такую строчку кода:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="enabling-featured-images-in-a-wordpress-2.9-theme">Enabling featured images in a WordPress 2.9 theme</h1>
+<p>WordPress 2.9 introduced built-in post thumbnails. A classic theme needs two pieces. First, enable support in <code>functions.php</code> so the editor can assign an image.</p>
 <pre><code class="language-php">add_theme_support( 'post-thumbnails' );
 </code></pre>
-<p>В необходимых файлах темы прописать их вывод, паример так:</p>
-<pre><code class="language-php">&lt;?php the_post_thumbnail( 'thumbnail', array('class' =&gt; 'alignleft') ); ?&gt;
+<p>Then render the assigned image inside the Loop in the relevant template.</p>
+<pre><code class="language-php">&lt;?php the_post_thumbnail( 'thumbnail', array( 'class' =&gt; 'alignleft' ) ); ?&gt;
 </code></pre>
-<p>В функцию не обязательно передавать какие либо параметры. Так же вместо первого параметра можно передать массив из двух цыфр задающих размер для превью, например <code>array(200,200)</code>.</p>
+<p><code>the_post_thumbnail()</code> works without arguments. The first argument can also be a size such as <code>array( 200, 200 )</code>. That requests a bounding box and does not guarantee a square crop.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

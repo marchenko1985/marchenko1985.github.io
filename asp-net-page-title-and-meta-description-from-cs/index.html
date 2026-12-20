@@ -3,21 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Set the ASP.NET page title and meta description from C# · Notes</title>
+  <title>Setting a Web Forms page title and meta description in C# · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/asp-net-page-title-and-meta-description-from-cs/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="set-the-asp.net-page-title-and-meta-description-from-c">Set the ASP.NET page title and meta description from C#</h1>
-<pre><code class="language-csharp">this.Page.Title = &quot;TITLE_HERE&quot;;
-
-HtmlHead head = (System.Web.UI.HtmlControls.HtmlHead)Header;
-HtmlMeta meta = new HtmlMeta();
-meta.Attributes.Add(&quot;content&quot;, &quot;DESCRIPTION_HERE&quot;);
-meta.Attributes.Add(&quot;name&quot;, &quot;description&quot;);
-head.Controls.Add(meta);
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="setting-a-web-forms-page-title-and-meta-description-in-c">Setting a Web Forms page title and meta description in C#</h1>
+<p>The page or its master page needs a server-side <code>&lt;head runat=&quot;server&quot;&gt;</code>. In ASP.NET 4 and later, set both properties during page load.</p>
+<pre><code class="language-csharp">Page.Title = &quot;Article title&quot;;
+Page.MetaDescription = &quot;A short description of the article.&quot;;
+</code></pre>
+<p>On older Web Forms versions, add the description to <code>Page.Header</code> yourself. Use one approach per page to avoid duplicate tags.</p>
+<pre><code class="language-csharp">Page.Title = &quot;Article title&quot;;
+Page.Header.Controls.Add(new System.Web.UI.HtmlControls.HtmlMeta {
+    Name = &quot;description&quot;,
+    Content = &quot;A short description of the article.&quot;
+});
 </code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

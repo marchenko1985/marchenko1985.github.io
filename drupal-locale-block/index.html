@@ -3,19 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal Locale Block · Notes</title>
+  <title>Fixing the Drupal language switcher when a node is the front page · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-locale-block/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-locale-block">Drupal Locale Block</h1>
-<p>Если на главной странице отображается конкретная нода, то блок <strong>locale</strong> (отображающий доступные языки сайта), на главной странице не работает</p>
-<p>Проблема лечиться в файле: <code>/modules/locale/locale.module</code></p>
-<pre><code class="language-php">//$path = drupal_is_front_page() ? '&lt;front&gt;' : $_GET['q'];
-$path = drupal_is_front_page() &amp;&amp; 'node' != arg(0) ? '&lt;front&gt;' : $_GET['q'];
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="fixing-the-drupal-language-switcher-when-a-node-is-the-front-page">Fixing the Drupal language switcher when a node is the front page</h1>
+<p>In this older Drupal installation the locale block lost the node's translation links on the home page. It replaced the node path with <code>&lt;front&gt;</code> whenever <code>drupal_is_front_page()</code> was true.</p>
+<p>The workaround in <code>modules/locale/locale.module</code> kept the actual path for a node, even when it was the front page.</p>
+<pre><code class="language-php">$path = drupal_is_front_page() &amp;&amp; arg(0) != 'node' ? '&lt;front&gt;' : $_GET['q'];
 </code></pre>
+<p>Check the same translated node at both its direct URL and the site root. Both should offer the same translations. This was a core patch for the old procedural API. A core update could overwrite it.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

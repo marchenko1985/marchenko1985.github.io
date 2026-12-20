@@ -1,29 +1,33 @@
-# C# Work with Services
+# Listing and restarting Windows services from C#
 
-To work with services you need to add reference to `System.ServiceProccess`
-
-## Example List Installed Services
+The original Windows Forms utility used `ServiceController` from `System.ServiceProcess` on .NET Framework. Enumerate the local services to find the service name to pass to the controller. It can differ from the display name.
 
 ```csharp
-ServiceController[] services = ServiceController.GetServices();
-StringBuilder sb = new StringBuilder();
-foreach (ServiceController service in services) sb.AppendLine(service.ServiceName);
-textBox1.Text = sb.ToString();
+var names = new StringBuilder();
+foreach (ServiceController service in ServiceController.GetServices())
+{
+    using (service)
+        names.AppendLine(service.ServiceName);
+}
+textBox1.Text = names.ToString();
 ```
 
-## Example Restart Service
-
-http://www.csharp-examples.net/restart-windows-service/
+For a running service, wait for it to stop before starting it again. The original waits had no timeout. A bounded wait makes a stalled transition visible to the caller.
 
 ```csharp
-ServiceController service = new ServiceController(serviceName);
-service.Stop();
-service.WaitForStatus(ServiceControllerStatus.Stopped);
-service.Start();
-service.WaitForStatus(ServiceControllerStatus.Running);
+using (var service = new ServiceController(serviceName))
+{
+    var timeout = TimeSpan.FromSeconds(30);
+    service.Stop();
+    service.WaitForStatus(ServiceControllerStatus.Stopped, timeout);
+    service.Start();
+    service.WaitForStatus(ServiceControllerStatus.Running, timeout);
+}
 ```
 
-To work with services you must have administrator privilegies so in manifest file change requestedExecutionLevel to:
+These calls block. Keep them off the UI thread and check the actual service status after a timeout. Stopping a service can also stop dependent services.
+
+The original application requested elevation in its manifest. Listing services and controlling a particular service require different permissions. Check the service's access rights before requiring elevation for the entire application.
 
 ```xml
 <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />

@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>C# Render WebControl to string · Notes</title>
+  <title>Rendering an ASP.NET DataGrid to an HTML string · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/c-render-webcontrol-to-string/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="c-render-webcontrol-to-string">C# Render WebControl to string</h1>
-<p>Add reference to <code>System.Web</code></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="rendering-an-asp.net-datagrid-to-an-html-string">Rendering an ASP.NET DataGrid to an HTML string</h1>
+<p>In a .NET Framework desktop utility, I wanted the HTML for the first table of a <code>DataSet</code>. Bind the grid before rendering it, then direct its output to a <code>StringWriter</code> instead of an HTTP response.</p>
+<p>Reference <code>System.Web</code> and import <code>System.IO</code> and <code>System.Text</code>. This assumes <code>ds.Tables[0]</code> exists. Controls that depend on a page lifecycle or server form may need a hosting page.</p>
 <pre><code class="language-csharp">StringBuilder sb = new StringBuilder();
 System.Web.UI.HtmlTextWriter tw = new System.Web.UI.HtmlTextWriter(new StringWriter(sb));
 

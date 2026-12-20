@@ -3,30 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>C# Work with Services · Notes</title>
+  <title>Listing and restarting Windows services from C# · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/c-work-with-services/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="c-work-with-services">C# Work with Services</h1>
-<p>To work with services you need to add reference to <code>System.ServiceProccess</code></p>
-<h2 id="example-list-installed-services">Example List Installed Services</h2>
-<pre><code class="language-csharp">ServiceController[] services = ServiceController.GetServices();
-StringBuilder sb = new StringBuilder();
-foreach (ServiceController service in services) sb.AppendLine(service.ServiceName);
-textBox1.Text = sb.ToString();
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="listing-and-restarting-windows-services-from-c">Listing and restarting Windows services from C#</h1>
+<p>The original Windows Forms utility used <code>ServiceController</code> from <code>System.ServiceProcess</code> on .NET Framework. Enumerate the local services to find the service name to pass to the controller. It can differ from the display name.</p>
+<pre><code class="language-csharp">var names = new StringBuilder();
+foreach (ServiceController service in ServiceController.GetServices())
+{
+    using (service)
+        names.AppendLine(service.ServiceName);
+}
+textBox1.Text = names.ToString();
 </code></pre>
-<h2 id="example-restart-service">Example Restart Service</h2>
-<p><a href="http://www.csharp-examples.net/restart-windows-service/">http://www.csharp-examples.net/restart-windows-service/</a></p>
-<pre><code class="language-csharp">ServiceController service = new ServiceController(serviceName);
-service.Stop();
-service.WaitForStatus(ServiceControllerStatus.Stopped);
-service.Start();
-service.WaitForStatus(ServiceControllerStatus.Running);
+<p>For a running service, wait for it to stop before starting it again. The original waits had no timeout. A bounded wait makes a stalled transition visible to the caller.</p>
+<pre><code class="language-csharp">using (var service = new ServiceController(serviceName))
+{
+    var timeout = TimeSpan.FromSeconds(30);
+    service.Stop();
+    service.WaitForStatus(ServiceControllerStatus.Stopped, timeout);
+    service.Start();
+    service.WaitForStatus(ServiceControllerStatus.Running, timeout);
+}
 </code></pre>
-<p>To work with services you must have administrator privilegies so in manifest file change requestedExecutionLevel to:</p>
+<p>These calls block. Keep them off the UI thread and check the actual service status after a timeout. Stopping a service can also stop dependent services.</p>
+<p>The original application requested elevation in its manifest. Listing services and controlling a particular service require different permissions. Check the service's access rights before requiring elevation for the entire application.</p>
 <pre><code class="language-xml">&lt;requestedExecutionLevel level=&quot;requireAdministrator&quot; uiAccess=&quot;false&quot; /&gt;
 </code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
