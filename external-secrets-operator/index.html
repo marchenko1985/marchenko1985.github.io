@@ -3,136 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>External Secrets Operator · Notes</title>
+  <title>Test a namespaced External Secrets Operator sync with Azure Key Vault · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/external-secrets-operator/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="external-secrets-operator">External Secrets Operator</h1>
-<p>Here is my attemp to have External Secrets Operator minimal possible setup</p>
-<p>We will deploy only wanted pieces</p>
-<p>So far, minimally required are following CRDS:</p>
-<ul>
-<li><a href="https://raw.githubusercontent.com/external-secrets/external-secrets/refs/tags/v0.11.0/config/crds/bases/external-secrets.io_secretstores.yaml">secretstore</a> - holds credentials for keyvault</li>
-<li><a href="https://raw.githubusercontent.com/external-secrets/external-secrets/refs/tags/v0.11.0/config/crds/bases/external-secrets.io_externalsecrets.yaml">externalsecret</a> - will produce kubernetes secrets filled with values from keyvault</li>
-</ul>
-<p>We gonna need to create secret that will hold keyvault credentials</p>
-<p><code>secret.yml</code></p>
-<pre><code class="language-yaml">apiVersion: v1
-kind: Secret
-metadata:
-  name: azure-secret-sp
-type: Opaque
-stringData:
-  ClientID: &quot;00000000-0000-0000-0000-000000000000&quot;
-  ClientSecret: &quot;00000000-0000-0000-0000-000000000000&quot; # instead consider federated credentials
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="test-a-namespaced-external-secrets-operator-sync-with-azure-key-vault">Test a namespaced External Secrets Operator sync with Azure Key Vault</h1>
+<p>After the <a href="/azure-keyvault-kubernetes/">CronJob experiment</a>, I wanted to see the smallest reconciliation loop for one namespace. The lab needed a SecretStore describing vault access and an ExternalSecret mapping a remote key to a local Secret.</p>
+<pre><code class="language-text">SecretStore/example → Azure Key Vault
+ExternalSecret/example → remote key foo
+Secret/secret-to-be-created → data[&quot;secret-key-to-be-managed&quot;]
 </code></pre>
-<p>and SecretStore that will use this secret and connect to KeyVault</p>
-<p><code>secret-store.yml</code></p>
-<pre><code class="language-yaml">apiVersion: external-secrets.io/v1beta1
-kind: SecretStore
-metadata:
-  name: example
-spec:
-  provider:
-    azurekv:
-      tenantId: &quot;00000000-0000-0000-0000-000000000000&quot;
-      vaultUrl: &quot;https://example.vault.azure.net&quot;
-      authSecretRef:
-        clientId:
-          name: azure-secret-sp
-          key: ClientID
-        clientSecret:
-          name: azure-secret-sp
-          key: ClientSecret
+<p>The original store used a service principal and the <code>ClientID</code> and <code>ClientSecret</code> fields in <code>azure-secret-sp</code>. Prefer workload identity where supported. Keep the identity limited to the intended vault entries and restrict who can create ExternalSecrets using the store.</p>
+<p>The <a href="example.external-secret.yml">2024 mapping</a> requests an hourly refresh with creation policy Owner. Deleting the owning object can therefore remove its target. Check whether the target is already managed before applying it.</p>
+<pre><code class="language-bash">kubectl get secretstore example
+kubectl describe externalsecret example
+kubectl wait --for=condition=Ready externalsecret/example --timeout=2m
+kubectl get secret secret-to-be-created -o name
 </code></pre>
-<p>and finally secrets controller (we do not need everything elase, also note how we are disabling few things via arguments)</p>
-<p><code>deployment.yml</code></p>
-<pre><code class="language-yaml">apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: external-secrets
-  labels:
-    app: external-secrets
-spec:
-  replicas: 1
-  revisionHistoryLimit: 10
-  selector:
-    matchLabels:
-      app: external-secrets
-  template:
-    metadata:
-      labels:
-        app: external-secrets
-    spec:
-      serviceAccountName: external-secrets
-      automountServiceAccountToken: true
-      containers:
-        - name: external-secrets
-          image: oci.external-secrets.io/external-secrets/external-secrets:v0.10.5
-          imagePullPolicy: IfNotPresent
-          args:
-            - --enable-push-secret-reconciler=false
-            - --enable-cluster-store-reconciler=false
-            - --enable-cluster-external-secret-reconciler=false
-          ports:
-            - name: metrics
-              containerPort: 8080
-              protocol: TCP
-          resources:
-            requests:
-              cpu: 10m
-              memory: 64Mi
-            limits:
-              cpu: 500m
-              memory: 128Mi
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-                - ALL
-            readOnlyRootFilesystem: true
-            runAsNonRoot: true
-            runAsUser: 1000
-            seccompProfile:
-              type: RuntimeDefault
-</code></pre>
-<p>here is kustomization</p>
-<p><code>kustomization.yml</code></p>
-<pre><code class="language-yaml">apiVersion: kustomize.config.k8s.io/v1beta1
-resources:
-  # crd: secretstore - holds credentials for keyvault
-  - https://raw.githubusercontent.com/external-secrets/external-secrets/refs/tags/v0.11.0/config/crds/bases/external-secrets.io_secretstores.yaml
-  # crd: externalsecret - will produce kubernetes secrets filled with values from keyvault
-  - https://raw.githubusercontent.com/external-secrets/external-secrets/refs/tags/v0.11.0/config/crds/bases/external-secrets.io_externalsecrets.yaml
-  # external secrets controller
-  - service-account.yml
-  - cluster-role-binding.yml
-  - deployment.yml
-  # azure key vault
-  - secret.yml
-  - secret-store.yml
-  # sync key vault secret into kubernetes secret
-  - example.external-secret.yml
-</code></pre>
-<p>and its usage example:</p>
-<p><code>sandbox.sh</code></p>
-<pre><code class="language-bash">kind create cluster
-kubectl wait --for=condition=Ready node --all --timeout=90s
-
-kubectl apply -k .
-kubectl rollout status deployment external-secrets --timeout=10m
-
-kubectl logs -l app=external-secrets --tail=5 | jq .msg
-
-kubectl get secrets secret-to-be-created
-kubectl get secrets secret-to-be-created -o json | jq -r '.data[&quot;secret-key-to-be-managed&quot;]' | base64 -d
-# should output: &quot;bar&quot;
-
-kind delete cluster
-</code></pre>
+<p>I used a dummy value <code>bar</code> for <code>foo</code>. Verify rotation using a disposable fixture without printing production secrets. A container reading an environment variable needs a restart to see the update.</p>
+<p>The initial manifest mixed v0.11.0 CRDs and a v0.10.5 controller with push, cluster store and cluster external secret reconciliation disabled. It also bound the controller to cluster-admin. For another installation use a matched release, verify the served API version and install the supported RBAC and webhook configuration. Disabling reconcilers does not restrict the service account’s permissions.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

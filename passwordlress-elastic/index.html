@@ -3,205 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Passwordless ElasticSearch · Notes</title>
+  <title>Give an AKS application access to Elasticsearch with Microsoft Entra tokens · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/passwordlress-elastic/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="passwordless-elasticsearch">Passwordless ElasticSearch</h1>
-<p>Заметки вокруг <a href="http://cloud.elastic.co">cloud.elastic.co</a></p>
-<h2 id="how-it-works">How it works?</h2>
-<p>За для удобства, рассматриваем эластик как rest api сервис, как если бы это было, не знаю, наше sms-api</p>
-<p>Так вот, это самое api, по умолчанию закрыто за basic auth</p>
-<p>Если бы это был dotnet то это было бы что то типа (псевдокод):</p>
-<pre><code class="language-csharp">builder.Services.AddAuthentication().AddBasic(options =&gt; ...);
-</code></pre>
-<p>И как следствие запросы к нему мы пуляем вот так:</p>
-<pre><code class="language-bash">curl -u elastic:Secr3tW0rd -X POST https://elastic.com/vacancies/_search
-</code></pre>
-<p>По мимо этого у эластика есть еще ряд других опций, а именно:</p>
-<ul>
-<li>api-key - авторизация через ключик, который формируется, ротируется и отзывается эластиком</li>
-<li>saml - это как soap только про авторизацию</li>
-<li>jwt - это то что мы будем рассматривать в этой заметке</li>
-<li>oidc - это полноценная махина вокруг openid connect которая прикручена к kibana'е за для авторизации</li>
-<li>и другие</li>
-</ul>
-<p>В портале эластика, если провалиться к конретно взятому инстансу и кликнуть редактировать и провалиться в его свойства, можно добраться до конфигурационного yaml (стоит думать про это, как про appsettings.json)</p>
-<p>Выглядит вот так:</p>
-<p><img src="image-20240926-103040.png" alt="image-20240926-103040.png" /></p>
-<p>На практике, это означает, что если бы это был dotnet то мы бы сделали что то типа:</p>
-<pre><code class="language-csharp">builder.Services.AddAuthentication()
-  .AddBasic(...) // это штатная авторизация elastic:Secr3tW0rd
-  .AddJwt(...)   // мы будем крутить эту штуку
-  .AddOpenIdConnect(...) // это для кибаны
-</code></pre>
-<p>Все это дело, подключено и настроено в репо терраформа, пример для dev эластика можно посмотреть <a href="https://github.com/rabotaua/terraform/blob/main/elastic/dev.tf#L110-L147">тут</a></p>
-<p>За для интеграции с Azure, прямо там, мы создаем и настраиваем Azure App Registration, конфигурируем доступы и вот это все и следом, пробрасываем все эти client_id и прочую разность в эластик</p>
-<blockquote>
-<p>Примечание: внесение изменений в эту штуку требует рестарта эластика, в проде норм, в тестовых окружениях, где у нас всего по одной штучке может быть downtime, но учитывая кол-во раз которые и одно и второе рубеталось на прошедшей неделе и там и там норм</p>
-</blockquote>
-<h2 id="how-it-works-jwt">How it works: JWT?</h2>
-<p>Итого, со стороны нашего rest api настроена JWT авторизация, а это значит, что, при наличии валидного JWT токена, мы должны мочь сходить в эластик и он должен нас пропустить</p>
-<p>Далее пример как это проверить (предпологается что установлен <a href="https://learn.microsoft.com/en-us/cli/azure/install-azure-cli">az cli</a> и выполнен <code>az login</code>)</p>
-<p>Первым делом, проверяем что мы можем получить токен:</p>
-<pre><code class="language-bash">az account get-access-token --resource=api://elastic-dev --query accessToken -o tsv
-</code></pre>
-<blockquote>
-<p>Примечание: под капотом дергаются oidc и проче, за для сохранения целосности мозга, мы пока в эти дебри не залазим и пользуем az cli</p>
-</blockquote>
-<p><img src="image-20240926-103952.png" alt="image-20240926-103952.png" /></p>
-<p>В токене важными будут:</p>
-<ul>
-<li><code>aud</code> - для кого выписывали</li>
-<li><code>iss</code> - кто выписывал</li>
-<li><code>sub</code> - пользователь</li>
-</ul>
-<p>Со стороны эластика у нас прописаны соотв настройки, опять же, для простоты, на примере дотнета это было бы вот так:</p>
-<pre><code class="language-csharp">builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =&gt; {
-        options.Authority = &quot;https://sts.windows.net/695e64b5-2d13-4ea8-bb11-a6fda2d60c41&quot;;
-        options.Audience = &quot;api://elastic-dev&quot;;
-    });
-</code></pre>
-<p>по сути эта настройка перепроверяет первых два поля и за счет issuer'а и jwks проверяет подпись</p>
-<p>Имея такой токен, должно быть возможным выполнить следующее:</p>
-<pre><code class="language-bash">token=$(az account get-access-token --resource=api://elastic-dev --query accessToken -o tsv)
-echo &quot;token: $token&quot;
-curl &quot;https://dev-b68b60.es.europe-west3.gcp.cloud.es.io&quot; -H &quot;Authorization: Bearer $token&quot;
-</code></pre>
-<p>И оно должно будет нас пропустить и вернуть нам ответ</p>
-<h2 id="how-to-dotnet">How to: dotnet?</h2>
-<p>Со стороны дотнета у нас уже есть <a href="https://github.com/rabotaua/terraform/blob/main/docs/cloud_elastic.md#dotnet">заготовка</a> которую делали под будущие эластики для сервисов</p>
-<p>Если совсем кратко, выглядеть оно будет вот так:</p>
-<pre><code class="language-csharp">using Azure.Core;
-using Azure.Identity;
-using Elastic.Clients.Elasticsearch;
-using Elastic.Transport;
-
-// dotnet add package Elastic.Clients.Elasticsearch
-// dotnet add package Azure.Identity
-
-var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddSingleton(_ = new DefaultAzureCredential());
-builder.Services.AddSingleton(provider =&gt; new ElasticsearchClient(&quot;dev:ZXVyb3BlLXdlc3QzLmdjcC5jbG91ZC5lcy5pbzo0NDMkY2IwM2Q1ZDkzMGU5NDFmMWI0MzFjY2I2NjU0MjkwMWMkNjhhOGMxNDFjNmExNDk2NWEyMTI2YWUxOTM1MzkwMGU=&quot;, new OAuthAuthorizationHeader(provider.GetRequiredService&lt;DefaultAzureCredential&gt;())));
-
-var app = builder.Build();
-app.MapGet(&quot;/demo&quot;, async (ElasticsearchClient elasticsearchClient, CancellationToken cancellationToken) =&gt; {
-  // await elasticsearchClient.SearchAsync(...)
-  return &quot;TODO&quot;;
-});
-app.Run();
-
-public class OAuthAuthorizationHeader(DefaultAzureCredential defaultAzureCredential) : AuthorizationHeader
-{
-  public override bool TryGetAuthorizationParameters(out string value)
-  {
-    var accessToken = defaultAzureCredential.GetToken(new TokenRequestContext([&quot;api://elastic-dev/.default&quot;]));
-    value = accessToken.Token;
-    return !string.IsNullOrWhiteSpace(value);
-  }
-  public override string AuthScheme =&gt; &quot;Bearer&quot;;
-}
-</code></pre>
-<p>Аргумент cloudId в конструкторе принимает киллометровую строку из портала эластка</p>
-<h2 id="how-to-terraform">How to: terraform?</h2>
-<p>Перед тем как это деплоить понадобиться ряд дополнительных приседаний, в частности нам нужна свервисная учетка, от имени которой мы будем подключаться (читай то же самое как мы делаем для azure storage и sql)</p>
-<p>Соотв, если таковой еще нет, в репо терраформа, в соотв папке заводим файлик, аля:</p>
-<p><strong>project.mactemp.tf</strong></p>
-<pre><code class="language-tf">resource &quot;azurerm_resource_group&quot; &quot;mactemp&quot; {
-  name     = &quot;mactemp-rg-${var.suffix}&quot;
-  location = var.location
-  tags = {
-    &quot;owner&quot;      = &quot;alexandrm@rabota.ua&quot;
-    &quot;repository&quot; = &quot;https://github.com/rabotaua/terraform&quot;
-  }
-}
-
-resource &quot;azurerm_user_assigned_identity&quot; &quot;mactemp&quot; {
-  name                = &quot;mactemp-${var.user_assigned_identity_prefix}&quot;
-  location            = azurerm_resource_group.mactemp.location
-  resource_group_name = azurerm_resource_group.mactemp.name
-  tags = {
-    &quot;owner&quot;      = &quot;alexandrm@rabota.ua&quot;
-    &quot;repository&quot; = &quot;https://github.com/rabotaua/terraform&quot;
-  }
-}
-
-resource &quot;azurerm_federated_identity_credential&quot; &quot;mactemp&quot; {
-  name                = &quot;mactemp&quot;
-  resource_group_name = azurerm_resource_group.mactemp.name
-  issuer              = azurerm_kubernetes_cluster.kube.oidc_issuer_url
-  parent_id           = azurerm_user_assigned_identity.mactemp.id
-  audience            = [&quot;api://AzureADTokenExchange&quot;]
-  subject             = &quot;system:serviceaccount:${var.namespace}:mactemp&quot;
-}
-
-data &quot;azuread_service_principal&quot; &quot;elastic-dev&quot; {
-  display_name = &quot;elastic-dev&quot;
-}
-
-resource &quot;azuread_app_role_assignment&quot; &quot;elastic-dev-mactemp&quot; {
-  app_role_id         = &quot;00000000-0000-0000-0000-000000000000&quot;
-  resource_object_id  = data.azuread_service_principal.elastic-dev.object_id
-  principal_object_id = azurerm_user_assigned_identity.mactemp.principal_id # &quot;639e25b3-2c13-4d8d-94cf-0eff86dd5e46&quot; # Object (principal) ID: az ad sp list --display-name mactemp-app-mid-eun-dev --query &quot;[].{id:id}&quot; -o tsv
-}
-
-resource &quot;elasticstack_elasticsearch_security_role&quot; &quot;mactemp&quot; {
-  name = &quot;mactemp&quot;
-  indices {
-    names      = [&quot;mactemp&quot;]
-    privileges = [&quot;all&quot;]
-  }
-  indices {
-    names      = [&quot;vacancysearch&quot;]
-    privileges = [&quot;read&quot;]
-  }
-}
-
-resource &quot;elasticstack_elasticsearch_security_role_mapping&quot; &quot;mactemp&quot; {
-  name  = &quot;mactemp&quot;
-  roles = [&quot;mactemp&quot;]
-  rules = jsonencode({
-    all = [
-      { field = { &quot;realm.name&quot; = &quot;jwt2&quot; } },
-      { field = { &quot;username&quot; = azurerm_user_assigned_identity.mactemp.principal_id } } // &quot;639e25b3-2c13-4d8d-94cf-0eff86dd5e46&quot; } }
-    ]
-  })
-}
-
-resource &quot;kubernetes_service_account&quot; &quot;mactemp&quot; {
-  metadata {
-    name      = &quot;mactemp&quot;
-    namespace = var.namespace
-    labels = {
-      app                           = &quot;mactemp&quot;
-      &quot;azure.workload.identity/use&quot; = &quot;true&quot;
-    }
-    annotations = {
-      &quot;owner&quot;                             = &quot;alexandrm@rabota.ua&quot;
-      &quot;repository&quot;                        = &quot;https://github.com/rabotaua/terraform&quot;
-      &quot;azure.workload.identity/client-id&quot; = azurerm_user_assigned_identity.mactemp.client_id
-      &quot;azure.workload.identity/tenant-id&quot; = azurerm_user_assigned_identity.mactemp.tenant_id
-    }
-  }
-}
-</code></pre>
-<p>Если присмотреться то в файле этом ничего особого нет и тем кто уже создавал такие штуки никаких вопросов не вызовет</p>
-<p>Кроме двух новых ресурсов:</p>
-<ul>
-<li><code>elasticstack_elasticsearch_security_role</code> - имя роли и список индексов к которым эта роль имеет доступ</li>
-<li><code>elasticstack_elasticsearch_security_role_mapping</code> - маппим нашу учетку на эту роль</li>
-</ul>
-<p>в обоих ресурсах настройки говорят сами за себя и особых вопросов вызывать не должны</p>
-<p>пожалуй кроме вопроса - нафига?!</p>
-<p>ответ простой - нам все равно нужно повозиться с этими сервисными учетками что бы все заработало, т.к. мы не можем сделать одну общую на все все сервисы - бо тогда получается они все будут иметь доступ всюду, условно в ту же ats sql, что явно не ок</p>
-<p>а раз нам все равно нужно делать это и учитывая то что в эластике свалка индексов ничейных было бы не плохо сразу разграничить все это дело, дабы навести трохи порядка, обезоапаситься от случайных удалений или доступов куда не надо, чему не надо</p>
-<p>в остальном - так надо было сделать вообще с самого начала, и вероятно так бы и сделали, эсли бы с этого начала существовало как класс</p>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="give-an-aks-application-access-to-elasticsearch-with-microsoft-entra-tokens">Give an AKS application access to Elasticsearch with Microsoft Entra tokens</h1>
+<p>My goal was to remove the long-lived Elastic API key from a service. A Kibana browser sign-in does not automatically authenticate an Elasticsearch REST client. Our deployment used a JWT realm and a mapping from an Entra identity to an Elasticsearch role.</p>
+<h2 id="follow-the-request">Follow the request</h2>
+<ol>
+<li>A <a href="/passwordless-journey/">federated Kubernetes service account</a> lets the pod acquire an Entra access token. The Azure.Identity request used <code>api://elastic-dev/.default</code>. This identifies the registered resource. Check the actual audience in the issued access token.</li>
+<li>The client sends <code>Authorization: Bearer &lt;access-token&gt;</code> to the trusted Elasticsearch endpoint over TLS. The client in this experiment used an <code>AuthorizationHeader</code> implementation to fetch a current token. See the <a href="/nest-elasticsearch7-paswordless-workaround/">NEST 7 workaround</a> for the earlier client.</li>
+<li>The JWT realm validates the trusted issuer, signature, audience and lifetime. It maps a configured claim to the Elasticsearch principal. Check whether the realm also requires separate client authentication.</li>
+<li>Role mappings decide which indices that principal may access. A valid token alone grants no search rights.</li>
+</ol>
+<h2 id="terraform-dependencies">Terraform dependencies</h2>
+<p>The original configuration created a user-assigned managed identity, a federated credential and a Kubernetes ServiceAccount annotated with the managed identity’s client ID. The app role assignment used the identity’s <strong>principal object ID</strong> and the Elastic resource service principal. The sample’s zero role ID was a default assignment. Use the actual application role ID when the registration defines roles.</p>
+<p>On the Elastic side, <code>elasticstack_elasticsearch_security_role</code> defines index privileges. <code>elasticstack_elasticsearch_security_role_mapping</code> assigned the role by username. This only works when the configured principal claim produces that exact object ID. Restrict the mapping to the intended realm and start with read access to a test index.</p>
+<p>Use <code>GET /_security/_authenticate</code> to check the resolved principal privately. For a 401 check trust, expiry and the realm configuration. For a 403 check role mapping and index privileges. Verify that another index remains inaccessible.</p>
+</article>
   </main>
 </body>
 </html>

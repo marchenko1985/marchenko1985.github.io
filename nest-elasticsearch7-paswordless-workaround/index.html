@@ -3,172 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>NEST, Elasticsearch.Net v7 workaround for passwordless · Notes</title>
+  <title>Supply an Entra bearer token to NEST 7 before each request · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/nest-elasticsearch7-paswordless-workaround/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="nest-elasticsearch.net-v7-workaround-for-passwordless">NEST, Elasticsearch.Net v7 workaround for passwordless</h1>
-<p>Версия 7 не умеет кастомные авторизации, доступны только Basic и ApiKey</p>
-<p>Апдейт на 8 версию, может быть сложным, а может и нет, зависит от конретно взятого случая</p>
-<p>Ниже, пример, как выкрутиться и прикрутить это дело к v7</p>
-<h2 id="baseline">Baseline</h2>
-<p>Демо пример делаем на консольном приложении, аля</p>
-<pre><code class="language-bash">mkdir es7
-cd es7
-dotnet new console
-dotnet add package NEST
-dotnet add package Azure.Identity
-</code></pre>
-<p>За основу берем следующий пример, вокруг которого будем плясать</p>
-<pre><code class="language-csharp">using Elasticsearch.Net;
-using Nest;
-
-var cloudId = &quot;dev:ZXVyb3BlLXdlc3QzLmdjcC5jbG91ZC5lcy5pbzo0NDMkY2IwM2Q1ZDkzMGU5NDFmMWI0MzFjY2I2NjU0MjkwMWMkNjhhOGMxNDFjNmExNDk2NWEyMTI2YWUxOTM1MzkwMGU=&quot;;
-var client = new ElasticClient(cloudId, new BasicAuthenticationCredentials(&quot;elastic&quot;, &quot;xxxxxxxx&quot;));
-
-// request example to prove it works
-var result = await client.SearchAsync&lt;object&gt;(s =&gt; s
-  .Index(&quot;vacancysearch&quot;)
-  .Size(2)
-  .Query(q =&gt; q
-    .MatchAll()
-  )
-);
-
-foreach (var hit in result.Hits)
-{
-  Console.WriteLine(hit.Id);
-}
-</code></pre>
-<p>Запустив это дело, получим пару id вакансий - значит все ок, все работает</p>
-<blockquote>
-<p>Примечание: по сути мы могли бы пользовать <code>Uri</code>, за вместо <code>cloudId</code>, но поскольку он, все равно будет из коробки пользоваться в v8, то сразу пользуем его</p>
-</blockquote>
-<h2 id="how-it-works">How it works?</h2>
-<p>Выкручиваться будем за счет проперти <code>OnRequestDataCreated</code> позволяющей модифицировать запрос перед тем как он будет отправлен в эластик</p>
-<p>Выглядит это дело вот так</p>
-<pre><code class="language-csharp">using Elasticsearch.Net;
-using Nest;
-
-var cloudId = &quot;dev:ZXVyb3BlLXdlc3QzLmdjcC5jbG91ZC5lcy5pbzo0NDMkY2IwM2Q1ZDkzMGU5NDFmMWI0MzFjY2I2NjU0MjkwMWMkNjhhOGMxNDFjNmExNDk2NWEyMTI2YWUxOTM1MzkwMGU=&quot;;
-var settings = new ConnectionSettings(cloudId, new BasicAuthenticationCredentials(&quot;doesnt&quot;, &quot;matter&quot;));
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="supply-an-entra-bearer-token-to-nest-7-before-each-request">Supply an Entra bearer token to NEST 7 before each request</h1>
+<p>I wanted to move an Elasticsearch 7 client from static credentials to workload identity without upgrading the whole application. The NEST version I tried exposed Basic and API key constructors. The useful hook was <code>OnRequestDataCreated</code>. I first confirmed it could replace a Basic header, then switched to a bearer token.</p>
+<pre><code class="language-csharp">var scope = &quot;api://elastic-dev/.default&quot;;
+var credential = new DefaultAzureCredential();
+var settings = new ConnectionSettings(new Uri(&quot;https://elastic.example.org&quot;));
 settings.OnRequestDataCreated(request =&gt;
 {
-  request.Headers.Set(&quot;Authorization&quot;, &quot;Basic xxxxxxxxx&quot;); // echo -n 'elastic:xxxxxx' | base64
+    var context = new TokenRequestContext(new[] { scope });
+    var token = credential.GetToken(context);
+    request.Headers.Set(&quot;Authorization&quot;, &quot;Bearer &quot; + token.Token);
 });
 var client = new ElasticClient(settings);
-
-var result = await client.SearchAsync&lt;object&gt;(s =&gt; s
-    .Index(&quot;vacancysearch&quot;)
-    .Size(2)
-    .Query(q =&gt; q
-        .MatchAll()
-    )
-);
-
-foreach (var hit in result.Hits)
-{
-    Console.WriteLine(hit.Id);
-}
 </code></pre>
-<p>Примечания:</p>
-<ul>
-<li>что важно, в <code>BasicAuthenticationCredentials</code> я вбил какую то абра кадабру, она не важна, т.к. мы будем переопределять ее дальше</li>
-<li>в <code>OnRequestDataCreated</code> мы подсовываем в заголовок <code>Authentication</code> заранее подготовленую <code>base64</code> строку с кредами</li>
-<li>на выходе имеем рабочий сетап, по сути делающий то же самое, что происходило в базовом сетапе</li>
-</ul>
-<h2 id="passwordless">Passwordless</h2>
-<p>Теперь пазл начал складываться и по сути все что осталось, это за вместо basic, подсунуть bearer, а как его получать мы уже разобрались</p>
-<p>На выходе получаем вот такое</p>
-<pre><code class="language-csharp">using Azure.Core;
-using Azure.Identity;
-using Elasticsearch.Net;
-using Nest;
-
-var cloudId = &quot;dev:ZXVyb3BlLXdlc3QzLmdjcC5jbG91ZC5lcy5pbzo0NDMkY2IwM2Q1ZDkzMGU5NDFmMWI0MzFjY2I2NjU0MjkwMWMkNjhhOGMxNDFjNmExNDk2NWEyMTI2YWUxOTM1MzkwMGU=&quot;;
-var scope = &quot;api://elastic-dev/.default&quot;;
-var credentials = new DefaultAzureCredential();
-var settings = new ConnectionSettings(cloudId, new BasicAuthenticationCredentials(&quot;doesnt&quot;, &quot;matter&quot;));
-settings.OnRequestDataCreated(request =&gt;
-{
-    var token = credentials.GetToken(new TokenRequestContext([scope])); // TBD: AuthenticationFailedException
-    request.Headers.Set(&quot;Authorization&quot;, &quot;Bearer &quot; + token.Token); // TBD: null
-});
-var client = new ElasticClient(settings);
-
-var result = await client.SearchAsync&lt;object&gt;(s =&gt; s
-    .Index(&quot;vacancysearch&quot;)
-    .Size(2)
-    .Query(q =&gt; q
-        .MatchAll()
-    )
-);
-
-foreach (var hit in result.Hits)
-{
-    Console.WriteLine(hit.Id);
-}
-</code></pre>
-<p>Примечания:</p>
-<ul>
-<li>по сути тут меняется только внутрянка <code>OnRequestDataCreated</code></li>
-<li>вероятно там еще стоит учесть потенциальное исключение и сдлеать проверку на null, но это out of scope этой заметки</li>
-<li>в остальном вот так просто можно прикрутить passwordless к старому эластику, даже если нет возомжонсти его обновить</li>
-</ul>
-<h2 id="show-me-the-code">Show me the code</h2>
-<p>За для истории, содержимое <code>Program.cs</code> целиком</p>
-<pre><code class="language-csharp">using Azure.Core;
-using Azure.Identity;
-using Elasticsearch.Net;
-using Nest;
-
-// dotnet add package NEST
-
-var cloudId = &quot;dev:ZXVyb3BlLXdlc3QzLmdjcC5jbG91ZC5lcy5pbzo0NDMkY2IwM2Q1ZDkzMGU5NDFmMWI0MzFjY2I2NjU0MjkwMWMkNjhhOGMxNDFjNmExNDk2NWEyMTI2YWUxOTM1MzkwMGU=&quot;;
-
-// BEFORE:
-// var client = new ElasticClient(cloudId, new BasicAuthenticationCredentials(&quot;elastic&quot;, &quot;xxxxx&quot;));
-
-// HOW IT WORKS:
-// - there is OnRequestDataCreated that allows modify request before it is sent to elastic
-// - we will set authorization header there
-// - as a proof of concept - showing basic auth example
-// var settings = new ConnectionSettings(cloudId, new BasicAuthenticationCredentials(&quot;doesnt&quot;, &quot;matter&quot;));
-// settings.OnRequestDataCreated(request =&gt;
-// {
-//   request.Headers.Set(&quot;Authorization&quot;, &quot;Basic ZWxhc3RpYzpaSjlRdXBndHY0cVphaU15cTZqeFYzT2M=&quot;); // echo -n 'elastic:xxxxx' | base64
-// });
-// var client = new ElasticClient(settings);
-
-// AFTER:
-var scope = &quot;api://elastic-dev/.default&quot;;
-var credentials = new DefaultAzureCredential();
-var settings = new ConnectionSettings(cloudId, new BasicAuthenticationCredentials(&quot;doesnt&quot;, &quot;matter&quot;)); // note - here, instead of cloudId we may pass Uri, but at the very end in v8 we will use cloudId, that's why we using it
-settings.OnRequestDataCreated(request =&gt;
-{
-  var token = credentials.GetToken(new TokenRequestContext([scope])); // TBD: AuthenticationFailedException
-  request.Headers.Set(&quot;Authorization&quot;, &quot;Bearer &quot; + token.Token); // TBD: null
-});
-var client = new ElasticClient(settings);
-
-
-// request example to prove it works
-var result = await client.SearchAsync&lt;object&gt;(s =&gt; s
-  .Index(&quot;vacancysearch&quot;)
-  .Size(2)
-  .Query(q =&gt; q
-    .MatchAll()
-  )
-);
-
-foreach (var hit in result.Hits)
-{
-  Console.WriteLine(hit.Id);
-}
-</code></pre>
+<p>This fragment uses Azure.Identity, Azure.Core and Nest. Substitute the trusted cluster endpoint and its registered scope. The original Cloud ID constructor required placeholder credentials. The URI form avoids sending dummy credentials if the callback fails.</p>
+<p>Reuse the credential so the SDK can cache tokens. The hook is synchronous, so a refresh can block. Fail the request if acquisition fails. Check a read-only search and test a denied index. Never log the header. The server must already have a <a href="/passwordlress-elastic/">JWT realm and role mapping</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

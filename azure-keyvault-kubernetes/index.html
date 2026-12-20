@@ -3,123 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sync Azure KeyVault secrets into Kubernetes · Notes</title>
+  <title>Sync selected Azure Key Vault entries into a Kubernetes Secret · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/azure-keyvault-kubernetes/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sync-azure-keyvault-secrets-into-kubernetes">Sync Azure KeyVault secrets into Kubernetes</h1>
-<p>If, for some reasone, you want some secrets to be stored in KeyValut and side by side you want them in Kubernetes you have few options</p>
-<ul>
-<li>Secrets CSI - powerfull but is like a portal to the hell</li>
-<li>External Secrets Operator - deploys quadrillion of CRD, deplyoemtns and so on aka overcomplicated (but still chosen)</li>
-</ul>
-<p>Here, I'm noting for my self how similar thing may be achieved without relying on 3rd party dependencies</p>
-<p>Here is wanted pieces described via Terraform</p>
-<p><a href="terraform.tf.txt">Full example <code>terraform.tf</code></a></p>
-<p>Nothing special here, we are creating key vault, and service account and adjusting few related settings</p>
-<p>From a Kubernetes side we gonna need:</p>
-<p><code>kustomization.yml</code></p>
-<pre><code class="language-yaml">apiVersion: kustomize.config.k8s.io/v1beta1
-resources:
-  - serviceaccount.yml
-  - clusterrolebinding.yml
-  - cronjob.yml
-configMapGenerator:
-  - name: example
-    files:
-      - sync.ps1
-generatorOptions:
-  disableNameSuffixHash: true
-</code></pre>
-<p>I am ommiting service account and cluster role binding - nothing interesting there (but do not forget about <code>azure.workload.identity/use</code> label)</p>
-<p>Cron job is as simple as</p>
-<p><code>cronjob.yml</code></p>
-<pre><code class="language-yaml">apiVersion: batch/v1
-kind: CronJob
-metadata:
-  name: example
-spec:
-  suspend: true
-  schedule: &quot;0 0 * * *&quot;
-  successfulJobsHistoryLimit: 1
-  failedJobsHistoryLimit: 1
-  jobTemplate:
-    spec:
-      template:
-        metadata:
-          labels:
-            azure.workload.identity/use: &quot;true&quot;
-        spec:
-          serviceAccountName: example
-          restartPolicy: Never
-          containers:
-            - name: example
-              image: mcr.microsoft.com/powershell
-              command:
-                - /bin/pwsh
-                - /example/sync.ps1
-              volumeMounts:
-                - name: example
-                  mountPath: /example
-          volumes:
-            - name: example
-              configMap:
-                name: example
-</code></pre>
-<p>As you may guess, nothing special here as well, once a while we are running sync script</p>
-<p><code>sync.ps1</code></p>
-<pre><code class="language-powershell">$secretName = 'example'
-$namespace = (Get-Content /var/run/secrets/kubernetes.io/serviceaccount/namespace)
-$body = @{
-  apiVersion = 'v1'
-  kind       = 'Secret'
-  metadata   = @{
-    name      = $secretName
-    namespace = $namespace
-  }
-  data       = @{
-    # foo = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('bar'))
-  }
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sync-selected-azure-key-vault-entries-into-a-kubernetes-secret">Sync selected Azure Key Vault entries into a Kubernetes Secret</h1>
+<p>I tried a short PowerShell CronJob because a few applications already consumed Kubernetes Secrets. The job had two independent permissions. Workload identity let it read Azure Key Vault. Kubernetes RBAC let it update a namespaced Secret.</p>
+<p>The <a href="terraform.tf.txt">original Terraform sketch</a> shows the identity, federated credential and vault. It granted Key Vault Administrator in the lab. Limit the runtime identity to reading the required secrets. Pre-create the destination Secret and grant only <code>get</code> and <code>patch</code> on its name. The pod template needs <code>azure.workload.identity/use: &quot;true&quot;</code> and the annotated service account.</p>
+<h2 id="reconcile-only-managed-fields">Reconcile only managed fields</h2>
+<p>Acquire an access token for <code>https://vault.azure.net/.default</code> using the workload identity. The Kubernetes API expects a separate service account token. Verify the Kubernetes API certificate with the mounted CA. Treat a 403 as a permission error, never as an empty Secret.</p>
+<pre><code class="language-powershell">$changes = @{}
+foreach ($name in $approvedNames) {
+    $value = $valuesFromVault[$name]
+    if ($null -eq $value) { throw &quot;Missing required value for $name&quot; }
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($value))
+    if ($encoded -cne $current.data.$name) { $changes[$name] = $encoded }
 }
-
-$secret = Invoke-RestMethod &quot;https://$($env:KUBERNETES_SERVICE_HOST)/api/v1/namespaces/$namespace/secrets/$secretName&quot; -Headers @{ authorization = &quot;Bearer $(Get-Content /var/run/secrets/kubernetes.io/serviceaccount/token)&quot; } -SkipCertificateCheck -SkipHttpErrorCheck -StatusCodeVariable status
-if ($status -ne 200) {
-  $secret = Invoke-RestMethod -Method Post &quot;https://$($env:KUBERNETES_SERVICE_HOST)/api/v1/namespaces/$namespace/secrets&quot; -Headers @{ authorization = &quot;Bearer $(Get-Content /var/run/secrets/kubernetes.io/serviceaccount/token)&quot; } -SkipCertificateCheck -ContentType &quot;application/json&quot; -Body (ConvertTo-Json -Depth 100 -InputObject $body)
-}
-else {
-  $secret.data.PSObject.Properties | ForEach-Object {
-    $body.data[$_.Name] = $_.Value
-  }
-}
-
-$changed = $false
-$token = $(Invoke-RestMethod -Method Post &quot;https://login.microsoftonline.com/$($env:AZURE_TENANT_ID)/oauth2/v2.0/token&quot; -ContentType &quot;application/x-www-form-urlencoded&quot; -Body &quot;scope=https%3A%2F%2Fmactemp3.vault.azure.net%2F.default&amp;client_id=$($env:AZURE_CLIENT_ID)&amp;client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer&amp;client_assertion=$(Get-Content $env:AZURE_FEDERATED_TOKEN_FILE)&amp;grant_type=client_credentials&quot; | Select-Object -ExpandProperty access_token)
-$urls = Invoke-RestMethod &quot;https://example.vault.azure.net/secrets?api-version=7.4&quot; -Headers @{ authorization = &quot;Bearer $token&quot; } | Select-Object -ExpandProperty value | Select-Object -ExpandProperty id
-foreach ($url in $urls) {
-  $name = $url.Split(&quot;/&quot;)[-1]
-  $value = Invoke-RestMethod &quot;$($url)?api-version=7.4&quot; -Headers @{ authorization = &quot;Bearer $token&quot; } | Select-Object -ExpandProperty value
-  $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($value))
-  if ($encoded -ne $body.data[$name]) {
-    $body.data.$name = $encoded
-    $changed = $true
-  }
-}
-
-if ($changed) {
-  Invoke-RestMethod -Method Put &quot;https://$($env:KUBERNETES_SERVICE_HOST)/api/v1/namespaces/$namespace/secrets/$secretName&quot; -Headers @{ authorization = &quot;Bearer $(Get-Content /var/run/secrets/kubernetes.io/serviceaccount/token)&quot; } -SkipCertificateCheck -ContentType &quot;application/json&quot; -Body (ConvertTo-Json -Depth 100 -InputObject $body)
-}
-else {
-  Write-Host &quot;No changes&quot;
+if ($changes.Count) {
+    $patch = @{ metadata = @{ resourceVersion = $current.metadata.resourceVersion }; data = $changes }
 }
 </code></pre>
-<p>here we are exchanging kubernetes token provided by azure workload identity to access token</p>
-<p>retrieving list of secrets from key vault</p>
-<p>and updating kubernetes secret if needed</p>
-<p>profit</p>
-<p>Why I do like this approach - it is 40 LoC of plain script that we may run any time we want, compare this to number of thigs being deployed by default out of the box by</p>
+<p>The fragment prepares a merge patch from two already loaded sources. Base64 is case-sensitive and reversible. Do not log the patch. Only send it in the changed branch. Re-read on conflict and prevent overlapping jobs. Keys removed from the vault require an explicit deletion policy.</p>
+<p>A CronJob trades a small deployment for custom retry and rotation logic. The <a href="/external-secrets-operator/">operator experiment</a> moved reconciliation into a controller. If a mounted file is enough, consider the CSI driver to avoid another persisted copy.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

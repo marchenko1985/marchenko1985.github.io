@@ -3,163 +3,49 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Github Actions Matrix 101 · Notes</title>
+  <title>Pass a dynamic matrix between GitHub Actions jobs · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/github-action-matrix-101/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="github-actions-matrix-101">Github Actions Matrix 101</h1>
-<p>Матрицы в github action - штука позволяющая описывать эдакие “динамические” workflow, на деле оно не так что бы сложное, но из-за того что оно нужно натурально раз в пятилетку - каждый раз приходиться заново вспоминать с какого боку к нему подходить</p>
-<p>Цель заметки: после просмотра ее по диагонали должно будет быть понятным как скрафтить простенький динамичный workflow за пять минут</p>
-<h2 id="section">Как это работает</h2>
-<p>Предположим наша джоба это сборка чего либо или еще лучше, для примера просто вызов команды echo</p>
-<p>Выполнять это дело мы хотим для динамического кол-ва объектов</p>
-<p>Соотв наша джоба будет иметь следующий вид (псевдокод):</p>
-<pre><code class="language-yaml">jobs:
-  matrix:
-    run: prepare items array
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="pass-a-dynamic-matrix-between-github-actions-jobs">Pass a dynamic matrix between GitHub Actions jobs</h1>
+<p>The setup job writes one line of JSON to <code>GITHUB_OUTPUT</code>. A job output exposes that step output to the next job. <code>fromJSON</code> converts it back into an object before GitHub expands the matrix.</p>
+<pre><code class="language-yaml">name: build-matrix
+on: workflow_dispatch
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.collect.outputs.matrix }}
+      count: ${{ steps.collect.outputs.count }}
+    steps:
+      - id: collect
+        shell: pwsh
+        run: |
+          $items = @('A', 'B', 'C')
+          $json = ConvertTo-Json -Compress -InputObject @{ letter = $items }
+          &quot;matrix=$json&quot; &gt;&gt; $env:GITHUB_OUTPUT
+          &quot;count=$($items.Count)&quot; &gt;&gt; $env:GITHUB_OUTPUT
   build:
-    matrix: use results of matrix step # &lt;- aka: foreach(item in items) {
-    run: build ${{ matrix.item }}
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - env:
+          LETTER: ${{ matrix.letter }}
+        run: printf '%s\n' &quot;$LETTER&quot;
 </code></pre>
-<p>Самый гемморой в этом деле это:</p>
+<p>I kept mixing up the IDs. <code>collect</code> names the step, <code>plan</code> names the job, <code>matrix</code> names the output and <code>letter</code> names the axis. Comparing the serialized output to <code>{&quot;letter&quot;:[]}</code> depends on whitespace. Check a separate count before expanding an empty matrix.</p>
 <ul>
-<li>не запутаться в названиях - там натурально в 5 местах разные переменные и если хоть одну перепутать - все пойдет на перекосяк - потому за для удобства и не долго думая в примере обзываю все matrix</li>
-<li>shape матрицы - это объект с 1+ пропертей, содержащей массив примитивов или объектов - это как раз ниже наглядно будет видно в примерах</li>
+<li><code>{&quot;letter&quot;:[&quot;A&quot;,&quot;B&quot;,&quot;C&quot;]}</code> creates three jobs.</li>
+<li><code>{&quot;user&quot;:[{&quot;name&quot;:&quot;Alex&quot;,&quot;team&quot;:&quot;docs&quot;}]}</code> creates one job and exposes <code>matrix.user.name</code> and <code>matrix.user.team</code> together.</li>
+<li><code>{&quot;env&quot;:[&quot;dev&quot;,&quot;test&quot;,&quot;prod&quot;],&quot;domain&quot;:[&quot;a.example&quot;,&quot;b.example&quot;]}</code> creates six jobs. Use an <code>include</code> list for specific pairs.</li>
 </ul>
-<p>Сама матрица при этом - as easy as</p>
-<p><strong>bash</strong></p>
-<pre><code class="language-bash">echo 'matrix={&quot;user&quot;:[{&quot;username&quot;:&quot;mac2000&quot;,&quot;email&quot;:&quot;alexandrm@rabota.ua&quot;},{&quot;username&quot;:&quot;vadymkutsenko&quot;,&quot;email&quot;:&quot;vadimk@rabota.ua&quot;},{&quot;username&quot;:&quot;TamaraGalaktionova&quot;,&quot;email&quot;:&quot;tamaraga@rabota.ua&quot;}]}' &gt;&gt; &quot;$GITHUB_OUTPUT&quot;
-</code></pre>
-<p><strong>powershell</strong></p>
-<pre><code class="language-bash">$matrix = ConvertTo-Json -Compress -InputObject @{
-  user = @(
-    @{
-      username = &quot;mac2000&quot;
-      email = &quot;alexandrm@rabota.ua&quot;
-    }
-  )
-}
-&quot;matrix=$matrix&quot; &gt;&gt; $env:GITHUB_OUTPUT
-</code></pre>
-<p><strong>github script (javascript)</strong></p>
-<pre><code class="language-js">return JSON.stringify({
-  user: [{ username: &quot;mac2000&quot;, email: &quot;alexandrm@rabota.ua&quot; }],
-});
-</code></pre>
-<blockquote>
-<p>примечание: последний пример не проверялся и требуед доработки напильником, <a href="https://github.com/actions/github-script?tab=readme-ov-file#reading-step-results">дока</a></p>
-</blockquote>
-<h2 id="matrix101">matrix101</h2>
-<p>матрица на минималках - массив строк</p>
-<pre><code class="language-yaml">name: matrix101
-
-on:
-  workflow_dispatch:
-
-jobs:
-  matrix:
-    runs-on: ubuntu-latest
-    outputs:
-      matrix: ${{ steps.matrix.outputs.matrix }}
-    steps:
-      - id: matrix
-        run: echo 'matrix={&quot;letter&quot;:[&quot;A&quot;,&quot;B&quot;,&quot;C&quot;]}' &gt;&gt; &quot;$GITHUB_OUTPUT&quot;
-        # in simplest case, matrix is an object, with single property holding array of items
-
-  build:
-    needs: matrix
-    if: ${{ needs.matrix.outputs.matrix != '{&quot;letter&quot;:[]}' }}
-    strategy:
-      matrix: ${{ fromJson(needs.matrix.outputs.matrix) }}
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo '${{ toJson(matrix) }}' # {&quot;letter&quot;: &quot;A&quot;} - array item is inlined
-      - run: echo ${{ matrix.letter }} # A
-</code></pre>
-<p>Тут наглядно будет виден общий подход</p>
-<p>Сама матрица - объект с хотя бы одной пропертей содержащей массив элементов</p>
-<p>Элеметны при этом могут быть как примитивами так и объектами (см след демку)</p>
-<p>В основном степе build, пока итерируемся, имеем объект matrix у которого в эту пропертю подставлен конретный элемент массива</p>
-<p>Псевдо код как это в принципе работает:</p>
-<pre><code class="language-js">function prepare() {
-  return { letter: [&quot;A&quot;, &quot;B&quot;, &quot;C&quot;] };
-}
-
-function build(matrix) {
-  console.log(JSON.stringify(matrix)); // {&quot;letter&quot;:&quot;A&quot;}
-  console.log(matrix.letter); // &quot;A&quot;
-}
-
-function main() {
-  var matrix = prepare();
-  for (var letter of matrix.letter) {
-    build({ letter: letter });
-  }
-}
-</code></pre>
-<h2 id="matrix102">matrix102</h2>
-<p>то же самое что и предыдущая демка, но на этот раз пользуем объекты за вместо примитивов</p>
-<pre><code class="language-yaml">name: matrix102
-
-on:
-  workflow_dispatch:
-
-jobs:
-  matrix:
-    runs-on: ubuntu-latest
-    outputs:
-      matrix: ${{ steps.matrix.outputs.matrix }}
-    steps:
-      - id: matrix
-        run: echo 'matrix={&quot;user&quot;:[{&quot;username&quot;:&quot;mac2000&quot;,&quot;email&quot;:&quot;alexandrm@rabota.ua&quot;},{&quot;username&quot;:&quot;vadymkutsenko&quot;,&quot;email&quot;:&quot;vadimk@rabota.ua&quot;},{&quot;username&quot;:&quot;TamaraGalaktionova&quot;,&quot;email&quot;:&quot;tamaraga@rabota.ua&quot;}]}' &gt;&gt; &quot;$GITHUB_OUTPUT&quot;
-        # once again, matrix is an object with at least one property, holding array of items, which can by objects of any shape
-
-  utilize:
-    needs: matrix
-    if: ${{ needs.matrix.outputs.matrix != '{&quot;user&quot;:[]}' }}
-    strategy:
-      matrix: ${{ fromJson(needs.matrix.outputs.matrix) }}
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo '${{ toJson(matrix) }}' # {&quot;user&quot;: {&quot;username&quot;:&quot;mac2000&quot;,&quot;email&quot;:&quot;alexandrm@rabota.ua&quot;}}
-      - run: echo ${{ matrix.user.username }} # mac2000
-      - run: echo ${{ matrix.user.email }} # alexandrm@rabota.ua
-</code></pre>
-<p>Тут механика происходящего один в один такая же как и в предыдущей демке</p>
-<p>Специально на два куска разделено что бы было легче понять\вспомнить</p>
-<h2 id="matrix103">matrix103</h2>
-<p>Комбинаторика - если в матрице есть две проперти - будут пользоваться все комбинации их элементов</p>
-<pre><code class="language-yaml">name: matrix103
-
-on:
-  workflow_dispatch:
-
-jobs:
-  matrix:
-    runs-on: ubuntu-latest
-    outputs:
-      matrix: ${{ steps.matrix.outputs.matrix }}
-    steps:
-      - id: matrix
-        run: echo 'matrix={&quot;env&quot;:[&quot;dev&quot;,&quot;test&quot;,&quot;prod&quot;],&quot;domain&quot;:[&quot;rabota.ua&quot;,&quot;robota.ua&quot;]}' &gt;&gt; &quot;$GITHUB_OUTPUT&quot;
-        # matrix can hold multiple properties, in this case - all possible combinations of two arrays will be used
-
-  utilize:
-    needs: matrix
-    # if: ${{ needs.matrix.outputs.matrix != 'TODO' }}
-    strategy:
-      matrix: ${{ fromJson(needs.matrix.outputs.matrix) }}
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo '${{ toJson(matrix) }}' # {&quot;env&quot;:&quot;test&quot;,&quot;domain&quot;:&quot;robota.ua&quot;}
-      - run: echo ${{ matrix.env }} # test
-      - run: echo ${{ matrix.domain }} # robota.ua
-</code></pre>
-<p>Тут любопытный пример имеет две проперти env и domain, каждая содержит массив примитивов</p>
-<p>На выходе наша матрица будет содержать все возможные комбинации env + domain</p>
+<p>The producer can also be Bash writing compact JSON or github-script using <code>core.setOutput</code>. Pass matrix values through environment variables to avoid interpolating untrusted data as shell code.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,20 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Local Kubernetes with Ingress and HTTPS · Notes</title>
+  <title>Test HTTPS Ingress locally with kind and a development certificate · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/kind-https/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="local-kubernetes-with-ingress-and-https">Local Kubernetes with Ingress and HTTPS</h1>
-<p>In my case, from time to time there is a need to run some services with TLS/HTTPS enabled</p>
-<p>There are some notes here and there, as well as publicly available certificates but each time it is a pain, so decided to write a note for myself in future</p>
-<blockquote>
-<p>Prerequisites: it is expected that docker and kind are already installed</p>
-</blockquote>
-<h2 id="kubernetes">Kubernetes</h2>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="test-https-ingress-locally-with-kind-and-a-development-certificate">Test HTTPS Ingress locally with kind and a development certificate</h1>
+<p>I wanted the host browser and applications inside a pod to use the same HTTPS name. The host browser went to loopback. A pod needed the ingress controller Service instead. The 2024 setup mapped the host ports to a labeled node. This revision binds them to loopback.</p>
 <pre><code class="language-bash">cat &lt;&lt;EOF | kind create cluster --config=-
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
@@ -31,178 +26,23 @@ nodes:
   extraPortMappings:
   - containerPort: 80
     hostPort: 80
+    listenAddress: &quot;127.0.0.1&quot;
     protocol: TCP
   - containerPort: 443
     hostPort: 443
+    listenAddress: &quot;127.0.0.1&quot;
     protocol: TCP
 EOF
 kubectl wait --for=condition=Ready node --all --timeout=90s
 </code></pre>
-<p>Note:</p>
-<ul>
-<li>instead of usual <code>kind create cluster</code> we are running all this to configure it so it is ready to serve web traffic</li>
-<li>after creation we will wait till it starts</li>
-<li>context should be switched automatically but if not run <code>kubectx kind-kind</code></li>
-</ul>
-<h2 id="ingress">Ingress</h2>
-<pre><code class="language-bash">kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/static/provider/kind/deploy.yaml
-kubectl -n ingress-nginx rollout status deployment ingress-nginx-controller --timeout=10m
+<p>I used ingress-nginx in 2024. For a new setup follow the <a href="https://kind.sigs.k8s.io/docs/user/ingress/">current kind instructions</a> and match the class and port mappings to the controller. Wait for its readiness separately.</p>
+<p>Use a local certificate whose SAN includes <code>demo.localhost.direct</code>. Keep the key private. The old experiment used shared wildcard material. Create the TLS Secret in the same namespace as the <a href="demo.yml">demo manifests</a>. Set <code>ingressClassName</code> if there is no default.</p>
+<pre><code class="language-bash">kubectl create secret tls tls --cert=server.pem --key=server.key
+kubectl apply -f demo.yml
+kubectl rollout status deployment/demo
+curl --cacert ca.pem --resolve demo.localhost.direct:443:127.0.0.1 https://demo.localhost.direct/
 </code></pre>
-<p>Notes:</p>
-<ul>
-<li>to keep things simple, we are going to use nginx ingress default setup</li>
-</ul>
-<h2 id="localhost.direct">localhost.direct</h2>
-<p><a href="https://github.com/Upinel/localhost.direct">localhost.direct</a> is a great project that provides an SSL certificate for <code>*.localhost.direct</code> which resolves everything to localhost</p>
-<p>so instead of having hard times with cert-manager and let's encrypt we are going to use it instead</p>
-<pre><code class="language-bash">wget https://aka.re/localhost
-unzip -P IWillNotPutKeyFileInPublicAccessiblePlace localhost
-rm localhost
-mv 'localhost.direct;*.localhost.direct.cert' localhost.direct.crt
-mv 'localhost.direct;*.localhost.direct.key' localhost.direct.key
-kubectl create secret tls tls --cert=localhost.direct.crt --key=localhost.direct.key
-rm localhost.direct.crt localhost.direct.key
-</code></pre>
-<p>Notes:</p>
-<ul>
-<li>actual password is usually published in github readme</li>
-<li><strong>DO NOT</strong> publish key file - otherwise whole cert may be revoked for everyone</li>
-<li>we are creating kubernetes from this files, after that cleaning up them</li>
-</ul>
-<h2 id="demo-application">Demo application</h2>
-<p>Having all that in place lets deploy our demo app</p>
-<p><strong>demo.yml</strong></p>
-<pre><code class="language-yml">---
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: demo
-  labels:
-    app: demo
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: demo
-  template:
-    metadata:
-      labels:
-        app: demo
-    spec:
-      containers:
-        - name: demo
-          image: nginx
-          ports:
-            - containerPort: 80
-          resources:
-            requests:
-              cpu: 50m
-              memory: 64Mi
-            limits:
-              cpu: 500m
-              memory: 526Mi
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: demo
-spec:
-  selector:
-    app: demo
-  ports:
-    - protocol: TCP
-      port: 80
-      targetPort: 80
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: demo
-spec:
-  rules:
-    - host: demo.localhost.direct
-      http:
-        paths:
-          - backend:
-              service:
-                name: demo
-                port:
-                  number: 80
-            path: /
-            pathType: ImplementationSpecific
-  tls:
-    - hosts:
-        - demo.localhost.direct
-      secretName: tls
-</code></pre>
-<p>as you can see nothing special here at all</p>
-<pre><code class="language-bash">kubectl apply -f kube.yml
-kubectl rollout status deployment demo --timeout=1m
-</code></pre>
-<p>and now, finally both commands should work as expected</p>
-<pre><code class="language-bash">curl https://demo.localhost.direct
-open https://demo.localhost.direct
-</code></pre>
-<h2 id="optional-coredns-wildcard-subdomain">Optional: CoreDNS wildcard subdomain</h2>
-<p>There is one more step you may want to do</p>
-<p>Let's configure everything in a way so all services inside Kubernetes will resolve this domain to ingress</p>
-<p>so suddenly you may <code>curl https://demo.localhost.direct</code> from your host machine and from any service inside the cluster</p>
-<p>to do it, edit core dns config map:</p>
-<pre><code class="language-bash">kubectl -n kube-system edit cm coredns
-</code></pre>
-<p>here is whole <code>Corefile</code> with comments what have been added</p>
-<pre><code>.:53 {
-    errors
-    health {
-        lameduck 5s
-    }
-    ready
-    kubernetes cluster.local in-addr.arpa ip6.arpa {
-        pods insecure
-        fallthrough in-addr.arpa ip6.arpa
-        ttl 30
-    }
-
-    # POI: coredns, wildcard subdomain, resolve to ingress service
-    template IN A localhost.direct {
-        match .*\.localhost\.direct\.
-        answer &quot;{{.Name}} 60 IN CNAME ingress-nginx-controller.ingress-nginx.svc.cluster.local&quot;
-    }
-
-    prometheus :9153
-    forward . /etc/resolv.conf {
-        max_concurrent 1000
-    }
-    cache 30
-    loop
-    reload
-    loadbalance
-}
-</code></pre>
-<p>Note: instead of CNAME we may use A recod like so <code>answer &quot;{{.Name}} 60 IN A 10.96.186.124&quot;</code></p>
-<p>After editing config map coredns should realod but just in case you may want to run</p>
-<pre><code class="language-bash">kubectl rollout restart deployment coredns -n kube-system
-kubectl rollout status deployment coredns -n kube-system --timeout=1m
-</code></pre>
-<p>as well as check logs</p>
-<pre><code class="language-bash">kubectl -n kube-system logs -l k8s-app=kube-dns -f
-</code></pre>
-<p>and finally perform a test</p>
-<pre><code class="language-bash">kubectl run -it --rm --image=ubuntu mactemp -- bash
-</code></pre>
-<p>and once you are inside container</p>
-<pre><code class="language-bash">apt -qq update &amp;&amp; apt install -y curl netcat-traditional dnsutils
-curl https://demo.localhost.direct
-</code></pre>
-<h2 id="cleanup">Cleanup</h2>
-<p>Once you are done, just run</p>
-<pre><code class="language-bash">kind delete cluster
-</code></pre>
-<h2 id="links">Links</h2>
-<ul>
-<li><a href="https://marchenko1985.github.io/kubernetes-coredns-wildcard-ingress/">CoreDNS custom wildcard domain for internal ingress</a></li>
-<li><a href="https://get.localhost.direct">A better localhost with HTTPS (SSL) and sub-domain support</a></li>
-</ul>
+<p>Inside the cluster I used a CoreDNS template to return a CNAME for the controller Service. A fixed A record breaks if the ClusterIP changes. Keep the original hostname for SNI and check the trust store in the container. See the <a href="/kubernetes-coredns-wildcard-ingress/">CoreDNS experiment</a>. Verify <code>kind get clusters</code> before deleting the disposable cluster by name.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
