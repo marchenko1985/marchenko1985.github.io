@@ -3,16 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Transform Web.config after build with computername · Notes</title>
+  <title>Select a Web.config transform by computer name · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/transform-web-config-computername/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="transform-web.config-after-build-with-computername">Transform Web.config after build with computername</h1>
-<p>The goal is to run Web.config transformation after build if there is Web.COMPUTERNAME.config file.</p>
-<p>Here is sample web.config file</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="select-a-web.config-transform-by-computer-name">Select a Web.config transform by computer name</h1>
+<p>On my development machine named <code>Mac</code> I wanted Visual Studio to apply <code>Web.Mac.config</code> after every build. MSBuild imports the Windows environment variable as <code>$(COMPUTERNAME)</code>. Nesting the file under Web.config with <code>DependentUpon</code> only changes Solution Explorer.</p>
+<p>Here is the missing build step reconstructed for a classic web project with the Visual Studio <code>TransformXml</code> task available. Give each target its own name so another build hook cannot redefine it.</p>
+<pre><code class="language-xml">&lt;Target Name=&quot;TransformForMachine&quot; AfterTargets=&quot;Build&quot;
+        Condition=&quot;Exists('Web.$(COMPUTERNAME).config')&quot;&gt;
+  &lt;Message Text=&quot;Applying Web.$(COMPUTERNAME).config&quot; Importance=&quot;High&quot; /&gt;
+  &lt;TransformXml Source=&quot;Web.config&quot; Transform=&quot;Web.$(COMPUTERNAME).config&quot;
+                Destination=&quot;$(IntermediateOutputPath)Web.config&quot; /&gt;
+&lt;/Target&gt;
+</code></pre>
+<p>This stages a file under <code>obj</code>. Point the deployment step at that output if needed. IIS Express still reads the original file in the project. If messages are missing, <a href="https://stackoverflow.com/a/3352309/1168586">raise MSBuild output verbosity to Normal</a>.</p>
 <h2 id="web.config">Web.config</h2>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
 &lt;configuration&gt;
@@ -29,10 +37,10 @@
 	&lt;system.serviceModel&gt;
 		&lt;bindings&gt;
 			&lt;basicHttpBinding&gt;
-				&lt;binding name=&quot;JobsearcherWSSoap&quot; /&gt;
+				&lt;binding name=&quot;AcmeWSSoap&quot; /&gt;
 			&lt;/basicHttpBinding&gt;
 			&lt;customBinding&gt;
-				&lt;binding name=&quot;JobsearcherWSSoap12&quot;&gt;
+				&lt;binding name=&quot;AcmeWSSoap12&quot;&gt;
 					&lt;textMessageEncoding messageVersion=&quot;Soap12&quot; /&gt;
 					&lt;httpTransport /&gt;
 				&lt;/binding&gt;
@@ -47,6 +55,7 @@
 &lt;/configuration&gt;
 </code></pre>
 <h2 id="web.mac.config">Web.Mac.config</h2>
+<p>Match settings by <code>key</code> and connection strings and service endpoints by <code>name</code>. <code>SetAttributes</code> leaves the other attributes on each element intact.</p>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
 &lt;configuration xmlns:xdt=&quot;http://schemas.microsoft.com/XML-Document-Transform&quot;&gt;
 	&lt;connectionStrings&gt;
@@ -62,35 +71,6 @@
 	&lt;/system.serviceModel&gt;
 &lt;/configuration&gt;
 </code></pre>
-<p>Transformation rules are simple enought and can be copy pasted as much as needed.</p>
-<p>To make your configuration file appear under Web.config like Release and Debug change your csproj like this:</p>
-<pre><code class="language-xml">&lt;ItemGroup&gt;
-	...
-	&lt;None Include=&quot;Web.Debug.config&quot;&gt;
-		&lt;DependentUpon&gt;Web.config&lt;/DependentUpon&gt;
-	&lt;/None&gt;
-	&lt;!--
-	Was:
-	&lt;None Include=&quot;Web.Mac.config&quot; / &gt;
-	Now:
-	--&gt;
-	&lt;None Include=&quot;Web.Mac.config&quot;&gt;
-		&lt;DependentUpon&gt;Web.config&lt;/DependentUpon&gt;
-	&lt;/None&gt;
-	&lt;None Include=&quot;Web.Release.config&quot;&gt;
-		&lt;DependentUpon&gt;Web.config&lt;/DependentUpon&gt;
-	&lt;/None&gt;
-&lt;/ItemGroup&gt;
-</code></pre>
-<p>Other notes:</p>
-<p>If you want to use messages for debuging and do not see them in output window - <a href="http://stackoverflow.com/a/3352309/1168586">increase verbosity of msbuild</a></p>
-<blockquote>
-<p>Tools \ Options \ Projects and Solutions \ Build and Run: And set MSBUild verbosity from minimal to normal.</p>
-</blockquote>
-<p>You can use environment variables like so:</p>
-<pre><code class="language-xml">&lt;Message Text=&quot;HELLO WORLD $(COMPUTERNAME)&quot; /&gt;
-</code></pre>
-<p>It seems that there can be only one before/after build target</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

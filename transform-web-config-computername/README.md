@@ -1,8 +1,19 @@
-# Transform Web.config after build with computername
+# Select a Web.config transform by computer name
 
-The goal is to run Web.config transformation after build if there is Web.COMPUTERNAME.config file.
+On my development machine named `Mac` I wanted Visual Studio to apply `Web.Mac.config` after every build. MSBuild imports the Windows environment variable as `$(COMPUTERNAME)`. Nesting the file under Web.config with `DependentUpon` only changes Solution Explorer.
 
-Here is sample web.config file
+Here is the missing build step reconstructed for a classic web project with the Visual Studio `TransformXml` task available. Give each target its own name so another build hook cannot redefine it.
+
+```xml
+<Target Name="TransformForMachine" AfterTargets="Build"
+        Condition="Exists('Web.$(COMPUTERNAME).config')">
+  <Message Text="Applying Web.$(COMPUTERNAME).config" Importance="High" />
+  <TransformXml Source="Web.config" Transform="Web.$(COMPUTERNAME).config"
+                Destination="$(IntermediateOutputPath)Web.config" />
+</Target>
+```
+
+This stages a file under `obj`. Point the deployment step at that output if needed. IIS Express still reads the original file in the project. If messages are missing, [raise MSBuild output verbosity to Normal](https://stackoverflow.com/a/3352309/1168586).
 
 ## Web.config
 
@@ -22,10 +33,10 @@ Here is sample web.config file
 	<system.serviceModel>
 		<bindings>
 			<basicHttpBinding>
-				<binding name="JobsearcherWSSoap" />
+				<binding name="AcmeWSSoap" />
 			</basicHttpBinding>
 			<customBinding>
-				<binding name="JobsearcherWSSoap12">
+				<binding name="AcmeWSSoap12">
 					<textMessageEncoding messageVersion="Soap12" />
 					<httpTransport />
 				</binding>
@@ -41,6 +52,8 @@ Here is sample web.config file
 ```
 
 ## Web.Mac.config
+
+Match settings by `key` and connection strings and service endpoints by `name`. `SetAttributes` leaves the other attributes on each element intact.
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -58,41 +71,3 @@ Here is sample web.config file
 	</system.serviceModel>
 </configuration>
 ```
-
-Transformation rules are simple enought and can be copy pasted as much as needed.
-
-To make your configuration file appear under Web.config like Release and Debug change your csproj like this:
-
-```xml
-<ItemGroup>
-	...
-	<None Include="Web.Debug.config">
-		<DependentUpon>Web.config</DependentUpon>
-	</None>
-	<!--
-	Was:
-	<None Include="Web.Mac.config" / >
-	Now:
-	-->
-	<None Include="Web.Mac.config">
-		<DependentUpon>Web.config</DependentUpon>
-	</None>
-	<None Include="Web.Release.config">
-		<DependentUpon>Web.config</DependentUpon>
-	</None>
-</ItemGroup>
-```
-
-Other notes:
-
-If you want to use messages for debuging and do not see them in output window - [increase verbosity of msbuild](http://stackoverflow.com/a/3352309/1168586)
-
-> Tools \ Options \ Projects and Solutions \ Build and Run: And set MSBUild verbosity from minimal to normal.
-
-You can use environment variables like so:
-
-```xml
-<Message Text="HELLO WORLD $(COMPUTERNAME)" />
-```
-
-It seems that there can be only one before/after build target

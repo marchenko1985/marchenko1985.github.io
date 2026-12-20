@@ -3,85 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MaxMind BigQuery GeoIP · Notes</title>
+  <title>Join IPv4 logs to MaxMind country and ASN ranges in BigQuery · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/maxmind-bigquery/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="maxmind-bigquery-geoip">MaxMind BigQuery GeoIP</h1>
-<p>Idea here is to have maxmind ip lookup table in bigquery for further logs analysis</p>
-<p>So, first of all we need clean everything up</p>
-<pre><code class="language-bash">bq rm -f -t rualogs:data.maxmind
-rm *.txt *.csv *.zip
-</code></pre>
-<p>Download and unzip fresh data</p>
-<pre><code class="language-bash">wget http://geolite.maxmind.com/download/geoip/database/GeoLite2-Country-CSV.zip
-wget http://geolite.maxmind.com/download/geoip/database/GeoLite2-ASN-CSV.zip
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="join-ipv4-logs-to-maxmind-country-and-asn-ranges-in-bigquery">Join IPv4 logs to MaxMind country and ASN ranges in BigQuery</h1>
+<p>GeoLite2 country and autonomous system CSV files can describe the same IP with different prefixes. Load the IPv4 blocks into separate staging tables, keep the <code>network</code> column as a string, and join the log address to each range independently. Join country labels by <code>geoname_id</code> and locale.</p>
+<p>My original query counted usable hosts. A database lookup needs the whole CIDR block, including both endpoints. For a canonical network address and prefix length <code>p</code> the last address is <code>first + 2^(32-p) - 1</code>. A <code>/32</code> matches one address and a <code>/31</code> matches two.</p>
+<pre><code class="language-sql">CREATE TEMP FUNCTION ip4(ip STRING) AS (NET.IPV4_TO_INT64(NET.IP_FROM_STRING(ip)));
+CREATE TEMP FUNCTION first_ip(cidr STRING) AS (ip4(SPLIT(cidr, '/')[OFFSET(0)]));
+CREATE TEMP FUNCTION last_ip(cidr STRING) AS (
+  first_ip(cidr) + (1 &lt;&lt; (32 - CAST(SPLIT(cidr, '/')[OFFSET(1)] AS INT64))) - 1
+);
 
-unzip -jo GeoLite2-Country-CSV.zip
-unzip -jo GeoLite2-ASN-CSV.zip
-</code></pre>
-<p>Load data into BigQuery</p>
-<pre><code class="language-bash">bq load --skip_leading_rows=1 rualogs:data.tmp_country_ip GeoLite2-Country-Blocks-IPv4.csv &quot;network:string,geoname_id:integer,registered_country_geoname_id:integer,represented_country_geoname_id:integer,is_anonymous_proxy:integer,is_satellite_provider:integer&quot;
-
-bq load --skip_leading_rows=1 rualogs:data.tmp_country_labels GeoLite2-Country-Locations-en.csv &quot;geoname_id:integer,locale_code:string,continent_code:string,continent_name:string,country_iso_code:string,country_name:string&quot;
-
-bq load --skip_leading_rows=1 rualogs:data.tmp_asn GeoLite2-ASN-Blocks-IPv4.csv &quot;network:string,autonomous_system_number:integer,autonomous_system_organization:string&quot;
-</code></pre>
-<p>Now is most important stuff - we are going to process uploaded data and save result as new table</p>
-<pre><code class="language-bash">bq query --use_legacy_sql=false --allow_large_results --destination_table=rualogs:data.maxmind &quot;$(cat maxmind.sql)&quot;
-</code></pre>
-<p>After this step is done we may cleanup temp tables</p>
-<pre><code class="language-bash">bq rm -f -t rualogs:data.tmp_country_ip
-bq rm -f -t rualogs:data.tmp_country_labels
-bq rm -f -t rualogs:data.tmp_asn
-</code></pre>
-<p>From now on anywhere needed we may join our maxmind table like so</p>
-<pre><code class="language-sql">SELECT l.*, m.country_name, m.autonomous_system_organization
+SELECT l.*, loc.country_name, a.autonomous_system_organization
 FROM data.log AS l
-LEFT JOIN data.maxmind AS m ON CAST(NET.IPV4_TO_INT64(NET.IP_FROM_STRING(l.ip))/(256*256*256) AS INT64) = class_a AND NET.IPV4_TO_INT64(NET.IP_FROM_STRING(l.ip)) BETWEEN start_num AND end_num
-WHERE (_PARTITIONTIME = TIMESTAMP(CURRENT_DATE()) OR _PARTITIONTIME IS NULL)
-LIMIT 100
+LEFT JOIN data.country_ipv4 AS c
+  ON ip4(l.ip) BETWEEN first_ip(c.network) AND last_ip(c.network)
+LEFT JOIN data.locations AS loc
+  ON c.geoname_id = loc.geoname_id AND loc.locale_code = 'en'
+LEFT JOIN data.asn_ipv4 AS a
+  ON ip4(l.ip) BETWEEN first_ip(a.network) AND last_ip(a.network);
 </code></pre>
-<p><strong>maxmind.sql</strong></p>
-<pre><code class="language-sql">WITH raw AS (
-
-SELECT
-REGEXP_REPLACE(network, r'/\d+$', '') as net,
-CAST(REGEXP_REPLACE(network, r'^\d+\.\d+\.\d+\.\d+/', '') AS int64) as mask,
-CAST(CASE WHEN (-2 + POW(2, 32 - CAST(REGEXP_REPLACE(network, r'^\d+\.\d+\.\d+\.\d+/', '') AS int64))) &lt; 1 THEN 1 ELSE (-2 + POW(2, 32 - CAST(REGEXP_REPLACE(network, r'^\d+\.\d+\.\d+\.\d+/', '') AS int64))) END AS INT64) as hosts,
-* FROM `rualogs.data.tmp_country_ip`
-
-), num AS (
-
-select
-NET.IPV4_TO_INT64(NET.IP_FROM_STRING(net)) + 1 as start_num,
-NET.IPV4_TO_INT64(NET.IP_FROM_STRING(net)) + hosts as end_num,
-* from raw
-
-), ip AS (
-
-select
-cast(start_num/(256*256*256) as int64) as class_a,
-NET.IP_TO_STRING(NET.IPV4_FROM_INT64(start_num)) as start_ip,
-NET.IP_TO_STRING(NET.IPV4_FROM_INT64(end_num)) as end_ip,
-* from num
-
-), maxmind AS (
-
-select
-ip.*,
-l.locale_code, l.continent_code, l.continent_name, l.country_iso_code, l.country_name,
-a.autonomous_system_number, a.autonomous_system_organization
-from ip
-left join rualogs.data.tmp_country_labels l on ip.geoname_id = l.geoname_id
-left join rualogs.data.tmp_asn a on ip.network = a.network
-
-)
-select * from maxmind
-</code></pre>
+<p>This assumes valid IPv4 input and one snapshot per dataset. For repeated queries materialize the integer bounds. I used the first octet to narrow the join. Compute it with <code>DIV(ip_number, 16777216)</code> because a floating-point cast can round up. That equality shortcut only works when a range fits entirely within one <code>/8</code>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,57 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bitbucket mass hook addition · Notes</title>
+  <title>Audit a Slack webhook across Bitbucket Cloud repositories · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/bitbucket-mass-hook-manipulation/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="bitbucket-mass-hook-addition">Bitbucket mass hook addition</h1>
-<p>Suppose you have many repositories and wish to ensure that each has slack hook with desired url</p>
-<p>Here is how you can massively update all your repositories with powershell:</p>
-<pre><code class="language-powershell">$account = 'rabotaua'
-$slackDesiredUrl = 'https://hooks.slack.com/services/*********/*********/************************'
-$slackHookName = 'Slack'
-$username = 'mac2000'
-$password = '*******************'
-
-$authorization = [System.Convert]::ToBase64String([System.Text.Encoding]::ASCII.GetBytes(&quot;$($username):$($password)&quot;))
-$headers = @{ Authorization = &quot;Basic $authorization&quot; }
-
-$hookBody = @{
-	description = $slackHookName
-	url = $slackDesiredUrl
-	active = $true
-	events = @('repo:push')
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="audit-a-slack-webhook-across-bitbucket-cloud-repositories">Audit a Slack webhook across Bitbucket Cloud repositories</h1>
+<p>I needed to add the same push notification to many repositories and update the ones that already had it. The easy mistake was to follow <code>next</code> for repositories and inspect only the first page of hooks. A second run could then create duplicates.</p>
+<p>With authenticated <code>$headers</code>, a workspace slug and the expected receiver URL in <code>$desiredUrl</code>, preview the changes without printing webhook URLs.</p>
+<pre><code class="language-powershell">function Get-BitbucketItems($uri) {
+    while ($uri) {
+        $page = Invoke-RestMethod -Headers $headers -Uri $uri
+        $page.values
+        $uri = $page.next
+    }
 }
 
-$repositories = @()
-$response = @{ next = &quot;https://api.bitbucket.org/2.0/repositories/$account&quot; }
-do {
-	$response = Invoke-RestMethod -Headers $headers -Uri $response.next
-	$repositories += $response.values
-} while($response.next)
-Write-Host &quot;Retrieved $($repositories.Count) repositories from `&quot;$account`&quot; account&quot; -ForegroundColor Cyan
-
-foreach($repository in $repositories) {
-	Write-Host $repository.name -NoNewline
-	$hooks = Invoke-RestMethod -Headers $headers -Uri $repository.links.hooks.href
-	$slackHook = $hooks.values |? description -EQ $slackHookName | select -First 1
-	if ($slackHook) {
-		if ($slackHook.url -ne $slackDesiredUrl) {
-			Invoke-RestMethod -Method Put -Headers $headers -Uri $slackHook.links.self.href -ContentType 'application/json' -Body ($hookBody | ConvertTo-Json) | Out-Null
-			Write-Host &quot; existing hook updated&quot; -ForegroundColor Yellow
-		} else {
-			Write-Host &quot; nothing to do&quot; -ForegroundColor Cyan
-		}
-	} else {
-		Invoke-RestMethod -Method Post -Headers $headers -Uri $repository.links.hooks.href -ContentType 'application/json' -Body ($hookBody | ConvertTo-Json) | Out-Null
-		Write-Host &quot; new hook created&quot; -ForegroundColor Green
-	}
+foreach ($repo in Get-BitbucketItems &quot;https://api.bitbucket.org/2.0/repositories/$workspace&quot;) {
+    $hooks = @(Get-BitbucketItems $repo.links.hooks.href |
+        Where-Object description -eq 'Slack')
+    $action = if (!$hooks.Count) { 'Create' }
+    elseif ($hooks.Count -gt 1) { 'Review duplicates' }
+    elseif (!$hooks[0].active -or $hooks[0].url -cne $desiredUrl -or
+            $hooks[0].events -notcontains 'repo:push') { 'Update' }
+    else { 'Keep' }
+    [pscustomobject]@{ Repository = $repo.full_name; Action = $action }
 }
 </code></pre>
+<p>For a missing hook, POST to the hooks collection. For a unique match, PUT to its self link. Include <code>description</code>, <code>url</code>, <code>active</code> and the desired <code>events</code> array, preserving any other subscriptions you still need. Check the receiver accepts Bitbucket payloads. Slack incoming webhooks expect Slack messages and may need a relay.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

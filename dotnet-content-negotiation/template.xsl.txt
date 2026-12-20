@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+  <xsl:output method="html" encoding="utf-8" indent="yes" />
+
+  <xsl:template match="/">
+    <xsl:text disable-output-escaping='yes'>&lt;!DOCTYPE html&gt;</xsl:text>
+    <html>
+    <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Demo</title>
+    <style>
+        html, body {
+            padding: 0;
+            margin: 0;
+            font: normal 18px/1.5 sans-serif;
+            background: #ebebeb;
+        }
+
+        body {
+            margin: 2em auto;
+            max-width: 75vw;
+        }
+
+        h1, h3 {
+            font-weight: normal;
+        }
+
+        summary h3 {
+            display: inline;
+        }
+    </style>
+    </head>
+    <body>
+    <h1>Hello World</h1>
+    <xsl:for-each select="//Post">
+        <details>
+            <summary><h3><xsl:value-of select="Title"/></h3></summary>
+            <p><xsl:value-of select="Body" /></p>
+        </details>
+    </xsl:for-each>
+    </body>
+    </html>
+  </xsl:template>
+
+</xsl:stylesheet>

@@ -1,48 +1,28 @@
-# Bitbucket mass hook addition
+# Audit a Slack webhook across Bitbucket Cloud repositories
 
-Suppose you have many repositories and wish to ensure that each has slack hook with desired url
+I needed to add the same push notification to many repositories and update the ones that already had it. The easy mistake was to follow `next` for repositories and inspect only the first page of hooks. A second run could then create duplicates.
 
-Here is how you can massively update all your repositories with powershell:
+With authenticated `$headers`, a workspace slug and the expected receiver URL in `$desiredUrl`, preview the changes without printing webhook URLs.
 
 ```powershell
-$account = 'rabotaua'
-$slackDesiredUrl = 'https://hooks.slack.com/services/*********/*********/************************'
-$slackHookName = 'Slack'
-$username = 'mac2000'
-$password = '*******************'
-
-$authorization = [System.Convert]::ToBase64String([System.Text.Encoding]::ASCII.GetBytes("$($username):$($password)"))
-$headers = @{ Authorization = "Basic $authorization" }
-
-$hookBody = @{
-	description = $slackHookName
-	url = $slackDesiredUrl
-	active = $true
-	events = @('repo:push')
+function Get-BitbucketItems($uri) {
+    while ($uri) {
+        $page = Invoke-RestMethod -Headers $headers -Uri $uri
+        $page.values
+        $uri = $page.next
+    }
 }
 
-$repositories = @()
-$response = @{ next = "https://api.bitbucket.org/2.0/repositories/$account" }
-do {
-	$response = Invoke-RestMethod -Headers $headers -Uri $response.next
-	$repositories += $response.values
-} while($response.next)
-Write-Host "Retrieved $($repositories.Count) repositories from `"$account`" account" -ForegroundColor Cyan
-
-foreach($repository in $repositories) {
-	Write-Host $repository.name -NoNewline
-	$hooks = Invoke-RestMethod -Headers $headers -Uri $repository.links.hooks.href
-	$slackHook = $hooks.values |? description -EQ $slackHookName | select -First 1
-	if ($slackHook) {
-		if ($slackHook.url -ne $slackDesiredUrl) {
-			Invoke-RestMethod -Method Put -Headers $headers -Uri $slackHook.links.self.href -ContentType 'application/json' -Body ($hookBody | ConvertTo-Json) | Out-Null
-			Write-Host " existing hook updated" -ForegroundColor Yellow
-		} else {
-			Write-Host " nothing to do" -ForegroundColor Cyan
-		}
-	} else {
-		Invoke-RestMethod -Method Post -Headers $headers -Uri $repository.links.hooks.href -ContentType 'application/json' -Body ($hookBody | ConvertTo-Json) | Out-Null
-		Write-Host " new hook created" -ForegroundColor Green
-	}
+foreach ($repo in Get-BitbucketItems "https://api.bitbucket.org/2.0/repositories/$workspace") {
+    $hooks = @(Get-BitbucketItems $repo.links.hooks.href |
+        Where-Object description -eq 'Slack')
+    $action = if (!$hooks.Count) { 'Create' }
+    elseif ($hooks.Count -gt 1) { 'Review duplicates' }
+    elseif (!$hooks[0].active -or $hooks[0].url -cne $desiredUrl -or
+            $hooks[0].events -notcontains 'repo:push') { 'Update' }
+    else { 'Keep' }
+    [pscustomobject]@{ Repository = $repo.full_name; Action = $action }
 }
 ```
+
+For a missing hook, POST to the hooks collection. For a unique match, PUT to its self link. Include `description`, `url`, `active` and the desired `events` array, preserving any other subscriptions you still need. Check the receiver accepts Bitbucket payloads. Slack incoming webhooks expect Slack messages and may need a relay.

@@ -3,16 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CloudSQL import data from GS · Notes</title>
+  <title>Import a CSV from Cloud Storage into Cloud SQL for MySQL · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/cloud-sql-import-from-gs/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="cloudsql-import-data-from-gs">CloudSQL import data from GS</h1>
-<h3 id="step-1-connect-thru-web-console-to-create-database-and-table">Step 1: Connect thru web console to create database and table</h3>
-<p><img src="image2018-12-14_13-35-50.png" alt="screenshot" /></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="import-a-csv-from-cloud-storage-into-cloud-sql-for-mysql">Import a CSV from Cloud Storage into Cloud SQL for MySQL</h1>
+<p>The input was a headerless CSV with user ID, video ID and rating in that order. Create the destination table first.</p>
 <pre><code class="language-sql">SHOW DATABASES;
 
 CREATE DATABASE vacrecom CHARACTER SET utf8 COLLATE utf8_general_ci;
@@ -27,27 +26,10 @@ CREATE TABLE vacrecom (
   rating float not null
 );
 </code></pre>
-<h3 id="step-2-acls">Step 2: ACLs</h3>
-<pre><code class="language-bash">gcloud sql instances describe db | grep serviceAccountEmailAddress
+<p>Grant the Cloud SQL instance service account read access to the source object. The identity running <code>gcloud</code> also needs permission to start the import.</p>
+<pre><code class="language-bash">gcloud sql import csv INSTANCE gs://BUCKET/ratings.csv   --database=vacrecom --table=vacrecom --columns=uid,vid,rating
 </code></pre>
-<p>Will output something like:</p>
-<pre><code>serviceAccountEmailAddress: [serviceaccount@contoso.iam.gserviceaccount.com](mailto:serviceaccount@contoso.iam.gserviceaccount.com)
-
-gsutil acl ch -u [serviceaccount@contoso.iam.gserviceaccount.com](mailto:serviceaccount@contoso.iam.gserviceaccount.com):W gs://ruaml
-
-gsutil acl ch -u [serviceaccount@contoso.iam.gserviceaccount.com](mailto:serviceaccount@contoso.iam.gserviceaccount.com):R gs://ruaml/foo.csv
-</code></pre>
-<h3 id="step-3-import">Step 3: Import</h3>
-<pre><code class="language-bash">gcloud beta sql import csv db gs://ruaml/foo.csv --database=vacrecom --table=vacrecom --columns=uid,vid,rating
-</code></pre>
-<p>For cronjobs:</p>
-<pre><code class="language-bash">gcloud beta sql import csv db gs://ruaml/foo.csv --database=vacrecom --table=vacrecom **\--async** --columns=uid,vid,rating **\-q**
-</code></pre>
-<h3 id="links">Links:</h3>
-<ul>
-<li><a href="https://cloud.google.com/sql/docs/mysql/import-export/importing">Importing Data into Cloud SQL</a> - warning - not working, used only for ACLs</li>
-<li><a href="https://cloud.google.com/sdk/gcloud/reference/beta/sql/import/csv">gcloud beta sql import csv</a></li>
-</ul>
+<p>For large files add <code>--async</code> and check the operation status before comparing row counts. This table has no unique key, so repeating a successful import can duplicate the ratings.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

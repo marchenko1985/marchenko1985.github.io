@@ -1,10 +1,8 @@
-# Nginx Proxy saceld docker-compose services
+# Route requests to scaled Docker Compose replicas with nginx-proxy
 
-Easiest way to proxy scaled containers
+Only the proxy needs a fixed host port. Each `whoami` container listens on port 8000 and advertises the same `VIRTUAL_HOST`. The proxy watches Docker for changes to the upstream list.
 
-**docker-compose.yml**
-
-```yml
+```yaml
 version: '3'
 
 services:
@@ -26,16 +24,14 @@ services:
       VIRTUAL_HOST: localhost
 ```
 
-Now if you run:
-
 ```bash
-docker-compose up
-docker-compose scale whoami=5
+docker compose up -d --scale whoami=5
+curl http://localhost/
 ```
 
-And open localhost in browser, each time you refresh the page you will see different container, and you can still access concrete containers by their own ports
+The original run used these older images. Repeat the request and compare the hostnames. The high host ports assigned by Docker are incidental. Using `expose` instead of `ports` for the replicas keeps them internal.
 
-```bash
+```text
 $ curl http://localhost
 I'm a9998f9cefbd
 
@@ -58,3 +54,5 @@ de52272cac61: 0.0.0.0:32787->8000/tcp
 $ curl http://localhost:32790
 I'm 66d5e9d72b61
 ```
+
+Treat the proxy as privileged. The read-only mount still lets it issue requests through the Docker socket.

@@ -1,18 +1,12 @@
-# Azure Blob Storage
+# Upload a resized JPEG to Azure Blob Storage from Web Forms
 
-```bash
-Install-Package WindowsAzure.Storage
-```
-
-```xml
-<add key="StorageConnectionString" value="DefaultEndpointsProtocol=https;AccountName=contoso;AccountKey=xxxxx" />
-```
+The Web Forms sample used ImageResizer and `WindowsAzure.Storage` to crop an upload to 112 × 150. The encoder writes JPEG regardless of the input, so use a JPEG extension and media type. Rewind the stream before the storage client reads it.
 
 ```csharp
 var storageAccount = CloudStorageAccount.Parse(ConfigurationManager.AppSettings["StorageConnectionString"]);
 var blobClient = storageAccount.CreateCloudBlobClient();
 var container = blobClient.GetContainerReference("cvphotos");
-var fileName = $"{Guid.NewGuid().ToString("N")}{Path.GetExtension(FileUpload.PostedFile.FileName)?.ToLower()}";
+var fileName = Guid.NewGuid().ToString("N") + ".jpg";
 
 using (var output = new MemoryStream())
 {
@@ -28,10 +22,12 @@ using (var output = new MemoryStream())
   });
 
   var blockBlob = container.GetBlockBlobReference(fileName);
-  blockBlob.Properties.ContentType = FileUpload.PostedFile.ContentType;
+  blockBlob.Properties.ContentType = "image/jpeg";
   output.Seek(0, SeekOrigin.Begin);
   blockBlob.UploadFromStream(output);
   Image.ImageUrl = blockBlob.Uri.ToString();
   Image.Visible = true;
 }
 ```
+
+The container must already exist. Assigning its blob URL to an image control only works when the browser has permission to fetch it.

@@ -3,47 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AppFabric Caching · Notes</title>
+  <title>Inspect an AppFabric cache and enable local invalidation notifications · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/appfabric-caching/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="appfabric-caching">AppFabric Caching</h1>
-<pre><code class="language-ps1">Use-CacheCluster
-Get-CacheStatistics rua
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="inspect-an-appfabric-cache-and-enable-local-invalidation-notifications">Inspect an AppFabric cache and enable local invalidation notifications</h1>
+<p>Select the Windows Server AppFabric cluster before reading statistics. The reported size is in bytes.</p>
+<pre><code class="language-powershell">Use-CacheCluster
+$stats = Get-CacheStatistics -CacheName ExampleCache
+$stats.Size / 1MB
 Get-CacheClusterHealth
 </code></pre>
-<p>The <code>Stop-CacheCluster</code> or <code>Restart-CacheCluster</code> cache cluster commands cause all data to be flushed from the memory of all cache hosts in the cluster.</p>
-<pre><code class="language-ps1">Set-CacheClusterSecurity -SecurityMode None -ProtectionLevel None
-Grant-CacheAllowedClientAccount Everyone
-Set-CacheHostConfig -HostName mac -CacheSize 1024 -CachePort 22233
-</code></pre>
-<h2 id="appfabric-monitor-cache-size-via-winrm">AppFabric Monitor Cache Size via WinRM</h2>
-<pre><code class="language-ps1">Enter-PSSession -ComputerName testsrv13 -Credential AlexandrM
-
-set COMPLUS\_ApplicationMigrationRuntimeActivationConfigPath=&quot;C:\\Program Files\\AppFabric 1.1 for Windows Server\\&quot;
-
-Use-CacheCluster
-
-(Get-CacheStatistics rua).Size / 1Mb
-
-while($true) { (Get-CacheStatistics rua).Size / 1Mb; Sleep -Seconds 1}
-</code></pre>
-<h2 id="turn-on-notification-based-local-cache">Turn on notification based local cache</h2>
-<pre><code class="language-ps1">Stop-CacheCluster
-Set-CacheConfig rua -NotificationsEnabled True
-Start-CacheCluster
-</code></pre>
+<p>If remote administration fails, check WinRM connectivity and permissions. Stopping or restarting the whole cluster flushes the cached data on every host.</p>
+<p>For notification-based local caching, enable notifications on the named server cache (<code>Set-CacheConfig ExampleCache -NotificationsEnabled True</code> during maintenance) and configure the client as well.</p>
 <pre><code class="language-xml">&lt;!-- local cache enabled --&gt;
 &lt;localCache
-  isEnabled=&quot;true&quot;
-  sync=&quot;NotificationBased&quot;
-  objectCount=&quot;100000&quot;
-  ttlValue=&quot;60&quot; /&gt;
+  isEnabled=&quot;true&quot;
+  sync=&quot;NotificationBased&quot;
+  objectCount=&quot;100000&quot;
+  ttlValue=&quot;60&quot; /&gt;
 &lt;clientNotification pollInterval=&quot;300&quot; /&gt;
 </code></pre>
+<p>The client polls for changes. A write on one host can therefore leave another client briefly reading a stale local copy.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

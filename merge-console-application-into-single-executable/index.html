@@ -3,77 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Merge Console Application into Single Executable · Notes</title>
+  <title>Merge a .NET Framework console application with ILMerge · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/merge-console-application-into-single-executable/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="merge-console-application-into-single-executable">Merge Console Application into Single Executable</h1>
-<p>Goal is to have nice and clean output for release build.</p>
-<p>At minimum you may:</p>
-<p>Turn off vhost.exe by unchecking &quot;Enable the Visual Studio hosting process&quot; under &quot;Debug&quot; tab of your project proerties. Make sure to do this only for release configuration.</p>
-<p>You can also do it by hands, by adding <code>&lt;UseVSHostingProcess&gt;false&lt;/UseVSHostingProcess&gt;</code> to the <code>&lt;PropertyGroup Condition=&quot; '$(Configuration)|$(Platform)' == 'Release|AnyCPU' &quot;&gt;</code> of your csproj file.</p>
-<p>Next step may be removing pdb and xml files that are copied with referenced libraries, to do so, you may want to add afterbuild target to your cproj file like this:</p>
-<pre><code class="language-xml">&lt;Target Name=&quot;AfterBuild&quot; Condition=&quot;'$(Configuration)' == 'Release'&quot;&gt;
-	&lt;Delete Files=&quot;$(OutputPath)Elasticsearch.Net.pdb&quot; /&gt;
-	&lt;Delete Files=&quot;$(OutputPath)Nest.pdb&quot; /&gt;
-	&lt;Delete Files=&quot;$(OutputPath)Elasticsearch.Net.xml&quot; /&gt;
-	&lt;Delete Files=&quot;$(OutputPath)Nest.xml&quot; /&gt;
-&lt;/Target&gt;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="merge-a.net-framework-console-application-with-ilmerge">Merge a .NET Framework console application with ILMerge</h1>
+<p>I wanted to distribute a console utility without shipping Newtonsoft.Json.dll separately. Run ILMerge from the Release output directory after the build. The first input supplies the entry point.</p>
+<pre><code class="language-bat">mkdir standalone
+ILMerge.exe /target:exe /out:standalone\App.exe App.exe Newtonsoft.Json.dll
 </code></pre>
-<p>Or if you want to delete everything at once you may do something like this:</p>
-<pre><code class="language-xml">&lt;Target Name=&quot;AfterBuild&quot; Condition=&quot;'$(Configuration)' == 'Release'&quot;&gt;
-	&lt;ItemGroup&gt;
-		&lt;FilesToDelete Include=&quot;$(OutputPath)*.pdb&quot;/&gt;
-		&lt;FilesToDelete Include=&quot;$(OutputPath)*.xml&quot;/&gt;
-	&lt;/ItemGroup&gt;
-	&lt;Message Text=&quot;Delete: @(FilesToDelete, ', ')&quot; Importance=&quot;High&quot; /&gt;
-	&lt;Delete Files=&quot;@(FilesToDelete)&quot; /&gt;
-&lt;/Target&gt;
-</code></pre>
-<p><code>ItemGroup</code> is a way to list files, that able to use asteriks.</p>
-<p><code>@(FilesToDelete, ', ')</code> is equivalent to <code>string.Join(&quot;, &quot;, FilesToDelete)</code></p>
-<p>By default Visual Studio displays minimal output from MSBuild, so to see your own, do not forget to add <code>Importance=&quot;High&quot;</code></p>
-<p>There is option to not create any pdb files in advanced compilation options, but it seems that it is works only for your own class libraries</p>
-<h2 id="merge-dll-into-exe">Merge dll into exe</h2>
-<p>First of all we need ILMerge tool, you may install it via nuget: <code>Install-Package ILMerge</code></p>
-<pre><code class="language-xml">&lt;Target Name=&quot;AfterBuild&quot; Condition=&quot;'$(Configuration)' == 'Release'&quot;&gt;
-	&lt;ConvertToAbsolutePath Paths=&quot;$(OutputPath)&quot;&gt;
-		&lt;Output TaskParameter=&quot;AbsolutePaths&quot; PropertyName=&quot;OutputFullPath&quot; /&gt;
-	&lt;/ConvertToAbsolutePath&gt;
-	&lt;ItemGroup&gt;
-		&lt;MergeAssemblies Include=&quot;$(OutputPath)$(MSBuildProjectName).exe&quot; /&gt;
-		&lt;MergeAssemblies Include=&quot;$(OutputPath)Newtonsoft.Json.dll&quot; /&gt;
-	&lt;/ItemGroup&gt;
-	&lt;PropertyGroup&gt;
-		&lt;OutputAssembly&gt;$(OutputFullPath)$(MSBuildProjectName).Standalone.exe&lt;/OutputAssembly&gt;
-		&lt;Merger&gt;$(SolutionDir)packages\ILMerge.2.14.1208\tools\ILMerge.exe&lt;/Merger&gt;
-	&lt;/PropertyGroup&gt;
-	&lt;Message Text=&quot;Merge -&amp;gt; $(OutputAssembly)&quot; Importance=&quot;High&quot; /&gt;
-	&lt;Exec Command=&quot;&amp;quot;$(Merger)&amp;quot; /target:exe /out:&amp;quot;$(OutputAssembly)&amp;quot; @(MergeAssemblies-&gt;'&amp;quot;%(FullPath)&amp;quot;', ' ')&quot; /&gt;
-	&lt;ItemGroup&gt;
-		&lt;FilesToDelete Include=&quot;$(OutputPath)$(MSBuildProjectName).exe&quot; /&gt;
-		&lt;FilesToDelete Include=&quot;$(OutputPath)*.pdb&quot; /&gt;
-		&lt;FilesToDelete Include=&quot;$(OutputPath)*.xml&quot; /&gt;
-		&lt;FilesToDelete Include=&quot;$(OutputPath)*.dll&quot; /&gt;
-	&lt;/ItemGroup&gt;
-	&lt;Message Text=&quot;Cleanup -&amp;gt; @(FilesToDelete, ', ')&quot; Importance=&quot;High&quot; /&gt;
-	&lt;Delete Files=&quot;@(FilesToDelete)&quot; /&gt;
-	&lt;Copy SourceFiles=&quot;$(OutputAssembly)&quot; DestinationFiles=&quot;$(OutputPath)$(MSBuildProjectName).exe&quot; /&gt;
-	&lt;Delete Files=&quot;$(OutputAssembly)&quot; /&gt;
-&lt;/Target&gt;
-</code></pre>
-<p><code>ConvertToAbsolutePath</code> is used to get full output path.</p>
-<p><code>MergeAssemblies</code> item group should contain list of referenced libraries (dll) and executable itself</p>
-<p><code>PropertyGroup</code> is used just to define some variables for later use</p>
-<p>Note that later on, ILMerge package version may change, you should not forget to fix verion number</p>
-<p>The main job is going to be in: <code>Exec</code> which is going to run something like:</p>
-<pre><code class="language-bash">ILMerge.exe /target:exe /out:App.Standalone.exe App.exe Newtonsoft.Json.dll
-</code></pre>
-<p><code>/target</code> may be <code>exe</code> or <code>winexe</code> depending of project you are building</p>
-<p>Notice that we can not write to file we are building, so by default we are mering into something like App.Standalone.exe and then replacing original one with out. It need to be done to not brake ConfigurationManager if one is used.</p>
+<p>Add any other managed dependencies explicitly. A wildcard over build outputs can pick up Visual Studio hosting files such as <code>App.vshost.exe</code>. For an MSBuild <code>AfterBuild</code> step, condition it on <code>Release</code> and resolve the tool from the installed package version.</p>
+<p>Test the staged executable away from the build directory. Keep <code>App.exe.config</code> alongside it if the program reads settings. Native libraries still need separate handling. Staging avoids deleting DLLs, XML documentation or PDBs needed by the next build.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

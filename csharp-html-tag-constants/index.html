@@ -3,15 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HTML tag constants in C# · Notes</title>
+  <title>Write an HTML list item with HtmlTextWriterTag.Li · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/csharp-html-tag-constants/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="html-tag-constants-in-c">HTML tag constants in C#</h1>
-<pre><code class="language-csharp">HtmlTextWriterTag.Li
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="write-an-html-list-item-with-htmltextwritertag.li">Write an HTML list item with HtmlTextWriterTag.Li</h1>
+<p>In ASP.NET Web Forms, <code>System.Web.UI.HtmlTextWriterTag</code> supplies the tag names. <code>RenderEndTag</code> closes the most recent open tag.</p>
+<pre><code class="language-csharp">writer.RenderBeginTag(HtmlTextWriterTag.Li);
+writer.WriteEncodedText(label);
+writer.RenderEndTag();
 </code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

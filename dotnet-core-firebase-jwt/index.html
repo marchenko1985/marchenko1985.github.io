@@ -3,169 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Generate custom JWT token for Firebase from dotnet core · Notes</title>
+  <title>Sign in to Firebase after Active Directory authentication in .NET Core · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dotnet-core-firebase-jwt/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="generate-custom-jwt-token-for-firebase-from-dotnet-core">Generate custom JWT token for Firebase from dotnet core</h1>
-<p>In my case I were trying to marry our office Active Directory with <a href="https://firebase.google.com/docs/auth/admin/create-custom-tokens">Firebase Custom Authentication</a></p>
-<p>That is preatty easy task if you are using anything except C# :)</p>
-<p>In dotnet core at moment even talking to ldap is made via 3rd party library</p>
-<p>After googling have found nice article: <a href="http://www.donaldsbaconbytes.com/2016/08/create-jwt-with-a-private-rsa-key/">Create JWT with a Private RSA Key</a></p>
-<p>And after few attempts at least got working sample:</p>
-<pre><code class="language-csharp">using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Security.Cryptography;
-using Jose;
-using Org.BouncyCastle.Crypto.Parameters;
-using Org.BouncyCastle.OpenSsl;
-
-namespace WebApplication1.Services
-{
-	/// &lt;summary&gt;
-	/// Firebase Custom Token Generator
-	///
-	/// Authenticate with Firebase in JavaScript Using a Custom Authentication System
-	/// Docs: https://firebase.google.com/docs/auth/web/custom-auth
-	/// Client (firebase service account) email and private key can be retrieved here:
-	/// https://console.firebase.google.com/project/_/settings/serviceaccounts/adminsdk
-	///
-	/// Required packages: BouncyCastle.NetCore, jose-jwt
-	///
-	/// Usage example:
-	/// var firebase = new FirabaseCustomToken(clientEmail, privateKey);
-	/// var token = firebase.CreateToken(&quot;alexandrm@rabota.ua&quot;);
-	/// &lt;/summary&gt;
-	public class FirabaseCustomToken
-	{
-		private readonly string _clientEmail;
-		private readonly string _privateKey;
-
-		public FirabaseCustomToken(string clientEmail, string privateKey)
-		{
-			_privateKey = privateKey;
-			_clientEmail = clientEmail;
-		}
-
-		public string CreateToken(string uid, Dictionary&lt;string, object&gt; claims = null)
-		{
-			var now = DateTimeOffset.Now.ToUnixTimeSeconds();
-
-			var payload = new Dictionary&lt;string, object&gt;
-			{
-				{ &quot;alg&quot;, &quot;RS256&quot; },
-				{ &quot;iss&quot;, _clientEmail },
-				{ &quot;sub&quot;, _clientEmail },
-				{ &quot;aud&quot;, &quot;https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit&quot; },
-				{ &quot;iat&quot;, now },
-				{ &quot;exp&quot;, now + 3600 },
-				{ &quot;uid&quot;, uid },
-				{ &quot;claims&quot;, claims ?? new Dictionary&lt;string, object&gt;() }
-			};
-
-			return SignToken(payload);
-		}
-
-		private string SignToken(Dictionary&lt;string, object&gt; payload)
-		{
-			string jwt;
-			RsaPrivateCrtKeyParameters key;
-			using (var stringReader = new StringReader(_privateKey))
-			{
-				var pemReader = new PemReader(stringReader);
-				key = (RsaPrivateCrtKeyParameters)pemReader.ReadObject();
-			}
-			using (var rsa = new RSACryptoServiceProvider())
-			{
-				rsa.ImportParameters(ToRsaParameters(key));
-				jwt = JWT.Encode(payload, rsa, JwsAlgorithm.RS256);
-			}
-			return jwt;
-		}
-
-		/// &lt;summary&gt;
-		/// https://github.com/neoeinstein/bouncycastle/blob/master/crypto/src/security/DotNetUtilities.cs
-		/// &lt;/summary&gt;
-		/// &lt;param name=&quot;privKey&quot;&gt;string&lt;/param&gt;
-		/// &lt;returns&gt;&lt;/returns&gt;
-		private static RSAParameters ToRsaParameters(RsaPrivateCrtKeyParameters privKey) =&gt; new RSAParameters
-		{
-			Modulus = privKey.Modulus.ToByteArrayUnsigned(),
-			Exponent = privKey.PublicExponent.ToByteArrayUnsigned(),
-			D = privKey.Exponent.ToByteArrayUnsigned(),
-			P = privKey.P.ToByteArrayUnsigned(),
-			Q = privKey.Q.ToByteArrayUnsigned(),
-			DP = privKey.DP.ToByteArrayUnsigned(),
-			DQ = privKey.DQ.ToByteArrayUnsigned(),
-			InverseQ = privKey.QInv.ToByteArrayUnsigned()
-		};
-	}
-}
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sign-in-to-firebase-after-active-directory-authentication-in.net-core">Sign in to Firebase after Active Directory authentication in .NET Core</h1>
+<p>Our office users already authenticated against Active Directory. To give them a Firebase session without maintaining a second password, the backend needed to vouch for a stable user ID.</p>
+<p>In 2017 I used BouncyCastle.NetCore to read the service account key and jose-jwt to sign the custom token. The Firebase Admin SDK now handles that work. Initialize it on the server using application default credentials, then derive the UID from the authenticated directory identity. A directory object ID survives changes to a display name or email address.</p>
+<pre><code class="language-csharp">var customToken = await FirebaseAuth.DefaultInstance.CreateCustomTokenAsync(uid);
 </code></pre>
-<p>Further improvements may be accepting claims instead of dictionary, but unfortunatelly it seam that firebase itself does not respect claims from cutom tokens, so it is not an issue</p>
-<p>As for Active Directory in .Net Core working sample is:</p>
-<pre><code class="language-csharp">using ActiveDirectoryJsonWebToken.Models;
-using Microsoft.Extensions.Options;
-using Novell.Directory.Ldap;
-using System.Collections.Generic;
-using System.Linq;
-using System.Security.Claims;
-using System.Security.Principal;
-
-namespace ActiveDirectoryJsonWebToken.Services
-{
-	public class IdentityService
-	{
-		private readonly LdapConfig _config;
-		public IdentityService(IOptions&lt;LdapConfig&gt; config)
-		{
-			_config = config.Value;
-		}
-
-		public ClaimsIdentity GetIdentity(LoginModel login)
-		{
-			var cn = new LdapConnection();
-			try
-			{
-				cn.Connect(_config.Hostname, LdapConnection.DEFAULT_PORT);
-				cn.Bind($&quot;RABOTA\\{login.Username.Split('@').FirstOrDefault()}&quot;, login.Password);
-
-				var claims = new List&lt;Claim&gt;();
-				var results = cn.Search(_config.BaseDn, LdapConnection.SCOPE_ONE, $&quot;(mail={login.Username})&quot;, null, false);
-				var entry = results.next();
-
-				claims.Add(new Claim(ClaimTypes.Email, login.Username));
-				claims.Add(new Claim(ClaimTypes.GivenName, entry.getAttribute(&quot;name&quot;).StringValue));
-
-				var groups = entry.getAttribute(&quot;MemberOf&quot;).StringValues;
-				while (groups.MoveNext())
-				{
-					var group = groups.Current.ToString().Split(',').FirstOrDefault()?.Replace(&quot;CN=&quot;, &quot;&quot;);
-					claims.Add(new Claim(ClaimTypes.Role, group));
-				}
-				cn.Disconnect();
-
-				return new ClaimsIdentity(new GenericIdentity(login.Username.ToLower()), claims);
-			}
-			catch (LdapException e)
-			{
-				if (e.ResultCode == LdapException.INVALID_CREDENTIALS)
-				{
-					return null;
-				}
-
-				throw e;
-			}
-		}
-	}
-}
-</code></pre>
-<p>It does require <code>Novell.Directory.Ldap.NETStandard</code> package to be installed to work</p>
-<p>All is left is just to marry all this, but after playing around I have decided to run stuff in node windows container so having best from both worlds, leaving this just for future possible reuse</p>
+<p>Return the token only to that authenticated client over HTTPS. The client exchanges it with <code>signInWithCustomToken(auth, customToken)</code>. The resulting session supplies an ID token for authenticated requests. Passing the custom token directly to an ID token verifier skips the exchange and fails.</p>
+<p><a href="https://firebase.google.com/docs/auth/admin/create-custom-tokens">Firebase custom token documentation</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

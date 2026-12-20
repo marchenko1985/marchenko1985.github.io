@@ -3,30 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Links · Notes</title>
+  <title>Choose an HttpUtility encoder for the output context · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/csharp-html-escape-httputility-encode/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><p><img src="image2018-12-14_15-7-28.png" alt="screenshot" /></p>
-<h2 id="htmlattributeencode"><a href="https://docs.microsoft.com/en-us/dotnet/api/system.web.httputility.htmlattributeencode?view=netframework-4.7.2">HtmlAttributeEncode</a></h2>
-<p>The HtmlAttributeEncode method encodes characters appropriate for insertion into an HTML attribute value.</p>
-<p>The string result from the HtmlAttributeEncode method should be used only for double-quoted attributes. Security issues might arise when using the HtmlAttributeEncode method with single-quoted attributes.</p>
-<h2 id="htmlencode"><a href="https://docs.microsoft.com/en-us/dotnet/api/system.web.httputility.htmlencode?view=netframework-4.7.2">HtmlEncode</a></h2>
-<p>Converts a string into an HTML-encoded string.</p>
-<p>To encode or decode values outside of a web application, use the WebUtility class.</p>
-<h2 id="urlencode"><a href="https://docs.microsoft.com/en-us/dotnet/api/system.web.httputility.urlencode?view=netframework-4.7.2">UrlEncode</a></h2>
-<p>Encodes a URL string. These method overloads can be used to encode the entire URL, including query-string values.</p>
-<p>To encode or decode values outside of a web application, use the WebUtility class.</p>
-<h2 id="javascriptstringencode"><a href="https://docs.microsoft.com/en-us/dotnet/api/system.web.httputility.javascriptstringencode?view=netframework-4.7.2">JavaScriptStringEncode</a></h2>
-<p>This method encodes strings. For instance, single quotation marks and double quotation marks are included as \' and \&quot; in the encoded string.</p>
-<h1 id="links">Links</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="choose-an-httputility-encoder-for-the-output-context">Choose an HttpUtility encoder for the output context</h1>
+<p>For a link such as <code>/search?q=a+b</code>, first encode the query value and then encode the completed URL for a double-quoted HTML attribute. Encoding the entire URL as one query value also escapes the separators.</p>
+<pre><code class="language-csharp">var url = &quot;/search?q=&quot; + HttpUtility.UrlEncode(term);
+var href = HttpUtility.HtmlAttributeEncode(url);
+var label = HttpUtility.HtmlEncode(term);
+</code></pre>
 <ul>
-<li><a href="https://osbornm.com/2010/05/05/how-and-when-to-encode-for-the-web/">How and When to Encode for the Web</a></li>
+<li><a href="https://learn.microsoft.com/dotnet/api/system.web.httputility.htmlattributeencode">HtmlAttributeEncode</a> assumes double quotes around the attribute.</li>
+<li><a href="https://learn.microsoft.com/dotnet/api/system.web.httputility.htmlencode">HtmlEncode</a> handles text between tags.</li>
+<li><a href="https://learn.microsoft.com/dotnet/api/system.web.httputility.urlencode">UrlEncode</a> encodes a form or query value. A literal plus becomes <code>%2b</code> and a space becomes <code>+</code>.</li>
+<li><a href="https://learn.microsoft.com/dotnet/api/system.web.httputility.javascriptstringencode">JavaScriptStringEncode</a> escapes a JavaScript string value. Pass <code>addDoubleQuotes: true</code> for a quoted literal.</li>
 </ul>
-</article>
+<p><img src="image2018-12-14_15-7-28.png" alt="Comparison of encoded strings, step 1" /></p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

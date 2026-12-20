@@ -3,142 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>BigQuery Window Function Calculate User Sessions · Notes</title>
+  <title>Count views per session in BigQuery · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/bigquery-sessions/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="bigquery-window-function-calculate-user-sessions">BigQuery Window Function Calculate User Sessions</h1>
-<p>Combine stream of user actions with a timestamps into a windowed sessions example:</p>
-<pre><code class="language-sql">WITH data AS (
-  -- user 1, session 1, morning
-  SELECT TIMESTAMP('2001-01-01 07:01:00') AS timestamp,
-                                        1 AS user,
-                                   'view' AS action
-  UNION ALL SELECT TIMESTAMP('2001-01-01 07:02:00'), 1, 'view'
-  UNION ALL SELECT TIMESTAMP('2001-01-01 07:03:00'), 1, 'view'
-  UNION ALL SELECT TIMESTAMP('2001-01-01 07:04:00'), 1, 'apply'
-
-  -- user 1, session 2, midday
-  UNION ALL SELECT TIMESTAMP('2001-01-01 12:01:00'), 1, 'view'
-  UNION ALL SELECT TIMESTAMP('2001-01-01 12:02:00'), 1, 'view'
-  UNION ALL SELECT TIMESTAMP('2001-01-01 12:03:00'), 1, 'apply'
-
-  -- user 1, session 3, evening
-  UNION ALL SELECT TIMESTAMP('2001-01-01 19:01:00'), 1, 'view'
-
-
-
-  -- user 2, session 1, evening
-  UNION ALL SELECT TIMESTAMP('2001-01-01 07:01:00'), 2, 'view'
-
-  -- user 2, session 2, evening
-  UNION ALL SELECT TIMESTAMP('2001-01-01 18:01:00'), 2, 'view'
-  UNION ALL SELECT TIMESTAMP('2001-01-01 18:01:00'), 2, 'apply'
-
-/*+---------------------+------+--------+
-  |      timestamp      | user | action |
-  +---------------------+------+--------+
-  | 2001-01-01 07:01:00 |    1 | view   |
-  | 2001-01-01 07:02:00 |    1 | view   |
-  | 2001-01-01 07:03:00 |    1 | view   |
-  | 2001-01-01 12:01:00 |    1 | view   |
-  | 2001-01-01 12:02:00 |    1 | view   |
-  | 2001-01-01 19:01:00 |    1 | view   |
-  | 2001-01-01 07:04:00 |    1 | apply  |
-  | 2001-01-01 12:03:00 |    1 | apply  |
-  | 2001-01-01 07:01:00 |    2 | view   |
-  | 2001-01-01 18:01:00 |    2 | view   |
-  | 2001-01-01 18:01:00 |    2 | apply  |
-  +---------------------+------+--------+*/
-), data_with_previous_timestamp AS (
-  SELECT
-  -- POI: previous timestamp if any
-  LAG(timestamp, 1) OVER (PARTITION BY user ORDER BY timestamp) AS previous_timestamp,
-  *
-  FROM data
-
-/*+---------------------+---------------------+------+--------+
-  | previous_timestamp  |      timestamp      | user | action |
-  +---------------------+---------------------+------+--------+
-  |                NULL | 2001-01-01 07:01:00 |    1 | view   | &lt;- I have NO previous action
-  | 2001-01-01 07:01:00 | 2001-01-01 07:02:00 |    1 | view   | &lt;- I HAVE previous timestamp
-  | 2001-01-01 07:02:00 | 2001-01-01 07:03:00 |    1 | view   |
-  | 2001-01-01 07:03:00 | 2001-01-01 07:04:00 |    1 | apply  |
-  | 2001-01-01 07:04:00 | 2001-01-01 12:01:00 |    1 | view   |
-  | 2001-01-01 12:01:00 | 2001-01-01 12:02:00 |    1 | view   |
-  | 2001-01-01 12:02:00 | 2001-01-01 12:03:00 |    1 | apply  |
-  | 2001-01-01 12:03:00 | 2001-01-01 19:01:00 |    1 | view   |
-  |                NULL | 2001-01-01 07:01:00 |    2 | view   | &lt;- I have no previous action
-  | 2001-01-01 07:01:00 | 2001-01-01 18:01:00 |    2 | view   |
-  | 2001-01-01 18:01:00 | 2001-01-01 18:01:00 |    2 | apply  |
-  +---------------------+---------------------+------+--------+*/
-), data_with_is_new_session AS (
-  SELECT
-  -- POI: 30 min window
-  CASE WHEN TIMESTAMP_DIFF(timestamp, previous_timestamp, MINUTE) &gt;= 30 OR previous_timestamp IS NULL THEN 1 ELSE 0 END AS is_new_session,
-  *
-  FROM data_with_previous_timestamp
-
-/*+----------------+---------------------+---------------------+------+--------+
-  | is_new_session | previous_timestamp  |      timestamp      | user | action |
-  +----------------+---------------------+---------------------+------+--------+
-  |              1 |                NULL | 2001-01-01 07:01:00 |    1 | view   | &lt;- user 1, session 1
-  |              0 | 2001-01-01 07:01:00 | 2001-01-01 07:02:00 |    1 | view   |
-  |              0 | 2001-01-01 07:02:00 | 2001-01-01 07:03:00 |    1 | view   |
-  |              0 | 2001-01-01 07:03:00 | 2001-01-01 07:04:00 |    1 | apply  |
-  |              1 | 2001-01-01 07:04:00 | 2001-01-01 12:01:00 |    1 | view   | &lt;- user 1, session 2
-  |              0 | 2001-01-01 12:01:00 | 2001-01-01 12:02:00 |    1 | view   |
-  |              0 | 2001-01-01 12:02:00 | 2001-01-01 12:03:00 |    1 | apply  |
-  |              1 | 2001-01-01 12:03:00 | 2001-01-01 19:01:00 |    1 | view   | &lt;- user 1, session 3
-  |              1 |                NULL | 2001-01-01 07:01:00 |    2 | view   | &lt;- user 2, session 1
-  |              1 | 2001-01-01 07:01:00 | 2001-01-01 18:01:00 |    2 | view   | &lt;- user 2, session 2
-  |              0 | 2001-01-01 18:01:00 | 2001-01-01 18:01:00 |    2 | apply  |
-  +----------------+---------------------+---------------------+------+--------+*/
-), data_with_sessions AS (
-  SELECT
-  -- POI: will be 1, 2, 3, 4, 5 - e.g. overall sessions
-  SUM(is_new_session) OVER (ORDER BY user, timestamp) AS global_session_id,
-  -- POI: will be 1, 2, 3 for user 1 and 1, 2 for user 2 - e.g. sessions per user
-  SUM(is_new_session) OVER (PARTITION BY user ORDER BY timestamp) AS user_session_id,
-  *
-  FROM data_with_is_new_session
-
-/*+-------------------+-----------------+----------------+---------------------+---------------------+------+--------+
-  | global_session_id | user_session_id | is_new_session | previous_timestamp  |      timestamp      | user | action |
-  +-------------------+-----------------+----------------+---------------------+---------------------+------+--------+
-  |                 1 |               1 |              1 |                NULL | 2001-01-01 07:01:00 |    1 | view   |
-  |                 1 |               1 |              0 | 2001-01-01 07:01:00 | 2001-01-01 07:02:00 |    1 | view   |
-  |                 1 |               1 |              0 | 2001-01-01 07:02:00 | 2001-01-01 07:03:00 |    1 | view   |
-  |                 1 |               1 |              0 | 2001-01-01 07:03:00 | 2001-01-01 07:04:00 |    1 | apply  |
-  |                 2 |               2 |              1 | 2001-01-01 07:04:00 | 2001-01-01 12:01:00 |    1 | view   |
-  |                 2 |               2 |              0 | 2001-01-01 12:01:00 | 2001-01-01 12:02:00 |    1 | view   |
-  |                 2 |               2 |              0 | 2001-01-01 12:02:00 | 2001-01-01 12:03:00 |    1 | apply  |
-  |                 3 |               3 |              1 | 2001-01-01 12:03:00 | 2001-01-01 19:01:00 |    1 | view   |
-  |                 4 |               1 |              1 |                NULL | 2001-01-01 07:01:00 |    2 | view   |
-  |                 5 |               2 |              1 | 2001-01-01 07:01:00 | 2001-01-01 18:01:00 |    2 | view   |
-  |                 5 |               2 |              0 | 2001-01-01 18:01:00 | 2001-01-01 18:01:00 |    2 | apply  |
-  +-------------------+-----------------+----------------+---------------------+---------------------+------+--------+*/
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="count-views-per-session-in-bigquery">Count views per session in BigQuery</h1>
+<p>Start a new session after at least 30 minutes of inactivity. Use <code>LAG</code> to find the previous event for each user, then take a running sum of session starts. The sequence number breaks ties when a view and an application share a timestamp.</p>
+<pre><code class="language-sql">WITH gaps AS (
+  SELECT *, LAG(ts) OVER (PARTITION BY uid ORDER BY ts, seq) AS prev
+  FROM events
+), numbered AS (
+  SELECT *, SUM(IF(prev IS NULL OR TIMESTAMP_DIFF(ts, prev, MINUTE) &gt;= 30, 1, 0))
+    OVER (PARTITION BY uid ORDER BY ts, seq ROWS UNBOUNDED PRECEDING) AS session_no
+  FROM gaps
 )
-SELECT AVG(views) AS avg_views_per_session FROM (
-  SELECT
-  -- user,
-  -- user_session_id,
-  COUNT(*) AS views
-  FROM data_with_sessions
-  WHERE action = 'view'
-  GROUP BY user, user_session_id
-)
-/*+-----------------------+
-  | avg_views_per_session |
-  +-----------------------+
-  |                   1.6 |
-  +-----------------------+*/
+SELECT uid, session_no, COUNTIF(action = 'view') AS views
+FROM numbered
+GROUP BY uid, session_no
+ORDER BY uid, session_no;
 </code></pre>
-<p><a href="https://blog.modeanalytics.com/finding-user-sessions-sql/">Main source</a></p>
-<p>Note: to get ascii art use <code>bq query --nouse_legacy_sql &quot;select * from acme&quot;</code></p>
+<p>The <a href="sessions.sql">eleven sample events</a> yield view counts of 3, 2 and 1 for the first user and 1 and 1 for the second. That gives 8 views in 5 sessions, or 1.6 views per session. Group by both user and session number because numbering restarts for each user. Filtering out applications before <code>LAG</code> could split an active session. <code>COUNTIF</code> also keeps sessions with zero views.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

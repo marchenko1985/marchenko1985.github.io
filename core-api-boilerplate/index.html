@@ -3,72 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dotnet Core API · Notes</title>
+  <title>Wire up Swagger, CORS and validation in an ASP.NET Core 2.x API · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/core-api-boilerplate/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dotnet-core-api">Dotnet Core API</h1>
-<p><a href="https://github.com/ASP-NET-MVC-Boilerplate/Templates">https://github.com/ASP-NET-MVC-Boilerplate/Templates</a></p>
-<p>Packages:</p>
-<ul>
-<li>Microsoft.AspNetCore.Rewrite - Rewrite from home page to swagger</li>
-<li>Microsoft.AspNetCore.Mvc - api itself</li>
-<li>Microsoft.AspNetCore.Cors - cors</li>
-<li>Swashbuckle.AspNetCore - swagger</li>
-</ul>
-<h2 id="mvc">MVC</h2>
-<pre><code class="language-csharp">services.AddCors();
-
-app.UseMvcWithDefaultRoute();
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="wire-up-swagger-cors-and-validation-in-an-asp.net-core-2.x-api">Wire up Swagger, CORS and validation in an ASP.NET Core 2.x API</h1>
+<p>My starting point was the <a href="https://github.com/ASP-NET-MVC-Boilerplate/Templates">MVC Boilerplate templates</a>. For an API the root redirected to Swagger and a separate frontend needed access from its own origin.</p>
+<p>Register the policy once in <code>ConfigureServices</code>. Only add <code>AllowCredentials()</code> when the client needs cookies or other browser credentials, and keep the origin explicit.</p>
+<pre><code class="language-csharp">services.AddCors(options =&gt; options.AddPolicy(&quot;frontend&quot;, policy =&gt;
+    policy.WithOrigins(&quot;https://app.example.org&quot;)
+          .AllowAnyMethod().AllowAnyHeader()));
 </code></pre>
-<h2 id="cors">Cors</h2>
-<pre><code class="language-csharp">services.AddCors();
-
-app.UseCors(builder =&gt; builder.AllowCredentials().AllowAnyHeader().AllowAnyMethod().AllowAnyOrigin().Build());
-</code></pre>
-<h2 id="rewriter">Rewriter</h2>
-<pre><code class="language-csharp">app.UseRewriter(new RewriteOptions().AddRedirect(&quot;^$&quot;, &quot;swagger&quot;, (int)HttpStatusCode.MovedPermanently));
-</code></pre>
-<p>redirect from homepage to swagger</p>
-<h2 id="swagger">Swagger</h2>
-<pre><code class="language-csharp">services.AddSwaggerGen(c =&gt;
-{
-  c.SwaggerDoc(&quot;v1&quot;, new Info { Title = &quot;Firebase Token Provider&quot;, Version = &quot;v1&quot; });
-});
-
-app.UseSwagger();
-app.UseSwaggerUI(c =&gt;
-{
-  c.SwaggerEndpoint(&quot;/swagger/v1/swagger.json&quot;, &quot;My API V1&quot;);
-  c.ShowJsonEditor(); // ediro for POST json requests
-});
-</code></pre>
-<h2 id="static-files">Static files</h2>
-<p>TODO: copy examples, do not forget about UseDefaultFiles</p>
-<h2 id="validate-all-request-models">Validate all request models</h2>
-<p>Cool trick - automatic validation of all models in application</p>
-<pre><code class="language-csharp">using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Filters;
-
-namespace WebApplication1.Services
-{
-  public class ValidateModelAttribute : ActionFilterAttribute
-  {
-    public override void OnActionExecuting(ActionExecutingContext context)
-    {
-      if (!context.ModelState.IsValid)
-      {
-        context.Result = new BadRequestObjectResult(context.ModelState);
-      }
-    }
-  }
-}
-</code></pre>
-<p>Then connect it:</p>
-<pre><code class="language-csharp">services.AddMvc(options =&gt; options.Filters.Add(new ValidateModelAttribute())).AddJsonOptions(x =&gt;
+<p>The MVC setup kept validation error keys consistent with the JSON naming policy.</p>
+<pre><code class="language-csharp">services.AddSwaggerGen(c =&gt; c.SwaggerDoc(&quot;v1&quot;, new Info { Title = &quot;Example&quot;, Version = &quot;v1&quot; }));
+services.AddMvc(options =&gt; options.Filters.Add(new ValidateModelAttribute())).AddJsonOptions(x =&gt;
 {
   x.SerializerSettings.ContractResolver = new DefaultContractResolver
   {
@@ -79,7 +30,15 @@ namespace WebApplication1.Services
   };
 });
 </code></pre>
-<p>Note: now, erros will also be in <code>camelCase</code></p>
+<p>In the old <code>Configure</code> pipeline, handle CORS before MVC and serve the document at the URL expected by the UI.</p>
+<pre><code class="language-csharp">
+app.UseCors(&quot;frontend&quot;);
+app.UseRewriter(new RewriteOptions().AddRedirect(&quot;^$&quot;, &quot;swagger&quot;));
+app.UseSwagger();
+app.UseSwaggerUI(c =&gt; c.SwaggerEndpoint(&quot;/swagger/v1/swagger.json&quot;, &quot;v1&quot;));
+app.UseMvc();
+</code></pre>
+<p>My <code>ValidateModel</code> action filter returned a 400 response with errors keyed by camel-case property names. With <code>[ApiController]</code> in 2.1, invalid models already generate a 400. Check the error keys expected by the client before dropping the custom response.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

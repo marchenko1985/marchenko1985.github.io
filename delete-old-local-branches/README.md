@@ -11,3 +11,5 @@ Apply the same cleanup without fetching new branches.
 ```bash
 git remote prune origin
 ```
+
+Use `git branch -vv` afterward to see which local branches still track an upstream marked `gone`. Check for unpublished commits before deleting a local branch.

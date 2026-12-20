@@ -3,17 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Include dependencies when publishing a .NET application · Notes</title>
+  <title>Include ASP.NET Core 2.x shared store dependencies in publish output · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dependencies/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="include-dependencies-when-publishing-a.net-application">Include dependencies when publishing a .NET application</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="include-asp.net-core-2.x-shared-store-dependencies-in-publish-output">Include ASP.NET Core 2.x shared store dependencies in publish output</h1>
+<p>When a server had an older ASP.NET Core shared store, the published application could be missing assemblies that were available on the build machine. In projects using the ASP.NET Core target manifest, set this in a project property group.</p>
 <pre><code class="language-xml">&lt;PublishWithAspNetCoreTargetManifest&gt;false&lt;/PublishWithAspNetCoreTargetManifest&gt;
 </code></pre>
-<p>in csproj enforces dotnet to take all dependencies, so not depend on what is installed or not on server, otherwise fresh <a href="https://www.microsoft.com/net/download/thank-you/dotnet-runtime-2.1.0-windows-hosting-bundle-installer">hosting bundle</a> is required</p>
+<p>This disables the manifest-based exclusion of package assemblies. A framework-dependent application still needs a compatible .NET runtime, and IIS hosting still needs the ASP.NET Core Module from the Hosting Bundle. Check the publish directory and test on the target server before relying on this historical workaround.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

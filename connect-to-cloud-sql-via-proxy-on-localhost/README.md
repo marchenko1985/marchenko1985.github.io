@@ -1,11 +1,13 @@
-# Connect to CloudSQL via proxy
+# Connect a local MySQL client through the Cloud SQL Auth Proxy in Docker
 
-[https://cloud.google.com/sql/docs/mysql/connect-docker](https://cloud.google.com/sql/docs/mysql/connect-docker)
+I wanted a local TCP endpoint for Cloud SQL. The original command used the first-generation proxy. With [Cloud SQL Auth Proxy v2](https://cloud.google.com/sql/docs/mysql/connect-auth-proxy), bind the proxy to the container network and publish the port only on the host loopback interface.
 
 ```bash
-docker run -it --rm -v $PWD/rabota-f483df6f6774.json:/config -p 3306:3306 gcr.io/cloudsql-docker/gce-proxy /cloud_sql_proxy -instances=majestic-cairn-171208:europe-west1:matching=tcp:3306 -credential_file=/config
-
-docker run -it --rm mysql mysql -h192.168.0.101 -uroot -p******** -D mysql -e 'select 1'
+docker run --rm -p 127.0.0.1:3306:3306 \
+  -v "$GOOGLE_APPLICATION_CREDENTIALS:/config/key.json:ro" \
+  gcr.io/cloud-sql-connectors/cloud-sql-proxy:2 \
+  --address=0.0.0.0 --port=3306 --credentials-file=/config/key.json \
+  PROJECT:REGION:INSTANCE
 ```
 
-NOTICE: Do not forget to change 192.168.0.101
+Set the environment variable to an absolute credential file path readable by the container user. The identity needs Cloud SQL Client access. Keep the container on a trusted network. Connect with `mysql -h 127.0.0.1 -P 3306 -u USER -p` to force TCP. The proxy authenticates the connection to the instance. MySQL still checks the database login.

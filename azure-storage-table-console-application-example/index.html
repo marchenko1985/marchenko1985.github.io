@@ -3,77 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Azure Table Storage Console Application Example · Notes</title>
+  <title>Insert and query an Azure Table entity in a C# console application · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/azure-storage-table-console-application-example/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="azure-table-storage-console-application-example">Azure Table Storage Console Application Example</h1>
-<pre><code class="language-csharp">using System;
-using System.Linq;
-using Microsoft.WindowsAzure;
-using Microsoft.WindowsAzure.Storage;
-using Microsoft.WindowsAzure.Storage.Table;
-
-namespace AzureStorageTableSearch
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="insert-and-query-an-azure-table-entity-in-a-c-console-application">Insert and query an Azure Table entity in a C# console application</h1>
+<p>With the legacy <code>WindowsAzure.Storage</code> package and a running local Table emulator, create the table once and keep earlier rows when rerunning the sample.</p>
+<pre><code class="language-csharp">public class Person : TableEntity
 {
-    class Person : TableEntity
-    {
-        public Person()
-        {
-            PartitionKey = &quot;&quot;;
-            RowKey = Guid.NewGuid().ToString(&quot;N&quot;);
-        }
-
-        public string FirstName { get; set; }
-        public string LastName { get; set; }
-        public DateTime BirthDate { get; set; }
-
-        public string FullName =&gt; FirstName + &quot; &quot; + LastName;
-        public int Age =&gt; DateTime.Now.Year - BirthDate.Year;
-
-        public override string ToString()
-        {
-            return FullName + &quot; &quot; + Age;
-        }
-    }
-
-    class Program
-    {
-        static void Main(string\[\] args)
-        {
-            var account = CloudStorageAccount.Parse(CloudConfigurationManager.GetSetting(&quot;Default&quot;)); // Add &lt;add key=&quot;Default&quot; value=&quot;UseDevelopmentStorage=true&quot; /&gt; to App.config appsettings
-            var client = account.CreateCloudTableClient();
-            var table = client.GetTableReference(&quot;persons&quot;);
-
-            table.DeleteIfExists();
-            table.Create();
-            table.Execute(TableOperation.Insert(new Person
-            {
-                FirstName = &quot;Alexandr&quot;,
-                LastName = &quot;Marchenko&quot;,
-                BirthDate = new DateTime(1985, 3, 11)
-            }));
-
-            table.Execute(TableOperation.Insert(new Person
-            {
-                FirstName = &quot;Maria&quot;,
-                LastName = &quot;Marchenko&quot;,
-                BirthDate = new DateTime(1987, 6, 11)
-            }));
-
-            foreach (var person in table.CreateQuery&lt;Person&gt;().Where(p =&gt; p.LastName.Equals(&quot;Marchenko&quot;)))
-            {
-                Console.WriteLine(person);
-            }
-
-            Console.ReadKey();
-        }
-    }
+    public string FirstName { get; set; }
+    public string LastName { get; set; }
 }
 </code></pre>
+<p>In <code>Main</code>, use a new row key for each insert.</p>
+<pre><code class="language-csharp">var account = CloudStorageAccount.Parse(&quot;UseDevelopmentStorage=true&quot;);
+var table = account.CreateCloudTableClient().GetTableReference(&quot;persons&quot;);
+table.CreateIfNotExists();
+table.Execute(TableOperation.Insert(new Person {
+    PartitionKey = &quot;&quot;,
+    RowKey = Guid.NewGuid().ToString(&quot;N&quot;),
+    FirstName = &quot;Alex&quot;,
+    LastName = &quot;Example&quot;
+}));
+
+foreach (var p in table.CreateQuery&lt;Person&gt;().Where(p =&gt; p.LastName == &quot;Example&quot;))
+    Console.WriteLine(p.FirstName);
+</code></pre>
+<p>Only the partition and row keys form the primary index. Filtering solely on <code>LastName</code> scans the table. For frequent surname lookups, consider using the normalized surname as the partition key.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

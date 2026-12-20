@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CMD date yyyy-mm-dd · Notes</title>
+  <title>Format the local date as yyyy-MM-dd in a Windows batch file · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/cmd-date-yyyymmdd/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="cmd-date-yyyy-mm-dd">CMD date yyyy-mm-dd</h1>
-<pre><code class="language-bash">@ECHO OFF
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="format-the-local-date-as-yyyy-mm-dd-in-a-windows-batch-file">Format the local date as yyyy-MM-dd in a Windows batch file</h1>
+<p>Parsing <code>%DATE%</code> depends on the Windows locale. WMIC returned a timestamp with fixed positions, so the first eight characters gave the year, month and day.</p>
+<pre><code class="language-bat">@ECHO OFF
 
 for /f &quot;delims=&quot; %%a in ('wmic OS Get localdatetime ^| find &quot;.&quot;') do set dt=%%a
 
@@ -19,10 +20,11 @@ set year=%dt:~0,4%
 set month=%dt:~4,2%
 set day=%dt:~6,2%
 
-ECHO %dt%
-ECHO %year%
-ECHO %month%
-ECHO %day%
+echo %year%-%month%-%day%
+</code></pre>
+<p>WMIC is deprecated and may be missing on newer Windows installations. With PowerShell installed, capture the formatted date in one call. Use a single percent sign for the loop variable at an interactive CMD prompt.</p>
+<pre><code class="language-bat">for /f %%d in ('powershell.exe -NoProfile -Command &quot;Get-Date -Format yyyy-MM-dd&quot;') do set &quot;today=%%d&quot;
+echo %today%
 </code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

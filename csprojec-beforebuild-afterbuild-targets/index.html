@@ -3,27 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Transform Web.config before an MSBuild build · Notes</title>
+  <title>Transform Web.config by build configuration in MSBuild · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/csprojec-beforebuild-afterbuild-targets/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="transform-web.config-before-an-msbuild-build">Transform Web.config before an MSBuild build</h1>
-<pre><code class="language-xml">&lt;!--&lt;UsingTask TaskName=&quot;TransformXml&quot; AssemblyFile=&quot;$(MSBuildExtensionsPath)\Microsoft\VisualStudio\v$(VisualStudioVersion)\Web\Microsoft.Web.Publishing.Tasks.dll&quot; /&gt;--&gt;
-&lt;Target Name=&quot;BeforeBuild&quot;&gt;
-  &lt;!-- Generates the transformed Web.config in the intermediate (bin\Debug) directory --&gt;
-  &lt;TransformXml Condition=&quot;exists('Web.$(Configuration).config')&quot; Source=&quot;Web.config&quot; Destination=&quot;$(IntermediateOutputPath)Web.config&quot; Transform=&quot;Web.$(Configuration).config&quot; /&gt;
-
-  &lt;!-- Overwrites the original Web.config with the transformed configuration file --&gt;
-  &lt;Copy SourceFiles=&quot;$(IntermediateOutputPath)Web.config&quot; DestinationFolder=&quot;$(ProjectDir)&quot; /&gt;
-  &lt;Message Text=&quot;### BeforeBuild ### - $(IntermediateOutputPath)&quot; Importance=&quot;high&quot; /&gt;
-  &lt;Message Text=&quot;### MSBuildExtensionsPath ### - $(MSBuildExtensionsPath)&quot; Importance=&quot;high&quot; /&gt;
-
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="transform-web.config-by-build-configuration-in-msbuild">Transform Web.config by build configuration in MSBuild</h1>
+<p>In a classic Visual Studio web project with <code>TransformXml</code> registered, use <code>$(Configuration)</code> to select <code>Web.Debug.config</code> or <code>Web.Release.config</code>. Place the condition on the target so a missing transform skips every step.</p>
+<pre><code class="language-xml">&lt;Target Name=&quot;StageWebConfig&quot; BeforeTargets=&quot;BeforeBuild&quot;
+        Condition=&quot;Exists('Web.$(Configuration).config')&quot;&gt;
+  &lt;MakeDir Directories=&quot;$(IntermediateOutputPath)&quot; /&gt;
+  &lt;TransformXml Source=&quot;Web.config&quot;
+                Transform=&quot;Web.$(Configuration).config&quot;
+                Destination=&quot;$(IntermediateOutputPath)Web.config&quot; /&gt;
 &lt;/Target&gt;
-&lt;!--$(COMPUTERNAME)--&gt;
 </code></pre>
+<p>The original target copied the output back over the source even when the transform was skipped. That could reuse a stale file. Have the consuming step use the staged output directly. For machine-specific settings see <a href="/transform-web-config-computername/">selecting a transform by computer name</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,51 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dotnet Core Swashbuckle 3 Bearer Auth · Notes</title>
+  <title>Send a bearer token from Swagger UI 3 with Swashbuckle · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dotnet-core-swashbuckle-3-bearer-auth/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dotnet-core-swashbuckle-3-bearer-auth">Dotnet Core Swashbuckle 3 Bearer Auth</h1>
-<p><img src="swaggerui3bearer.png" alt="swagger ui 3 bearer auth" /></p>
-<p>Suppose you have your API already, it is requires bearer jwt auth and you already added and configured <a href="https://github.com/domaindrivendev/Swashbuckle.AspNetCore">swashbuckle</a>.</p>
-<p>From dotnet point of view you gonna need configure services to have JWT bearer authentication something like:</p>
-<pre><code class="language-csharp">services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =&gt;
-    {
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = false,
-            ValidateAudience = false,
-            ValidateLifetime = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(
-                &quot;PASSPHRASE_TO_ENSURE_GIVEN_JWT_IS_SIGNED_BY_YOUR_AUTH_SERVER&quot;
-            ))
-        };
-    });
-</code></pre>
-<blockquote>
-<p>Code above is just for demo purposes, in real world you <strong>should</strong> validate everything and use something like <a href="https://tools.ietf.org/html/rfc7517">JWKS</a>) instead of knowing secret.</p>
-</blockquote>
-<p>The problem with new swagger ui 3 is that it has limited auth capabilities</p>
-<p><img src="swaggerui3authpopup.png" alt="swagger ui 3 authorization popup" /></p>
-<p>e.g. you gonna need to go to your auth server, authenticate there, grab your token, paste it here, and whenever you refresh window with swagger - start over :(</p>
-<h2 id="customize-swagger-ui-3">Customize Swagger UI 3</h2>
-<p>The right way will be to inject into react redux internals of swagger ui 3 but it is hard to achive, so we are going to do it in easier way by customizing <a href="https://github.com/domaindrivendev/Swashbuckle.AspNetCore/blob/master/src/Swashbuckle.AspNetCore.SwaggerUI/index.html">index.html</a></p>
-<p>There is two ways you can use this file:</p>
-<h3 id="embed-into-assembly">Embed into assembly</h3>
-<p><strong>pros</strong> - configuration from server side</p>
-<p><strong>cons</strong> - every change requires recompile</p>
-<p>Save <a href="https://github.com/domaindrivendev/Swashbuckle.AspNetCore/blob/master/src/Swashbuckle.AspNetCore.SwaggerUI/index.html">index.html</a> in root directory of your project (e.g. side by side with <code>Startup.cs</code>)</p>
-<p>In your <strong>csproj</strong> file:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="send-a-bearer-token-from-swagger-ui-3-with-swashbuckle">Send a bearer token from Swagger UI 3 with Swashbuckle</h1>
+<p>I wanted testers to sign in inside Swagger UI. The standard Authorize dialog worked when they already had a token. A custom login needed access to the initialized UI.</p>
+<p><img src="swaggerui3bearer.png" alt="Swagger UI authorization controls, step 1" /></p>
+<p><img src="swaggerui3authpopup.png" alt="Swagger UI authorization controls, step 2" /></p>
+<p>For Swashbuckle 3 I copied the index template from the installed version and embedded it in the assembly.</p>
 <pre><code class="language-xml">&lt;ItemGroup&gt;
   &lt;None Remove=&quot;index.html&quot; /&gt;
   &lt;EmbeddedResource Include=&quot;index.html&quot; /&gt;
-&lt;/ItemGrop&gt;
+&lt;/ItemGroup&gt;
 </code></pre>
-<p>Which will embed file into assembly, then in <strong>Startup</strong>:</p>
 <pre><code class="language-csharp">app.UseSwaggerUI(c =&gt;
 {
     c.SwaggerEndpoint(&quot;/swagger/v1/swagger.json&quot;, &quot;My API V1&quot;);
@@ -57,132 +29,18 @@
     c.IndexStream = () =&gt; assembly.GetManifestResourceStream($&quot;{ns}.index.html&quot;);
 });
 </code></pre>
-<p>Which will override standard <code>index.html</code> with one you have provided.</p>
-<blockquote>
-<p>Notice that you need to prepend embeded file name with your assembly namespace prefix.</p>
-</blockquote>
-<h3 id="static-file">Static file</h3>
-<p><strong>pros</strong> - does not require compilation for changes to take effect</p>
-<p><strong>cons</strong> - configuration hand coded</p>
-<p>Just save <a href="https://github.com/domaindrivendev/Swashbuckle.AspNetCore/blob/master/src/Swashbuckle.AspNetCore.SwaggerUI/index.html">index.html</a> to <code>wwwroot</code> and add static and default files to your <code>Startup.cs</code> like so:</p>
-<pre><code class="language-csharp">public void Configure(IApplicationBuilder app, IHostingEnvironment env)
-{
-    app.UseStaticFiles();
-    app.UseDefaultFiles();
-    // ...
-}
-</code></pre>
-<p>Few things left for this file to work:</p>
-<p>Replace paths for script sources from relative to absolute, e.g. from <code>./swagger-ui-bundle.js</code> to <code>/swagger/swagger-ui-bundle.js</code>.</p>
-<p>Replace <code>%(DocumentTitle)</code> with whatever you want.</p>
-<p>Remove <code>%(HeadContent)</code>.</p>
-<p>Replace <code>JSON.parse('%(ConfigObject)')</code> with something like: <code>{&quot;urls&quot;:[{&quot;url&quot;:&quot;/swagger/v1/swagger.json&quot;,&quot;name&quot;:&quot;My API V1&quot;}],&quot;validatorUrl&quot;:null}</code>, make sure to change url to your <code>swagger.json</code> if needed.</p>
-<p>Replace <code>JSON.parse('%(OAuthConfigObject)')</code> with <code>{}</code>.</p>
-<p>You can look for all this stuf from file generated by deafult by opening your <code>http://localhost:5000/swagger/index.html</code>.</p>
-<h2 id="custom-auth">Custom auth</h2>
-<p>Now, when we have our file in place we are going to hook inside swagger ui and make our own bearer auth.</p>
-<p>First of all we need some styles (somewhere in head tag):</p>
-<pre><code class="language-css">.swagger-ui.swagger-container .topbar.rua {
-  background: #3b4151;
-  text-align: center;
-  color: white;
-}
-
-.swagger-ui.swagger-container .topbar.rua input[type='submit'] {
-  margin: 5px 0;
-  padding: 8px 10px;
-  border: 1px solid #89bf04;
-  border-radius: 4px;
-  background: #89bf04;
-  color: white;
-}
-</code></pre>
-<p>And markup (right above <code>&lt;div id=&quot;swagger-ui&quot;&gt;&lt;/div&gt;</code>):</p>
-<pre><code class="language-html">&lt;div class=&quot;swagger-ui swagger-container&quot;&gt;
-  &lt;div class=&quot;topbar rua&quot;&gt;
-    &lt;div class=&quot;wrapper&quot;&gt;
-      &lt;form id=&quot;signin&quot; hidden&gt;
-        &lt;input id=&quot;username&quot; type=&quot;email&quot; placeholder=&quot;username@contoso.com&quot; pattern=&quot;.+@contoso.com&quot; required /&gt;
-        &lt;input id=&quot;password&quot; type=&quot;password&quot; placeholder=&quot;*********&quot; required /&gt;
-        &lt;input type=&quot;submit&quot; value=&quot;signin&quot; /&gt;
-      &lt;/form&gt;
-      &lt;form id=&quot;signout&quot; hidden&gt;
-        &lt;span id=&quot;hello&quot;&gt;&lt;/span&gt;
-        &lt;input type=&quot;submit&quot; value=&quot;signout&quot; /&gt;
-      &lt;/form&gt;
-    &lt;/div&gt;
-  &lt;/div&gt;
-&lt;/div&gt;
-</code></pre>
-<blockquote>
-<p>Do not forget to change username pattern</p>
-</blockquote>
-<p>Now all is left is to wireup everything, we are going to change <code>configObject</code> and add some new properties:</p>
-<pre><code class="language-js">var configObject = {
-  urls: [{ url: '/swagger/v1/swagger.json', name: 'My API V1' }],
-  validatorUrl: null,
-  dom_id: '#swagger-ui',
-  presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
-  layout: 'StandaloneLayout',
-  requestInterceptor: (req) =&gt; {
-    const token = localStorage.getItem('token')
-    if (token) {
-      req.headers.authorization = `Bearer ${token}`
-    }
-    return req
-  },
-
-  onComplete: () =&gt; {
-    const signin = document.getElementById('signin')
-    const signout = document.getElementById('signout')
-    const hello = document.getElementById('hello')
-
-    const update = () =&gt; {
-      const token = localStorage.getItem('token')
-
-      if (token) {
-        const { email } = JSON.parse(window.atob(token.split('.').splice(1, 1).shift().replace('-', '+').replace('_', '/')))
-        hello.innerText = email
-        signin.hidden = true
-        signout.hidden = false
-      } else {
-        signin.hidden = false
-        signout.hidden = true
-      }
-    }
-
-    signin.addEventListener('submit', (event) =&gt; {
-      event.preventDefault()
-      const options = {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          username: document.getElementById('username').value,
-          password: document.getElementById('password').value
-        })
-      }
-
-      fetch('https://account.contoso.com/token', options)
-        .then((res) =&gt; res.text())
-        .then((token) =&gt; localStorage.setItem('token', token))
-        .then(update)
-    })
-
-    signout.addEventListener('submit', (event) =&gt; {
-      event.preventDefault()
-      localStorage.removeItem('token')
-      update()
-    })
-
-    update()
+<p>Alternatively serve the page from <code>wwwroot</code> and use absolute paths to the UI assets and API document. Check the generated <code>/swagger/index.html</code> when upgrading.</p>
+<p>In the Swagger UI options use <code>onComplete</code> to attach the sign-in control. After a successful login keep the short-lived access token in memory and restrict the interceptor to the intended API.</p>
+<pre><code class="language-js">requestInterceptor: req =&gt; {
+  const url = new URL(req.url, location.href)
+  if (accessToken &amp;&amp; url.origin === location.origin &amp;&amp; url.pathname.startsWith('/api/')) {
+    req.headers = req.headers || {}
+    req.headers.Authorization = 'Bearer ' + accessToken
   }
+  return req
 }
 </code></pre>
-<p>More details might be found <a href="https://github.com/swagger-api/swagger-ui/blob/master/docs/usage/configuration.md">here</a></p>
-<p>We have added <code>requestInterceptor</code> which will inject bearer token if any to requests being send to server.</p>
-<p>Also we added <code>onComplete</code> which add event listeners to our forms, and performs UI update, nothing fancy here, but be sure to take a closer look at sign in handler and modify it for your needs.</p>
+<p>Clear the token on sign-out. The API must still validate the signature, issuer, audience and expiry. The original demo relaxed those checks for local testing.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

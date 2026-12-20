@@ -1,12 +1,8 @@
-# Server Side Rendering with Dotnet Core
+# Render HTML in Node from an ASP.NET Core MVC view
 
-dotnet core spa services allow you to render any frontend library on backend
+The 2017 SpaServices tag helper called Node on the server and inserted the result into the MVC response. Returning the request path and time made it easy to tell where the HTML came from. This uses the archived [JavaScriptServices](https://github.com/aspnet/JavaScriptServices) stack.
 
-detailed instructions can be found [here](https://github.com/aspnet/JavaScriptServices/tree/dev/src/Microsoft.AspNetCore.SpaServices)
-
-the simples possible example:
-
-```
+```bash
 mkdir acme
 cd acme
 dotnet new mvc
@@ -15,17 +11,13 @@ npm init -y -f
 npm i -S aspnet-prerendering
 ```
 
-few things left:
+Register the helper in `Views/_ViewImports.cshtml`.
 
-add following line to `/Views/_ViewImports.cshtml`
-
-```
+```razor
 @addTagHelper *, Microsoft.AspNetCore.SpaServices
 ```
 
-it will allow you to use `asp-prerender-module` tag helpers in your views
-
-replace `app.UseMvc(...)` in `Startup.cs` with this one:
+In `Startup.cs` put the fallback after the ordinary MVC route.
 
 ```csharp
 app.UseMvc(routes =>
@@ -40,36 +32,31 @@ app.UseMvc(routes =>
 });
 ```
 
-it is actually same only thing is added is `MapSpaFallbackRoute` wich will cach all routes to index view of home controller
+In `Views/Home/Index.cshtml` point the helper at `src/boot.js`.
 
-now, somewhere ins your `Views/Home/Index.cshtml` place following:
-
-```
+```razor
 <div id="app" asp-prerender-module="src/boot"></div>
 ```
 
-and add `src/boot.js` with contents like this:
+In that module escape request values before inserting them into HTML text.
 
 ```js
 const prerendering = require('aspnet-prerendering')
+
+const escapeText = s => String(s).replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 module.exports = prerendering.createServerRenderer((params) => {
   return new Promise((resolve, reject) => {
     const result = `
             <h1>Hello from JS</h1>
             <p>Current time in Node is: ${new Date()}</p>
-            <p>Request path is: ${params.location.path}</p>
-            <p>Absolute URL is: ${params.absoluteUrl}</p>
+            <p>Request path is: ${escapeText(params.location.path)}</p>
+            <p>Absolute URL is: ${escapeText(params.absoluteUrl)}</p>
         `
     resolve({ html: result })
   })
 })
 ```
 
-and you are ready to go, try to run your app with `dotnet run`
-
-you will see your mvc app as usual but take a look at our demo div which contains content generated on a server side
-
-dotnet core itself has predefined templates for react and angular, but virtually can render anything
-
-as a side note - we have checked and running such projects on dotnet is 3 times faster than node and seems to be more stable under load
+In my test the .NET host ran roughly three times as fast as the Node host and appeared more stable under load. The archive lacks the benchmark setup, so I would repeat the measurement before choosing a renderer.

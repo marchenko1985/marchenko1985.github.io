@@ -3,32 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fill a DataSet from a stored procedure in C# · Notes</title>
+  <title>Read multiple SQL Server result sets into a DataSet · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/csharp-fill-dataset-from-stored-procedure/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="fill-a-dataset-from-a-stored-procedure-in-c">Fill a DataSet from a stored procedure in C#</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="read-multiple-sql-server-result-sets-into-a-dataset">Read multiple SQL Server result sets into a DataSet</h1>
+<p>A stored procedure can return a list of nodes and a list of edges in one call, as in the <a href="/ashx-graphviz/">Graphviz handler</a>. <code>Fill</code> creates a table for each result set in order. Read them as <code>ds.Tables[0]</code> and <code>ds.Tables[1]</code>.</p>
 <pre><code class="language-csharp">protected DataSet GetData(int ID)
 {
   DataSet ds = new DataSet();
 
-  using (var conn = new SqlConnection(System.Configuration.ConfigurationManager.ConnectionStrings[&quot;RabotaUA&quot;].ToString()))
+  using (var conn = new SqlConnection(System.Configuration.ConfigurationManager.ConnectionStrings[&quot;Example&quot;].ToString()))
   {
       using (var command = new SqlCommand(&quot;spTagMaster_Structure&quot;, conn))
       {
           command.CommandType = CommandType.StoredProcedure;
           command.Parameters.Add(new SqlParameter(&quot;@ID&quot;, ID));
-          SqlDataAdapter da = new SqlDataAdapter(command);
-          da.Fill(ds);
+          using (var da = new SqlDataAdapter(command))
+              da.Fill(ds);
       }
   }
 
   return ds;
 }
 </code></pre>
+<p>The adapter opens a closed connection for the fill and closes it afterward. If the procedure gains another SELECT, check the table indexes again.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

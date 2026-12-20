@@ -3,30 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Server Side Rendering with Dotnet Core · Notes</title>
+  <title>Render HTML in Node from an ASP.NET Core MVC view · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ssr-dotnet-core/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="server-side-rendering-with-dotnet-core">Server Side Rendering with Dotnet Core</h1>
-<p>dotnet core spa services allow you to render any frontend library on backend</p>
-<p>detailed instructions can be found <a href="https://github.com/aspnet/JavaScriptServices/tree/dev/src/Microsoft.AspNetCore.SpaServices">here</a></p>
-<p>the simples possible example:</p>
-<pre><code>mkdir acme
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="render-html-in-node-from-an-asp.net-core-mvc-view">Render HTML in Node from an ASP.NET Core MVC view</h1>
+<p>The 2017 SpaServices tag helper called Node on the server and inserted the result into the MVC response. Returning the request path and time made it easy to tell where the HTML came from. This uses the archived <a href="https://github.com/aspnet/JavaScriptServices">JavaScriptServices</a> stack.</p>
+<pre><code class="language-bash">mkdir acme
 cd acme
 dotnet new mvc
 dotnet add package Microsoft.AspNetCore.SpaServices
 npm init -y -f
 npm i -S aspnet-prerendering
 </code></pre>
-<p>few things left:</p>
-<p>add following line to <code>/Views/_ViewImports.cshtml</code></p>
-<pre><code>@addTagHelper *, Microsoft.AspNetCore.SpaServices
+<p>Register the helper in <code>Views/_ViewImports.cshtml</code>.</p>
+<pre><code class="language-razor">@addTagHelper *, Microsoft.AspNetCore.SpaServices
 </code></pre>
-<p>it will allow you to use <code>asp-prerender-module</code> tag helpers in your views</p>
-<p>replace <code>app.UseMvc(...)</code> in <code>Startup.cs</code> with this one:</p>
+<p>In <code>Startup.cs</code> put the fallback after the ordinary MVC route.</p>
 <pre><code class="language-csharp">app.UseMvc(routes =&gt;
 {
     routes.MapRoute(
@@ -38,29 +34,28 @@ npm i -S aspnet-prerendering
         defaults: new { controller = &quot;Home&quot;, action = &quot;Index&quot; });
 });
 </code></pre>
-<p>it is actually same only thing is added is <code>MapSpaFallbackRoute</code> wich will cach all routes to index view of home controller</p>
-<p>now, somewhere ins your <code>Views/Home/Index.cshtml</code> place following:</p>
-<pre><code>&lt;div id=&quot;app&quot; asp-prerender-module=&quot;src/boot&quot;&gt;&lt;/div&gt;
+<p>In <code>Views/Home/Index.cshtml</code> point the helper at <code>src/boot.js</code>.</p>
+<pre><code class="language-razor">&lt;div id=&quot;app&quot; asp-prerender-module=&quot;src/boot&quot;&gt;&lt;/div&gt;
 </code></pre>
-<p>and add <code>src/boot.js</code> with contents like this:</p>
+<p>In that module escape request values before inserting them into HTML text.</p>
 <pre><code class="language-js">const prerendering = require('aspnet-prerendering')
+
+const escapeText = s =&gt; String(s).replace(/&amp;/g, '&amp;amp;')
+  .replace(/&lt;/g, '&amp;lt;').replace(/&gt;/g, '&amp;gt;')
 
 module.exports = prerendering.createServerRenderer((params) =&gt; {
   return new Promise((resolve, reject) =&gt; {
     const result = `
             &lt;h1&gt;Hello from JS&lt;/h1&gt;
             &lt;p&gt;Current time in Node is: ${new Date()}&lt;/p&gt;
-            &lt;p&gt;Request path is: ${params.location.path}&lt;/p&gt;
-            &lt;p&gt;Absolute URL is: ${params.absoluteUrl}&lt;/p&gt;
+            &lt;p&gt;Request path is: ${escapeText(params.location.path)}&lt;/p&gt;
+            &lt;p&gt;Absolute URL is: ${escapeText(params.absoluteUrl)}&lt;/p&gt;
         `
     resolve({ html: result })
   })
 })
 </code></pre>
-<p>and you are ready to go, try to run your app with <code>dotnet run</code></p>
-<p>you will see your mvc app as usual but take a look at our demo div which contains content generated on a server side</p>
-<p>dotnet core itself has predefined templates for react and angular, but virtually can render anything</p>
-<p>as a side note - we have checked and running such projects on dotnet is 3 times faster than node and seems to be more stable under load</p>
+<p>In my test the .NET host ran roughly three times as fast as the Node host and appeared more stable under load. The archive lacks the benchmark setup, so I would repeat the measurement before choosing a renderer.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,22 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Azure Blob Storage · Notes</title>
+  <title>Upload a resized JPEG to Azure Blob Storage from Web Forms · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/azure-storage-blob/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="azure-blob-storage">Azure Blob Storage</h1>
-<pre><code class="language-bash">Install-Package WindowsAzure.Storage
-</code></pre>
-<pre><code class="language-xml">&lt;add key=&quot;StorageConnectionString&quot; value=&quot;DefaultEndpointsProtocol=https;AccountName=contoso;AccountKey=xxxxx&quot; /&gt;
-</code></pre>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="upload-a-resized-jpeg-to-azure-blob-storage-from-web-forms">Upload a resized JPEG to Azure Blob Storage from Web Forms</h1>
+<p>The Web Forms sample used ImageResizer and <code>WindowsAzure.Storage</code> to crop an upload to 112 × 150. The encoder writes JPEG regardless of the input, so use a JPEG extension and media type. Rewind the stream before the storage client reads it.</p>
 <pre><code class="language-csharp">var storageAccount = CloudStorageAccount.Parse(ConfigurationManager.AppSettings[&quot;StorageConnectionString&quot;]);
 var blobClient = storageAccount.CreateCloudBlobClient();
 var container = blobClient.GetContainerReference(&quot;cvphotos&quot;);
-var fileName = $&quot;{Guid.NewGuid().ToString(&quot;N&quot;)}{Path.GetExtension(FileUpload.PostedFile.FileName)?.ToLower()}&quot;;
+var fileName = Guid.NewGuid().ToString(&quot;N&quot;) + &quot;.jpg&quot;;
 
 using (var output = new MemoryStream())
 {
@@ -34,13 +31,14 @@ using (var output = new MemoryStream())
   });
 
   var blockBlob = container.GetBlockBlobReference(fileName);
-  blockBlob.Properties.ContentType = FileUpload.PostedFile.ContentType;
+  blockBlob.Properties.ContentType = &quot;image/jpeg&quot;;
   output.Seek(0, SeekOrigin.Begin);
   blockBlob.UploadFromStream(output);
   Image.ImageUrl = blockBlob.Uri.ToString();
   Image.Visible = true;
 }
 </code></pre>
+<p>The container must already exist. Assigning its blob URL to an image control only works when the browser has permission to fetch it.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

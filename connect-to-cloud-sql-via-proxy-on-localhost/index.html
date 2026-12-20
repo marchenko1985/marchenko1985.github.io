@@ -3,20 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Connect to CloudSQL via proxy · Notes</title>
+  <title>Connect a local MySQL client through the Cloud SQL Auth Proxy in Docker · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/connect-to-cloud-sql-via-proxy-on-localhost/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="connect-to-cloudsql-via-proxy">Connect to CloudSQL via proxy</h1>
-<p><a href="https://cloud.google.com/sql/docs/mysql/connect-docker">https://cloud.google.com/sql/docs/mysql/connect-docker</a></p>
-<pre><code class="language-bash">docker run -it --rm -v $PWD/rabota-f483df6f6774.json:/config -p 3306:3306 gcr.io/cloudsql-docker/gce-proxy /cloud_sql_proxy -instances=majestic-cairn-171208:europe-west1:matching=tcp:3306 -credential_file=/config
-
-docker run -it --rm mysql mysql -h192.168.0.101 -uroot -p******** -D mysql -e 'select 1'
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="connect-a-local-mysql-client-through-the-cloud-sql-auth-proxy-in-docker">Connect a local MySQL client through the Cloud SQL Auth Proxy in Docker</h1>
+<p>I wanted a local TCP endpoint for Cloud SQL. The original command used the first-generation proxy. With <a href="https://cloud.google.com/sql/docs/mysql/connect-auth-proxy">Cloud SQL Auth Proxy v2</a>, bind the proxy to the container network and publish the port only on the host loopback interface.</p>
+<pre><code class="language-bash">docker run --rm -p 127.0.0.1:3306:3306 \
+  -v &quot;$GOOGLE_APPLICATION_CREDENTIALS:/config/key.json:ro&quot; \
+  gcr.io/cloud-sql-connectors/cloud-sql-proxy:2 \
+  --address=0.0.0.0 --port=3306 --credentials-file=/config/key.json \
+  PROJECT:REGION:INSTANCE
 </code></pre>
-<p>NOTICE: Do not forget to change 192.168.0.101</p>
+<p>Set the environment variable to an absolute credential file path readable by the container user. The identity needs Cloud SQL Client access. Keep the container on a trusted network. Connect with <code>mysql -h 127.0.0.1 -P 3306 -u USER -p</code> to force TCP. The proxy authenticates the connection to the instance. MySQL still checks the database login.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

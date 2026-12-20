@@ -1,26 +1,9 @@
-# Azure Storage Emultaior
+# Connect to the local Azure Storage Emulator
 
-Where is: `C:\Program Files (x86)\Microsoft SDKs\Azure\Storage Emulator`
-
-Init: `AzureStorageEmulator.exe init  /server .\\`
-
-Account name: `devstoreaccount1`
-Account key: `Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==`
+For the Windows emulator I used this connection string in the application settings.
 
 ```xml
-<appSettings>
-  <add key="StorageConnectionString" value="UseDevelopmentStorage=true" />
-</appSettings>
+<add key="StorageConnection" value="UseDevelopmentStorage=true" />
 ```
 
-```
-DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;
-
-AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;
-
-BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;
-
-TableEndpoint=http://127.0.0.1:10002/devstoreaccount1;
-
-QueueEndpoint=http://127.0.0.1:10001/devstoreaccount1;
-```
+The old executable lived under `C:\Program Files (x86)\Microsoft SDKs\Azure\Storage Emulator`. Its replacement, [Azurite](https://learn.microsoft.com/azure/storage/common/storage-use-azurite), also supports the shortcut with the default loopback endpoints. Blob, Queue and Table use ports 10000, 10001 and 10002 respectively. Inside a container the loopback address points to that container, so use explicit endpoints when the emulator runs elsewhere.
