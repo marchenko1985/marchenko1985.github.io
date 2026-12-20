@@ -1,0 +1,92 @@
+var cy = cytoscape({
+  container: document.getElementById("cy"),
+  boxSelectionEnabled: false,
+  autounselectify: true,
+
+  style: [
+    {
+      selector: 'node',
+      style: {
+        "width": 50,
+        "height": 50,
+        "shape": "circle",
+        "text-valign": "center",
+        "text-halign": "center",
+      }
+    },
+    {
+      selector: '.red',
+      style: {
+          "border-color": "red",
+          "background-color": "red"
+      }
+    },
+    {
+      selector: 'edge',
+      style: {
+        'width': 3,
+        'line-color': '#ccc',
+        'target-arrow-color': '#ccc',
+        'target-arrow-shape': 'triangle',
+        'curve-style': 'bezier'
+      }
+    }
+  ],
+
+  elements: {
+    nodes: [
+      { data: { id: "a" }, style: { label: "a" } },
+      { data: { id: "b" }, style: { label: "b" } },
+      { data: { id: "c" }, style: { label: "c" } },
+      { data: { id: "d" }, style: { label: "d" } },
+      { data: { id: "e" }, style: { label: "e" } },
+      { data: { id: "f" }, style: { label: "f" } },
+      { data: { id: "g" }, style: { label: "g" } },
+      { data: { id: "h" }, style: { label: "h" } },
+      { data: { id: "i" }, style: { label: "i" } },
+    ],
+    edges: [
+        { data: { source: "a", target: "b" }, style: { "target-arrow-shape": "triangle" } },
+        { data: { source: "a", target: "c" } },
+        { data: { source: "b", target: "h" } },
+        { data: { source: "i", target: "a" } },
+        { data: { source: "i", target: "e" } },
+        { data: { source: "d", target: "f" } },
+        { data: { source: "e", target: "f" } },
+        { data: { source: "f", target: "h" } },
+        { data: { source: "h", target: "a" } },
+    ],
+  },
+
+  layout: {
+      name: "circle",
+    // name: "breadthfirst",
+    // directed: true,
+    // circle: true,
+    // grid: true,
+    // name: "grid"
+    // name: "circle",
+    // name: "concentric", // ----
+    // directed: true,
+    // padding: 10,
+  },
+});
+
+
+cy.$('node').one('tap', function(e){
+  var ele = e.target;
+  console.log('tapped ' + ele.id(), ele.data(), ele.classes());
+
+  // https://stackoverflow.com/a/49411111/1168586
+  var connectedEdges = ele.successors()
+  var i = 0;
+  var highlightNextEle = function(){
+      if( i < connectedEdges.length ){
+          // connectedEdges[i].addClass('red');
+          connectedEdges[i].toggleClass('red');
+          i++;
+          highlightNextEle();
+      }
+  };
+  highlightNextEle();
+});

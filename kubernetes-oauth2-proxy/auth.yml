@@ -1,0 +1,133 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: auth
+  namespace: demo
+data:
+  default.conf: |
+    server {
+      location = /check {
+        # if there is no "authorization" cookie we pretend that user is not logged in
+        if ($cookie_authorization = "") {
+          return 401;
+        }
+
+        # demo for authorization header
+        # if ($http_authorization != "Bearer 123") {
+        #   return 401;
+        # }
+
+        # if we land here then "authorization" cookie is present
+        add_header Content-Type text/plain;
+        return 200 "OK";
+      }
+
+      location = /login {
+        add_header Set-Cookie "authorization=123;Domain=.cub.marchenko.net.ua;Path=/;Max-Age=100000";
+        return 302 http://app1.cub.marchenko.net.ua;
+
+        # https://docs.github.com/en/developers/apps/building-oauth-apps/authorizing-oauth-apps#parameters
+        # note that we are redirecting back to auth
+        # $arg_rd - stands for "rd" query string parameter
+        # do not forget to replace "client_id"
+        # we are cheating with "state" to pass "rd" query string back to callback
+        # return 302 https://github.com/login/oauth/authorize?client_id=********************&redirect_uri=http://auth.cub.marchenko.net.ua/callback&state=$arg_rd;
+      }
+
+      # because of "redirect_uri" after successfull login we will be redirected here
+      # and because we have passed "rd" query string in "redirect_uri" we could use it here
+      location = /callback {
+        # note domain - we need that so cookie will be available on all subdomain
+        add_header Set-Cookie "authorization=123;Domain=.cub.marchenko.net.ua;Path=/;Max-Age=100000";
+        # $arg_state - stands for "state" query string parameter
+        
+        # did not work, variable is encoded and nginx redirect us to root of auth app
+        # return 302 $agr_state;
+        return 302 http://app1.cub.marchenko.net.ua;
+      }
+
+      location = /logout {
+        # remove cookie
+        add_header Set-Cookie "authorization=;Domain=.cub.marchenko.net.ua;Path=/;Max-Age=0";
+        # idea was to redirect back to app1, which will see that we are anonymous and send us back to login
+        # but it did not worked out, github remembers our decision and automatically logs us back
+        # return 302 http://app1.cub.marchenko.net.ua;
+        return 302 http://auth.cub.marchenko.net.ua;
+      }
+
+      location / {
+        add_header Content-Type text/plain;
+        return 200 "Auth Home Page\n";
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth
+  namespace: demo
+  labels:
+    app: auth
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: auth
+  template:
+    metadata:
+      labels:
+        app: auth
+    spec:
+      containers:
+        - name: auth
+          image: nginx:alpine
+          ports:
+            - name: auth
+              containerPort: 80
+          volumeMounts:
+            - name: auth
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: default.conf
+      volumes:
+        - name: auth
+          configMap:
+            name: auth
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth
+  namespace: demo
+spec:
+  type: ClusterIP
+  selector:
+    app: auth
+  ports:
+    - name: auth
+      protocol: TCP
+      port: 80
+      targetPort: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: auth
+  namespace: demo
+spec:
+  rules:
+    - host: auth.cub.marchenko.net.ua
+      http:
+        paths:
+          - pathType: ImplementationSpecific
+            path: /
+            backend:
+              service:
+                name: auth
+                port:
+                  number: 80

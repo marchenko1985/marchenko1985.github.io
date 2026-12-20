@@ -1,0 +1,4 @@
+--- go.mod ---
+module github.com/mac2000/nucache
+
+go 1.19

@@ -1,0 +1,12 @@
+--- package.json ---
+{
+  "name": "onedrive-cleaner",
+  "private": true,
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@azure/msal-node": "^1.12.1",
+    "express": "^4.18.1"
+  }
+}

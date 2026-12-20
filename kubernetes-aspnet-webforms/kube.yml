@@ -1,0 +1,113 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo
+  labels:
+    app: demo
+spec:
+  replicas: 1
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app: demo
+  template:
+    metadata:
+      labels:
+        app: demo
+    spec:
+      containers:
+        - name: demo
+          image: gcr.io/my/app:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 80
+          env:
+            - name: AUTHENTICATION_FORMS_DOMAIN
+              value: ".marchenko1985.github.io"
+            - name: AUTHENTICATION_FORMS_NAME
+              value: "FOO"
+            - name: DATABASE
+              value: "Server=localhost;Initial Catalog=Demo;User ID=foo"
+            - name: ReleaseVersion
+              value: "123"
+          resources:
+            limits:
+              cpu: 500m
+              memory: 500Mi
+            requests:
+              cpu: 50m
+              memory: 100Mi
+          readinessProbe:
+            failureThreshold: 1
+            periodSeconds: 5
+            timeoutSeconds: 1
+            successThreshold: 1
+            tcpSocket:
+              port: 80
+          livenessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /login.aspx
+              port: 80
+              scheme: HTTP
+            periodSeconds: 10
+            successThreshold: 1
+            timeoutSeconds: 5
+          startupProbe:
+            failureThreshold: 10
+            httpGet:
+              path: /login.ashx
+              port: 80
+              scheme: HTTP
+            periodSeconds: 10
+            successThreshold: 1
+            timeoutSeconds: 5
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: agentpool
+                    operator: In
+                    values:
+                      - win
+                  - key: kubernetes.io/os
+                    operator: In
+                    values:
+                      - windows
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo
+spec:
+  type: ClusterIP
+  selector:
+    app: demo
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: demo
+spec:
+  ingressClassName: external
+  rules:
+    - host: demo.marchenko1985.github.io
+      http:
+        paths:
+          - backend:
+              service:
+                name: demo
+                port:
+                  number: 80
+            path: /
+            pathType: ImplementationSpecific

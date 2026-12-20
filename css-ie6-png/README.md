@@ -1,0 +1,7 @@
+# Transparent PNG backgrounds in Internet Explorer 6
+
+```css
+background: transparent url(../img/girl1.png) no-repeat 0 0;
+-background: none;
+-filter: progid:DXImageTransform.Microsoft.AlphaImageLoader(src='/Theme/img/girl1.png', sizingMethod='scale');
+```

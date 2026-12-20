@@ -1,0 +1,131 @@
+name: 'dotnet sonar'
+description: 'GitHub Action DotNet SonarCloud'
+inputs:
+  dotnet_version:
+    description: 'dotnet version of your project'
+    required: true
+    default: '6.0'
+
+  dotnet_test:
+    description: 'determines whether "dotnet test" or "dotnet build" will be run'
+    required: false
+    default: true
+
+  github_token:
+    description: 'github token for sonar, usually secrets.GITHUB_TOKEN'
+    required: true
+
+  sonar_enabled:
+    description: 'switch to turn on/off sonar scanner, usefull for debugging'
+    required: false
+    default: true
+
+  # Removed in favor to actions-sonar-register
+  # sonar_key:
+  #   description: 'sonar project key, it will be given to you after adding project to sonarcloud.io'
+  #   required: false
+
+  sonar_org:
+    description: 'sonar project org'
+    required: true
+
+  sonar_url:
+    description: 'sonar url, to where data will be sent'
+    required: false
+    default: 'https://sonarcloud.io'
+
+  sonar_token:
+    description: 'sonar token, usually it will be secrets.SONAR_TOKEN'
+    required: false
+
+  sonar_coverage_report:
+    description: 'path to sonar reports'
+    required: false
+    default: '**/TestResults/**/coverage.opencover.xml'
+
+  sonar_tests_report:
+    description: 'tests report'
+    required: false
+    default: '**/TestResults/*.trx'
+
+  sonar_coverage_exclusions:
+    description: 'optional, comma separated list of paths to exclude from coverage'
+    required: false
+    default: '**Test*.cs'
+
+  checkout:
+    description: 'checkout sources'
+    required: false
+    default: true
+
+runs:
+  using: 'composite'
+  steps:
+    - uses: actions/checkout@v2
+      if: inputs.checkout
+      with:
+        fetch-depth: 0
+
+    - uses: ./github/actions/actions-sonar-register@main
+      id: register
+      if: inputs.sonar_enabled
+      with:
+        token: ${{ inputs.sonar_token }}
+
+    - uses: actions/setup-dotnet@v1
+      with:
+        dotnet-version: ${{ inputs.dotnet_version }}
+
+    - uses: actions/setup-java@v1
+      if: inputs.sonar_enabled
+      with:
+        java-version: 1.11
+
+    # required by sonar scanner dotnet tool
+    - uses: actions/setup-dotnet@v1
+      with:
+        dotnet-version: '5.0'
+
+    - uses: actions/cache@v1
+      if: inputs.sonar_enabled
+      with:
+        path: ~\sonar\cache
+        key: ${{ runner.os }}-sonar
+        restore-keys: ${{ runner.os }}-sonar
+
+    - uses: actions/cache@v1
+      if: inputs.sonar_enabled
+      id: cache-sonar-scanner
+      with:
+        path: .\.sonar\scanner
+        key: ${{ runner.os }}-sonar-scanner
+        restore-keys: ${{ runner.os }}-sonar-scanner
+
+    - name: sonar install
+      if: inputs.sonar_enabled && steps.cache-sonar-scanner.outputs.cache-hit != 'true'
+      shell: bash
+      run: mkdir -p ./.sonar/scanner && dotnet tool update dotnet-sonarscanner --tool-path ./.sonar/scanner
+
+    - name: sonar begin
+      if: inputs.sonar_enabled
+      shell: bash
+      run: ./.sonar/scanner/dotnet-sonarscanner begin /k:"${{ steps.register.outputs.key }}" /o:"${{ inputs.sonar_org }}" /d:sonar.login="${{ inputs.sonar_token }}" /d:"sonar.host.url=${{ inputs.sonar_url }}" /d:sonar.cs.opencover.reportsPaths="${{ inputs.sonar_coverage_report }}" -d:sonar.cs.vstest.reportsPaths="${{ inputs.sonar_tests_report }}" /d:sonar.coverage.exclusions="${{ inputs.sonar_coverage_exclusions }}"
+      env:
+        GITHUB_TOKEN: ${{ inputs.github_token }}
+
+    - name: dotnet build
+      if: inputs.sonar_enabled
+      shell: bash
+      run: dotnet build
+
+    - name: dotnet test
+      if: inputs.sonar_enabled && inputs.dotnet_test
+      shell: bash
+      run: dotnet test --logger=trx --collect:"XPlat Code Coverage" -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+
+    - name: sonar end
+      if: inputs.sonar_enabled
+      shell: bash
+      run: ./.sonar/scanner/dotnet-sonarscanner end /d:sonar.login="${{inputs.sonar_token}}"
+      env:
+        GITHUB_TOKEN: ${{ inputs.github_token }}

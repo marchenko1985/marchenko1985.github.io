@@ -1,0 +1,129 @@
+import { createServer } from 'http'
+import { createHash, createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'crypto'
+
+const secret = 'SecretPhraseToEncryptDecryptCookie'
+const memory = new Map()
+const client_id = '869226817339-0hlu97qq43ia4l24eugbl3q570v373m7.apps.googleusercontent.com'
+const client_secret = 'GOCSPX-xxxxxx-kJsu'
+const redirect_uri = 'http://localhost:8080/callback'
+
+createServer(async (req, res) => {
+  const url = new URL(req.headers['x-forwarded-proto'] + '://' + req.headers['x-forwarded-host'] + req.headers['x-forwarded-uri'])
+  console.log('processing', url.toString())
+
+  // this one is where user redirected after google login
+  if (url.pathname === '/callback' && url.searchParams.get('code')) {
+    const code = url.searchParams.get('code')
+    console.log(`callback, exchanging code ${code} for token`)
+    const { access_token } = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        grant_type: 'authorization_code',
+        code,
+        client_id,
+        client_secret,
+        redirect_uri,
+      }),
+    }).then(r => r.json())
+    console.log(`got an access token, retrieving user details`)
+    const info = await getUserDetails(access_token)
+    console.log(info)
+    if (!info) {
+      console.log('something wrong, can not retrieve user info, responding with 401')
+      return res.writeHead(401, { 'Content-Type': 'text/plain' }).end('Who are you?\n')
+    }
+    memory.set(info.id, info)
+    console.log('memory keys', Array.from(memory.keys()))
+    console.log('id', info.id)
+    const session = encrypt(info.id, secret)
+    console.log('session', session)
+    console.log(`redirecting user back to home page with session cookie`)
+    return res.writeHead(302, { 'Set-Cookie': `session=${session}; HttpOnly;`, Location: req.headers['x-forwarded-proto'] + '://' + req.headers['x-forwarded-host'] + '/' }).end()
+  }
+
+  const session = req.headers.cookie?.match(/session=([^(;|$)]+)/)?.pop()
+  if (!session) {
+    console.log('not authenticated, redirect user to google login')
+    return res.writeHead(302, { Location: getLoginUrl() }).end()
+  }
+  console.log('incomming session', session)
+  const id = decrypt(session, secret)
+  console.log('decrypted id', id)
+  if (!id) {
+    console.log('invalid session, can not decrypt, redirect user to google login')
+    return res.writeHead(302, { Location: getLoginUrl() }).end()
+  }
+  console.log('memory keys', Array.from(memory.keys()))
+  const info = memory.get(id)
+  if (!info) {
+    console.log('invalid session, no user info found, redirect user to google login')
+    return res.writeHead(302, { Location: getLoginUrl() }).end()
+  }
+  const timePassedSinceLastCheck = Date.now() - info.at
+  if (timePassedSinceLastCheck > 60 * 60 * 1000) {
+    console.log('token was checked more than 1 hour ago, we should recheck it once again')
+    const info = await getUserDetails(info.token)
+    if (!info) {
+      console.log('failed to recheck token, redirect user to google login')
+      return res.writeHead(302, { Location: getLoginUrl() }).end()
+    }
+    console.log(info)
+    memory.set(info.id, info)
+  }
+
+  console.log(info)
+  console.log('responding with 200 OK to Traefik, passing additonal headers')
+  return res
+    .writeHead(200, {
+      'Content-Type': 'text/plain',
+      'X-User-Id': info.id,
+      'X-User-Name': info.name,
+      'X-User-Picture': info.picture,
+    })
+    .end('OK\n')
+}).listen(3000, () => console.log('open http://localhost:3000'))
+
+function getLoginUrl() {
+  const url = new URL('https://accounts.google.com/o/oauth2/v2/auth')
+  url.searchParams.set('response_type', 'code')
+  url.searchParams.set('client_id', client_id)
+  url.searchParams.set('redirect_uri', redirect_uri)
+  url.searchParams.set('scope', ['profile'].join(' '))
+  return url.toString()
+}
+
+async function getUserDetails(token) {
+  // { "sub": "114259064191790696813", "name": "Alexandr Marchenko", "given_name": "Alexandr", "family_name": "Marchenko", "picture": "https://lh3.googleusercontent.com/a/ACg8ocLCg6rfbaPrEuotvuKegwXSu-TAXlT20AfJNJuoj5cZx604sxca\u003ds96-c" }
+  const { sub, name, picture } = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: `Bearer ${token}` } })
+    .then(r => r.json())
+    .catch(error => {
+      console.warn(`error while retrieving user info ${error.message}`)
+      return {}
+    })
+  if (!sub) {
+    return null
+  }
+  return { id: sub, name, picture, token, at: Date.now() }
+}
+
+function encrypt(text, secret) {
+  const key = createHash('sha256').update(secret).digest('hex').substring(0, 32)
+  const iv = randomBytes(16)
+  const cipher = createCipheriv('aes-256-ctr', key, iv)
+  const bytes = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()])
+  return iv.toString('base64') + ':' + bytes.toString('base64')
+}
+
+function decrypt(input, secret) {
+  try {
+    const key = createHash('sha256').update(secret).digest('hex').substring(0, 32)
+    const [iv, encrypted] = input.split(':')
+    const decipher = createDecipheriv('aes-256-ctr', key, Buffer.from(iv, 'base64'))
+    const bytes = Buffer.concat([decipher.update(encrypted, 'base64'), decipher.final()])
+    return bytes.toString('utf-8')
+  } catch (error) {
+    console.warn(`error while decrypting given input ${error.message}`)
+    return null
+  }
+}

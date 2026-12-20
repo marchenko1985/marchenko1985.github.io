@@ -1,0 +1,9 @@
+--- client/go.mod ---
+module github.com/mac2000/client
+
+go 1.24.2
+
+--- server/go.mod ---
+module github.com/mac2000/server
+
+go 1.24.2

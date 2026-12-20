@@ -1,0 +1,106 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: old
+data:
+  index.html: "HOME OLD\n"
+  about.html: "ABOUT OLD\n"
+  company.html: "ABOUT COMPANY OLD\n"
+  contacts.html: "CONTACTS OLD\n"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: old
+  labels:
+    app: old
+spec:
+  selector:
+    matchLabels:
+      app: old
+  template:
+    metadata:
+      labels:
+        app: old
+    spec:
+      nodeSelector:
+        kubernetes.io/os: linux
+      containers:
+        - name: old
+          image: nginx
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+          resources:
+            limits:
+              cpu: 500m
+              memory: 500Mi
+            requests:
+              cpu: 50m
+              memory: 100Mi
+          volumeMounts:
+            - name: old-home
+              mountPath: /usr/share/nginx/html
+            - name: old-about
+              mountPath: /usr/share/nginx/html/about
+            - name: old-about-company
+              mountPath: /usr/share/nginx/html/about/company
+            - name: old-contacts
+              mountPath: /usr/share/nginx/html/contacts
+      volumes:
+        - name: old-home
+          configMap:
+            name: old
+            items:
+              - key: index.html
+                path: index.html
+        - name: old-about
+          configMap:
+            name: old
+            items:
+              - key: about.html
+                path: index.html
+        - name: old-about-company
+          configMap:
+            name: old
+            items:
+              - key: company.html
+                path: index.html
+        - name: old-contacts
+          configMap:
+            name: old
+            items:
+              - key: contacts.html
+                path: index.html
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: old
+spec:
+  type: ClusterIP
+  selector:
+    app: old
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: old
+spec:
+  ingressClassName: external
+  rules:
+    - host: demo.marchenko1985.github.io
+      http:
+        paths:
+          - backend:
+              service:
+                name: old
+                port:
+                  number: 80
+            path: /
+            pathType: ImplementationSpecific

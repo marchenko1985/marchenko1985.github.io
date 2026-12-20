@@ -1,0 +1,51 @@
+var cy = cytoscape({
+  container: document.getElementById("cy"),
+  boxSelectionEnabled: false,
+  autounselectify: true,
+
+  style: [
+    {
+      selector: 'node',
+      style: {
+        "width": 80,
+        "height": 80,
+        "border-color": '#000',
+        "border-width": 3,
+        "border-opacity": 0.5,
+        "background-fit": "cover",
+        "background-width": 8000,
+        "background-height": 8000,
+
+        "text-valign": "top", "text-halign": "center", "text-margin-y": "-5px"
+      }
+    },
+    {
+      selector: "#svc-a",
+      style: {
+        'background-image': 'https://code.benco.io/icon-collection/azure-icons/Virtual-Machine.svg'
+      }
+    }
+  ],
+
+  elements: {
+    nodes: [
+        { data: { id: "ing" }, style: { label: "ingress", "text-valign": "top", "text-halign": "center", "text-margin-y": "-5px", "border-color": "red" } },
+        { data: { id: "svc" }, style: { label: "service", "text-valign": "top", "text-halign": "center", "text-margin-y": "-5px", "background-color": "yellow", "background-opacity": "0.25" } },
+        { data: { id: "po" }, style: { label: "pod", "text-valign": "top", "text-halign": "center", "text-margin-y": "-5px", "background-color": "green", "background-opacity": "0.25" } },
+        { data: { id: "ingress-ab", parent: "ing" }, style: { label: "ingress-ab", "text-valign": "top", "text-halign": "center", "text-margin-y": "-5px" } },
+        { data: { id: "svc-a", parent: "svc"  }, style: {label: 'svc-a', "text-valign": "top", "text-halign": "center", "text-margin-y": "-5px" } },
+        { data: { id: "pod-a", parent: "po", style: {label: "pod-a"} } }
+    ],
+    edges: [
+        { data: { source: "ingress-ab", target: "svc-a" } },
+        { data: { source: "svc-a", target: "pod-a" } },
+    ],
+  },
+
+  layout: {
+    // name: "grid"
+    // name: "breadthfirst",
+    // directed: true,
+    // padding: 10,
+  },
+});

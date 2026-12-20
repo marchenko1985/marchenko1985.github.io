@@ -1,0 +1,10 @@
+--- sample.csproj ---
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net7.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NoDefaultLaunchSettingsFile>True</NoDefaultLaunchSettingsFile>
+    <RootNamespace>Sample</RootNamespace>
+  </PropertyGroup>
+</Project>

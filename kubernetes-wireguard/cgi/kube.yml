@@ -1,0 +1,97 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo
+  labels:
+    app: demo
+  annotations:
+    kubeforce: skip
+spec:
+  selector:
+    matchLabels:
+      app: demo
+  template:
+    metadata:
+      labels:
+        app: demo
+    spec:
+      nodeSelector:
+        kubernetes.io/os: linux
+      containers:
+      - name: demo
+        image: mac2000/wg
+        imagePullPolicy: Always
+        env:
+        - name: CIDR
+          value: 10.13.14.0/24
+        - name: DNS
+          value: 10.0.0.10
+        - name: ENDPOINT
+          value: 20.54.8.225:51820
+        - name: ALLOWEDIPS
+          value: "10.0.0.0/8, 34.117.59.81/32, 20.13.179.68/32"
+        - name: CONF_FILE_NAME
+          value: demo
+        ports:
+        - name: http
+          containerPort: 80
+          protocol: TCP
+        - name: wireguard
+          containerPort: 51820
+          protocol: UDP
+        resources:
+          limits:
+            cpu: 500m
+            memory: 1024Mi
+          requests:
+            cpu: 100m
+            memory: 256Mi
+        securityContext:
+          # privileged: true
+          capabilities:
+            add:
+            - NET_ADMIN
+      - name: auth
+        image: quay.io/oauth2-proxy/oauth2-proxy
+        args:
+        - --cookie-secure=false
+
+        - --provider=github
+        - --email-domain=*
+        - --upstream=http://localhost:80/
+        - --http-address=0.0.0.0:4180
+        - --client-id=***********
+        - --client-secret=*********
+        - --redirect-url=http://20.54.8.225/oauth2/callback
+        - --scope=user:email
+
+        - --cookie-secret=acSPNyjKoCtVBNYS9IZjBuCu7FNF95BmsVzedq0Drr8=
+        ports:
+        - name: auth
+          containerPort: 4180
+          protocol: TCP
+        resources:
+          requests:
+            cpu: 10m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 300Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo
+spec:
+  type: LoadBalancer
+  selector:
+    app: demo
+  ports:
+    - name: http
+      port: 80
+      targetPort: 4180
+      protocol: TCP
+    - name: wireguard
+      port: 51820
+      protocol: UDP

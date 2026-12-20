@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Castle Windsor Example · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/castle-windsor-example/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="castle-windsor-example">Castle Windsor Example</h1>
+<p>Here is sample code demonstrating usage of Castle Dependency Injection Container in C#</p>
+<pre><code class="language-csharp">public interface ILogger
+{
+    void Info(String message);
+}
+
+public interface INotifier
+{
+    void Notify(String message);
+}
+
+public class ConsoleLogger : ILogger
+{
+    public void Info(String message)
+    {
+        Console.Write(message);
+    }
+}
+
+public class ConsoleNotifier : INotifier
+{
+    public void Notify(String message)
+    {
+        Console.Write(message);
+    }
+}
+
+public class Main
+{
+    private ILogger logger;
+    private INotifier notifier;
+
+    public Main(ILogger logger, INotifier notifier)
+    {
+        this.logger = logger;
+        this.notifier = notifier;
+    }
+
+    public void DoSomething()
+    {
+        logger.Info(&quot;Hello&quot;);
+        notifier.Notify(&quot;World&quot;);
+    }
+}
+
+public class RepositoriesInstaller : IWindsorInstaller
+{
+    public void Install(IWindsorContainer container, IConfigurationStore store)
+    {
+        container.Register(Component.For&lt;Main&gt;());
+        container.Register(Component.For&lt;ILogger&gt;().ImplementedBy&lt;ConsoleLogger&gt;());
+        container.Register(Component.For&lt;INotifier&gt;().ImplementedBy&lt;ConsoleNotifier&gt;());
+    }
+}
+
+class Program
+{
+    static void Main(string[] args)
+    {
+        var container = new WindsorContainer();
+        container.Install(FromAssembly.This());
+
+        var main = container.Resolve&lt;Main&gt;();
+        main.DoSomething();
+    }
+}
+</code></pre>
+<p>To make this work, do not forget to install castle by typing:</p>
+<pre><code class="language-bash">Install-Package Castle.Windsor
+</code></pre>
+<p>Project site: <a href="http://docs.castleproject.org/Windsor.MainPage.ashx">http://docs.castleproject.org/Windsor.MainPage.ashx</a></p>
+<p>Here is more, you can automatically register all classes, and specify only needed implementations:</p>
+<pre><code class="language-csharp">public class UpperCaseConsoleLogger : ILogger
+{
+    public void Info(String message)
+    {
+        Console.Write(message.ToUpper());
+    }
+}
+
+public class RepositoriesInstaller : IWindsorInstaller
+{
+    public void Install(IWindsorContainer container, IConfigurationStore store)
+    {
+        //container.Register(Component.For&lt;Main&gt;());
+        //container.Register(Component.For&lt;ILogger&gt;().ImplementedBy&lt;ConsoleLogger&gt;());
+        //container.Register(Component.For&lt;INotifier&gt;().ImplementedBy&lt;ConsoleNotifier&gt;());
+
+        container.Register(Component.For&lt;ILogger&gt;().ImplementedBy&lt;UpperCaseConsoleLogger&gt;()); // concrete
+        container.Register(Classes.FromThisAssembly().Where(type =&gt; type.IsPublic).WithService.DefaultInterfaces());
+    }
+}
+</code></pre>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

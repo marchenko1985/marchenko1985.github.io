@@ -1,0 +1,34 @@
+var cy = cytoscape({
+  container: document.getElementById("cy"),
+  boxSelectionEnabled: false,
+  autounselectify: true,
+  style: cytoscape
+    .stylesheet()
+    .selector("node")
+    .css({
+      height: 80,
+      width: 80,
+      "border-color": "#000",
+      "border-width": 3,
+      "border-opacity": 0.5,
+    })
+    .selector(".top-center")
+    .css({
+      "text-valign": "top",
+      "text-halign": "center",
+    })
+    .selector("node[label]")
+    .style({ label: "data(label)" }),
+
+  elements: {
+    nodes: [{ data: { id: "p1" } }, { data: { id: "p2" } }, { data: { id: "cat", label: "car", parent: "p1" }, classes: "top-center" }, { data: { id: "bird", parent: "p2" }, style: { label: "bird", "text-valign": "top", "text-halign": "right" } }, { data: { id: "ladybug", parent: "p2" } }, { data: { id: "aphid", parent: "p2" } }, { data: { id: "rose" } }, { data: { id: "grasshopper" } }, { data: { id: "plant" } }, { data: { id: "wheat" } }],
+    edges: [{ data: { source: "cat", target: "bird" } }, { data: { source: "bird", target: "ladybug" } }, { data: { source: "bird", target: "grasshopper" } }, { data: { source: "grasshopper", target: "plant" } }, { data: { source: "grasshopper", target: "wheat" } }, { data: { source: "ladybug", target: "aphid" } }, { data: { source: "aphid", target: "rose" } }],
+  },
+
+  layout: {
+    name: "grid",
+    // name: "breadthfirst",
+    // directed: true,
+    // padding: 10,
+  },
+});

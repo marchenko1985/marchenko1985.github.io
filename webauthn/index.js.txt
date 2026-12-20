@@ -1,0 +1,160 @@
+const http = require('http')
+const fs = require('fs')
+const crypto = require('crypto')
+
+const users = []
+
+function convertASN1toRaw(signatureBuffer) {
+  // Convert signature from ASN.1 sequence to "raw" format
+  const usignature = new Uint8Array(signatureBuffer);
+  const rStart = usignature[4] === 0 ? 5 : 4;
+  const rEnd = rStart + 32;
+  const sStart = usignature[rEnd + 2] === 0 ? rEnd + 3 : rEnd + 2;
+  const r = usignature.slice(rStart, rEnd);
+  const s = usignature.slice(sStart);
+  return new Uint8Array([...r, ...s]);
+}
+
+const server = http.createServer(async (req, res) => {
+  if (req.method === 'GET' && req.url === '/') {
+    res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'})
+    fs.createReadStream('index.html').pipe(res)
+  } else if (req.method === 'GET' && req.url === '/users') {
+    res.writeHead(200, {'Content-Type': 'application/json'})
+    res.end(JSON.stringify(users))
+  } else if (req.method === 'POST' && req.url === '/register') {
+    let body = ''
+    req.on('data', chunk => body += chunk)
+    req.on('end', () => {
+      const { name, display_name, email } = JSON.parse(body)
+      // pretend we are storing user in database
+      const user_id = Buffer.from(name).toString('base64url') // crypto.randomUUID() // for demo purposes we are using username as identifier, will be helpful later to figure out what id, rawId, etc are
+      const challenge = crypto.randomBytes(32).toString('base64url') // will be used to complete registration process
+      const user = {user_id, name, display_name, email, challenge}
+      users.push(user)
+      console.log('register', user)
+      res.writeHead(200, {'Content-Type': 'application/json'})
+      res.end(JSON.stringify({user_id, challenge}))
+    })
+  } else if (req.method === 'POST' && req.url === '/complete-registration') {
+    let body = ''
+    req.on('data', chunk => body += chunk)
+    req.on('end', () => {
+      let {id, type, clientDataJSON, publicKey, publicKeyAlgorithm} = JSON.parse(body)
+      // id - here is credential id, not user id, it is already base64url encoded string
+      // clientDataJSON - base64url encoded JSON object {type: "webauthn.create", challenge: "yvSzb2RwhZ8lEVY3M4WEmqin08K71_fg3XPN-cnU7mU", origin: "http://localhost:4000"}
+      // const attestationObjectBuffer = Buffer.from(attestationObject, 'base64url')
+      const clientData = JSON.parse(Buffer.from(clientDataJSON, 'base64url').toString())
+
+      const user = users.find(u => u.challenge === clientData.challenge) // instead we should look for username, also have session, timeouts, etc, here we are oversimplifying just for demo
+      if (!user) {
+        res.writeHead(400, {'Content-Type': 'application/json'})
+        res.end(JSON.stringify({success: false, message: 'Invalid challenge'}))
+        return
+      }
+
+      // store retrieved credential id
+      user.credentials = user.credentials || []
+      user.credentials.push({id, type, publicKey, publicKeyAlgorithm})
+
+      console.log('register', {
+        id, // 'LQ_lnDs....'
+        clientData // {type: 'webauthn.create', origin: 'http://localhost:4000', challenge: 'PWPmxVoG4....'}
+      })
+      res.writeHead(200, {'Content-Type': 'application/json'})
+      res.end(JSON.stringify({success: true}))
+    })
+  } else if (req.method === 'POST' && req.url === '/login') {
+    let body = ''
+    req.on('data', chunk => body += chunk)
+    req.on('end', () => {
+      const { name } = JSON.parse(body)
+      // pretend we are storing user in database
+      const user = users.find(u => u.name === name)
+      const ids = user ? user.credentials.map(c => c.id) : []
+      const challenge = crypto.randomBytes(32).toString('base64url') // will be used to complete registration process
+      user.challenge = challenge
+      console.log('login', {name, ids, challenge})
+      res.writeHead(200, {'Content-Type': 'application/json'})
+      res.end(JSON.stringify({ids, challenge}))
+    })
+  } else if (req.method === 'POST' && req.url === '/complete-login') {
+    let body = ''
+    req.on('data', chunk => body += chunk)
+    req.on('end', async () => {
+      const { id, clientDataJSON, authenticatorData, signature, userHandle } = JSON.parse(body)
+      // id - credential id, base64url encoded string
+      // userHandle - base64url encoded string with user id (in our case login is used)
+      // signature - base64url encoded string with signature
+      // clientDataJSON - base64url encoded JSON object {type: "webauthn.get", challenge: "yvSzb2...", origin: "http://localhost:4000"}
+      const name = Buffer.from(userHandle, 'base64url').toString()
+      const clientData = JSON.parse(Buffer.from(clientDataJSON, 'base64url').toString())
+      console.log('login complete', {
+        credential_id: id,
+        name,
+        clientData,
+      })
+      const user = users.find(u => u.name === name && u.challenge === clientData.challenge) // instead we should look for username, also have session, timeouts, etc, here we are oversimplifying just for demo
+      if (!user) {
+        res.writeHead(400, {'Content-Type': 'application/json'})
+        res.end(JSON.stringify({success: false, message: 'Invalid challenge'}))
+        return
+      }
+      // TODO: verify incomming signature
+      const publicKey = Buffer.from(user.credentials.find(c => c.id === id).publicKey, 'base64url')
+      const publicKeyAlgorithm = user.credentials.find(c => c.id === id).publicKeyAlgorithm
+      console.log('publicKey', publicKey)
+      console.log('publicKeyAlgorithm', publicKeyAlgorithm)
+
+      // const verifier = crypto.createVerify('RSA-SHA256')
+      // verifier.update(Buffer.from(authenticatorData, 'base64url'))
+      // verifier.update(clientDataJSONHashBuffer)
+      // verifier.end()
+      // const verified = verifier.verify(publicKey, Buffer.from(signature, 'base64url'))
+      // if (!verified) {
+      //   throw new Error('Invalid signature')
+      // } else {
+      //   console.log("VERIFIED")
+      // }
+
+      let algoParams = undefined
+      if (publicKeyAlgorithm === -7) {
+        algoParams = {
+            name: 'ECDSA',
+            namedCurve: 'P-256',
+            hash: 'SHA-256',
+        }
+      }
+      if (publicKeyAlgorithm === -257) {
+        algoParams = {
+            name: 'RSASSA-PKCS1-v1_5',
+            hash: 'SHA-256'
+        }
+      }
+      if (!algoParams) {
+        throw new Error(`Unknown or unsupported crypto algorithm: ${publicKeyAlgorithm}. Only 'RS256' and 'ES256' are supported.`)
+      }
+      console.log('algoParams', algoParams)
+
+      const cryptoKey = await crypto.subtle.importKey('spki', publicKey, algoParams, false, ['verify'])
+
+
+      let clientHash = await crypto.subtle.digest('SHA-256', Buffer.from(clientDataJSON, 'base64url'));
+      var buffer1 = Buffer.from(authenticatorData, 'base64url')
+      var buffer2 = clientHash
+      var comboBuffer = new Uint8Array(buffer1.byteLength + buffer2.byteLength);
+      comboBuffer.set(new Uint8Array(buffer1), 0);
+      comboBuffer.set(new Uint8Array(buffer2), buffer1.byteLength);
+
+      const valid = await crypto.subtle.verify(algoParams, cryptoKey, convertASN1toRaw(Buffer.from(signature, 'base64url')), comboBuffer)
+
+      res.writeHead(200, {'Content-Type': 'application/json'})
+      res.end(JSON.stringify({success:true, valid}))
+    })
+  } else {
+    res.writeHead(404, {'Content-Type': 'text/plain'})
+    res.end('Not Found\n')
+  }
+})
+
+server.listen(4000)

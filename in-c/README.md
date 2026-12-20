@@ -1,0 +1,46 @@
+# T in c#
+
+Here is few simple samples of how its works:
+
+**&lt;T&gt; as method param**
+
+```csharp
+public class Json {
+    public static string Convert<T>(List<T> items, int totla_records) {
+        Type type = typeof(T);
+        return MetaData.Generate(type, totla_records);
+    }
+}
+```
+
+**Usage:**
+
+```csharp
+List<SaleCompanyInfo> list = dp.GetList(10);
+string response = Json.Convert(list, 10);
+```
+
+**&lt;T&gt; as class field:**
+
+```csharp
+public class ResponseReader<T> : ResponseBase
+{
+    public int total;
+    public MetaData metaData;
+    public List<T> data;
+
+    public ResponseReader(List<T> items, int total_rows)
+    {
+        this.total = total_rows;
+        this.metaData = new MetaData(typeof(T));
+        this.data = items;
+    }
+}
+```
+
+**Usage:**
+
+```csharp
+List<SaleCompanyInfo> list = dp.GetList(10);
+ResponseReader<SaleCompanyInfo> resp = new ResponseReader<SaleCompanyInfo>(list, 10);
+```

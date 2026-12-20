@@ -1,0 +1,89 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app2
+  namespace: demo
+  labels:
+    app: app2
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: app2
+  template:
+    metadata:
+      labels:
+        app: app2
+    spec:
+      containers:
+        - name: app2
+          image: nginx:alpine
+          ports:
+            - name: app2
+              containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: app2
+  namespace: demo
+spec:
+  type: ClusterIP
+  selector:
+    app: app2
+  ports:
+    - name: app2
+      protocol: TCP
+      port: 80
+      targetPort: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: app2
+  namespace: demo
+  annotations:
+    # technically it is same as saying redirect to "/oauth2/auth"
+    nginx.ingress.kubernetes.io/auth-url: 'http://$host/oauth2/auth'
+    nginx.ingress.kubernetes.io/auth-signin: 'http://$host/oauth2/start?rd=$escaped_request_uri'
+spec:
+  rules:
+    - host: app2.cub.marchenko.net.ua
+      http:
+        paths:
+          - backend:
+              service:
+                name: app2
+                port:
+                  number: 80
+            path: /
+            pathType: ImplementationSpecific
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: app2-oauth2-proxy
+  namespace: demo
+  annotations:
+    # IMPORTANT
+    # ---------
+    # For Azure if you gonna get id_token it will be too big for nginx feaults and nothing will work, that is why you need to make sure proxy is working localy without any external stuff like nginx
+    # Fix for:
+    # WARNING: Multiple cookies are required for this session as it exceeds the 4kb cookie limit. Please use server side session storage (eg. Redis) instead.
+    # Which leads to:
+    # Error redeeming code during OAuth2 callback: token exchange failed: oauth2: cannot fetch token: 400 Bad Request
+    nginx.ingress.kubernetes.io/proxy-buffer-size: '8k'
+    nginx.ingress.kubernetes.io/proxy-buffers-number: '4'
+spec:
+  rules:
+    - host: app2.cub.marchenko.net.ua
+      http:
+        paths:
+          - path: /oauth2
+            pathType: Prefix
+            backend:
+              service:
+                name: oauth2-proxy
+                port:
+                  number: 4180

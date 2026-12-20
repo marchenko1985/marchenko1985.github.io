@@ -1,0 +1,87 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nocache
+  namespace: dev
+  labels:
+    app: nocache
+  annotations:
+    owner: alexandrm@rabota.ua
+spec:
+  replicas: 2
+  revisionHistoryLimit: 1
+  selector:
+    matchLabels:
+      app: nocache
+  template:
+    metadata:
+      labels:
+        app: nocache
+      annotations:
+        owner: alexandrm@rabota.ua
+    spec:
+      containers:
+        - name: nocache
+          image: gcr.io/majestic-cairn-171208/nocache:1
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 80
+          env:
+            - name: NOCACHE_SYNC_HOST
+              value: nocacheheadless
+            - name: MY_POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: poolDestination
+                    operator: In
+                    values:
+                      - app
+---
+# Usual service, like everywhere else
+apiVersion: v1
+kind: Service
+metadata:
+  name: nocache
+  namespace: dev
+  labels:
+    app: nocache
+  annotations:
+    owner: alexandrm@rabota.ua
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+  selector:
+    app: nocache
+---
+# Headless service
+# the only difference, except name is "clusterIP: None" which makes service "headless"
+# headless here means that there wont be a dedicated ip address to balance requests
+# and instead dns will just return all alive po ip addresses
+apiVersion: v1
+kind: Service
+metadata:
+  name: nocacheheadless
+  namespace: dev
+  labels:
+    app: nocache
+  annotations:
+    owner: alexandrm@rabota.ua
+spec:
+  type: ClusterIP
+  clusterIP: None
+  ports:
+    - port: 80
+  selector:
+    app: nocache
+    
+# kubectl apply -f kube.yml
+
+# kubectl exec -it nocache-xxxxx -- bash

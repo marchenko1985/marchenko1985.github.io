@@ -1,0 +1,163 @@
+const http = require('http')
+const https = require('https')
+const crypto = require('crypto')
+const assert = require('assert')
+
+assert.ok(process.env.CLIENT_ID, 'CLIENT_ID environment variable is missing')
+assert.ok(process.env.CLIENT_SECRET, 'CLIENT_SECRET environment variable is missing')
+
+process.env.ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || crypto.randomBytes(16).toString('hex')
+// process.env.COOKIE_DOMAIN = process.env.COOKIE_DOMAIN || null
+process.env.COOKIE_MAX_AGE = process.env.COOKIE_MAX_AGE || 60 * 60
+process.env.COOKIE_NAME = process.env.COOKIE_NAME || 'oauth3-proxy'
+process.env.SCOPE = process.env.SCOPE || 'read:user,user:email'
+process.env.PORT = process.env.PORT || 3000
+process.env.REDIRECT_URL = process.env.REDIRECT_URL || `http://localhost:${process.env.PORT}/callback`
+
+function exchange (code) {
+  const data = JSON.stringify({
+    client_id: process.env.CLIENT_ID,
+    client_secret: process.env.CLIENT_SECRET,
+    code: code
+  })
+  console.log(
+    `curl -s -i -X POST -H 'Accept: application/json' -H 'Content-Type: application/json' https://github.com/login/oauth/access_token -d '${data}'`
+  )
+  return new Promise((resolve, reject) => {
+    const url = 'https://github.com/login/oauth/access_token'
+    const method = 'POST'
+    const headers = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json'
+    }
+    const req = https.request(url, { headers, method }, (res) => {
+      console.log(`${res.statusCode} ${res.statusMessage}`)
+      let data = ''
+      res.on('data', (chunk) => (data += chunk))
+      res.on('end', () => {
+        console.log(data)
+        try {
+          const json = JSON.parse(data)
+          if (res.statusCode < 400) {
+            resolve(json.access_token)
+          } else {
+            reject(json)
+          }
+        } catch (error) {
+          reject(error)
+        }
+      })
+    })
+    req.on('error', (error) => {
+      console.error(error)
+      reject(error)
+    })
+    req.write(
+      JSON.stringify({
+        client_id: process.env.CLIENT_ID,
+        client_secret: process.env.CLIENT_SECRET,
+        code: code
+      })
+    )
+    req.end()
+  })
+}
+
+function encrypt (text) {
+  const key = crypto.createHash('sha256').update(process.env.ENCRYPTION_KEY).digest('hex').substring(0, 32)
+  const iv = crypto.randomBytes(16) // for AES this is always 16
+  const cipher = crypto.createCipheriv('aes-256-cbc', Buffer.from(key), iv)
+  const encrypted = Buffer.concat([cipher.update(text), cipher.final()])
+  return iv.toString('hex') + ':' + encrypted.toString('hex')
+}
+
+function decrypt (text) {
+  const key = crypto.createHash('sha256').update(process.env.ENCRYPTION_KEY).digest('hex').substring(0, 32)
+  const iv = text.split(':').shift()
+  const decipher = crypto.createDecipheriv('aes-256-cbc', Buffer.from(key), Buffer.from(iv, 'hex'))
+  const decrypted = decipher.update(Buffer.from(text.substring(iv.length + 1), 'hex'))
+  return Buffer.concat([decrypted, decipher.final()]).toString()
+}
+
+http.ServerResponse.prototype.send = function (status, data) {
+  this.writeHead(status, { 'Content-Type': 'text/html' })
+  this.write(data)
+  this.write('\n')
+  this.end()
+}
+
+http.ServerResponse.prototype.redirect = function (location) {
+  this.setHeader('Location', location)
+  this.writeHead(302)
+  this.end()
+}
+
+http
+  .createServer(async (req, res) => {
+    if (req.method !== 'GET') {
+      res.send(405, 'Method Not Allowed')
+      return
+    }
+
+    const path = req.url.split('?').shift()
+    if (path === '/') {
+      const encrypted = new URLSearchParams(req.headers.cookie?.replace(/; */g, '&')).get(process.env.COOKIE_NAME)
+      if (encrypted) {
+        try {
+          decrypt(encrypted)
+          res.send(200, '<h1>oauth3-proxy</h1><form action="/logout"><input type="submit" value="logout"/></form>')
+        } catch (error) {
+          console.warn(`Unable to decrypt cookie "${encrypted}"`)
+          console.warn(error.name, error.message)
+          res.setHeader('Set-Cookie', `${process.env.COOKIE_NAME}=;Max-Age=0;HttpOnly`)
+          res.send(401, error.message)
+        }
+      } else {
+        res.send(200, '<h1>oauth3-proxy</h1><form action="/login"><input type="submit" value="login"/></form>')
+      }
+    } else if (path === '/check') {
+      const encrypted = new URLSearchParams(req.headers.cookie?.replace(/; */g, '&')).get(process.env.COOKIE_NAME)
+      if (!encrypted) {
+        console.log(`Unauthorized - can not find "${process.env.COOKIE_NAME}" cookie in given cookies "${req.headers.cookie}"`)
+        res.send(401, 'Unauthorized')
+        return
+      }
+      try {
+        decrypt(encrypted)
+        res.send(200, 'OK')
+      } catch (error) {
+        console.warn(`Unable to decrypt cookie "${encrypted}"`)
+        console.warn(error.name, error.message)
+        res.send(401, error.message)
+      }
+    } else if (path === '/login') {
+      const url = new URL('https://github.com/login/oauth/authorize')
+      url.searchParams.set('client_id', process.env.CLIENT_ID)
+      url.searchParams.set('redirect_uri', process.env.REDIRECT_URL)
+      url.searchParams.set('scope', process.env.SCOPE)
+      url.searchParams.set('state', new URL(`http://localhost${req.url}`).searchParams.get('rd') || '/')
+      res.redirect(url)
+    } else if (path === '/callback') {
+      const query = new URL(`http://localhost${req.url}`).searchParams
+      const code = query.get('code')
+      const state = query.get('state') || '/'
+      try {
+        const accessToken = await exchange(code)
+        const encrypted = encrypt(accessToken)
+        const domain = process.env.COOKIE_DOMAIN ? `;Domain=${process.env.COOKIE_DOMAIN}` : ''
+        res.setHeader(
+          'Set-Cookie',
+          `${process.env.COOKIE_NAME}=${encrypted};Path=/;Max-Age=${process.env.COOKIE_MAX_AGE};HttpOnly${domain}`
+        )
+        res.redirect(state)
+      } catch (error) {
+        res.send(500, JSON.stringify(error, null, 4))
+      }
+    } else if (path === '/logout') {
+      res.setHeader('Set-Cookie', `${process.env.COOKIE_NAME}=;Max-Age=0;HttpOnly`)
+      res.redirect('/')
+    } else {
+      res.send(404, 'Not Found')
+    }
+  })
+  .listen(process.env.PORT, () => console.log(`Listening: 0.0.0.0:${process.env.PORT}`))

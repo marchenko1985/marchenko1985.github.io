@@ -1,0 +1,10 @@
+--- package.json ---
+{
+  "dependencies": {
+    "ws": "^8"
+  },
+  "devDependencies": {
+    "@types/node": "^25",
+    "@types/ws": "^8"
+  }
+}

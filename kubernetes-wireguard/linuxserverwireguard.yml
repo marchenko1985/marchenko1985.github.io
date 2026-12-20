@@ -1,0 +1,97 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wireguard
+  labels:
+    app: wireguard
+  annotations:
+    kubeforce: skip
+spec:
+  selector:
+    matchLabels:
+      app: wireguard
+  template:
+    metadata:
+      labels:
+        app: wireguard
+    spec:
+      nodeSelector:
+        kubernetes.io/os: linux
+      # initContainers:
+      #   - args:
+      #     - -c
+      #     - |
+      #       sysctl -w net.ipv4.ip_forward=1
+      #       sysctl -w net.ipv4.conf.all.src_valid_mark=1
+      #     # - sysctl -w net.ipv4.ip_forward=1
+      #     # - sysctl -w net.ipv4.conf.all.src_valid_mark=1 # Required for client mode
+      #     command:
+      #     - /bin/sh
+      #     image: busybox:1.29
+      #     name: sysctl
+      #     securityContext:
+      #       privileged: true
+
+      # securityContext:
+      #   runAsUser: 1000
+      #   runAsGroup: 1000
+      containers:
+      - name: wireguard
+        image: linuxserver/wireguard
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: PUID
+          value: "1000"
+        - name: PGID
+          value: "1000"
+        - name: TZ
+          value: "Europe/Kiev"
+        - name: SERVERURL
+          value: "4.21.11.210"
+        - name: SERVERPORT
+          value: "51820"
+        - name: PEERS
+          value: "1"
+        - name: PEERDNS
+          value: "10.0.0.10"
+        # - name: INTERNAL_SUBNET
+        #   # TODO: narrow down?
+        #   value: "10.0.0.0/16"
+        - name: ALLOWEDIPS
+          # ip addresses that will be routed via this vpn
+          # value: "0.0.0.0/0, ::/0"
+          value: "10.0.0.0/8, 34.11.5.8/32, 20.13.19.8/32"
+        - name: LOG_CONFS
+          value: "true"
+        # Set to `all` or a list of comma separated peers (ie. `1,4,laptop`) for the wireguard server to send keepalive packets to listed peers every 25 seconds. Useful if server is accessed via domain name and has dynamic IP. Used only in server mode.
+        - name: PERSISTENTKEEPALIVE_PEERS
+          value: "all"
+        ports:
+        - containerPort: 51820
+          protocol: UDP
+        resources:
+          limits:
+            cpu: 500m
+            memory: 128Mi
+          requests:
+            cpu: 100m
+            memory: 64Mi
+        securityContext:
+          # privileged: true
+          capabilities:
+            add:
+            - NET_ADMIN
+            # - SYS_MODULE
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wireguard
+spec:
+  type: LoadBalancer
+  selector:
+    app: wireguard
+  ports:
+    - port: 51820
+      protocol: UDP

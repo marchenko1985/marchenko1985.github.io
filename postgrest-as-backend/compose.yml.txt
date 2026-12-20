@@ -1,0 +1,136 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      - POSTGRES_USER=demo
+      - POSTGRES_PASSWORD=demo
+      - POSTGRES_DB=demo
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "demo"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+
+  migrate:
+    image: amacneil/dbmate
+    environment:
+      - DATABASE_URL=postgres://demo:demo@db:5432/demo?sslmode=disable
+    volumes:
+      - ./db:/db
+    command: ["--wait", "--migrations-dir", "/db/migrations", "up"]
+    depends_on:
+      db:
+        condition: service_started
+
+  seed:
+    image: postgres:17
+    environment:
+      - PGPASSWORD=demo
+    volumes:
+      - ./db/seeds:/seeds
+    command: ["psql", "-h", "db", "-U", "demo", "-d", "demo", "-f", "/seeds/dev.sql"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  external:
+    image: postgrest/postgrest
+    restart: always
+    environment:
+      - PGRST_DB_URI=postgres://demo:demo@db:5432/demo
+      - PGRST_DB_ANON_ROLE=anonymous
+      - PGRST_DB_SCHEMAS=external
+      - PGRST_OPENAPI_SECURITY_ACTIVE=true
+      - PGRST_OPENAPI_SERVER_PROXY_URI=http://localhost:3000
+      - |
+        PGRST_JWT_SECRET={"keys":[
+          {"kty":"oct","alg":"HS256","k":"ZXh0ZXJuYWwtcmVhbGx5LXJlYWxseS12ZXJ5LXNhZmUtc2VjcmV0"},
+          {"kty":"oct","alg":"HS256","k":"ZXh0ZXJuYWwtb2xkLXNlY3JldC1zdGlsbC12YWxpZC1mb3Itbm93"}
+        ]}
+    ports:
+      - "3000:3000"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+
+  internal:
+    image: postgrest/postgrest
+    restart: always
+    environment:
+      - PGRST_DB_URI=postgres://demo:demo@db:5432/demo
+      - PGRST_DB_ANON_ROLE=anonymous
+      - PGRST_DB_SCHEMAS=internal
+      - PGRST_OPENAPI_SECURITY_ACTIVE=true
+      - PGRST_OPENAPI_SERVER_PROXY_URI=http://localhost:3001
+      - |
+        PGRST_JWT_SECRET={"keys":[
+          {"kty":"oct","alg":"HS256","k":"aW50ZXJuYWwtcmVhbGx5LXJlYWxseS12ZXJ5LXNhZmUtc2VjcmV0"},
+          {"kty":"oct","alg":"HS256","k":"aW50ZXJuYWwtb2xkLXNlY3JldC1zdGlsbC12YWxpZC1mb3Itbm93"}
+        ]}
+    ports:
+      - "3001:3000"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+
+  swagger-external:
+    image: swaggerapi/swagger-ui
+    restart: always
+    environment:
+      - API_URL=http://localhost:3000
+      - PERSIST_AUTHORIZATION=true
+      - TRY_IT_OUT_ENABLED=true
+    ports:
+      - "8080:8080"
+    depends_on:
+      external:
+        condition: service_started
+
+  swagger-internal:
+    image: swaggerapi/swagger-ui
+    restart: always
+    environment:
+      - API_URL=http://localhost:3001
+      - PERSIST_AUTHORIZATION=true
+      - TRY_IT_OUT_ENABLED=true
+    ports:
+      - "8081:8080"
+    depends_on:
+      internal:
+        condition: service_started
+
+  tests:
+    image: ghcr.io/orange-opensource/hurl:latest
+    entrypoint: ["hurl"]
+    command:
+      - "--test"
+      - "--retry"
+      - "5"
+      - "--retry-interval"
+      - "2000"
+      - "--variable"
+      - "external_url=http://external:3000"
+      - "--variable"
+      - "internal_url=http://internal:3000"
+      - "/tests/external/01-login.hurl"
+      - "/tests/external/02-articles.hurl"
+      - "/tests/external/03-likes.hurl"
+      - "/tests/external/04-permissions.hurl"
+      - "/tests/external/05-refresh.hurl"
+      - "/tests/internal/01-login.hurl"
+      - "/tests/internal/02-articles.hurl"
+      - "/tests/internal/03-moderation.hurl"
+      - "/tests/internal/04-ban-user.hurl"
+      - "/tests/internal/05-scopes.hurl"
+      - "/tests/internal/06-impersonate.hurl"
+    volumes:
+      - ./tests:/tests
+    depends_on:
+      external:
+        condition: service_started
+      internal:
+        condition: service_started
+    profiles:
+      - test

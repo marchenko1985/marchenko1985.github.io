@@ -1,0 +1,64 @@
+var cy = cytoscape({
+  container: document.getElementById("cy"),
+  boxSelectionEnabled: false,
+  autounselectify: true,
+
+  style: [
+    {
+      selector: 'node',
+      style: {
+        "width": 80,
+        "height": 80,
+        "border-color": '#000',
+        "border-width": 3,
+        "border-opacity": 0.5,
+        "background-fit": "cover",
+        "background-width": 80,
+        "background-height": 80,
+
+        "text-valign": "top",
+        "text-halign": "center",
+        "text-margin-y": "-5px"
+      }
+    }
+  ],
+
+  elements: {
+    nodes: [
+        { data: { id: "pod-a", parent: "replicaset" }, style: { label: "pod-a" } },
+        { data: { id: "pod-b", parent: "replicaset" }, style: { label: "pod-b" } },
+        { data: { id: "pod-c", parent: "replicaset" }, style: { label: "pod-c" } },
+        { data: { id: "replicaset", parent: "deployment" }, style: { label: "replicaset" } },
+        { data: { id: "deployment" }, style: { label: "deployment" } },
+        { data: { id: "svc-a", parent: "svc" }, style: { label: "svc-a" } },
+        { data: { id: "svc-b", parent: "svc" }, style: { label: "svc-b" } },
+        { data: { id: "svc" }, style: { label: "services" } },
+
+        { data: { id: "ip" }, style: { label: "external ip" } },
+
+        { data: { id: "ingress-ab", parent: "ing" }, style: { label: "ingress-ab" } },
+        { data: { id: "ing" }, style: { label: "ingress" } },
+
+    ],
+    edges: [
+        { data: { source: "svc-a", target: "pod-a" } },
+        { data: { source: "svc-a", target: "pod-b" } },
+        { data: { source: "svc-a", target: "pod-c" } },
+        { data: { source: "svc-b", target: "ip" } },
+        { data: { source: "ingress-ab", target: "svc-a" } },
+        { data: { source: "ingress-ab", target: "svc-b" } },
+    ],
+  },
+
+  layout: {
+    name: "breadthfirst",
+    directed: true,
+    // circle: true,
+    grid: true,
+    // name: "grid"
+    // name: "circle",
+    // name: "concentric", // ----
+    // directed: true,
+    // padding: 10,
+  },
+});

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WebAuthn</title>
+</head>
+<body>
+<h1>WebAuthn</h1>
+<fieldset>
+  <legend>register</legend>
+  <form id="register">
+    <table>
+      <tr>
+        <th align="right"><font color="red">*</font>&nbsp;name</th>
+        <td><input type="text" name="name" placeholder="user name aka login, will be used at login form" autocomplete="webauthn" required></td>
+      </tr>
+      <tr>
+        <th align="right"><font color="red">*</font>&nbsp;display&nbsp;name</th>
+        <td><input type="text" name="display_name" placeholder="display name, will be used at login popup"></td>
+      </tr>
+      <tr>
+        <th align="right">email</th>
+        <td><input type="email" name="email" placeholder="email, wont be used at all, just for demo"></td>
+      </tr>
+      <tr>
+        <th></th>
+        <td><input type="submit" value="register"></td>
+      </tr>
+    </table>
+  </form>
+</fieldset>
+<fieldset>
+  <legend>login</legend>
+  <form id="login">
+    <table>
+      <tr>
+        <th align="right"><font color="red">*</font> name</th>
+        <td><input type="text" name="name" placeholder="login from registration step" autocomplete="webauthn" required></td>
+      </tr>
+      <tr>
+        <th></th>
+        <td><input type="submit" value="login"></td>
+      </tr>
+    </table>
+  </form>
+</fieldset>
+<script>
+const b64url = {
+  // https://gist.github.com/themikefuller/c1de46cbbdad02645b9dc006baedf88e
+  encode: bytes => btoa(Array.from(new Uint8Array(bytes)).map(val => String.fromCharCode(val)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/\=/g, ''),
+  decode: str => new Uint8Array(atob(str.replace(/-/g, '+').replace(/_/g, '/')).split('').map(val => val.charCodeAt(0)))
+}
+
+document.getElementById('register').addEventListener('submit', async event => {
+  event.preventDefault()
+
+  // step 1: send registration form data to /register endpoint
+  const {user_id, challenge} = await fetch('/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: event.target.name.value,
+      display_name: event.target.display_name.value,
+      email: event.target.email.value
+    })
+  }).then(res => res.json())
+  console.log('registration response', {user_id, challenge})
+
+  const credential = await navigator.credentials.create({
+    // technically all this may come from server, leaved here on front, just for autocomplete to help figure out what's availabel
+    publicKey: {
+      challenge: b64url.decode(challenge), // convert challenge from base64 to Uint8Array
+      rp: {
+        name: 'WebAuthn Demo',
+        // optionally my pass `id` with domain, aka something similar to cookies
+      },
+      user: { // https://www.w3.org/TR/webauthn-2/#dictionary-user-credential-params - mentions that only display name is required, but Safari asks for "name" as well
+        id: b64url.decode(user_id), // bytes representation of user id, in our demo it is username
+        name: event.target.name.value, // required, username
+        displayName: event.target.display_name.value, // required, display name
+      },
+      pubKeyCredParams: [ // this one should be returned from server, list of supported algorithms, ordered by preference
+        { type: 'public-key', alg: -7 }, // ES256
+        { type: 'public-key', alg: -257 }, // RS256
+      ],
+      attestation: "none" // we won't be restricting used authenticator, aka it may be used for enterprise/goverment when you want to restrict used approaches to lets say ubikey
+    }
+  })
+  console.log('credential', credential)
+  console.log('credential.response.clientDataJSON', JSON.parse(new TextDecoder("utf-8").decode(credential.response.clientDataJSON)))
+  // {type: "webauthn.create", challenge: "yvSzb2RwhZ8lEVY3M4WEmqin08K71_fg3XPN-cnU7mU", origin: "http://localhost:4000"}
+  console.log('alg', credential.response.getPublicKeyAlgorithm())
+  window.created = credential
+
+  // step 2: send created credential to complete regstration
+  const response = await fetch('/complete-registration', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: credential.id, // base64url encoded id of credentials not user id
+      // rawId: b64url.encode(credential.rawId), // bytes representation of credential id
+      clientDataJSON: b64url.encode(credential.response.clientDataJSON), // the thing we are going to verify, it continas signed challange and origin
+      type: credential.type, // 'public-key', at moment hardcoded, in future may be something else, ideally should be transfered and stored, removed for simplicity
+      // attestationObject: b64url.encode(credential.response.attestationObject), // contains both public key and authenticator details, we are not going to check authenticator, and to simplify things will pass public key directly so no need to decode it with CBOR 3rd party libraries
+      publicKey: b64url.encode(credential.response.getPublicKey()),
+      publicKeyAlgorithm: credential.response.getPublicKeyAlgorithm(), // -7
+      // transports: credential.response.getTransports() // ['internal', 'hybrid']
+    })
+  }).then(res => res.json())
+  console.log('response', response)
+  alert('registration complete')
+})
+
+document.getElementById('login').addEventListener('submit', async event => {
+  event.preventDefault()
+
+  // step 1: send login form data to /login endpoint
+  const {ids, challenge} = await fetch('/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: event.target.name.value
+    })
+  }).then(res => res.json())
+  console.log('login response', {ids, challenge})
+
+  const credential = await navigator.credentials.get({
+    publicKey: {
+      challenge: b64url.decode(challenge),
+      allowCredentials: ids.map(id => ({
+        id: b64url.decode(id),
+        type: 'public-key'
+      }))
+    }
+  }).catch(console.error)
+  console.log('credential', credential)
+  window.retrieved = credential
+
+  // credential.authenticatorAttachment - 'platform'
+  // credential.id - bese64url('user id')
+  // credential.rawId - bytes
+  // credential.response.authenticatorData - bytes
+  // credential.response.clientDataJSON - bytes
+  // credential.response.signature - bytes
+  // credential.response.userHandle - bytes
+  // credential.type - 'public-key'
+
+  const response = await fetch('/complete-login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: credential.id,
+      // rawId: b64url.encode(credential.rawId),
+      authenticatorData: b64url.encode(credential.response.authenticatorData),
+      clientDataJSON: b64url.encode(credential.response.clientDataJSON),
+      signature: b64url.encode(credential.response.signature),
+      userHandle: b64url.encode(credential.response.userHandle)
+    })
+  }).then(res => res.json())
+  console.log('login response', response)
+})
+
+</script>
+</body>
+</html>
