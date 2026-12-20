@@ -3,136 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Run VPN inside Kubernetes · Notes</title>
+  <title>Resolve Kubernetes Service names over a VPN on macOS · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/kubernetes-vpn/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="run-vpn-inside-kubernetes">Run VPN inside Kubernetes</h1>
-<p>Imagine if VPN is ran right inside Kubernetes, with right configurations, theoretically you should be able to pretend like you are living inside it, which means all internal services will be resolvable and accessible</p>
-<p>Here is an sample manifest of how we may self host VPN righ inside kubernetes:</p>
-<p><code>vpn.yml</code></p>
-<pre><code class="language-yaml">---
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: vpn
-  labels:
-    app: vpn
-spec:
-  selector:
-    matchLabels:
-      app: vpn
-  template:
-    metadata:
-      labels:
-        app: vpn
-    spec:
-      nodeSelector:
-        kubernetes.io/os: linux
-      volumes:
-      - name: lib-modules
-        hostPath:
-          path: /lib/modules
-          type: Directory
-      containers:
-      - name: vpn
-        image: hwdsl2/ipsec-vpn-server
-        imagePullPolicy: IfNotPresent
-        env:
-        - name: VPN_IPSEC_PSK
-          value: xxxxxxxxxxxxx
-        - name: VPN_ADDL_USERS
-          value: user1 user2
-        - name: VPN_ADDL_PASSWORDS
-          value: pass1 pass2
-        - name: VPN_USER
-          value: user0
-        - name: VPN_PASSWORD
-          value: pass0
-        - name: VPN_DNS_SRV1
-          value: 10.0.0.10
-        - name: VPN_L2TP_NET
-          value: 10.1.0.0/8
-        - name: VPN_L2TP_LOCAL
-          value: 10.1.0.1
-        - name: VPN_L2TP_POOL
-          value: 10.1.1.1-10.1.1.254
-        ports:
-        - containerPort: 500
-          protocol: UDP
-        - containerPort: 4500
-          protocol: UDP
-        resources:
-          limits:
-            cpu: 500m
-            memory: 500Mi
-          requests:
-            cpu: 100m
-            memory: 64Mi
-        securityContext:
-          privileged: true
-        volumeMounts:
-        - name: lib-modules
-          mountPath: /lib/modules
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: vpn
-spec:
-  type: LoadBalancer
-  selector:
-    app: vpn
-  ports:
-    - name: port
-      port: 500
-      protocol: UDP
-    - name: nat
-      port: 4500
-      protocol: UDP
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="resolve-kubernetes-service-names-over-a-vpn-on-macos">Resolve Kubernetes Service names over a VPN on macOS</h1>
+<p>Once the VPN connected, I could use full Service names without running a separate <code>kubectl port-forward</code> for each application. Short names still failed. Setting the search suffix on the VPN service did nothing on my Mac. Setting it on Wi-Fi worked.</p>
+<p>Test the full name first and check which resolvers macOS selected.</p>
+<pre><code class="language-bash">scutil --dns
+dns-sd -q myapp.mynamespace.svc.cluster.local
 </code></pre>
-<p>Key things here are:</p>
-<ul>
-<li>make sure to tune <code>VPN_L2TP_NET</code> so it will cover Kubernetes Pod CIDR</li>
-<li>make sure to set correct <code>VPN_DNS_SRV1</code> pointing to a CoreDNS</li>
-<li>optionally tune CoreDNS to resolve ingress to internal address</li>
-</ul>
-<p>And here you go, from my experiments after connecting to such VPN I was able to:</p>
-<pre><code class="language-bash"># resolve service, as myapp.mynamespace.svc.cluster.local pointing to private 10.0.0.0 addres
-nslookup myapp
-
-# talk to this service
-curl http://myapp/
-
-# resolve ingress (after optional changes to CoreDNS) pointing to ingress private IP address
-host myapp.marchenko1985.github.io
-
-# talk to this service via private network
-curl http://myapp.marchenko1985.github.io/
-
-# talk to any other service in kubernetes
-nc -vz myapp-redis 6379
-</code></pre>
-<p>Note: macOS has a tricky DNS, I'm still not sure if I understand it to be fair, but the last commands that did helped out to resolve services were:</p>
-<pre><code class="language-bash"># networksetup -listnetworkserviceorder
-# networksetup -listallnetworkservices
-
-# # did not work
-# networksetup -getsearchdomains vpn
-# networksetup -setsearchdomains vpn mynamespace.svc.cluster.local
-
-# # worked out
-networksetup -getsearchdomains Wi-Fi
+<p>Stop the query with Ctrl-C. Record the current search domains before trying the workaround. <code>-setsearchdomains</code> replaces the list, so preserve any existing entries and restore them when finished.</p>
+<pre><code class="language-bash">networksetup -getsearchdomains Wi-Fi
 networksetup -setsearchdomains Wi-Fi mynamespace.svc.cluster.local
-
-# check
 dns-sd -q myapp
 </code></pre>
-<p>So suddenly it is like living inside Kubernetes, there is no need for endless <code>kubectl port-forward</code> everything just works out of the box</p>
-<p>Alternative and popular Wireguard somehow did not work inside Azure, and there is OpenVPN alternative but both require additional clients to be installed, and this approach works out of the box with native software</p>
+<p>The old lab used a privileged IPsec/L2TP container and UDP 500 and 4500. <code>VPN_DNS_SRV1</code> pointed to CoreDNS. The original suggestion to make <code>VPN_L2TP_NET</code> overlap the pod CIDR risks routing conflicts. Use a separate client pool, explicit routes and a return path to permitted destinations. DNS resolution alone cannot make an unrouted ClusterIP reachable.</p>
+<p>Prefer split DNS scoped to the VPN when available. The <a href="/kubernetes-coredns-wildcard-ingress/">internal ingress rewrite</a> was optional for application hostnames.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

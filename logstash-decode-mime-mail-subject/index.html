@@ -3,56 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Logstash decode mail message subject · Notes</title>
+  <title>Decode an RFC 2047 mail subject in Logstash · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/logstash-decode-mime-mail-subject/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="logstash-decode-mail-message-subject">Logstash decode mail message subject</h1>
-<p>We did tried to parse and send logs from MTA to BigQuery</p>
-<p>But inside logs mail message subject was mime encoded and not readable aka something like <code>=?UTF-8?B?0K7RgNC40YHRgiAo0JrQuNC10LIpICjQvdC+0LI=?=</code></p>
-<p>Thankfully there is still a way to perform some Ruby code in pipeline</p>
-<p>Ended up with following</p>
-<p><code>pipeline.conf</code></p>
-<pre><code class="language-nginx">input {
-    stdin {}
-}
-filter {
-    # extract json from incomming &quot;message&quot;
-    json {
-        source =&gt; &quot;message&quot;
-    }
-    # remove logstash fields
-    mutate {
-        remove_field =&gt; [&quot;@version&quot;,&quot;@timestamp&quot;,&quot;path&quot;,&quot;host&quot;,&quot;type&quot;,&quot;message&quot;,&quot;event&quot;]
-    }
-    # just for demo remove all fields except &quot;timeLogged&quot;, &quot;rcpt&quot;, &quot;totalSecondsQueued&quot; and &quot;header_Subject&quot;
-    mutate {
-        remove_field =&gt; [&quot;type&quot;, &quot;timeQueued&quot;, &quot;orig&quot;, &quot;orcpt&quot;, &quot;dsnAction&quot;, &quot;dsnStatus&quot;, &quot;dsnDiag&quot;, &quot;dsnMta&quot;, &quot;bounceCat&quot;, &quot;srcType&quot;, &quot;srcMta&quot;, &quot;dlvType&quot;, &quot;dlvSourceIp&quot;, &quot;dlvDestinationIp&quot;, &quot;dlvEsmtpAvailable&quot;, &quot;dlvSize&quot;, &quot;vmta&quot;, &quot;jobId&quot;, &quot;envId&quot;, &quot;queue&quot;, &quot;vmtaPool&quot;, &quot;timeFirstAttempt&quot;, &quot;dlvTlsProtocol&quot;, &quot;dlvTlsCipher&quot;, &quot;rcvSmtpUser&quot;]
-    }
-    # decode header
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="decode-an-rfc-2047-mail-subject-in-logstash">Decode an RFC 2047 mail subject in Logstash</h1>
+<p>Our mail logs were JSON, but the subject still looked like <code>=?UTF-8?B?0K7RgNC40YHRgiAo0JrQuNC10LIpICjQvdC+0LI=?=</code>. A JSON parser cannot decode MIME encoded words. I used the Ruby mail gem inside Logstash before sending the result to BigQuery.</p>
+<pre><code class="language-text">filter {
+  json { source =&gt; &quot;message&quot; }
+  if [header_Subject] {
     ruby {
-        init =&gt; &quot;require 'mail'&quot;
-        code =&gt; &quot;event.set('[subject]', Mail::Encodings.value_decode(event.get('[header_Subject]')))&quot;
+      init =&gt; &quot;require 'mail'&quot;
+      code =&gt; &quot;event.set('[subject]', Mail::Encodings.value_decode(event.get('[header_Subject]')))&quot;
     }
-    # remove encoded header
-    mutate {
-        remove_field =&gt; [&quot;header_Subject&quot;]
-    }
-}
-output {
-    stdout {}
+  }
 }
 </code></pre>
-<p>Which gives us desired decoded output and can be further processed and send to bigquery</p>
-<p>Demos were tested with container</p>
-<pre><code class="language-bash">docker run --rm -it -v ${PWD}/bigquery.conf:/usr/share/logstash/pipeline/pipeline.conf docker.elastic.co/logstash/logstash:8.5.0
-</code></pre>
-<p>by pasting to stdin sample log row</p>
+<p>Ensure <code>mail</code> is installed in the Logstash JRuby environment. Compare <code>subject</code> with the original <code>header_Subject</code> for plain text, Base64, Q encoding and missing fields before dropping the source field. Keep real mail subjects out of debug logs.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/nginx.min.js" integrity="sha384-CppArOy5YFkx1rJ0ZUWNnkF+CAV5OO9pHj3Fk7Kox4p/9H581UDmEck1buzehnjF" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

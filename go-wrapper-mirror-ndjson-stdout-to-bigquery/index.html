@@ -3,85 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>wrapper to send logs of any program to bigquery · Notes</title>
+  <title>Mirror a child process’s NDJSON stdout into Go batches · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/go-wrapper-mirror-ndjson-stdout-to-bigquery/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="wrapper-to-send-logs-of-any-program-to-bigquery">wrapper to send logs of any program to bigquery</h1>
-<p>Imagine you have some service running somewhere on VM</p>
-<p>This service has json logs which you want to have in BigQuery</p>
-<p>To do so usually we are start fighting with things like <a href="https://marchenko1985.github.io/logstash-decode-mime-mail-subject">logstash</a>, <a href="https://marchenko1985.github.io/fluentbit-postfix-bounced-bigquery">fluentbit</a>, etc</p>
-<p>Which at the end may be written as a simple tools that reads file, stores offset, parses lines and send them to BigQuery</p>
-<p>But the question is: why at all we need to touch disk and do all that?</p>
-<p>Why not instead wrap service and mirror its stdout</p>
-<p>Here is pseudo code of what it might look like:</p>
-<pre><code class="language-go">cmd := exec(&quot;/usr/bin/some-service&quot;, &quot;arg1&quot;)
-cmd.Stdout = io.MultiWriter(os.Stdout, mirror) // here is the trick
-cmd.Run()
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mirror-a-child-processs-ndjson-stdout-into-go-batches">Mirror a child process’s NDJSON stdout into Go batches</h1>
+<p>Instead of writing logs to disk for a collector, I tried a wrapper around a service running on a VM. Use <code>exec.Command</code> to launch the child and connect stdout to both the terminal and a pipe.</p>
+<pre><code class="language-go">reader, writer := io.Pipe()
+cmd.Stdout = io.MultiWriter(os.Stdout, writer)
+cmd.Stderr = os.Stderr
 </code></pre>
-<p>For example lets have small http server</p>
-<p><code>server/server.go</code></p>
-<pre><code class="language-go">package main
-
-import (
-	&quot;fmt&quot;
-	&quot;log&quot;
-	&quot;net/http&quot;
-	&quot;os&quot;
-)
-
-func main() {
-  fmt.Println(&quot;Starting server&quot;)
-
-  http.HandleFunc(&quot;/&quot;, func(w http.ResponseWriter, r *http.Request) {
-    q := r.URL.Query()
-    name := q.Get(&quot;name&quot;)
-    if name != &quot;&quot; {
-      fmt.Fprintf(os.Stdout, `{&quot;name&quot;:&quot;%s&quot;,&quot;message&quot;:&quot;request&quot;,&quot;level&quot;:&quot;info&quot;}` + &quot;\n&quot;, name)
-      w.Write([]byte(&quot;Hello &quot; + name + &quot;!\n&quot;))
-    } else {
-      fmt.Fprintln(os.Stderr, `{&quot;name&quot;:&quot;unknown&quot;,&quot;message&quot;:&quot;request&quot;,&quot;level&quot;:&quot;warn&quot;}`)
-      w.Write([]byte(&quot;Hello World!\n&quot;))
-      fmt.Println(&quot;got request without name&quot;)
-    }
-  })
-
-  err := http.ListenAndServe(&quot;:8080&quot;, nil)
-  if err != nil {
-    log.Fatal(err)
-  }
-  fmt.Println(&quot;Listening localhost:8080&quot;)
-}
-</code></pre>
-<p>By intent it is trying to behave like an app writing json logs but from time to time there are non json output</p>
-<p>And here is our mirrorer:</p>
-<p><a href="wrapper/wrapper.go">Full example <code>wrapper/wrapper.go</code></a></p>
-<p>Notes to consider:</p>
-<ul>
-<li><code>io.Pipe</code> is blocking, which means if we have non buffered channel everything will be blocked till data is processed and if child process is dependant on stdout it will also be blocked, that's why we are creating buffered channel</li>
-<li>from my experiments it seems that it does eat predictable amount of memory which may be even better, e.g. won't grow forewer and cause OOM</li>
-</ul>
-<p>Having that we may wrap call to our service with this wrapper and have all our logs being send directly to BigQuery without need to touch disk at all</p>
-<p>To check how it works i ran something like:</p>
-<pre><code class="language-bash">for i in {1..20}
-do
-curl &quot;http://localhost:8080/?name=$i&quot;
-done
-</code></pre>
-<p>as expected stdout on both sides was written immediatelly and little bit later i see desired</p>
-<pre><code>Starting server
-{&quot;name&quot;:&quot;1&quot;,&quot;message&quot;:&quot;request&quot;,&quot;level&quot;:&quot;info&quot;}
-...
-{&quot;name&quot;:&quot;20&quot;,&quot;message&quot;:&quot;request&quot;,&quot;level&quot;:&quot;info&quot;}
-saved batch of 5 entries, 5 total
-saved batch of 5 entries, 10 total
-saved batch of 5 entries, 15 total
-saved batch of 5 entries, 20 total
-</code></pre>
-<p>The only thing left is to modify systemd config to run wrapper instead of actual program and we are done</p>
+<p>In the <a href="wrapper/wrapper.go">Go prototype</a>, a scanner reads one JSON object per line. A channel feeds batches of five events or a two-second timer. The sample starts <code>go run ./server/server.go</code>, so substitute your own command. The BigQuery insert is commented out. This tested batching, not durable delivery.</p>
+<p><code>io.Pipe</code> has no internal buffer. When the consumer falls behind, the queue can fill and eventually block the child. The sample queue holds up to a million maps, so stable memory in one run says little about peak use. Limit record size deliberately, check <code>scanner.Err()</code> and handle non-JSON startup messages. On exit close the pipe writer, drain the scanner and channel, flush the last batch and wait for the uploader before returning the child’s exit status.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,172 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>minified elasticsearch container · Notes</title>
+  <title>Build a small Elasticsearch fixture with the original analysis settings · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/minified-elastic-container/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="minified-elasticsearch-container">minified elasticsearch container</h1>
-<p>sample script pieces to create an minified clone of production elasticsearch</p>
-<h2 id="step-1-export-data-from-production-elasticsearch">step 1: export data from production elasticsearch</h2>
-<p>with help of this script we will grap 1K of documents from each index, plus their mappings and analysis and save all that to <code>data.json</code> file</p>
-<p><code>export.ps1</code></p>
-<pre><code class="language-powershell">$max = 1000
-$endpoint = 'https://xxxxxx.es.europe-west3.gcp.cloud.es.io:9243'
-$username = 'elastic'
-$password = 'xxxxxxx'
-
-$headers =  @{Authorization=(&quot;Basic {0}&quot; -f ([Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes((&quot;{0}:{1}&quot; -f $username,$password)))))}
-
-$aliases = Invoke-RestMethod &quot;$endpoint/_cat/aliases?format=json&quot; -Headers $headers
-$indices = Invoke-RestMethod &quot;$endpoint/_cat/indices?format=json&quot; -Headers $headers
-$data = @()
-$timer = [System.Diagnostics.Stopwatch]::StartNew()
-foreach($index in $indices) {
-    if ($index.index.StartsWith('.')) { continue }
-    if ($index.index.StartsWith('apm')) { continue }
-
-    $settings = Invoke-WebRequest -UseBasicParsing &quot;$endpoint/$($index.index)/_settings&quot; -Headers $headers | Select-Object -ExpandProperty Content | ConvertFrom-Json -AsHashtable
-
-    $mapping = Invoke-WebRequest -UseBasicParsing &quot;$endpoint/$($index.index)/_mapping&quot; -Headers $headers | Select-Object -ExpandProperty Content | ConvertFrom-Json -AsHashtable
-
-    $docs = Invoke-RestMethod -Method POST &quot;$endpoint/$($index.index)/_search&quot; -Headers $headers -ContentType 'application/json' -Body (ConvertTo-Json -Depth 100 -InputObject @{
-        query = @{ match_all = @{} }
-        size = $max
-    }) | Select-Object -ExpandProperty hits -ErrorAction SilentlyContinue | Select-Object -ExpandProperty hits -ErrorAction SilentlyContinue
-    if (-not $docs) {
-        $docs = @()
-    }
-
-    $alias = $aliases | Where-Object index -EQ $($index.index) | Select-Object -ExpandProperty alias
-
-    $data += [PSCustomObject]@{
-        index = $index.index
-        mapping = $mapping[$index.index]['mappings']
-        docs = $docs
-        alias = $alias
-        analysis = $settings[$index.index]['settings']['index']['analysis']
-    }
-
-    # Write-Progress -Activity 'Exporting' -Status $index.index -PercentComplete ( [Array]::IndexOf($indices, $index) / $indices.Count * 100 )
-    if ($alias) {
-        Write-Host &quot;$alias -&gt; $($index.index) $($docs.Count) $($timer.Elapsed)&quot;
-    } else {
-        Write-Host &quot;$($index.index) $($docs.Count) $($timer.Elapsed)&quot;
-    }
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="build-a-small-elasticsearch-fixture-with-the-original-analysis-settings">Build a small Elasticsearch fixture with the original analysis settings</h1>
+<p>The 8.5.0 experiment took up to 1,000 documents per index. I wanted comparable search behavior on a laptop. Copying only documents missed custom analyzers and mappings. A small sample also changes relevance scores because term statistics depend on the corpus.</p>
+<p>For each approved index, record <code>_settings</code>, <code>_mapping</code> and the relevant aliases. Keep the analysis settings referenced by the mappings. Use synthetic or sanitized documents and remove internal identifiers before saving <code>data.json</code>. Recreate the analyzer definitions before indexing. The original script created aliases last.</p>
+<p>The bulk request alternates one action line with one source line and ends with a newline. This PowerShell fragment assumes a fresh local index and approved fixture records.</p>
+<pre><code class="language-powershell">$lines = foreach ($doc in $item.docs) {
+    ConvertTo-Json -Compress -InputObject @{ index = @{ _index = 'fixture'; _id = $doc._id } }
+    ConvertTo-Json -Depth 100 -Compress -InputObject $doc._source
 }
-ConvertTo-Json -Depth 100 -InputObject $data | Out-File -Encoding utf8 'data.json'
-$size = [math]::round(( Get-ChildItem 'data.json' | Select-Object -ExpandProperty Size ) / 1024 / 1024)
-$count = $data | Select-Object -ExpandProperty docs | Measure-Object | Select-Object -ExpandProperty Count
-Write-Host &quot;Done reading $($count) docs from $($indices.Count) indices ($($size)mb) in $($timer.Elapsed)&quot;
-</code></pre>
-<h2 id="step-2-import-data-into-local-elastic">step 2: import data into local elastic</h2>
-<p>with this script we are starting local elastic and importing data from previous step, after that we are stoping container and grabing its data</p>
-<p><code>import.ps1</code></p>
-<pre><code class="language-powershell">$endpoint = 'http://localhost:9200'
-$username = 'elastic'
-$password = 'xxxxxxx'
-
-$headers =  @{Authorization=(&quot;Basic {0}&quot; -f ([Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes((&quot;{0}:{1}&quot; -f $username,$password)))))}
-
-$timer = [System.Diagnostics.Stopwatch]::StartNew()
-docker rm -f elastic
-docker run -d --name=elastic -e discovery.type=single-node -e xpack.security.enabled=true -e ELASTIC_PASSWORD=$($password) -p 9200:9200 docker.elastic.co/elasticsearch/elasticsearch:8.5.0
-Start-Sleep -Seconds 20
-$items = Get-Content -Encoding utf8 'data.json' | ConvertFrom-Json -AsHashtable
-foreach ($item in $items) {
-    Write-Host $item['index']
-
-    $body = @{
-        settings = @{
-            number_of_replicas = 0
-        }
-        mappings = $item['mapping']
-    }
-    if ($item['analysis']) {
-        $body.settings.analysis = $item['analysis']
-    }
-    $res = Invoke-RestMethod -Method Put &quot;$($endpoint)/$($item['index'])&quot; -Headers $headers -ContentType 'application/json;charset=utf-8' -Body (ConvertTo-Json -Depth 100 -InputObject $body)
-    if ($res.acknowledged) {
-        Write-Host &quot;created&quot;
-    } else {
-        $res | Out-Host
-    }
-
-    $ndjson = @()
-    foreach($doc in $item['docs']) {
-        $ndjson += ConvertTo-Json -Compress -InputObject @{
-            index = @{
-                _index = $doc._index
-                _id = $doc._id
-            }
-        }
-        $ndjson += ConvertTo-Json -Compress -Depth 100 -InputObject $doc._source
-    }
-    if ($ndjson.Count -gt 0) {
-        $res = Invoke-RestMethod -Method Post &quot;$($endpoint)/_bulk&quot; -Headers $headers -ContentType 'application/x-ndjson;charset=utf-8' -Body (($ndjson -join &quot;`n&quot;) + &quot;`n&quot;)
-        if (-not $res.errors) {
-            Write-Host &quot;$($item['docs'].Count) docs added&quot;
-        } else {
-            $res | Out-Host
-        }
-    }
-
-    if ($item['alias']) {
-        $res = Invoke-RestMethod -Method Post &quot;$($endpoint)/_aliases&quot; -Headers $headers -ContentType 'application/json' -Body (ConvertTo-Json -Depth 100 -InputObject @{
-            actions = @(@{
-                add = @{
-                    index = $item['index']
-                    alias = $item['alias']
-                }
-            })
-        })
-        if ($res.acknowledged) {
-            Write-Host &quot;$($item['alias']) -&gt; $($item['index'])&quot;
-        }
-    }
+if ($lines) {
+    $body = (@($lines) -join &quot;`n&quot;) + &quot;`n&quot;
+    $result = Invoke-RestMethod -Method Post -Uri &quot;$endpoint/_bulk&quot; -Headers $headers -ContentType 'application/x-ndjson' -Body ([Text.Encoding]::UTF8.GetBytes($body))
+    if ($result.errors) { throw 'Inspect individual bulk item errors' }
 }
-Invoke-RestMethod -Method Post &quot;$($endpoint)/_flush&quot; -Headers $headers
-Start-Sleep -Seconds 10
-
-docker stop elastic
-if (Test-Path data) {
-    Remove-Item data -Force -Recurse
-}
-docker cp elastic:/usr/share/elasticsearch/data .
-docker rm elastic
-
-$size = [math]::Round((Get-ChildItem data -Recurse -ErrorAction SilentlyContinue | Measure-Object -Property Size -Sum | Select-Object -ExpandProperty Sum) / 1024 / 1024)
-Write-Host &quot;Done restoring $($items.Count) indices ($($size)mb) in $($timer.Elapsed)&quot;
 </code></pre>
-<h2 id="step-3-create-container">step 3: create container</h2>
-<p>now we are going to build our prepared image with help of following docker file</p>
-<p><code>Dockerfile</code></p>
-<pre><code class="language-dockerfile">FROM docker.elastic.co/elasticsearch/elasticsearch:8.5.0
-
-ENV discovery.type=single-node
-ENV xpack.security.enabled=true
-ENV ELASTIC_PASSWORD=xxxxxxx
-
-COPY --chown=elasticsearch ./data/ /usr/share/elasticsearch/data/
-
-EXPOSE 9200
-</code></pre>
-<pre><code class="language-bash">docker build -t elastic .
-docker run -d -p 9200:9200 --name=elastic elastic
-sleep 20
-curl -u elastic:xxxxxxx http://localhost:9200/_cat/indices
-docker rm -f elastic
-
-docker tag elastic gcr.io/contoso/minielastic
-docker push gcr.io/contoso/minielastic
-</code></pre>
-<p>and from now on, we may use this image for local development without being dependant on internet</p>
+<p>Refresh the fixture before checking counts and comparing <code>_analyze</code> output and representative queries. A successful HTTP status can hide failed bulk items. The old Dockerfile copied the Elasticsearch data directory into an image. That can preserve sensitive data in layers and depends on internal storage formats. Seed a clean local instance from the fixture instead. Use supported snapshots for backups.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/dockerfile.min.js" integrity="sha384-hly+Rz036+A3/domxShxHoja13X3lfx8nyG3V8aMeOe7Efwu6gUaSrDxq9BKwYk4" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

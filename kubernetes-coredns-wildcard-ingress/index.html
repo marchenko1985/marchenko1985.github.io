@@ -3,238 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CoreDNS custom wildcard domain for internal ingress · Notes</title>
+  <title>Resolve internal ingress hostnames through a CoreDNS rewrite · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/kubernetes-coredns-wildcard-ingress/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="coredns-custom-wildcard-domain-for-internal-ingress">CoreDNS custom wildcard domain for internal ingress</h1>
-<p>Suppose we have public and private ingress side by side. We want internal traffic to go via ingress rather than services because it will give us some basic prometheus metrics and some things like compression, potentially tls, etc.</p>
-<p>For this to work we somehow need to have some kind of <code>*.local.contoso.com</code> domain pointing to this internal ingress.</p>
-<p>Thankfully there is a CoreDNS inside which is responsible for resolving services and may be used for this as well.</p>
-<p>Thanks to this <a href="https://ragingtiger.github.io/2020/01/03/docker-local-dns/">article</a> I was able to wireup everything togethere</p>
-<p>Here is short version of it:</p>
-<p><strong>Corefile</strong></p>
-<p><code>Corefile</code></p>
-<pre><code class="language-text">.:53 {
-    forward . 8.8.8.8 1.1.1.1
-    log
-    errors
-}
-
-example.com:53 {
-    file /root/db.example
-    log
-    errors
-}
-</code></pre>
-<p>Here we are configuring <code>8.8.8.8</code> and <code>1.1.1.1</code> as fallback name servers and single <code>example.com</code> zone which might be repeated as many times as we want.</p>
-<p><strong>db.example</strong></p>
-<p><code>db.example</code></p>
-<pre><code class="language-dns">$ORIGIN example.com.  ; designates the start of this zone file in the namespace
-$TTL 1h               ; default expiration time of all resource records without their own TTL value
-
-; =============================== Resource Records ==============================
-@                 IN  SOA     ns.example.com. rtiger.example.com. (
-                                  2020010510     ; Serial
-                                  1d             ; Refresh
-                                  2h             ; Retry
-                                  4w             ; Expire
-                                  1h)            ; Minimum TTL
-@                 IN  A       192.168.1.20       ; Local IPv4 address for example.com.
-@                 IN  NS      ns.example.com.    ; Name server for example.com.
-ns                IN  CNAME   @                  ; Alias for name server (points to example.com.)
-webblog           IN  CNAME   @                  ; Alias for webblog.example.com
-netprint          IN  CNAME   @                  ; Alias for netprint.example.com
-* IN CNAME @
-</code></pre>
-<p>And here we are describing our zone. The simplest way to look of what can be done there is to export real zone from Cloudflare.</p>
-<p>Note: for wildcard subdomain you gonna use <code>* IN CNAME @</code></p>
-<pre><code class="language-bash">docker run -it --rm \
-  --name=coredns \
-  -v ${PWD}/Corefile:/root/Corefile \
-  -v ${PWD}/db.example:/root/db.example \
-  -p 53:53/udp \
-  coredns/coredns -conf /root/Corefile
-</code></pre>
-<p>And after that we have our own DNS which we may use:</p>
-<pre><code class="language-bash">dig @127.0.0.1 example.com
-
-nslookup example.com 127.0.0.1
-</code></pre>
-<p>Offtopic, to switch macos dns we may:</p>
-<pre><code class="language-bash"># list interfaces
-networksetup -listnetworkserviceorder
-networksetup -listallnetworkservices
-
-# change dns of Wi-Fi interface
-networksetup -setdnsservers Wi-Fi 192.168.1.20
-
-# reset name servers used to the default
-networksetup -setdnsservers Wi-Fi empty
-
-# get current dns servers
-networksetup -getdnsservers Wi-Fi
-</code></pre>
-<p>Having that in place the only thing left is to do the same in Kubernetes</p>
-<p>Each pod has configured <code>resolv.conf</code></p>
-<pre><code class="language-bash">kubectl exec prometheus-0 -- cat /etc/resolv.conf
-# search dev.svc.cluster.local svc.cluster.local cluster.local
-# nameserver 10.0.0.10
-</code></pre>
-<p>Pointing to coresponding CoreDNS service</p>
-<pre><code class="language-bash">kubectl -n kube-system get services kube-dns
-# NAME       TYPE        CLUSTER-IP   EXTERNAL-IP   PORT(S)         AGE
-# kube-dns   ClusterIP   10.0.0.10    &lt;none&gt;        53/UDP,53/TCP   78d
-</code></pre>
-<p>Thats why resolving inside kubernetes happens via CoreDNS</p>
-<pre><code class="language-bash">kubectl exec prometheus-0 -- nc -vz myapp 80
-# myapp (10.0.232.235:80) open
-</code></pre>
-<p>and allows us to make calls to <code>http://myapp/</code> which is service name (<code>kubectl get service myapp</code>)</p>
-<p>in our setup changes to coredns are disallowed, but there is an dedicated configmap to add modifications</p>
-<pre><code class="language-bash">kubectl -n kube-system get cm coredns-custom -o yaml
-</code></pre>
-<p>which is empty by default</p>
-<p>so we are going to back it up</p>
-<pre><code class="language-bash">kubectl -n kube-system get cm coredns-custom -o yaml &gt; backup.yml
-</code></pre>
-<p>adding custom hosts</p>
-<p><code>hosts.yml</code></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="resolve-internal-ingress-hostnames-through-a-coredns-rewrite">Resolve internal ingress hostnames through a CoreDNS rewrite</h1>
+<p>We wanted internal HTTP calls to pass through ingress for metrics and compression. The private ingress Service already had a stable DNS name. Rewriting the DNS question let multiple application hosts follow that Service without hard-coding its ClusterIP. The HTTP Host header still selects the Ingress rule.</p>
+<p>For a cluster importing <code>coredns-custom</code> overrides, merge this key into the existing ConfigMap. Check that the import runs before the Kubernetes plugin.</p>
 <pre><code class="language-yaml">apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: coredns-custom
-  namespace: kube-system
-data:
-  local.override: | # you may select any name here, but it must end with the .override file extension
-    hosts {
-      10.0.0.1 example1.org
-      10.0.0.2 example2.org
-      10.0.0.3 example3.org
-      fallthrough
-    }
-</code></pre>
-<p>for changes to apply we gonna need to restart dns pods</p>
-<pre><code class="language-bash">kubectl -n kube-system delete pod -l k8s-app=kube-dns
-kubectl -n kube-system get pod -l k8s-app=kube-dns
-kubectl -n kube-system logs -l k8s-app=kube-dns
-</code></pre>
-<p>after that we may give it a try</p>
-<pre><code class="language-bash">kubectl exec prometheus-0 -- nc -vz -w 2 example3.org
-# nc: example3.org (10.0.0.3:0): Connection timed out
-</code></pre>
-<p>as a result we have dedicated custom host names</p>
-<p>Trick with hosts file is easy to accomplish but has no wildcard option, thats why we are going hard way with <code>file</code> plugin instead</p>
-<p><code>file.yml</code></p>
-<pre><code class="language-yaml">apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: coredns-custom
-  namespace: kube-system
-data:
-  local.server: | # you may select any name here, but it must end with the .override file extension
-    example.com:53 {
-      file /etc/coredns/custom/example.db
-      log
-      errors
-    }
-  example.db: |
-    $ORIGIN example.com.  ; designates the start of this zone file in the namespace
-    $TTL 1h               ; default expiration time of all resource records without their own TTL value
-
-    ; =============================== Resource Records ==============================
-    @                 IN  SOA     ns.example.com. rtiger.example.com. (
-                                      2020010510     ; Serial
-                                      1d             ; Refresh
-                                      2h             ; Retry
-                                      4w             ; Expire
-                                      1h)            ; Minimum TTL
-    @                 IN  A       192.168.1.20       ; Local IPv4 address for example.com.
-    @                 IN  NS      ns.example.com.    ; Name server for example.com.
-    ns                IN  CNAME   @                  ; Alias for name server (points to example.com.)
-    webblog           IN  CNAME   @                  ; Alias for webblog.example.com
-    netprint          IN  CNAME   @                  ; Alias for netprint.example.com
-</code></pre>
-<p>Notes:</p>
-<ul>
-<li>in my case by mistake I had <code>db.example</code> in <code>local.server</code> and <code>example.db</code> in config map, inside logs there was errors complaining that <code>[ERROR] plugin/file: Failed to open zone &quot;example.com.&quot; in &quot;custom/example.db&quot;: open custom/example.db: no such file or directory</code></li>
-<li>to figure out correct path you may want to look at <code>kubectl get deployment coredns -o yaml</code> to see where and how config map is mounted to container, in our case <code>mountPath: /etc/coredns/custom</code> thats why we have <code>file /etc/coredns/custom/example.db</code></li>
-</ul>
-<p>Once again for changes to take effect do not forget to &quot;restart&quot; deploymnet and check its logs</p>
-<pre><code class="language-bash">kubectl -n kube-system delete pod -l k8s-app=kube-dns
-kubectl -n kube-system get pod -l k8s-app=kube-dns
-kubectl -n kube-system logs -l k8s-app=kube-dns
-</code></pre>
-<p>And final check</p>
-<pre><code class="language-bash">kubectl run mactestdeleteme --rm -it --image=ubuntu --overrides='{&quot;spec&quot;: { &quot;nodeSelector&quot;: {&quot;kubernetes.io/os&quot;: &quot;linux&quot;}}}' -- bash
-
-apt -qq update &amp;&amp; apt -qq install -y dnsutils
-
-nslookup example.com
-nslookup webblog.example.com
-</code></pre>
-<p>The cools thing with such setup is that we may not only point to internal ingress but to other internal services as well and even more, with trick of ingress with custom internal ip we may configure everything in a such a way that ingress and coredns will be the entrypoints for everything.</p>
-<p>To rollback changes you may apply empty config map</p>
-<p><code>backup.yml</code></p>
-<pre><code class="language-yaml">apiVersion: v1
-kind: ConfigMap
-metadata:
-  # creationTimestamp: &quot;2022-09-08T07:06:33Z&quot;
-  labels:
-    addonmanager.kubernetes.io/mode: EnsureExists
-    k8s-app: kube-dns
-    kubernetes.io/cluster-service: &quot;true&quot;
-  name: coredns-custom
-  namespace: kube-system
-  # resourceVersion: &quot;318&quot;
-  # uid: a782b320-d90b-4399-8d43-3ebe3d48cc0f
-</code></pre>
-<p>and once again restart containers.</p>
-<h2 id="coredns-ingress">CoreDNS Ingress</h2>
-<p>And there is one more option</p>
-<p>CoreDNS has rewrite plugin that allows you to simply add aliases for any domain pointing to any service</p>
-<p>Ingress itself has service which is used for incomming traffic</p>
-<p>In my case it is something like:</p>
-<pre><code class="language-bash">kubectl -n ingress get svc ingress
-
-# NAME      TYPE           CLUSTER-IP    EXTERNAL-IP    PORT(S)                      AGE
-# ingress   LoadBalancer   10.0.125.37   20.10.170.60   80:31932/TCP,443:30431/TCP   82d
-</code></pre>
-<p>What you should not is that it has both external and internal ip addresses</p>
-<p>And if you will apply something like this:</p>
-<pre><code class="language-yml">apiVersion: v1
 kind: ConfigMap
 metadata:
   name: coredns-custom
   namespace: kube-system
 data:
   rewrite.override: |
-    rewrite name foo.marchenko1985.github.io ingress.ingress.svc.cluster.local
-</code></pre>
-<p>Suddenly inside your cluster all requests to <code>foo.marchenko1985.github.io</code> will be resolved to <code>10.0.125.37</code> internall ingress service ip</p>
-<p>Also note that it does not matter in which namespaces services are, everything just works</p>
-<p>Rewrite has option to use regex, and to backport some outside services we always may use hosts plugin, so I ended up with something like:</p>
-<p><code>rewrite.yml</code></p>
-<pre><code class="language-yaml">apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: coredns-custom
-  namespace: kube-system
-data:
-  hosts.override: |
-    hosts {
-      10.50.10.4 another-service.marchenko1985.github.io
-      fallthrough
+    rewrite stop {
+      name regex ^([^.]+)\.local\.example\.org\.$ ingress.ingress.svc.cluster.local.
+      answer auto
     }
-  rewrite.override: |
-    rewrite regex (.+)\.mac-blog\.org\.ua ingress.ingress.svc.cluster.local
 </code></pre>
-<p>And from now any subdomain will point to internal ip address of ingress, which means we are free to create as many ingresses as we want and everything will work and thanks to cert-manager we may even have tls for them and it also will work because acme requests will come outside the cluster</p>
-<p>With such setup there is no need in internal and external ingress everything may be covered with a single one</p>
-<p>What is cools it is transparent for applications and if we want some service to be internal only we always may use annotation like: <code>nginx.ingress.kubernetes.io/whielist-source-range: 10.50.0.0/16</code> on concrete ingress to disallow external access to it</p>
+<p>This matches one label under <code>local.example.org</code>. <code>answer auto</code> rewrites the returned name for the original question. Confirm that the controller Service really is <code>ingress</code> in namespace <code>ingress</code>. Back up the ConfigMap and check the mounted Corefile and reload logs. From a test pod compare the two DNS answers and then check the HTTP route.</p>
+<pre><code class="language-bash">nslookup ingress.ingress.svc.cluster.local
+nslookup app.local.example.org
+curl -i http://app.local.example.org/
+</code></pre>
+<p>The earlier file-based zone worked locally but failed in the cluster with <code>plugin/file: Failed to open zone</code>. The ConfigMap used <code>example.db</code> while the configuration used <code>db.example</code>. The deployment mounted the files at <code>/etc/coredns/custom</code>. For one fixed IP the <code>hosts</code> plugin with <code>fallthrough</code> also worked, but it needs maintenance when the IP changes.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

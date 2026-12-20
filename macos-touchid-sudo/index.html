@@ -3,21 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MacOS use TouchID for sudo · Notes</title>
+  <title>Use Touch ID for sudo on macOS · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/macos-touchid-sudo/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="macos-use-touchid-for-sudo">MacOS use TouchID for sudo</h1>
-<p>Thanks to <a href="https://www.youtube.com/watch?v=qOrlYzqXPa8">50 macOS Tips and Tricks Using Terminal (the last one is CRAZY!)</a> here is an trick</p>
-<pre><code class="language-bash">sudo vim /etc/pam.d/sudo
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="use-touch-id-for-sudo-on-macos">Use Touch ID for sudo on macOS</h1>
+<p>On macOS versions that ship <code>/etc/pam.d/sudo_local.template</code>, check that <code>/etc/pam.d/sudo</code> includes <code>sudo_local</code>. If no local file exists, copy the template to <code>/etc/pam.d/sudo_local</code> with its permissions and uncomment the Touch ID line there. Preserve existing local rules.</p>
+<pre><code class="language-text">auth sufficient pam_tid.so
 </code></pre>
-<p>and add at the top:</p>
-<pre><code>auth sufficient pam_tid.so
-</code></pre>
-<p>and after that whenever sudo will ask you for a password you may use your finger</p>
+<p>The 2022 shortcut was to edit <code>/etc/pam.d/sudo</code> directly. An OS update can overwrite it. Keep the password fallback and an existing administrator session open while testing <code>sudo -k</code> followed by <code>sudo -v</code> in another terminal. <a href="https://www.youtube.com/watch?v=qOrlYzqXPa8">Original Terminal tips</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,209 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dotnet package visibility · Notes</title>
+  <title>Limit transitive .NET project references with PrivateAssets · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dotnet-projects-visibility-private-assets/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dotnet-package-visibility">dotnet package visibility</h1>
-<p>Suppose we are building new project.</p>
-<p>The simplest starting point will be just to create an web project and put everything inside.</p>
-<p>But sooner or later we will realize that we also need some kafka consumers, cron jobs etc so we gonna need to have some kind of shared library.</p>
-<p>In other words appearance of packages is just a matter of time.</p>
-<p>Packages has few additional offside effects.</p>
-<p>Package may be used to hide actual implementations and give only interfaces to outside users by marking implementations as <code>internal</code>, and because of that we are enforcing usage of interfaces, which dramatically simplifies creating of unit tests and future changes of implementations.</p>
-<p>And if we are started to use packages why not split them even more, to hide some low level stuff from high level components, e.g. imagine you have <code>OrdersRepository</code> and <code>OrdersService</code> in such case we do not want <code>OrdersController</code> to know about low level repository stuff, thats why we may want to split them even further.</p>
-<p>Probably the simples and more famous way will be something like:</p>
-<ul>
-<li>Consumer</li>
-<li>Web</li>
-<li>Services</li>
-<li>Repositories</li>
-</ul>
-<p>In reality if we will change Services to Domain, and Repositroies to Infrastructure nothing really wont be changed it is more about starting point and naming preferences.</p>
-<p>In example I am using Services and Repositories by intent, because in dotnet we have <code>ServiceProvider</code> which responsibility is to provide services to us and that sound pretty clear and straight forward to me.</p>
-<p>The next step and question is how to organize everything to be &quot;pretty&quot;</p>
-<p>Here are sample classes:</p>
-<ul>
-<li>Repositories
-<ul>
-<li>public record Order</li>
-<li>public interface IOrdersRepository</li>
-<li>internal class SqlOrdersRepository</li>
-</ul>
-</li>
-<li>Services
-<ul>
-<li>public record Order</li>
-<li>public interface IOrdersService</li>
-<li>internal class OrdersService</li>
-</ul>
-</li>
-<li>Web
-<ul>
-<li>public class OrdersController</li>
-</ul>
-</li>
-</ul>
-<p>So our dependency graph is: Web &lt;- Services &lt;- Repositories</p>
-<p><img src="graph.png" alt="graph" /></p>
-<p>Sounds really cool on paper</p>
-<p>From <strong>Web</strong> project I have only <code>IOrdersService</code> and do not know nothing about actual implementations and can not inject it directly.</p>
-<p>From a <strong>Services</strong> project I do not know nothing about <strong>Web</strong>, and in the same way know only about <code>IOrdersRepository</code> and not about its implementations.</p>
-<p>With such setup following code wont even compile:</p>
-<pre><code class="language-csharp">public class OrdersController {
-  private readonly OrdersService _service;
-
-  public OrdersController(OrdersService service) {
-    _service = service;
-  }
-}
-</code></pre>
-<p>Because actual implementation is marked as <code>internal</code> and I can not use it outside, so I am forced to use interface instead.</p>
-<p>But there is still one more problem, technically I still may do something like this:</p>
-<pre><code class="language-csharp">public class OrdersController {
-    private readonly IOrdersRepository _repository;
-    
-    public OrdersController(IOrdersRepository repository) {
-        _repository = repository;
-    }
-}
-</code></pre>
-<p>Which is exactly the problem we wish to get rid off, imagine that in few years some new comer will decide that it is much easier for him to just inject orders repository and write something to storage, but he will bypass all rules in corresponding service which will lead to possible errors and makes mess.</p>
-<p>To do this impossible in our <strong>Servicess</strong> project we should mark repositories as an private assets by adding <code>PrivateAssets=&quot;All&quot;</code> attribute, so they wont be visible to anyone outside</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="limit-transitive.net-project-references-with-privateassets">Limit transitive .NET project references with PrivateAssets</h1>
+<p>Web should call Services, which can use Repositories. A second entry point such as a Kafka consumer can share Services. To keep Web from compiling directly against repository types through the transitive dependency, I changed the reference <strong>inside Services.csproj</strong>.</p>
 <pre><code class="language-xml">&lt;ItemGroup&gt;
     &lt;ProjectReference Include=&quot;..\Repositories\Repositories.csproj&quot; PrivateAssets=&quot;all&quot; /&gt;
 &lt;/ItemGroup&gt;
 </code></pre>
-<p>Now from <strong>Web</strong> layer, I technically can not talk directly to <strong>Repositories</strong> bypassing <strong>Services</strong> - profit</p>
-<p><strong>Note about service provider</strong></p>
-<p>Projects are using <code>Microsoft.Extensions.DependencyInjection.Abstractions</code> and extension class to register them selves in service provider</p>
-<p>From Web we have:</p>
-<pre><code class="language-csharp">builder.Services.AddOrdersService();
-</code></pre>
-<p>From Services:</p>
-<pre><code class="language-csharp">public static class ServiceCollectionExtensions {
-    public static void AddOrdersService(this IServiceCollection services) {
-        services.AddOrdersRepository();
-        services.AddSingleton&lt;IOrdersService, OrderService&gt;();
-    }
-}
-</code></pre>
-<p>And from Repositories:</p>
-<pre><code class="language-csharp">public static class ServiceCollectionExtensions {
-    public static void AddOrdersRepository(this IServiceCollection services) {
-        services.AddSingleton&lt;IOrdersRepository, SqlOrdersRepository&gt;();
-    }
-}
-</code></pre>
-<p>Thanks for that in Web we have:</p>
-<ul>
-<li><code>IOrdersRepository</code> - invisible</li>
-<li><code>IOrdersService</code> - visible</li>
-<li><code>new SqlOrdersRepository()</code> - Can not resolve symbol</li>
-<li><code>new OrderServiceImpl()</code> - Can not access internal class here</li>
-</ul>
-<p>If you will try to visualize your current projects graph you may see something like: Web &lt;- Infrastructure &lt;- Domain, which looks weird and seems like it is not only has wrong direction but shuffled</p>
-<p>Note about unit tests: to make internal classes withible to test projects you may want to add following in your project <code>&lt;ItemGroup&gt;&lt;InternalsVisibleTo Include=&quot;Repositories.Tests&quot; /&gt;&lt;/ItemGroup&gt;</code></p>
-<h2 id="prevent-csproj-reference">Prevent csproj reference</h2>
-<p>For now we have desired: Web &lt;- Services &lt;- Repositories</p>
-<p>But nothing wont prevent me to reference Repositories in Web and use it directly</p>
-<p>To avoid that we may add something like this in Web csproj:</p>
-<pre><code class="language-xml">&lt;Target Name=&quot;PreBuild&quot; BeforeTargets=&quot;PreBuildEvent&quot;&gt;
-    &lt;Error Text=&quot;'Repositories' are not allowed to be referenced by 'Web'&quot; Condition=&quot;$([System.IO.File]::ReadAllText('Web.csproj').Contains('&amp;lt;ProjectReference Include=&amp;quot;..\Repositories\Repositories.csproj&amp;quot;'))&quot; /&gt;
-&lt;/Target&gt;
-</code></pre>
-<p>And from now on if someone by mistake will decide to reference it - project wont even build and hopefully it will be a signal for engineer that he is doing something wrong.</p>
-<p><img src="build.png" alt="screenshot" /></p>
-<h2 id="custom-rules-or-avoid-warnings">Custom rules or avoid warnings</h2>
-<p>Adding <code>&lt;WarningsAsErrors&gt;true&lt;/WarningsAsErrors&gt;</code> to <code>PropertyGroup</code> will broke build for all possible warning (aka it will be like golang which does compile if you have unused variable)</p>
-<p>More gentle way might be creating custom rulesets</p>
-<p><strong>analysis.ruleset</strong></p>
-<pre><code class="language-xml">&lt;RuleSet Name=&quot;Rules for Web&quot; Description=&quot;Code analysis rules for Web.csproj.&quot; ToolsVersion=&quot;15.0&quot;&gt;
-    &lt;Rules AnalyzerId=&quot;Microsoft.Analyzers.ManagedCodeAnalysis&quot; RuleNamespace=&quot;Microsoft.Rules.Managed&quot;&gt;
-        &lt;Rule Id=&quot;CS0219&quot; Action=&quot;Error&quot; /&gt; &lt;!-- disallow unused variables --&gt;
-    &lt;/Rules&gt;
-&lt;/RuleSet&gt;
-</code></pre>
-<p>And adding it as <code>&lt;CodeAnalysisRuleSet&gt;analysis.ruleset&lt;/CodeAnalysisRuleSet&gt;</code> in <code>PropertyGroup</code></p>
-<p>Dotnet CLI has build it editorconfig <code>dotnet new editorconfig</code> which creates some configuration with default values</p>
-<p>So I did tried to create dedicated editorconfig for repositories with contents like this:</p>
-<pre><code class="language-ini">dotnet_naming_symbols.types_and_namespaces.applicable_kinds = class
-dotnet_naming_symbols.types_and_namespaces.applicable_accessibilities = internal
-dotnet_naming_symbols.types_and_namespaces.required_modifiers = 
-</code></pre>
-<p>But have no luck</p>
-<p>TODO: is there an rule or another way to enforce internal classes in project?</p>
-<h3 id="project-resistance-stability">Project Resistance (stability)</h3>
-<p>Ask yourself: If I will modify this class in this project - how many changes in other projects it will require?</p>
-<p>If the answer is 0 - then this project is unstable, you are free to change it as much as you want</p>
-<p>If the answer is quadrillion - then this project is stable, so probably no one want to touch it because it will require to rewrite the world</p>
-<p>Project is resistant (stable) if it has no dependencies, but other projects depends on him (aka: it is hard to make changes inside, they will propagate)</p>
-<p>Project is non resistant (unstable) if it depends on other projects but no one is depend on him (aka: it is easy to make changes inside, nothing will be propagated)</p>
-<p>Usually projects will be somewhere in between (flexible), except the edges of project (storage, web, ...)</p>
-<p>The rule of thumb is that <strong>stable project should not depend on unstable</strong></p>
-<p>In our case:</p>
-<ul>
-<li>Repositories is stable - it has no dependencies, but Services depends on it</li>
-<li>Services is flexible - it depends on Repositories, and Web depends on it</li>
-<li>Web is unstable - it depends on Services, and no one depends on it</li>
-</ul>
-<p>So we are in rule: less stable projects are depending on more stable ones.</p>
-<p>Note that neither stable and/or unstable are not good not bad, at the very end we want everything to be flexible enough to evolve</p>
-<h3 id="ccp-common-closure-principle">CCP: Common Closure Principle</h3>
-<p>Classes that are changed together at same time should live inside dedicated project. Classes that are changed independently or in different times should live in separate projects.</p>
-<p>Is is something like single responsibility principle but on upper level for projects.</p>
-<p>Having that the answer to question: Should Sql/Elastic/Redis implementations live inside Repositories project should be obvious.</p>
-<h3 id="stable-abstractions-principle">Stable Abstractions Principle</h3>
-<p>How can we add some flexibility to a very stable project? The answer is to use abstraction classes.</p>
-<p>Stable project should be also abstract (consist of interface and/or abstract classes), so its stability does not prevent extensions and evolution.</p>
-<p>Unstable project should be concrete, so it is easy to make changes.</p>
-<p>AKA: it is fine to have single project consist of single interface, it is like inversion of dependencies, imagine that you have situation when for some reason your stable project becomes dependant on unstable, how to fix that? Just create yet another project with single interface - it will be very very stable, so from now on, your stable project depends on even more stable which is good, and your unstable project just adds implementation and continues to be as unstable as he want.</p>
-<p>Also it is related to Common Reuse Principle (CRP) - which asks you to not make more publicly available stuff to outside users than really needed</p>
-<h3 id="package-resistance-and-abstraction-metrics">Package Resistance and Abstraction Metrics</h3>
-<p>SDP: I should decrease from top to bottom</p>
-<p>Web (I = 1) &lt;- Services (I = 0.5) &lt;- Repositories (I = 0)</p>
-<ul>
-<li>Repositories (stable, pain):
-<ul>
-<li>I = 0, I = Fan-out / (Fan-in + Fan-out), Fan-in = 2 (OrdersService depends on IOrdersRepository, Orders service registration depends on Repository), Fan-out = 0 (Repositories does not depend on anything)</li>
-<li>A = 0.25, A = Na / Nc, Na = 1 (only one interface IOrdersRepository), Nc = 4 (four classes in total)</li>
-</ul>
-</li>
-<li>Services (flexible):
-<ul>
-<li>I = 0.5, Fan-in = 2 (OrdersController depends on IOrdersService, service registration), Fan-out = 2 (OrdersService implementation depends on IOrdersRepository, service registration)</li>
-<li>A = 0.25</li>
-</ul>
-</li>
-<li>Web (unstable):
-<ul>
-<li>I = 1, Fan-in = 0 (No one depends on Web), Fan-out = 1 (OrdersController depends on IOrdersService)</li>
-<li>A = 0</li>
-</ul>
-</li>
-</ul>
-<p>Notes:</p>
-<ul>
-<li>I = 1 - unstable, can be changed often</li>
-<li>I = 0 - stable, changes are hard</li>
-<li>I = 0, A = 0 - pain, everything is concrete rather than abstract, and changes will propagate</li>
-<li>I = 1, A = 1 - useless, everything is abstract and not used, dead code</li>
-<li>stdvar(D) &gt; X - requires attention something wrong</li>
-<li>projectA (I = 0, stable) depends on projectB (I = 1, unstable) - broken SDP principle</li>
-</ul>
-<p>NDepend in its reports for assemblies has all this and may be used in CI pipeline</p>
-<p>with trial I was able to analyse all this</p>
-<pre><code class="language-bash">dotnet ./net6.0/NDepend.Console.MultiOS.dll RegEval
-dotnet ./net6.0/NDepend.Console.MultiOS.dll -cp solution.ndproj /path/to/solution.sln
-dotnet ./net6.0/NDepend.Console.MultiOS.dll solution.ndproj
-</code></pre>
-<p><img src="report.png" alt="report" /></p>
-<p>Note: NDepend calculates internal classes as well that's why numbers are different but overall the shape is same</p>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p><img src="graph.png" alt="Dependencies between entry points, services and repositories" /></p>
+<p>The Web project calls <code>builder.Services.AddOrdersService()</code>. The registration extension lives alongside the implementation and wires up the repositories. Web can see <code>IOrdersService</code>. It cannot name <code>IOrdersRepository</code> through this reference, and <code>internal</code> keeps <code>OrderServiceImpl</code> inside its assembly. Keep repository types out of the public service API. Check runtime publish output too, since suppressing transitive assets can affect dependency delivery.</p>
+<p><img src="build.png" alt="Build diagnostics for references across the boundary" /></p>
+<p>Someone could still add a direct project reference. My original pre-build check searched the project XML as a string. A different path spelling defeated it. Check evaluated project references or use a dependency analyzer instead.</p>
+<h2 id="reading-the-dependency-graph">Reading the dependency graph</h2>
+<p>Instability is outgoing dependencies divided by all incoming and outgoing dependencies. In the simplified chain Web scored 1, Services 0.5 and Repositories 0. That describes the effect of a change on callers. It says nothing about release frequency. Group types that change together and review heavily depended-on concrete components. The count of abstract types divided by all types was 1/4 in the repository example. NDepend included internal classes so its figures differed.</p>
+<p><img src="report.png" alt="NDepend view of abstraction and instability" /></p>
+<p><a href="dependencies.txt">Original project settings</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

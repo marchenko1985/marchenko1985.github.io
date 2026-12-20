@@ -1,15 +1,9 @@
-# MacOS use TouchID for sudo
+# Use Touch ID for sudo on macOS
 
-Thanks to [50 macOS Tips and Tricks Using Terminal (the last one is CRAZY!)](https://www.youtube.com/watch?v=qOrlYzqXPa8) here is an trick
+On macOS versions that ship `/etc/pam.d/sudo_local.template`, check that `/etc/pam.d/sudo` includes `sudo_local`. If no local file exists, copy the template to `/etc/pam.d/sudo_local` with its permissions and uncomment the Touch ID line there. Preserve existing local rules.
 
-```bash
-sudo vim /etc/pam.d/sudo
-```
-
-and add at the top:
-
-```
+```text
 auth sufficient pam_tid.so
 ```
 
-and after that whenever sudo will ask you for a password you may use your finger
+The 2022 shortcut was to edit `/etc/pam.d/sudo` directly. An OS update can overwrite it. Keep the password fallback and an existing administrator session open while testing `sudo -k` followed by `sudo -v` in another terminal. [Original Terminal tips](https://www.youtube.com/watch?v=qOrlYzqXPa8)

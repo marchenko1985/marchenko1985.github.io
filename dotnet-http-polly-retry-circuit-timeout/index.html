@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dotnet polly policies for http resilient http client (retry, circuit breaker, timeout) · Notes</title>
+  <title>Order retries, a circuit breaker and per-attempt timeouts in Polly · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dotnet-http-polly-retry-circuit-timeout/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dotnet-polly-policies-for-http-resilient-http-client-retry-circuit-breaker-timeout">dotnet polly policies for http resilient http client (retry, circuit breaker, timeout)</h1>
-<p>TLDR: http client with timeout, retry and circuit breaker</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="order-retries-a-circuit-breaker-and-per-attempt-timeouts-in-polly">Order retries, a circuit breaker and per-attempt timeouts in Polly</h1>
+<p>With <code>Microsoft.Extensions.Http.Polly</code> the first handler wraps the next one. In this setup each attempt has one second. The breaker sees individual failures, and retry sees the breaker result.</p>
 <pre><code class="language-csharp">services
-  .AddHttpClient(&quot;my api client&quot;, c =&gt; c.BaseAddress = new Uri(&quot;...&quot;))
+  .AddHttpClient(&quot;my api client&quot;, c =&gt; c.BaseAddress = new Uri(&quot;https://example.org&quot;))
   .AddPolicyHandler(Policy
     .Handle&lt;TimeoutRejectedException&gt;()
     .OrTransientHttpError()
@@ -30,7 +30,7 @@
     .Handle&lt;TimeoutRejectedException&gt;()
     .OrTransientHttpError()
     .CircuitBreakerAsync(
-      5,                       // how much subsequant failures should open circuit
+      5,                       // how much consecutive failures should open circuit
       TimeSpan.FromSeconds(30) // how long circuit should be opened before trying again
     ))
   .AddPolicyHandler(Policy
@@ -38,87 +38,8 @@
       TimeSpan.FromSeconds(1) // timeout for each request
     ));
 </code></pre>
-<p>Notes:</p>
-<ul>
-<li>DO NOT set <code>httpClient.Timeout</code> it will act as global timeout outside of polly policies</li>
-<li>With this setup you may receive two more additional exceptions <code>TimeoutRejectedException</code> in case of timeouts, <code>BrokenCircuitException</code> in case of opened circuit breaker</li>
-<li>For circuit breaker we should also add handling of <code>429 Too many requests</code></li>
-<li>Package <code>Microsoft.Extensions.Http.Polly</code></li>
-</ul>
-<h2 id="polly-ordering-and-chaining-of-policies">Polly ordering and chaining of policies</h2>
-<p>In this note I want just to backup samples of tests that were used to prove polly configured the way I want</p>
-<p>In general there are few important thigs:</p>
-<ul>
-<li>order of policies is important - they are kind of wrapping each other</li>
-<li>for outer policies to respect inner - their exceptions should be added as well</li>
-</ul>
-<p>The best example here is combination of retry and timeout policites, aka (pseudo code):</p>
-<pre><code class="language-csharp">var retry = Polly.Retry(...);
-var timeout = Polly.Timeout(...);
-
-retry.Execute(() =&gt; doWork()); // will retry configured number of times
-
-timeout.Execute(() =&gt; doWork()); // no retries, may timeout and throw TimeoutRejectedException
-
-
-timeout.Execute( // global timeout, no matter how many retries inside
-  retry.Execute( // will retry in case of failure
-    () =&gt; doWork()
-  )
-);
-
-retry.Execute( // will retry in case of failure
-  timeout.Execute( // each attempt has its own timeout
-    () =&gt; doWork()
-  )
-);
-</code></pre>
-<p>second example is about execption handling, one again pseudo code:</p>
-<pre><code class="language-csharp">var retry = Polly.Handle&lt;DivizionByZeroException&gt;().Retry(2);
-var timeout = Polly.Timeout(5);
-
-retry.Execute(
-  timeout.Execute(
-    () =&gt; 42 / zero
-  )
-)
-</code></pre>
-<p>because retry does handle <code>DivizionByZeroException</code> it will continue to retry, but, if timeout <code>TimeoutRejectedException</code> will occur nothing wont be retried and exception will bubble up</p>
-<p>to handle such cases you may want to describe all things that may go wrong and you want to retry on:</p>
-<pre><code class="language-csharp">var retry = Polly
-  .Handle&lt;DivizionByZeroException&gt;()
-  .Or&lt;TimeoutRejectedException&gt;()
-  .Retry(2);
-var timeout = Polly.Timeout(5);
-
-retry.Execute( // will retry on DivizionByZeroException and TimeoutRejectedException
-  timeout.Execute(
-    () =&gt; 42 / zero
-  )
-)
-</code></pre>
-<p>More examples may be found below</p>
-<p>Here are tests I have ended up with:</p>
-<p><a href="HttpPolly/PollyHttp.cs">Full example <code>HttpPolly/PollyHttp.cs</code></a></p>
-<p>with them I can be sure that everything works as expected</p>
-<h2 id="retrying-on-non-expected-non-json-responses">Retrying on non expected non JSON responses</h2>
-<p>Imagine that your backend from time to time responses with statatus code 200 OK but with content like <code>&lt;h1&gt;Cloudflare Captcha&lt;/h1&gt;</code> and you want to retry them</p>
-<p>The catch here is that this happens outside of policies we have added (they are just simple message handlers inside, and parsing response happens outside of all that policies)</p>
-<p>Here is an example of how it might be done</p>
-<p><a href="HttpPolly/HandleNonJson.cs">Full example <code>HttpPolly/HandleNonJson.cs</code></a></p>
-<p>Here is even more examples I was played with to understand how it works</p>
-<details>
-<summary>Detailed examples</summary>
-<p><a href="HttpPolly/PollyHttpExtensionsExperiments.cs">Full example <code>HttpPolly/PollyHttpExtensionsExperiments.cs</code></a></p>
-</details>
-<h2 id="polly-cache-policy">Polly Cache Policy</h2>
-<p>Unfortunately it seems that we can not add Cache policy into pipeline</p>
-<p><a href="HttpPolly/CacheExperiments.cs">Full example <code>HttpPolly/CacheExperiments.cs</code></a></p>
-<p>If we will try to add it as yet another handler we wont be able to calculate cache key</p>
-<p>But even so we can add cusome delegate handler and wrap send method into our cache policy how should we serialize and save response message</p>
-<p>It will require some more work to be done which becomes not trivial</p>
-<p>Also cache probably should rely on response headers</p>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p>Five delays allow six attempts. If the first five fail consecutively, the breaker opens for 30 seconds. The last retry can therefore fail immediately with <code>BrokenCircuitException</code>. This policy deliberately leaves that exception unhandled. Both outer policies handle <code>TimeoutRejectedException</code>, since the HTTP transient error helper alone misses Polly timeouts.</p>
+<p>Putting the timeout outside retry would instead limit the entire operation. <code>HttpClient.Timeout</code> also applies across retries and has a default even when omitted. Choose one explicit overall budget and propagate cancellation. Retry only operations safe to repeat. Handle 429 separately, respecting <code>Retry-After</code> and the caller budget.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

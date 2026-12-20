@@ -3,488 +3,62 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>nuget without internet survival guide · Notes</title>
+  <title>Populate an offline NuGet feed and find missing dependencies · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/nuget-without-internet-survival-guide/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="nuget-without-internet-survival-guide">nuget without internet survival guide</h1>
-<h2 id="nucache-v2">NuCache V2</h2>
-<p>Заводим следующие папки:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="populate-an-offline-nuget-feed-and-find-missing-dependencies">Populate an offline NuGet feed and find missing dependencies</h1>
+<p>I tried two routines. Staying offline forced me to fetch a package before adding a reference. Switching modes was more convenient, but I had to run <code>nucache sync</code> and scan each project while still online. A clean offline restore was the only reliable check. One missing reference pack was <code>Microsoft.NETCore.App.Ref</code>.</p>
+<h2 id="nucache-v2">NuCache v2</h2>
+<p>The <a href="/nuget-without-internet/">PowerShell script linked in the first note</a> uses three directories under <code>~/.nuget/nucache</code>. Put the executable in <code>bin/nucache</code>, add <code>bin</code> to PATH and make the script executable on Unix. <code>http</code> stores API metadata and <code>packages</code> holds the local feed.</p>
 <pre><code class="language-bash">mkdir -p ~/.nuget/nucache/bin
 mkdir -p ~/.nuget/nucache/http
 mkdir -p ~/.nuget/nucache/packages
 </code></pre>
-<p>В <code>bin</code> складываем скрипт, делаем его executable <code>chmod +x ~/.nuget/nucache/bin/nucache</code> и добавляем эту папку в <code>PATH</code></p>
-<p>В <code>http</code> будут жить json кэши ответов api, а в <code>packages</code> соотв сохраненные пакеты</p>
-<p>Поддерживаемые команды:</p>
-<ul>
-<li><code>nucache status</code> - показывает текущий режим online/offline</li>
-<li><code>nucache offline</code> - переключает в offline режим</li>
-<li><code>nucache online</code> - переключает в online режим</li>
-<li><code>nucache sync</code> - перепроверяет все что найдет <code>~/.nuget/packages/**/*.nupkg</code></li>
-<li><code>nucache /path/to/project</code> - выкачивает все что найдет <code>/path/to/project/**/*.csproj</code></li>
-<li><code>nucache Newtonsoft.Json</code> - выкачивает последнюю версию пакета и все его зависимости, алиас <code>nucache add package Newtonsoft.Json</code></li>
-<li><code>nucache Newtonsoft.Json 12.0.3</code> - выкачивает конретную версию и зависимости, алиас <code>nucache add package Newtonsoft.json --version 12.0.3</code></li>
-</ul>
-<p>Как с этим работать:</p>
-<ul>
-<li>Always offline вариант - переключаемся в офлайн режим, тем самым вынуждая себя не забывать вызывать nucache, а когда пропадет связь ничего не надо будет делать и все будет работать</li>
-<li>Online/offline - переключаемся туда сюда, пользуемся dotnet add package как обычно, как появиться связь вызываем nucache sync и nucache /path/to/project что бы вытянуть пикеты</li>
-</ul>
-<p>Примечание: проверялось на macos, скорее всего будет работать в linux из коробки, для windows скорее всего нужно сделать маленький cmd враппер и добавить в path его, подсмотреть в репозитории кафки</p>
-<p>Примечание: все так же остается прикол с пакетами которые не референсятся по типу <code>Microsoft.NETCore.App.Ref</code> или <code>Microsoft.NETCore.App.Host.osx-x64</code> потому есть смысл пока есть сесть сделать для пары тройки проектов что то типа:</p>
-<pre><code class="language-bash">dotnet nuget locals all --clear | tail -n 1
-git clean -fdX &gt; /dev/null
-dotnet restore
-</code></pre>
-<p>В ошибках, если таковые будут, найти недостающие пакеты и выкачать их вручную, повторить до тех пор пока рестор не отработает с успехом</p>
-<p>Условно в моем случае оно ругалось мол нет <code>Microsoft.NETCore.App.Ref</code>, ну ок, выполнил <code>nucache Microsoft.NETCore.App.Ref</code>, но затем оно начало ругаться мол нет <code>Microsoft.NETCore.App.Ref</code> версии <code>Х</code>, ну ок, выполнил <code>nucache Microsoft.NETCore.App.Ref X</code>, но и на этом не все, с какого то перепугу, какой то транзитивной зависимости или еще чему то, нужна версия <code>Y</code>, и только после ее установки, все отресторилось</p>
-<h2 id="worflow">worflow проверки</h2>
-<pre><code class="language-bash"># run me once
-dotnet nuget locals all --clear | tail -n 1
-
-# switch offline
-nucache offline
-
-# navigate to project
-cd ~/github.com/rabotaua/published-vacancies-api
-
-# cleanup
-git clean -fdX
-
-# restore
-dotnet restore
-
-# for not found packages run:
-nucache Foo 1.2.3
-nucache Bar 4.5.6
-
-# repeat
-git clean -fdX
-dotnet restore
-
-# navigate to next project
-cd ../apply-api
-
-# repeat cleanup/restore/install steps
-</code></pre>
-<hr />
-<h2 id="nucache-v1">NuCache V1</h2>
-<p>Для полноценной разработки уже есть необходимые мини контейнеры и казалось бы все ок, НО, в случае переключения веток Rider может захотеть обновить пакеты NuGet после чего все превращается в тыкву 🤷‍♂️</p>
-<p>Благо в NuGet есть встроенный механизм для подобного сценария, а именно, в качестве источника пакетов можно указать локальную папку и сложить туда все nupkg файлы которые могут понадобиться</p>
-<p>На деле это выглядит как то вот так:</p>
-<pre><code class="language-bash">echo 'recreate offline directory for demo'
-rm -rf offline || true
-mkdir offline
-
-echo 'create demo classlib'
-rm -rf mylib || true
-mkdir mylib
-cd mylib
-dotnet new console
-dotnet pack
-cd ..
-echo 'pretend like we downloaded some nupkg for offline usage'
-mv mylib/bin/Debug/mylib.1.0.0.nupkg ./offline/
-
-echo 'list current nuget sources'
-dotnet nuget list source
-echo 'remove offline source if any'
-dotnet nuget remove source offline
-echo 'add offline source'
-dotnet nuget add source &quot;${PWD}/offline&quot; --name=offline
-
-echo 'remove original nuget.org source'
-dotnet nuget remove source nuget.org
-
-echo 'demo of offline usage'
-rm -rf consoleapp || true
-mkdir consoleapp
-cd consoleapp
-dotnet new console
-dotnet add package mylib
-dotnet restore
-cd ..
-
-echo 'add nuget.org back'
-dotnet nuget add source https://api.nuget.org/v3/index.json --name=nuget.org
-
-echo 'cleanup'
-rm -rf consoleapp mylib offline || true
-</code></pre>
-<p>То есть мы можем полноценно работать даже без интернета, но для этого нам понадобиться выкачать все зависимости которые у нас есть и\или могут понадобиться</p>
-<p>Для этого делаем простой скрипт для обхода проектов по типу такого:</p>
-<pre><code class="language-ps1">$directories = @(
-    '~/Downloads/gitsearch/github.com/rabotaua',
-    '~/github.com/rabotaua',
-    '~/Desktop',
-    '~/Downloads',
-    '~/github.com/mac2000/notes'
-)
-
-foreach($directory in $directories) {
-    $projects = Get-ChildItem -Path $directory -Recurse -Depth 4 -Include '\*.csproj'
-    foreach($project in $projects) {
-        $xml = \[xml\](Get-Content $project.FullName)
-        foreach($reference in $xml.Project.ItemGroup.PackageReference) {
-            if (-not $reference) { continue }
-            $packages += \[PSCustomObject\]@{
-                Package = $reference.Include
-                Version = $reference.Version
-            }
-        }
-    }
-}
-
-$packages = $packages | Select-Object Package, Version -Unique
-</code></pre>
-<p>На выходе у нас будет массив пакетов которые пользуются в найденных проектах</p>
-<blockquote>
-<p>Примечание: есть ряд пакетов которые нужны но не указываются в зависимостях, об этом чуть ниже, но на деле все равно есть смысл перепроверить как все работает пока есть сеть</p>
-</blockquote>
-<p>Теперь нам нужно скачать каждый пакет, по ссылке:</p>
-<p><a href="https://api.nuget.org/v3-flatcontainer/%7BLowerCasedPackageName%7D/%7BVersion%7D/%7BLowerCasedPackageName%7D.%7BVersion%7D.nupkg">https://api.nuget.org/v3-flatcontainer/{LowerCasedPackageName}/{Version}/{LowerCasedPackageName}.{Version}.nupkg</a></p>
-<p>Примечания:</p>
-<ul>
-<li>Сразу же следом окажется что у пакетов есть зависимости, и надо бы выкачать и их</li>
-<li>Префикс <code>v3-flatcontainer</code> в теории может быть другим и документация рекомендуем не предполагать это дело, а забирать из мета данных пакета</li>
-</ul>
-<h2 id="nuget-api-101">NuGet API 101</h2>
-<p>Точка входа:</p>
-<p><a href="https://api.nuget.org/v3/index.json">https://api.nuget.org/v3/index.json</a></p>
-<p>От сюда нам понадобяться ссылки:</p>
-<ul>
-<li><code>RegistrationsBaseUrl</code> - префикс по которому мы будем забирать ссылки на скачивание пакета и его информацию</li>
-<li><code>PackageBaseAddress</code> - префикс по которому мы будем забирать список доступных версий пакета</li>
-</ul>
-<p>Примеры ссылок для <code>Microsoft.Extensions.Caching.StackExchangeRedis</code> версии <code>7.0.0</code>:</p>
-<ul>
-<li><a href="https://api.nuget.org/v3-flatcontainer/microsoft.extensions.caching.stackexchangeredis/index.json">versions</a> - список доступных версий, нам это нужно в случае если версия не задана явно или используется wildcard</li>
-<li><a href="https://api.nuget.org/v3/registration5-gz-semver2/microsoft.extensions.caching.stackexchangeredis/7.0.0.json">registration</a> - тут нас интересуют <code>packageContent</code> содержащий ссылку для скачивания и <code>catalogEntry</code> со ссылкой на детали о пакете, откуда мы заберем его зависимости и хэш сумму скачиваемого файла</li>
-<li><a href="https://api.nuget.org/v3/catalog0/data/2022.11.07.17.59.38/microsoft.extensions.caching.stackexchangeredis.7.0.0.json">catalog</a> - тут нас интересуют <code>dependencyGroups</code> содержащие список зависимостей и <code>packageHash</code></li>
-</ul>
-<h2 id="how-it-works">How it works</h2>
-<p>Имея искомый пакет и опционально версию мы хотим:</p>
-<ul>
-<li>если версия не задана, вытянуть список доступных версий и взять последнюю стабильную</li>
-<li>если версия задана со звездочкой - вытянуть список версий и взять последнюю подходящую</li>
-<li>итерируясь по доступным префиксам, забрать <a href="https://api.nuget.org/v3/registration5-gz-semver2/microsoft.extensions.caching.stackexchangeredis/7.0.0.json">registration</a> и <a href="https://api.nuget.org/v3/catalog0/data/2022.11.07.17.59.38/microsoft.extensions.caching.stackexchangeredis.7.0.0.json">catalog</a> для искомой версии пакета</li>
-<li>проверить наличие файла на локальной файловой системе и совпадения его хэша, в случае необходимости выкачать файл</li>
-<li>рекурсивно повторить для всех зависимостей пакета</li>
-</ul>
-<blockquote>
-<p>Примечание: поскольку пакетов получается ну очень много и по концовке очень большое кол-во пересечений, дабы не повторять одно и тоже для условного System.Test.Whatever было бы не плохо кэшировать результаты запросов, иначе процесс занимает вечность</p>
-</blockquote>
-<h2 id="powershell-implementation-v0.1">PowerShell implementation v0.1</h2>
-<p>У меня получилось вот такое (не претендую на качество кода, бо делалось на коленке еще и с переменно доступным интернетом что бы проверить работает ли, да и сделать то можно на C# или на чем угодно, тут уже каждый сам себе повар и готовит как захочет)</p>
-<pre><code class="language-ps1">function NuCache($package, $version) {
-    $dir = '/Users/mac/nucache'
-
-    if (-not $global:NuCacheRegistrationsBaseUrls) {
-        $global:NuCacheRegistrationsBaseUrls = Invoke-RestMethod 'https://api.nuget.org/v3/index.json' | Select-Object -ExpandProperty resources | Where-Object { $\_.'@type'.StartsWith('RegistrationsBaseUrl') } | Select-Object -ExpandProperty '@id' -Unique
-    }
-    if (-not $global:NuCachePackageBaseAddress) {
-        $global:NuCachePackageBaseAddress = Invoke-RestMethod 'https://api.nuget.org/v3/index.json' | Select-Object -ExpandProperty resources | Where-Object '@type' -EQ 'PackageBaseAddress/3.0.0' | Select-Object -ExpandProperty '@id'
-    }
-    if (-not $global:NuCacheRegistrations) {
-        $global:NuCacheRegistrations = @{}
-    }
-    if (-not $global:NuCacheVersions) {
-        $global:NuCacheVersions = @{}
-    }
-    if (-not $global:NuCacheCatalogEntries) {
-        $global:NuCacheCatalogEntries = @{}
-    }
-
-    $package = $package.ToLower()
-
-    if ($version -and $version -match '^\\\[\\d+\\.\\d+\\.\\d+,\\d+\\.\\d+\\.\\d+\\\]$') {
-        $version = $version.Split(',')\[0\].Trim('\[')
-    }
-
-    if (-not $version -or $version.Contains('\*')) {
-        if (-not $global:NuCacheVersions\[$package\]) {
-            $global:NuCacheVersions\[$package\] = Invoke-RestMethod &quot;$($global:NuCachePackageBaseAddress)$($package)/index.json&quot; | Select-Object -ExpandProperty versions
-            Write-Host &quot;$package - $($global:NuCacheVersions\[$package\].Count) versions retrieved&quot;
-        }
-        $last = $global:NuCacheVersions\[$package\] | Where-Object { -not $\_.Contains('-') } | Select-Object -Last 1
-        if (-not $last) {
-            $last = $global:NuCacheVersions\[$package\] | Select-Object -Last 1
-        }
-        if ($version -and $version.Contains('\*')) {
-            $wildcard = $global:NuCacheVersions\[$package\] | Where-Object { $\_ -match $version } | Select-Object -Last 1
-            if ($wildcard) {
-                $version = $wildcard
-            } else {
-                $version = $last
-            }
-        } else {
-            $version = $last
-        }
-    }
-
-    $file = &quot;$($package).$($version).nupkg&quot;
-    $target = Join-Path -Path $dir -ChildPath $file
-
-    if (-not $global:NuCacheRegistrations\[$file\]) {
-        $registration = $null
-        foreach($registrationsBaseUrl in $global:NuCacheRegistrationsBaseUrls) {
-            try {
-                $registration = Invoke-RestMethod &quot;$($registrationsBaseUrl)$($package)/$($version).json&quot;
-                Write-Host &quot;$package $version - registration retrieved&quot;
-                break
-            } catch {}
-        }
-        $global:NuCacheRegistrations\[$file\] = $registration
-    }
-    if (-not $global:NuCacheRegistrations\[$file\]) {
-        if (-not $global:NuCacheVersions\[$package\]) {
-            $global:NuCacheVersions\[$package\] = Invoke-RestMethod &quot;$($global:NuCachePackageBaseAddress)$($package)/index.json&quot; | Select-Object -ExpandProperty versions
-            Write-Host &quot;$package - $($global:NuCacheVersions\[$package\].Count) versions retrieved&quot;
-        }
-        $v = $global:NuCacheVersions\[$package\] | Where-Object { $\_ -match \[regex\]::Replace($version, &quot;\\.\\d+$&quot;, &quot;&quot;) } | Select-Object -Last 1
-        if (-not $v) {
-            $v = $global:NuCacheVersions\[$package\] | Where-Object { $\_ -match \[regex\]::Replace($version, &quot;\\.\\d+\\.\\d+$&quot;, &quot;&quot;) } | Select-Object -Last 1
-        }
-        if (-not $v) {
-            $v = $global:NuCacheVersions\[$package\] | Where-Object { $\_ -match \[regex\]::Replace($version, &quot;\\d+$&quot;, &quot;&quot;) } | Select-Object -Last 1
-        }
-        if ($v) {
-            NuCache $package $v
-        } else {
-            Write-Host &quot;$package $version - not found&quot;
-        }
-        return
-    }
-
-    if (-not $global:NuCacheCatalogEntries.ContainsKey($file)) {
-        $global:NuCacheCatalogEntries\[$file\] = Invoke-RestMethod $global:NuCacheRegistrations\[$file\].catalogEntry
-    }
-
-    $exists = Test-Path $target
-    if ($exists) {
-        $alg = $global:NuCacheCatalogEntries\[$file\].packageHashAlgorithm
-        $wantedHash = $global:NuCacheCatalogEntries\[$file\].packageHash
-        if ($alg -eq 'SHA512') {
-            $hasher = \[System.Security.Cryptography.SHA512\]::Create()
-        } elseif ($alg -eq 'SHA256') {
-            $hasher = \[System.Security.Cryptography.SHA256\]::Create()
-        } elseif ($alg -eq 'SHA1') {
-            $hasher = \[System.Security.Cryptography.SHA1\]::Create()
-        } elseif ($alg -eq 'MD5') {
-            $hasher = \[System.Security.Cryptography.MD5\]::Create()
-        } else {
-            Write-Host &quot;Unknown $alg for $package $version&quot;
-        }
-        if ($hasher) {
-            $stream = \[System.IO.File\]::OpenRead($target)
-            $bytes = $hasher.ComputeHash($stream)
-            $actualHash = \[System.Convert\]::ToBase64String($bytes)
-            $stream.Dispose()
-            $hasher.Dispose()
-            if ($actualHash -ne $wantedHash) {
-                $exists = $false
-            }
-        }
-    }
-
-    if (-not $exists) {
-        $ProgressPreference = 'SilentlyContinue'    # Subsequent calls do not display UI.
-        Invoke-WebRequest -Uri ($global:NuCacheRegistrations\[$file\].packageContent) -OutFile $target
-        $ProgressPreference = 'Continue'            # Subsequent calls do display UI.
-        Write-Host &quot;$package $version - downloaded&quot;
-    } else {
-        # Write-Host &quot;$package $version - exists&quot;
-    }
-
-    $deps = $global:NuCacheCatalogEntries\[$file\] | Select-Object -ExpandProperty dependencyGroups -ErrorAction SilentlyContinue | Where-Object dependencies -NE $null | Select-Object -ExpandProperty dependencies | Select-Object id, range -Unique | Select-Object @{n='Package';e={ $\_.id.ToLower() }}, @{n='Version';e={ $\_.range.Split(',')\[0\].TrimStart('\[').TrimStart('(') }}
-    foreach($d in $deps) {
-        $df = &quot;$($d.Package).$($d.Version).nupkg&quot;
-        $dt = Join-Path -Path $dir -ChildPath $df
-        if (Test-Path $dt) {
-            # Write-Host &quot;$($d.Package) $($d.Version) - exists&quot;
-            continue
-        }
-        NuCache $d.Package $d.Version
-    }
-}
-</code></pre>
-<p>Соотв с этой ф-ией можно:</p>
-<pre><code class="language-ps1"># download concrete package version and all its dependencies
-NuCache 'Microsoft.Extensions.Caching.StackExchangeRedis' '7.0.0'
-
-# download latest version and all its dependencies
-NuCache 'Newtonsoft.Json'
-
-Ну и остается собрать все в кучу по типу такого:
-
-$packages = @(
-    # list of wanted low level packages that are somehow were not listed/downloaded
-    \[PSCustomObject\]@{ Package = 'Microsoft.AspNetCore.App.Ref'; Version = $null },
-    \[PSCustomObject\]@{ Package = 'Microsoft.NETCore.App.Ref'; Version = $null },
-    \[PSCustomObject\]@{ Package = 'Microsoft.AspNetCore.App.Ref'; Version = '6.0.11' },
-    \[PSCustomObject\]@{ Package = 'Microsoft.NETCore.App.Ref'; Version = '6.0.11' },
-    \[PSCustomObject\]@{ Package = 'Microsoft.AspNetCore.App.Ref'; Version = '5.0.0' },
-    \[PSCustomObject\]@{ Package = 'Microsoft.NETCore.App.Ref'; Version = '5.0.0' },
-    \[PSCustomObject\]@{ Package = 'Microsoft.AspNetCore.App.Ref'; Version = '3.1.0' },
-    \[PSCustomObject\]@{ Package = 'Microsoft.NETCore.App.Ref'; Version = '3.1.0' },
-    \[PSCustomObject\]@{ Package = 'Microsoft.AspNetCore.App.Ref'; Version = '3.1.10' },
-    \[PSCustomObject\]@{ Package = 'Microsoft.NETCore.App.Ref'; Version = '3.1.10' },
-    \[PSCustomObject\]@{ Package = 'System.Reflection.Extensions'; Version = '4.3.0' },
-    \[PSCustomObject\]@{ Package = 'System.Reflection.Emit'; Version = '4.6.0' },
-    \[PSCustomObject\]@{ Package = 'System.Reflection.Emit.Lightweight'; Version = '4.6.0' },
-    \[PSCustomObject\]@{ Package = 'System.Reflection.Metadata'; Version = '1.4.1' },
-    \[PSCustomObject\]@{ Package = 'System.Reflection.Metadata'; Version = '1.3.0' },
-    \[PSCustomObject\]@{ Package = 'Namotion.Reflection'; Version = $null },
-    \[PSCustomObject\]@{ Package = 'Namotion.Reflection'; Version = '1.0.8' },
-    \[PSCustomObject\]@{ Package = 'Namotion.Reflection'; Version = '1.0.11' },
-    \[PSCustomObject\]@{ Package = 'Namotion.Reflection'; Version = '1.0.15' },
-    \[PSCustomObject\]@{ Package = 'Namotion.Reflection'; Version = '2.0.9' },
-    \[PSCustomObject\]@{ Package = 'Namotion.Reflection'; Version = '2.1.0' },
-    \[PSCustomObject\]@{ Package = 'Namotion.Reflection'; Version = '2.1.1' },
-    \[PSCustomObject\]@{ Package = 'Microsoft.NETCore.App.Host.osx-x64'; Version = '5.0.17' },
-    \[PSCustomObject\]@{ Package = 'Microsoft.NETCore.App.Host.osx-x64'; Version = '3.1.31' },
-
-    \[PSCustomObject\]@{ Package = 'Microsoft.Extensions.Hosting.Abstractions'; Version = '7.0.0' },
-    \[PSCustomObject\]@{ Package = 'Microsoft.Extensions.Hosting.Abstractions'; Version = '6.0.0' }
-)
-
-$directories = @(
-    '~/Downloads/gitsearch/github.com/rabotaua',
-    '~/github.com/rabotaua',
-    '~/Desktop',
-    '~/Downloads',
-    '~/github.com/mac2000/notes'
-)
-
-foreach($directory in $directories) {
-    $projects = Get-ChildItem -Path $directory -Recurse -Depth 4 -Include '\*.csproj'
-    foreach($project in $projects) {
-        $xml = \[xml\](Get-Content $project.FullName)
-        foreach($reference in $xml.Project.ItemGroup.PackageReference) {
-            if (-not $reference) { continue }
-            $packages += \[PSCustomObject\]@{
-                Package = $reference.Include
-                Version = $reference.Version
-            }
-        }
-    }
-}
-$packages = $packages | Select-Object Package, Version -Unique
-
-foreach($item in $packages) {
-    NuCache $item.Package $item.Version
-}
-</code></pre>
-<p>Примечания:</p>
-<ul>
-<li>в зависимости от кол-ва проектов процесс может занять час другой, в моем случае выкачалось около 3.7K общим весом в 4.2Gb</li>
-<li>по каким то причинам пакеты по типу <code>Microsoft.NETCore.App.Ref</code> не числяться в списке зависимостей и вот уже думаешь мол все ок, выключают свет\интернет, а оно не работает потому лучше перепроверять по месту на конретных проектах</li>
-</ul>
-<h2 id="how-to-use">How to use</h2>
-<p>Команды которыми можно туда сюда переключаться</p>
-<pre><code class="language-bash"># list sources
-dotnet nuget list source
-
-# offline
-dotnet nuget remove source nuget.org
-dotnet nuget add source &quot;/Users/mac/nucache&quot; --name=nucache
-
-# online
-dotnet nuget remove source nucache
-dotnet nuget add source https://api.nuget.org/v3/index.json --name=nuget.org
-</code></pre>
-<h2 id="how-to-check">How to check</h2>
-<p>У себя я делал следующее, в папке произвольного проекта:</p>
-<pre><code class="language-bash"># clean nuget cache
-dotnet nuget locals all --clear | tail -n 1
-# clear all bin, obj, packages, ... in repo
-git clean -fdX &gt; /dev/null
-
-dotnet restore
-</code></pre>
-<p>И в случае наличия ошибок в ресторе, просто добавлял “проблемные” пакеты в список выкачивалки и затягивал их скриптом</p>
-<h2 id="alternative-approaches">Alternative approaches</h2>
-<p>Альтернативно можно попробовать поднять кэширующую проксю, тот же nginx, но там есть сложности с редиректами, плюс все равно нужно будет как то скриптовать выкачку всех зависимостей и прочего.</p>
-<p>Можно накалякать свою проксю на C#, Golang но нет смысла т.к. будет та же история что и с nginx</p>
-<p>Если переписывать на C# можно заюзать <a href="https://learn.microsoft.com/en-us/nuget/reference/nuget-client-sdk">клиента</a> там куча плюшек из коробки.</p>
-<h2 id="side-effect-observations">Side effect observations</h2>
-<p>Пару любопытных фактов, вытянул все репозитории, из них все пакеты</p>
-<p>Всего в выборке 667 проектов и 1302 пакета</p>
-<h2 id="top-10-packages">Top 10 packages</h2>
-<ol>
-<li>Newtonsoft.Json - 123</li>
-<li>Dapper - 84</li>
-<li>Rabota.Data.SqlClient - 84</li>
-<li>AutoMapper - 72</li>
-<li>Rabota.Kafka.Events - 66</li>
-<li>Microsoft.NET.Test.Sdk - 64</li>
-<li>Microsoft.ApplicationInsights - 63</li>
-<li>xunit - 62</li>
-<li>xunit.runner.visualstudio - 62</li>
-<li>coverlet.collector - 61</li>
-</ol>
-<p>Примечания:</p>
-<ul>
-<li>любопытно что Newtonsoft.Json на первом месте, хотя казалось бы давно уже все на System.Test.Json</li>
-<li>в топ 10 попали библиотеки для тестирования, хотя тестов то особо как бы не шибко много</li>
-</ul>
-<h2 id="top-10-versions">Top 10 versions</h2>
-<ol>
-<li>Newtonsoft.Json.13.0.1 - 55</li>
-<li>xunit.2.4.1 - 43</li>
-<li>Rabota.Data.SqlClient.3.0.10 - 40</li>
-<li>AutoMapper.10.1.1 - 39</li>
-<li>Polly.Extensions.Http.3.0.0 - 38</li>
-<li>xunit.runner.visualstudio.2.4.3 - 38</li>
-<li>Dapper.2.0.123 - 37</li>
-<li>Newtonsoft.Json.12.0.3 - 31</li>
-<li>Rabota.Cors.1.* - 28</li>
-<li>AutoMapper.Extensions.Microsoft.DependencyInjection.8.1.1 - 25</li>
-</ol>
-<p>Примечание: понятное дело что этот списко кажеться сомнительным в качестве пользы, но самое интересное идет прямо следом</p>
-<h2 id="top-10-spreadoutdated">Top 10 spread/outdated</h2>
-<ol>
-<li>Rabota.Kafka.Events - 20</li>
-<li>Microsoft.AspNetCore.Authentication.JwtBearer - 18</li>
-<li>NEST - 18</li>
-<li>AWSSDK.S3 - 18</li>
-<li>Microsoft.AspNetCore.Mvc.Testing - 16</li>
-<li>NSwag.CodeGeneration.CSharp - 15</li>
-<li>NSwag.MSBuild - 15</li>
-<li>Microsoft.ApplicationInsights.AspNetCore - 15</li>
-<li>StackExchange.Redis - 15</li>
-<li>Microsoft.Extensions.Http.Polly - 14</li>
-</ol>
-<h2 id="sample-of-spreadedoutdated-package">Sample of spreaded/outdated package</h2>
-<ul>
-<li>Rabota.Kafka.Events 1.* - 24</li>
-<li>Rabota.Kafka.Events 1.4.56 - 2</li>
-<li>Rabota.Kafka.Events 1.4.* - 14</li>
-<li>Rabota.Kafka.Events 1.4.10 - 2</li>
-<li>Rabota.Kafka.Events 1.4.4 - 1</li>
-<li>Rabota.Kafka.Events 1.2.4 - 4</li>
-<li>Rabota.Kafka.Events 1.2.59 - 2</li>
-<li>Rabota.Kafka.Events 1.4.1 - 2</li>
-<li>Rabota.Kafka.Events 1.4.43 - 1</li>
-<li>Rabota.Kafka.Events 1.4.55 - 2</li>
-<li>Rabota.Kafka.Events 1.2.* - 1</li>
-<li>Rabota.Kafka.Events 1.4.51 - 1</li>
-<li>Rabota.Kafka.Events 1.2.38 - 2</li>
-<li>Rabota.Kafka.Events 1.4.54 - 2</li>
-<li>Rabota.Kafka.Events 1.4.18 - 1</li>
-<li>Rabota.Kafka.Events 1.3.67 - 1</li>
-<li>Rabota.Kafka.Events 1.2.57 - 1</li>
-<li>Rabota.Kafka.Events 1.2.37 - 1</li>
-<li>Rabota.Kafka.Events 1.4.50 - 1</li>
-<li>Rabota.Kafka.Events 1.4.25 - 1</li>
-</ul>
-<p>Вот такие любопытные пироги</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nucache status</code></td>
+<td>Check the selected source</td>
+</tr>
+<tr>
+<td><code>nucache sync</code></td>
+<td>Inspect packages under <code>~/.nuget/packages</code></td>
+</tr>
+<tr>
+<td><code>nucache /path/to/project</code></td>
+<td>Scan project references</td>
+</tr>
+<tr>
+<td><code>nucache Newtonsoft.Json</code></td>
+<td>Fetch the latest version and walk dependencies</td>
+</tr>
+<tr>
+<td><code>nucache Newtonsoft.Json 12.0.3</code></td>
+<td>Request an exact version</td>
+</tr>
+<tr>
+<td><code>nucache offline</code> and <code>nucache online</code></td>
+<td>Remove one source and add the other</td>
+</tr>
+</tbody>
+</table>
+<p>Record <code>dotnet nuget list source</code> before changing modes. Those commands assume source names and can affect other projects. The <a href="/nuget-without-internet/">isolated restore</a> avoids clearing global caches. If a restore fails, capture the exact missing ID and version, fetch it online, then repeat with another empty package directory.</p>
+<h2 id="why-the-first-version-missed-packages">Why the first version missed packages</h2>
+<p>I started with direct downloads. The <a href="https://api.nuget.org/v3/index.json">NuGet service index</a> advertises <code>PackageBaseAddress</code> for package files and <code>RegistrationsBaseUrl</code> for metadata. Discover the endpoints instead of hard-coding <code>v3-flatcontainer</code>. A registration may point to separate pages. Follow them to the dependency groups.</p>
+<p>The first script took a version range’s lower endpoint. That fails for exclusive bounds, floating versions and framework-specific groups. Reading XML alone also misses evaluated MSBuild properties. Let NuGet resolve the graph and use the script as a way to prefill the feed.</p>
+<h2 id="what-the-scan-showed">What the scan showed</h2>
+<p>The sample covered 667 projects and 1,302 packages. Newtonsoft.Json appeared 123 times, Dapper 84 and AutoMapper 72. I counted 37 references to Dapper 2.0.123. One internal events package had 20 different version expressions, including 24 references to <code>1.*</code> and 14 to <code>1.4.*</code>. NEST and AWSSDK.S3 each had 18 expressions. These are declared constraints. Multiple expressions may resolve to the same version. That distinction matters when estimating how many package files to download.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

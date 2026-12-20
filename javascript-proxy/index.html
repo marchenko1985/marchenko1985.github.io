@@ -3,61 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>JavaScript Proxy · Notes</title>
+  <title>Observe JavaScript array edits and nested properties with Proxy · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/javascript-proxy/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="javascript-proxy">JavaScript Proxy</h1>
-<p>or why you may not need any framework</p>
-<p>complete description of proxy can be found on <a href="https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Proxy">mdn</a></p>
-<p>but in general the simplest example will be:</p>
-<pre><code class="language-js">const data = {
-  foo: 'bar',
-  acme: 42
-}
-
-const proxied = new Proxy(data, {
-  get: function (obj, prop) {
-    console.log({proxy: 'get', obj, prop})
-    return obj[prop]
-  },
-  set: function (obj, prop, value) {
-    console.log({proxy: 'set', obj, prop, value})
-    obj[prop] = value
-    return true
-  }
-})
-</code></pre>
-<p>the most painful and important thing here is that you should not mutate your objects</p>
-<p>aka if you are proxying an array and removing items from it like <code>items = items.filter(...)</code> you are loosing propxy, thats why it will work only once</p>
-<p>the same is true for inner objects</p>
-<p>for demo i will be using previous note about <a href="/create-element">createElement</a> to reduce amount of UI creation code</p>
-<p>we will be doing shoping cart demo which will list render of items and allow to modify them, aka:</p>
-<pre><code class="language-js">const items = [
-  {id: 1, name: 'product 1', quantity: 1, price: 9.99},
-  {id: 2, name: 'product 2', quantity: 2, price: 19.99},
-]
-
-function render() {
-  // ...
-}
-</code></pre>
-<p><img src="screenshot.png" alt="screenshot" /></p>
-<p>the problem here is that whenever we made changes we gonna need to call render function manualy</p>
-<p>so why not wrap everything into proxy and whenever something changed call it, aka:</p>
-<pre><code class="language-js">const proxied = new Proxy(items, {
-  set: function (obj, prop, value) {
-    obj[prop] = value
-    render()
-    return true
-  }
-})
-</code></pre>
-<p>but we also need to do the same with actual items, otherwise we wont detect changes to quantity so we ended up with:</p>
-<pre><code class="language-js">const handler = {
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="observe-javascript-array-edits-and-nested-properties-with-proxy">Observe JavaScript array edits and nested properties with Proxy</h1>
+<p>The first render worked. Then I reassigned the array to <code>items.filter(...)</code> and later edits stopped triggering the handler. <code>filter</code> returns a new array outside the proxy. Keeping the original proxy and calling <code>splice</code> through it preserved observation.</p>
+<pre><code class="language-javascript">const handler = {
   set: function (obj, prop, value) {
     obj[prop] = value
     render()
@@ -67,9 +22,9 @@ function render() {
 
 const proxied = new Proxy(items.map(item =&gt; new Proxy(item, handler)), handler)
 </code></pre>
-<p>the only last piece is to not forget that whenever we adding something to list we should also wrap it in proxy (technically we may override push method but somehow it behaves really weird)</p>
-<p>so at the very end we have something like:</p>
-<p><a href="demo.html.txt">Full example <code>demo.html</code></a></p>
+<p>An array trap sees assignments to indices and length. To observe <code>item.name</code> as well, wrap each item, including new ones pushed later. Mutations through the original references bypass the traps. A single splice can trigger multiple renders. Schedule one render per batch if that matters.</p>
+<p><a href="demo.html.txt">Complete browser demo</a></p>
+<p><img src="screenshot.png" alt="List edited through proxied objects" /></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

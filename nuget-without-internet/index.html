@@ -3,209 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>NuGet without Internet Survival Guide · Notes</title>
+  <title>Test a local NuGet feed before losing internet access · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/nuget-without-internet/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="nuget-without-internet-survival-guide">NuGet without Internet Survival Guide</h1>
-<p>Technicaly we can work normally without Internet by preparing required Docker images for storages like ElasticSearch and SqlServer</p>
-<p>But when Internet dissapear and you switch between branches, Rider may decide to refresh packages and immediately will dia with bunch of errors about broken dependencies</p>
-<p>To avoid such we gonna need to have local NuGet kind of cache</p>
-<p>Thankfully NuGet has build in feature exactly for such scenario</p>
-<p>All you need to do:</p>
-<ul>
-<li>save wanted packages somewhere on local machine</li>
-<li>add source pointing to folder where you saved all of them</li>
-</ul>
-<p>Here is an short demo of how it can be used:</p>
-<p><code>localdemo.sh</code></p>
-<pre><code class="language-bash">echo 'recreate offline directory for demo'
-rm -rf offline || true
-mkdir offline
-
-echo 'create demo classlib'
-rm -rf mylib || true
-mkdir mylib
-cd mylib
-dotnet new console
-dotnet pack
-cd ..
-echo 'pretend like we downloaded some nupkg for offline usage'
-mv mylib/bin/Debug/mylib.1.0.0.nupkg ./offline/
-
-echo 'list current nuget sources'
-dotnet nuget list source
-echo 'remove offline source if any'
-dotnet nuget remove source offline
-echo 'add offline source'
-dotnet nuget add source &quot;${PWD}/offline&quot; --name=offline
-
-
-echo 'remove original nuget.org source'
-dotnet nuget remove source nuget.org
-
-echo 'demo of offline usage'
-rm -rf consoleapp || true
-mkdir consoleapp
-cd consoleapp
-dotnet new console
-dotnet add package mylib
-dotnet restore
-cd ..
-
-echo 'add nuget.org back' # TODO: not sure if thats really important but given command does not add 'protocolVersion=&quot;3&quot;', aka: '&lt;add key=&quot;nuget.org&quot; value=&quot;https://api.nuget.org/v3/index.json&quot; protocolVersion=&quot;3&quot; /&gt;'
-dotnet nuget add source https://api.nuget.org/v3/index.json --name=nuget.org
-
-echo 'cleanup'
-rm -rf consoleapp mylib offline || true
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="test-a-local-nuget-feed-before-losing-internet-access">Test a local NuGet feed before losing internet access</h1>
+<p>Switching branches prompted Rider to restore packages even though I had prepared local database images. A working build on a warm machine hid missing dependencies. My simplest check is to restore from a folder feed into an empty package directory.</p>
+<p>Run from the solution directory with the matching SDK installed. Point <code>feed</code> at a local folder containing the required <code>.nupkg</code> files, including transitive dependencies.</p>
+<pre><code class="language-bash">set -eu
+feed=&quot;$HOME/.nuget/nucache/packages&quot;
+scratch=$(mktemp -d)
+dotnet restore --source &quot;$feed&quot; --packages &quot;$scratch/packages&quot; --no-http-cache --force
+dotnet build --no-restore
 </code></pre>
-<p>Now we need to collect all packages we are using:</p>
-<p><code>packages.ps1</code></p>
-<pre><code class="language-powershell">$basedir = '/path/to/dir/where/you/store/projects'
-$repos = Get-ChildItem -Path $basedir -Directory | Select-Object -ExpandProperty Name
-$packages = @()
-foreach($repo in $repos) {
-    $projects = Get-ChildItem -Path (Join-Path $basedir $repo) -Recurse -Depth 3 -Include '*.csproj'
-    foreach($project in $projects) {
-        $xml = [xml](Get-Content $project.FullName)
-        foreach($reference in $xml.Project.ItemGroup.PackageReference) {
-            if (-not $reference) { continue }
-            $packages += [PSCustomObject]@{
-                Repository = $repo
-                Project = [System.IO.Path]::GetFileNameWithoutExtension($project.FullName)
-                Package = $reference.Include
-                Version = $reference.Version
-            }
-        }
-    }
-}
-
-$packages | ConvertTo-Json | Out-File -Encoding utf8 packages.json
-</code></pre>
-<p>This script will produce JSON with entries like:</p>
-<pre><code class="language-json">{
-  &quot;Repository&quot;: &quot;MyAwesomeApp&quot;,
-  &quot;Project&quot;: &quot;MyAwesomeApp&quot;,
-  &quot;Package&quot;: &quot;Newtonsoft.JSON&quot;,
-  &quot;Version&quot;: &quot;12.0.3&quot;
-}
-</code></pre>
-<p>Now, when we will have an Internet, we may download them with URL like:</p>
-<pre><code class="language-ps1">Invoke-WebRequest &quot;https://api.nuget.org/v3-flatcontainer/$package/$version/$package.$version.nupkg&quot; -OutFile &quot;/Users/mac/Downloads/nucache/$package.$version.nupkg&quot;
-</code></pre>
-<p>But, make sure to download package dependencies as well, otherwise when you will be offline an surprise is waiting for you, you gonna need not only download all that fancy libraries but bunch of system and Microsoft libraries as well</p>
-<p>TODO: script out dependencies download</p>
-<p>The best part of this approach is that you are downloading everything you need upfront which is much better than using any caching proxies</p>
-<h2 id="alternative-approaches">Alternative approaches</h2>
-<p>My very first attempt was to run nginx as a caching proxy</p>
-<p>Here is config I ended up with:</p>
-<p><code>default.conf</code></p>
-<pre><code class="language-nginx"># https://www.nginx.com/blog/nginx-caching-guide/
-# http://nginx.org/en/docs/http/ngx_http_proxy_module.html
-# https://gist.github.com/sirsquidness/710bc76d7bbc734c7a3ff69c6b8ff591
-proxy_cache_path /cache keys_zone=nucache:10m inactive=100d max_size=30g;
-
-server {
-    listen       80;
-    server_name  localhost;
-
-    location / {
-        proxy_cache nucache;
-
-        proxy_pass http://demoa;
-        # replace with ip address because when there is no internet, address may be not resolved
-        # proxy_pass https://api.nuget.org;
-        # proxy_pass https://152.199.23.209;
-        # proxy_set_header Host api.nuget.org;
-        # better option is to add: &quot;--add-host api.nuget.org:152.199.23.209&quot; to docker run command
-
-        # Delivering Cached Content When the Origin is Down
-        proxy_cache_use_stale error timeout invalid_header updating http_500 http_502 http_503 http_504 http_403 http_404 http_429;
-        # This one should be added/used only when we have internet, in combination with &quot;updating&quot; option in &quot;proxy_cache_use_stale&quot; nginx will serve cached file, but in background will try to update it
-        # proxy_cache_background_update on;
-
-        proxy_cache_key $scheme$proxy_host$uri$is_args$args;
-        proxy_cache_valid 48h;
-        proxy_cache_methods GET HEAD POST;
-        add_header X-Nuget-Cache $upstream_cache_status;
-
-        proxy_intercept_errors on;
-        error_page 301 302 307 = @handle_redirects;
-
-        proxy_ignore_headers Set-Cookie;
-        proxy_ignore_headers Cache-Control;
-        proxy_ignore_headers Expires;
-        proxy_hide_header Set-Cookie;
-        proxy_hide_header Cache-Control;
-        proxy_hide_header Expires;
-    }
-
-    location @handle_redirects {
-        # store the current state of the world so we can reuse it in a minute
-        # We need to capture these values now, because as soon as we invoke
-        # the proxy_* directives, these will disappear
-        # set $original_uri $uri;
-        set $original_scheme $scheme;
-        set $original_proxy_host $proxy_host;
-        set $original_uri $uri;
-        set $original_is_args $is_args;
-        set $original_args $args;
-
-        set $orig_loc $upstream_http_location;
-
-        # nginx goes to fetch the value from the upstream Location header
-        proxy_pass $orig_loc;
-        proxy_cache nucache;
-        # But we store the result with the cache key of the original request URI
-        # so that future clients don't need to follow the redirect too
-        # proxy_cache_key $original_uri;
-        proxy_cache_key $original_scheme$original_proxy_host$original_uri$original_is_args$original_args;
-        proxy_cache_valid 48h;
-        proxy_cache_methods GET HEAD POST;
-
-        # resolver 8.8.8.8; # Seems to be needed for redirects.
-        proxy_ignore_headers Set-Cookie;
-        proxy_ignore_headers Cache-Control;
-        proxy_ignore_headers Expires;
-        proxy_hide_header Set-Cookie;
-        proxy_hide_header Cache-Control;
-        proxy_hide_header Expires;
-    }
-}
-</code></pre>
-<p>But it did not worked out as expected, having troubles with redirections and cache keys, somehow it does not work and it is not easy to debug all this, plus if we want to cache requests with body there will be even more troubles, so it seems to be not working solution</p>
-<p>The second attempt was to build own nano proxy exactly for nuget</p>
-<p>Here is what I have ended up with:</p>
-<p><a href="main.go">Full example <code>main.go</code></a></p>
-<p>The cool thing here is that it can be used virtualy for anything and can be build for any platform and is just small single binary that can be used localy</p>
-<p>Idea was that when you online - everything works as is, proxy just proxying requests to nuget, transmits response to cliend and saves it to cache</p>
-<p>Whenever you become offline - proxy serves cache items only</p>
-<p>Cache itself has no time to live and lives forewer</p>
-<p>Whenever invalidation is needed and you online - just send request and new response will be written</p>
-<p>If cache item must be removed - just delete its file</p>
-<p>All cache files are plain json so can be easily traversed</p>
-<p>Theoreticaly such proxy may check if we online or offline in background and switch mode automatically</p>
-<p>Also it may perform some trick with hosts file and add itself instead of target but then there are chances of port binding issues so that needs some more investigation</p>
-<p>Also interesting if there is a way to add some kind of system wide proxy for concrete hostname which will allow to use such proxy for things like npm, pip, whatever</p>
-<h2 id="nucache">NuCache</h2>
-<p>And the final solution vas to create dedicated script for offline</p>
-<p><a href="nucache.ps1">Full example <code>nucache.ps1</code></a></p>
-<p>Workflows</p>
-<p>Always offline - switch mode to offline it will force you to use nucache always, so before doing dotnet add package you will need to call nucache first</p>
-<p>Online/offline - switch between modes, whenever you will be online call nucache sync and nucache /path/to/project to sync packages, when become offline just switch mode</p>
-<p>Paths:</p>
-<ul>
-<li><code>~/.nuget/nucache/bin/nucache</code> - the script itself</li>
-<li><code>~/.nuget/nucache/http</code> - cache for http responses</li>
-<li><code>~/.nuget/nucache/packages</code> - saved packages</li>
-</ul>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p>Use a disposable checkout and repeat for each branch, target framework and runtime you will need. Test disconnected too. A local package source alone does not supply missing SDKs or workloads. When a lock file is maintained, use locked mode.</p>
+<h2 id="approaches-i-tried">Approaches I tried</h2>
+<p>The <a href="main.go">Go proxy</a> recorded online responses and replayed them offline. NuGet metadata can point to other hosts, and cached metadata goes stale. A proxy also risks storing authenticated requests. Keep this historical prototype isolated. <a href="dependencies.txt">Go dependencies</a></p>
+<p>I ended up saving packages explicitly with <a href="nucache.ps1">NuCache</a>. Its mode switches change the configured package sources. The scoped restore above leaves those settings intact. The <a href="/nuget-without-internet-survival-guide/">follow-up</a> records how the script populated the feed and where it missed dependencies.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/nginx.min.js" integrity="sha384-CppArOy5YFkx1rJ0ZUWNnkF+CAV5OO9pHj3Fk7Kox4p/9H581UDmEck1buzehnjF" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

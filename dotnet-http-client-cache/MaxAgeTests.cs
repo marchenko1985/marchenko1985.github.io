@@ -1,0 +1,67 @@
+using System;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Threading.Tasks;
+
+using FluentAssertions;
+
+using HttpCache;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Net.Http.Headers;
+
+using Xunit;
+
+namespace Tests;
+
+public class CacheControlTests
+{
+    [Fact]
+    public async Task ShouldRespectResponseCacheControl()
+    {
+        // Arrange
+        var counter = 0;
+        using var server = new WebHostBuilder().UseKestrel(o => o.Listen(IPAddress.Loopback, 0)).Configure(app =>
+        {
+            app.Run(async context =>
+            {
+                counter += 1;
+                context.Response.Headers.CacheControl = new CacheControlHeaderValue { MaxAge = TimeSpan.FromSeconds(5) }.ToString();
+                await context.Response.WriteAsync("Hello World");
+            });
+        }).Build();
+        await server.StartAsync();
+        var uri = new Uri(server.ServerFeatures.Get<IServerAddressesFeature>()!.Addresses.First());
+
+        var services = new ServiceCollection();
+        services.AddDistributedMemoryCache();
+        services.AddSingleton<CacheControlDelegatingHandler>();
+        services
+            .AddHttpClient("demo", c => c.BaseAddress = uri)
+            .AddHttpMessageHandler<CacheControlDelegatingHandler>();
+        var provider = services.BuildServiceProvider();
+        var factory = provider.GetRequiredService<IHttpClientFactory>();
+        var httpClient = factory.CreateClient("demo");
+
+        // Act & Assert
+
+        var response = await httpClient.GetAsync("/");
+        response.Should().BeSuccessful();
+        counter.Should().Be(1);
+
+        response = await httpClient.GetAsync("/");
+        response.Should().BeSuccessful();
+        counter.Should().Be(1, "second request served from cache");
+
+        await Task.Delay(TimeSpan.FromSeconds(5));
+
+        response = await httpClient.GetAsync("/");
+        response.Should().BeSuccessful();
+        counter.Should().Be(2, "after configured 5sec max age of cache we made another request");
+    }
+}
