@@ -3,37 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Compress me · Notes</title>
+  <title>Generate a typed .NET GraphQL client with Strawberry Shake · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dotnet-strawberry-graphql-strongly-typed-client/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="compress-me">Compress me</h1>
-<p>Strawberry Shake removes the complexity of state management and lets you interact with local and remote data through GraphQL.</p>
-<p>На деле выгодно отличается от всего остального тем что:</p>
-<ul>
-<li>валидирует запросы - читай не возможно очепятаться в запросе</li>
-<li>использует кодо генерацию для результатов - читай не возможно забыть что в запросе убрали поле, а из модельки забыли</li>
-<li>генерит интерфейсы для всего на свете - читай проще при тестировании</li>
-</ul>
-<p>Демо проект:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="generate-a-typed.net-graphql-client-with-strawberry-shake">Generate a typed .NET GraphQL client with Strawberry Shake</h1>
+<p>A misspelled <code>tittle</code> field failed the build before the app sent a query. That was the main benefit of keeping the schema and operations in the client project.</p>
 <pre><code class="language-bash">mkdir demo
 cd demo
 dotnet new web
 dotnet add package StrawberryShake.Transport.Http
 dotnet add package StrawberryShake.CodeGeneration.CSharp.Analyzers
 </code></pre>
-<p>Единожды:</p>
-<pre><code class="language-bash">dotnet tool install StrawberryShake.Tools --global
-dotnet graphql init https://dracula.rabota.ua/graphql -n DraculaClient
-</code></pre>
-<p>Эта команда стянет схему и создаст конфиг <code>.graphqlrc.json</code> в котором есть смысл выключить <code>emitGeneratedCode</code> (что бы не создавалась папка Generated, все сгенерированные файлы все равно будут доступны, плюс что бы не сводить с ума IDE), а так же по желанию включить генерацию record за вместо class для inputs и entities.</p>
-<p><img src="image-20220905-064955.png" alt="screenshot" /></p>
-<p>Теперь где угодно в проекте создаем graphql файл с каким либо запросом, например:</p>
-<p><strong>GetPublishedVacancies.graphql</strong></p>
-<pre><code class="language-gql">query GetPublishedVacancies($keywords: String!) {
+<p>With the GraphQL CLI installed, run <code>dotnet graphql init https://example.org/graphql -n DraculaClient</code> against your endpoint. Commit the downloaded schema and <code>.graphqlrc.json</code> so the build can validate operations offline. Save this operation in <code>GetPublishedVacancies.graphql</code>.</p>
+<pre><code class="language-graphql">query GetPublishedVacancies($keywords: String!) {
   publishedVacancies(
     filter: { keywords: $keywords }
     pagination: { count: 3 }
@@ -45,130 +31,20 @@ dotnet graphql init https://dracula.rabota.ua/graphql -n DraculaClient
   }
 }
 </code></pre>
-<p>Примечания:</p>
-<ul>
-<li>vscode и rider имеют graphql плагины, благодаря чему не только смогут подсветить синтаксис и подсказать что писать дальше, но и запустить запрос прямо из редактора</li>
-<li>благодаря валидации, если я очепятаюсь где либо и например напишу <code>tittle</code> то проект просто напросто не собереться с ошибкой <code>GetPublishedVacancies.graphql(6, 8): [SS0002] The field `tittle` does not exist on the type `Vacancy`.</code></li>
-</ul>
-<p>Собираем проект <code>dotnet build</code> (первый раз, возможно понадобиться перезапустить редактор, что бы последний расчехлился и “увидел” сгенерированный код)</p>
-<p>Дальше регистрируем наш клиент:</p>
-<pre><code class="language-csharp">builder.Services
-    .AddDraculaClient()
-    .ConfigureHttpClient(client =&gt; client.BaseAddress = new Uri(&quot;https://dracula.rabota.ua&quot;));
-</code></pre>
-<p>Ну и по месту инжектим <code>IDraculaClient</code> и вызываем сгенерированный <code>GetPublishedVacancies</code>, напр:</p>
-<pre><code class="language-csharp">var client = app.Services.GetRequiredService&lt;IDraculaClient&gt;();
-var vacancies = await client.GetPublishedVacancies.ExecuteAsync(&quot;PHP&quot;);
-if (vacancies.Data != null &amp;&amp; vacancies.Data?.PublishedVacancies.Items != null)
-{
-    foreach (var vacancy in vacancies.Data.PublishedVacancies.Items)
-    {
-        Console.WriteLine($&quot;{vacancy?.Id}: {vacancy?.Title}&quot;);
-    }
-}
-</code></pre>
-<blockquote>
-<p>Примечание: блин, у нас тут на выходе <code>[Vacancy]</code> из-за чего все все nullable 🤷‍♂️</p>
-</blockquote>
-<p>или:</p>
+<p>Run <code>dotnet build</code>, register <code>AddDraculaClient()</code> and configure its HTTP endpoint. The generated interface exposes the operation directly.</p>
 <pre><code class="language-csharp">app.MapGet(&quot;/vacancies&quot;, ([FromServices] IDraculaClient client) =&gt; client.GetPublishedVacancies.ExecuteAsync(&quot;PHP&quot;));
 </code></pre>
-<p><img src="image-20220905-073118.png" alt="screenshot" /></p>
-<p>Profit</p>
-<hr />
-<h2 id="section">Вопросы</h2>
-<h3 id="section-1">Как обновить схему</h3>
-<pre><code class="language-bash">dotnet graphql update
-</code></pre>
-<h3 id="section-2">Нужно ли коммитать схему</h3>
-<p>Да, без нее проект не собереться</p>
-<blockquote>
-<p>Тут кстати тоже любопытно, получается в процессе сборки благодаря этом можно дополнительно проверять, все еще актуальная схема или нет в проектче (читай обеспечивать совместимость)</p>
-</blockquote>
-<h3 id="rider">Плагин rider хочет создать второй конфиг</h3>
-<p>Действительно, в rider используется “старый” подход с <code>.graphqlconfig</code> но для нас это совсем не проблема, так как он смотрит на тот же файл схемы</p>
-<h3 id="section-3">Как прокинуть токен пользователя</h3>
-<p>Что то типа такого (псевдо):</p>
-<pre><code class="language-csharp">builder.Services
-    .AddHttpContextAccessor()
-    .AddDraculaClient()
-    .ConfigureHttpClient((provider, client) =&gt;
-    {
-        client.BaseAddress = new Uri(&quot;https://dracula.rabota.ua&quot;);
-        client.Timeout = TimeSpan.FromSeconds(5);
-        // var ctx = provider.GetRequiredService&lt;IHttpContextAccessor&gt;();
-        // client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(&quot;Bearer&quot;, ctx.HttpContext?.Request.Headers.Authorization)
-        // client.DefaultRequestHeaders.AcceptLanguage = ctx.HttpContext.Request.Headers.AcceptLanguage;
-    });
-</code></pre>
-<p>Подробнее расписанно в <a href="https://chillicream.com/docs/strawberryshake/networking/authentication#http">доке</a>, конфигурация вызывается на каждый запрос</p>
-<h3 id="section-4">Как прокинуть токен пользователя из консольного консьюмера</h3>
-<p>На примере Accep Language, но с Authorization будет работать так же</p>
-<p>Предположим у нас есть следующий запрос:</p>
+<p>After a server change, run <code>dotnet graphql update</code> and review the schema diff. In 2022 Rider also wanted <code>.graphqlconfig</code> for editor support. I usually disabled <code>emitGeneratedCode</code> to avoid files in the project, but enabling it helped diagnose missing generated types in Visual Studio on Windows.</p>
+<p><img src="image-20220905-064955.png" alt="Strawberry Shake client setup and generated operation, step 1" /></p>
+<p><img src="image-20220905-073118.png" alt="Strawberry Shake client setup and generated operation, step 2" /></p>
+<h2 id="a-different-language-per-operation">A different language per operation</h2>
 <pre><code class="language-graphql">query GetCity($id: ID!) {
   city(id: $id) {
     name
   }
 }
 </code></pre>
-<p>И пример приложения которое утилизирует фичу языка AsyncLocal</p>
-<pre><code class="language-csharp">using demo;
-using StrawberryShake;
-
-var builder = WebApplication.CreateBuilder(args);
-
-builder.Services
-     .AddDraculaClient()
-     .ConfigureHttpClient((serviceProvider, client) =&gt;
-     {
-         client.BaseAddress = new Uri(&quot;https://dracula.rabota.ua&quot;);
-         if (LangOperation.Value != null)
-         {
-             client.DefaultRequestHeaders.Add(&quot;Accept-Language&quot;, LangOperation.Value);
-         }
-     });
-
-var app = builder.Build();
-
-var client = app.Services.GetRequiredService&lt;IDraculaClient&gt;();
-
-var defaultBehavior = await client.GetCity.ExecuteAsync(&quot;1&quot;);
-Console.WriteLine(defaultBehavior.Data.City.Name); // Киев
-
-var acceptedLanguage = await LangOperation.Run(&quot;en&quot;, token =&gt; client.GetCity.ExecuteAsync(&quot;1&quot;, token));
-Console.WriteLine(acceptedLanguage.Data.City.Name); // Kiev
-
-var t1 = Task.Run(async () =&gt;
-{
-    var client = app.Services.GetRequiredService&lt;IDraculaClient&gt;();
-    var result = await LangOperation.Run(&quot;en&quot;, token =&gt; client.GetCity.ExecuteAsync(&quot;1&quot;, token));
-    Console.WriteLine(&quot;t1(en): &quot; + result.Data.City.Name); // t2(uk): Kiev
-});
-
-var t2 = Task.Run(async () =&gt;
-{
-    var client = app.Services.GetRequiredService&lt;IDraculaClient&gt;();
-    var result = await LangOperation.Run(&quot;uk&quot;, token =&gt; client.GetCity.ExecuteAsync(&quot;1&quot;, token));
-    Console.WriteLine(&quot;t2(uk): &quot; + result.Data.City.Name); // t2(uk): Київ
-});
-
-Task.WaitAll(t1, t2);
-
-public static class LangOperation
-{
-    private static readonly AsyncLocal&lt;string&gt; Store = new();
-    public static string? Value =&gt; Store.Value;
-    public static async Task&lt;IOperationResult&lt;TResultData&gt;&gt; Run&lt;TResultData&gt;(string language, Func&lt;CancellationToken, Task&lt;IOperationResult&lt;TResultData&gt;&gt;&gt; implementation) where TResultData : class
-    {
-        Store.Value = language;
-        return await implementation(CancellationToken.None);
-    }
-}
-</code></pre>
-<p>Проверяем поведение по умолчанию, затем эту штуку с передачей заголовка и затем в нескольких потоках.</p>
-<p>Все это дело было найденно вот <a href="https://github.com/ChilliCream/hotchocolate/issues/3467#issuecomment-942017053">тут</a></p>
-<hr />
-<p>С Аней столкнулись со следующей проблемой, конретно в Windows и в VisualStudio, как то ну очень странно себя все это дело ведет, если генерируемый код не виден и ничего не помогает - есть смысл включить emit генерируемых файлов, что бы они прям в папке появились</p>
+<p>For city ID <code>1</code> the server returned <code>Киев</code> by default. Parallel calls with <code>Accept-Language</code> set to <code>en</code> and <code>uk</code> returned <code>Kiev</code> and <code>Київ</code>. The <a href="Language.cs">example</a> uses an <code>AsyncLocal</code> value scoped to the operation and restores it on exit. This relies on HTTP configuration running for each operation. If the client is shared, put language or authorization headers on each request via a handler. Changing shared defaults can mix callers. <a href="https://github.com/ChilliCream/hotchocolate/issues/3467#issuecomment-942017053">Original discussion</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

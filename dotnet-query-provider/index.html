@@ -3,205 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dotnet query provider · Notes</title>
+  <title>Trace a LINQ Where expression through a custom query provider · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dotnet-query-provider/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dotnet-query-provider">dotnet query provider</h1>
-<p>or how to create your own entity framework like library</p>
-<p>many thanks to this tutorial notes - <a href="https://github.com/muhamad/iqueryable/blob/main/tut/02-Where_and_reusable_Expression_tree_visitor.md">https://github.com/muhamad/iqueryable/blob/main/tut/02-Where_and_reusable_Expression_tree_visitor.md</a></p>
-<p>overall idea is that we will have piece of code that will recognize incomming expression tree and transform it to actual query that needs to be send to storage</p>
-<p>so whenever you have <code>IQueriable&lt;T&gt;</code> and write something like <code>users.Where(u =&gt; u.Name.StartsWith(&quot;A&quot;))</code> underneath nothing happens till you ask to materialize results</p>
-<p>when you ask for that <code>u =&gt; u.Name.StartsWith(&quot;A&quot;)</code> expression will be converted to somethin like <code>select * from users where name like 'A%'</code></p>
-<p>for this to work we need to implement <code>IQueryProvider</code> method <code>Execute&lt;TResult&gt;(Expression expression)</code></p>
-<p>which will be wired up with our <code>IQueryable&lt;T&gt;</code></p>
-<p>lets try to mimique entity framework</p>
-<p>generaly ef core context is something like:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="trace-a-linq-where-expression-through-a-custom-query-provider">Trace a LINQ Where expression through a custom query provider</h1>
+<p>In <a href="Program.cs">Program.cs</a>, the SQLite database lives only as long as the connection stays open. I opened it once, inserted Michael and Kira, then asked a small LINQ provider to find both rows.</p>
 <pre><code class="language-csharp">public class ApplicationContext: DbContext {
   // ...
   public DbSet&lt;Customers&gt; Customers { get; set; }
 }
 </code></pre>
-<p>inside, that <code>DbSet</code> implements <code>IQueryable</code>, aka:</p>
-<pre><code class="language-csharp">public class DbSet&lt;T&gt; : IQueryable&lt;T&gt;
-{
-    public DbSet(IQueryProvider provider)
-    {
-        Provider = provider;
-        Expression = Expression.Constant(this);
-    }
-
-    public DbSet(IQueryProvider provider, Expression expression)
-    {
-        Provider = provider;
-        Expression = expression;
-    }
-
-    public IEnumerator&lt;T&gt; GetEnumerator() =&gt; Provider.Execute&lt;IEnumerable&lt;T&gt;&gt;(Expression).GetEnumerator();
-
-    IEnumerator IEnumerable.GetEnumerator() { throw new NotImplementedException(); }
-
-    public Type ElementType { get; } = typeof(T);
-    public Expression Expression { get; }
-    public IQueryProvider Provider { get; }
-}
-</code></pre>
-<p>seems like in majority of the cases this one will be the same for any provider</p>
-<p>then we gonna need our provider and it will be something like this, also in majority of the cases:</p>
-<pre><code class="language-csharp">public class DbContext : IQueryProvider
-{
-    // ...
-
-    public TResult Execute&lt;TResult&gt;(Expression expression)
-    {
-        var sql = new QueryTranslator().Translate(expression); // key piece here, look below
-        Console.WriteLine(sql);
-    }
-
-    public IQueryable&lt;TElement&gt; CreateQuery&lt;TElement&gt;(Expression expression) =&gt; new DbSet&lt;TElement&gt;(this, expression);
-
-    public IQueryable CreateQuery(Expression expression) { throw new NotImplementedException(); }
-    public object? Execute(Expression expression) { throw new NotImplementedException(); }
-}
-</code></pre>
-<p>and the final and most complicated and importan piece is the translator, here is an example from notes i have mentioned at the very beggining:</p>
-<pre><code class="language-csharp">/// &lt;summary&gt;
-/// The main meat of provider is here, taken from:
-/// https://github.com/muhamad/iqueryable/blob/main/tut/02-Where_and_reusable_Expression_tree_visitor.md
-/// &lt;/summary&gt;
-public class QueryTranslator : ExpressionVisitor
-{
-    private StringBuilder _sb = null!;
-
-    public string Translate(Expression expression)
-    {
-        _sb = new StringBuilder();
-        Visit(expression);
-        return _sb.ToString();
-    }
-
-    private static Expression StripQuotes(Expression e)
-    {
-        while (e.NodeType == ExpressionType.Quote)
-        {
-            e = ((UnaryExpression)e).Operand;
-        }
-        return e;
-    }
-
-    protected override Expression VisitMethodCall(MethodCallExpression m)
-    {
-        if (m.Method.DeclaringType == typeof(Queryable) &amp;&amp; m.Method.Name == &quot;Where&quot;)
-        {
-            _sb.Append(&quot;SELECT * FROM (&quot;);
-            Visit(m.Arguments[0]);
-            _sb.Append(&quot;) AS T WHERE &quot;);
-            var lambda = (LambdaExpression)StripQuotes(m.Arguments[1]);
-            Visit(lambda.Body);
-            return m;
-        }
-        throw new NotSupportedException($&quot;The method '{m.Method.Name}' is not supported&quot;);
-    }
-
-    protected override Expression VisitBinary(BinaryExpression b)
-    {
-        _sb.Append(&quot;(&quot;);
-        Visit(b.Left);
-        switch (b.NodeType)
-        {
-            case ExpressionType.And:
-                _sb.Append(&quot; AND &quot;);
-                break;
-            case ExpressionType.Or:
-                _sb.Append(&quot; OR &quot;);
-                break;
-            case ExpressionType.Equal:
-                _sb.Append(&quot; = &quot;);
-                break;
-
-            case ExpressionType.NotEqual:
-                _sb.Append(&quot; &lt;&gt; &quot;);
-                break;
-
-            case ExpressionType.LessThan:
-                _sb.Append(&quot; &lt; &quot;);
-                break;
-
-            case ExpressionType.LessThanOrEqual:
-                _sb.Append(&quot; &lt;= &quot;);
-                break;
-
-            case ExpressionType.GreaterThan:
-                _sb.Append(&quot; &gt; &quot;);
-                break;
-
-            case ExpressionType.GreaterThanOrEqual:
-                _sb.Append(&quot; &gt;= &quot;);
-                break;
-
-            default:
-                throw new NotSupportedException(string.Format(&quot;The binary operator '{0}' is not supported&quot;, b.NodeType));
-        }
-
-        Visit(b.Right);
-        _sb.Append(&quot;)&quot;);
-        return b;
-    }
-
-    protected override Expression VisitConstant(ConstantExpression c)
-    {
-        if (c.Value is IQueryable q)
-        {
-            // assume constant nodes within IQueryable&lt;T&gt; are table references, e.g. T is a table name
-            _sb.Append($&quot;SELECT * FROM {q.ElementType.Name}&quot;);
-        }
-        else if (c.Value == null)
-        {
-            _sb.Append(&quot;NULL&quot;);
-        }
-        else
-        {
-            switch (Type.GetTypeCode(c.Value.GetType()))
-            {
-                case TypeCode.Boolean:
-                    _sb.Append(((bool) c.Value) ? 1 : 0);
-                    break;
-                case TypeCode.String:
-                    _sb.Append($&quot;'{c.Value}'&quot;);
-                    break;
-
-                case TypeCode.Object:
-                    throw new NotSupportedException($&quot;The constant for '{c.Value}' is not supported&quot;);
-
-                default:
-                    _sb.Append(c.Value);
-                    break;
-            }
-        }
-
-        return c;
-    }
-
-    protected override Expression VisitMember(MemberExpression node)
-    {
-        if (node.Expression != null &amp;&amp; node.Expression.NodeType == ExpressionType.Parameter)
-        {
-            _sb.Append(node.Member.Name);
-            return node;
-        }
-        throw new NotSupportedException($&quot;The member '{node.Member.Name}' is not supported&quot;);
-    }
-}
-</code></pre>
-<p>so now it is time to wire everything up:</p>
-<p><a href="Program.cs">Full example <code>Program.cs</code></a></p>
-<p>in this example we are creating sample database and query it with our custom query provider</p>
-<p>idea behind query provider is so awesome, imagine, if you implement such provider for elasticsearch, firestore, mongodb, etc you may just replace implementation without touching the code at all, non of the ORM in existence can do this</p>
-<p>but unfortunately that piece with translation is really hard and error proune, thats why we do not see much of them</p>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p><code>Queryable.Where</code> builds an expression tree. <code>CreateQuery&lt;TElement&gt;</code> wraps that tree in another query. Enumerating the result calls <code>Execute&lt;IEnumerable&lt;T&gt;&gt;</code> via <code>GetEnumerator</code>. That is where Dapper finally sees SQL.</p>
+<p>In <code>QueryTranslator.VisitMethodCall</code>, unwrap the quoted lambda and visit its body. Here the left side is the <code>City</code> column and the right side is the literal <code>&quot;Kiev&quot;</code>. A captured variable would instead be a member of a closure. Even <code>StartsWith</code> would require a method translator. The example handles simple comparisons with literals and writes values into SQL directly. Use bound parameters before accepting external values.</p>
+<p><a href="https://github.com/muhamad/iqueryable/blob/main/tut/02-Where_and_reusable_Expression_tree_visitor.md">Expression visitor tutorial</a> · <a href="dependencies.txt">Project settings</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

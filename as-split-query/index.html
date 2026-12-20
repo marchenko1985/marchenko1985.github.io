@@ -3,165 +3,67 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>EF Core AsSplitQuery Demo · Notes</title>
+  <title>Measure the cost of sibling collections with EF Core AsSplitQuery · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/as-split-query/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ef-core-assplitquery-demo">EF Core AsSplitQuery Demo</h1>
-<p>Key idea - there are times when it will be much better to perform joins on client side rather than on database side.</p>
-<p>Imagine following scenario - you gonna transfer touthands of rows from database to client. And each ro will join some dictionary which has only few values.</p>
-<p>With that in place - if we download that dictionary to client and join on client side we will remove thousands of same bytes need to be transfered.</p>
-<p>Technicaly it will be hash map join.</p>
-<h2 id="model-generation">Model Generation</h2>
-<p>With help of ef core packages we can generate bunch of code instead of writing it manually</p>
-<pre><code class="language-bash">dotnet add package Microsoft.EntityFrameworkCore.SqlServer
-dotnet add package Microsoft.EntityFrameworkCore.Design
-dotnet tool install --global dotnet-ef
-
-dotnet ef dbcontext scaffold &quot;Server=localhost;Initial Catalog=Demo;User ID=sa;Password=*******&quot; Microsoft.EntityFrameworkCore.SqlServer -o Model
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="measure-the-cost-of-sibling-collections-with-ef-core-assplitquery">Measure the cost of sibling collections with EF Core AsSplitQuery</h1>
+<p>For 10,000 résumés I projected education names and job titles. With a single query, a résumé with four education rows and five jobs yields 20 joined rows. The split query reads one parent and nine children. EF Core assembles the collections using the IDs.</p>
+<pre><code class="language-csharp">var rows = await resumes.OrderBy(r =&gt; r.Id).Take(10000)
+    .AsSplitQuery()
+    .Select(r =&gt; new {
+        r.Speciality,
+        Educations = r.ResumeEducations.Select(e =&gt; e.Name),
+        Experiences = r.ResumeExperiences.Select(e =&gt; e.Position)
+    }).ToListAsync();
 </code></pre>
-<p>Alternative approach to generate only few tables:</p>
-<pre><code class="language-bash">dotnet ef dbcontext scaffold &quot;Server=localhost;Initial Catalog=Demo;User ID=sa;Password=*******&quot; Microsoft.EntityFrameworkCore.SqlServer -o Demo -t City -t Vacancy
-</code></pre>
-<h2 id="sample-app">Sample app</h2>
-<pre><code class="language-csharp">using System.Diagnostics;
-using System.Text.Json;
-using AsSplitQuery;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore;
-
-var builder = WebApplication.CreateBuilder(args);
-
-builder.Services.AddDbContext&lt;Database&gt;(optionsBuilder =&gt; optionsBuilder.UseSqlServer(&quot;Server=localhost;Initial Catalog=Demo;User ID=sa;Password=*******&quot;));
-
-var app = builder.Build();
-
-app.MapGet(&quot;/&quot;, ([FromServices] Database db, [FromServices]ILogger&lt;Database&gt; logger) =&gt;
-{
-    var timer = Stopwatch.StartNew();
-    var counter = 0;
-
-    var con = db.Database.GetDbConnection() as SqlConnection;
-    con.StatisticsEnabled = true;
-
-    var rows = db
-        .Resumes.AsNoTracking()
-        .Include(r =&gt; r.ResumeEducations)
-        .Include(r =&gt; r.ResumeExperiences)
-        .OrderBy(r =&gt; r.Id)
-        .Take(10000)
-        .Select(r =&gt; new
-        {
-            r.Speciality,
-            Educations = r.ResumeEducations.Select(e =&gt; e.Name),
-            Experiences = r.ResumeExperiences.Select(e =&gt; e.Position)
-        })
-        // .AsSplitQuery() // &lt;- POI
-        ;
-
-    foreach (var row in rows)
-    {
-        counter += 1;
-        if (counter % 1000 == 0)
-        {
-            logger.LogInformation(&quot;read {Counter} rows in {Elapsed}&quot;, counter, timer.Elapsed);
-        }
-    }
-
-    var stats = con.RetrieveStatistics();
-    logger.LogInformation(&quot;{Stats}&quot;, JsonSerializer.Serialize(stats));
-
-    return $&quot;read {counter} rows in {timer.Elapsed}\n&quot;;
-});
-
-app.Run();
-</code></pre>
-<h2 id="single-query">Single query</h2>
-<p>read 10000 rows in 00:01:17.9403316</p>
-<pre><code class="language-json">{
-  &quot;BuffersReceived&quot;: 2280,
-  &quot;BuffersSent&quot;: 1,
-  &quot;BytesReceived&quot;: 18238809,
-  &quot;BytesSent&quot;: 821,
-  &quot;CursorOpens&quot;: 0,
-  &quot;IduCount&quot;: 0,
-  &quot;IduRows&quot;: 0,
-  &quot;PreparedExecs&quot;: 0,
-  &quot;Prepares&quot;: 0,
-  &quot;SelectCount&quot;: 1,
-  &quot;SelectRows&quot;: 153288,
-  &quot;ServerRoundtrips&quot;: 1,
-  &quot;SumResultSets&quot;: 1,
-  &quot;Transactions&quot;: 0,
-  &quot;UnpreparedExecs&quot;: 1,
-  &quot;ConnectionTime&quot;: 75817,
-  &quot;ExecutionTime&quot;: 17201,
-  &quot;NetworkServerTime&quot;: 60
-}
-</code></pre>
-<pre><code class="language-sql">-- Executed DbCommand (83ms) [Parameters=[@__p_0='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
-      SELECT [t].[Speciality], [t].[Id], [r0].[Name], [r0].[Id], [r1].[Position], [r1].[Id]
-      FROM (
-          SELECT TOP(@__p_0) [r].[Speciality], [r].[Id]
-          FROM [Resume] AS [r]
-          ORDER BY [r].[Id]
-      ) AS [t]
-      LEFT JOIN [ResumeEducation] AS [r0] ON [t].[Id] = [r0].[ResumeId]
-      LEFT JOIN [ResumeExperience] AS [r1] ON [t].[Id] = [r1].[ResumeId]
-      ORDER BY [t].[Id], [r0].[Id]
-</code></pre>
-<h2 id="split-query">Split query</h2>
-<p>read 10000 rows in 00:00:08.9613671</p>
-<pre><code class="language-json">{
-  &quot;BuffersReceived&quot;: 417,
-  &quot;BuffersSent&quot;: 3,
-  &quot;BytesReceived&quot;: 3324158,
-  &quot;BytesSent&quot;: 1313,
-  &quot;CursorOpens&quot;: 0,
-  &quot;IduCount&quot;: 0,
-  &quot;IduRows&quot;: 0,
-  &quot;PreparedExecs&quot;: 0,
-  &quot;Prepares&quot;: 0,
-  &quot;SelectCount&quot;: 3,
-  &quot;SelectRows&quot;: 87633,
-  &quot;ServerRoundtrips&quot;: 3,
-  &quot;SumResultSets&quot;: 2,
-  &quot;Transactions&quot;: 0,
-  &quot;UnpreparedExecs&quot;: 3,
-  &quot;ConnectionTime&quot;: 6892,
-  &quot;ExecutionTime&quot;: 1661,
-  &quot;NetworkServerTime&quot;: 282
-}
-</code></pre>
-<pre><code class="language-sql">      -- Executed DbCommand (130ms) [Parameters=[@__p_0='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
-      SELECT TOP(@__p_0) [r].[Speciality], [r].[Id]
-      FROM [Resume] AS [r]
-      ORDER BY [r].[Id]
-
-      -- Executed DbCommand (72ms) [Parameters=[@__p_0='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
-      SELECT [r0].[Name], [t].[Id]
-      FROM (
-          SELECT TOP(@__p_0) [r].[Id]
-          FROM [Resume] AS [r]
-          ORDER BY [r].[Id]
-      ) AS [t]
-      INNER JOIN [ResumeEducation] AS [r0] ON [t].[Id] = [r0].[ResumeId]
-      ORDER BY [t].[Id]
-
-      -- Executed DbCommand (105ms) [Parameters=[@__p_0='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
-      SELECT [r0].[Position], [t].[Id]
-      FROM (
-          SELECT TOP(@__p_0) [r].[Id]
-          FROM [Resume] AS [r]
-          ORDER BY [r].[Id]
-      ) AS [t]
-      INNER JOIN [ResumeExperience] AS [r0] ON [t].[Id] = [r0].[ResumeId]
-      ORDER BY [t].[Id]
-</code></pre>
+<p>I removed <code>AsSplitQuery()</code> for the baseline. Here are the SQL Server client statistics for the <a href="queries.sql">two SQL shapes</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Counter</th>
+<th style="text-align: right;">Single</th>
+<th style="text-align: right;">Split</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SelectCount</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">3</td>
+</tr>
+<tr>
+<td>SelectRows</td>
+<td style="text-align: right;">153,288</td>
+<td style="text-align: right;">87,633</td>
+</tr>
+<tr>
+<td>BytesReceived</td>
+<td style="text-align: right;">18,238,809</td>
+<td style="text-align: right;">3,324,158</td>
+</tr>
+<tr>
+<td>BytesSent</td>
+<td style="text-align: right;">821</td>
+<td style="text-align: right;">1,313</td>
+</tr>
+<tr>
+<td>ExecutionTime (ms)</td>
+<td style="text-align: right;">17,201</td>
+<td style="text-align: right;">1,661</td>
+</tr>
+<tr>
+<td>NetworkServerTime (ms)</td>
+<td style="text-align: right;">60</td>
+<td style="text-align: right;">282</td>
+</tr>
+</tbody>
+</table>
+<p>The split version received about 82% fewer bytes. Command logs alone suggested the opposite choice at 83 ms versus 130, 72 and 105 ms. Those timings do not capture the full cost of reading and assembling the results. The client counters also differ from a wall-clock benchmark.</p>
+<p>Use a unique ordering with <code>Take</code> so the queries select the same parents. Extra round trips can dominate on a slow link and concurrent writes can change the data between reads. Measure with representative collection sizes and the isolation level you need.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

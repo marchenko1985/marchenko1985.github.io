@@ -3,121 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dotnet distributed cache · Notes</title>
+  <title>Synchronize local .NET caches through a headless Kubernetes Service · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dotnet-distributed-cache/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dotnet-distributed-cache">dotnet distributed cache</h1>
-<p>did you ever think about what actually does distributed cache brings?</p>
-<pre class="mermaid">flowchart TD
-    lb[Load balancer] --> a[App 1] --> cache[Cache]
-    lb --> b[App 2] --> cache
-</pre>
-<p>to me it seems like it is not an distributed cache but rather single point of failure</p>
-<p>so here is an challange - lets implement our own distributed cache</p>
-<h2 id="cache-interface">cache interface</h2>
-<p>so in general our cache should be something like:</p>
-<pre><code class="language-csharp">public interface INoCache&lt;TKey, TVal&gt; where TKey: IEquatable&lt;TKey&gt; where TVal: class
-{
-    TVal? Get(TKey key);
-    void Set(TKey key, TVal val, TimeSpan? expire);
-    void Remove(TKey key);
-}
-</code></pre>
-<h2 id="cache-impl">cache impl</h2>
-<p>aka nothing special here, simple interface, which we may implement like:</p>
-<pre><code class="language-csharp">public class NoCache&lt;TKey, TVal&gt; : INoCache&lt;TKey, TVal&gt; where TKey : IEquatable&lt;TKey&gt; where TVal : class
-{
-    private readonly TimeSpan _timeSpan = TimeSpan.FromMinutes(10);
-    private readonly IDictionary&lt;TKey, Tuple&lt;TVal, DateTime&gt;&gt; _dictionary = new Dictionary&lt;TKey, Tuple&lt;TVal, DateTime&gt;&gt;();
-    private readonly ILogger&lt;NoCache&lt;TKey, TVal&gt;&gt; _logger;
-    private Timer? _timer = null;
-
-    public NoCache(ILogger&lt;NoCache&lt;TKey, TVal&gt;&gt; logger)
-    {
-        _logger = logger;
-        _timer = new Timer(RemoveExpiredItems, null, TimeSpan.Zero, TimeSpan.FromMinutes(1));
-    }
-
-    public TVal? Get(TKey key)
-    {
-        if (!_dictionary.ContainsKey(key))
-        {
-            return null;
-        }
-
-        if (_dictionary[key].Item2 &lt; DateTime.Now)
-        {
-            _dictionary.Remove(key);
-            return null;
-        }
-        
-        return _dictionary[key].Item1;
-    }
-
-    public void Set(TKey key, TVal val, TimeSpan? expire = null)
-    {
-        _dictionary[key] = new Tuple&lt;TVal, DateTime&gt;(val, DateTime.Now.Add(expire ?? _timeSpan));
-    }
-
-    public void Remove(TKey key)
-    {
-        _dictionary.Remove(key);
-    }
-    
-    private void RemoveExpiredItems(object? state)
-    {
-        foreach (var key in _dictionary.Keys)
-        {
-            if (_dictionary[key].Item2 &lt; DateTime.Now)
-            {
-                _dictionary.Remove(key);
-                _logger.LogInformation(&quot;Timer removing expired {Key}&quot;, key);
-            }
-        }
-    }
-}
-</code></pre>
-<h2 id="cache-usage">cache usage</h2>
-<p>to use it we gonna need some fake api, aka:</p>
-<pre><code class="language-csharp">app.MapGet(&quot;/&quot;, ([FromServices] NoCache&lt;int, Player&gt; players) =&gt;
-{
-    var player = players.Get(1);
-    if (player != null) return player;
-    player = new Player(1, &quot;Player Number One&quot;, 1);
-    players.Set(player.Id, player);
-    return player;
-});
-
-app.MapGet(&quot;/{id:int}&quot;, ([FromServices] NoCache&lt;int, Player&gt; players, int id) =&gt;
-{
-    var player = players.Get(id);
-    if (player != null) return player;
-    player = new Player(id, $&quot;Player {id}&quot;, id);
-    players.Set(player.Id, player);
-    return player;
-});
-</code></pre>
-<p>we are pretending like if it was real service talking to some kind of database and caching responses</p>
-<h2 id="distributed-cache">distributed cache</h2>
-<p>and now is a fun part we will have something like this:</p>
-<pre class="mermaid">flowchart TD
-    lb[Load balancer] --> a[App 1]
-    lb --> b[App 2]
-    a &lt;-.-> b
-</pre>
-<p>idea here is that we somehow should notify other instances of app whenever something changed to cached items</p>
-<p>to do so we will catch such changes into queue and in background notify all instances</p>
-<p>here is the end result:</p>
-<p><a href="Program.cs">Full example <code>Program.cs</code></a></p>
-<p>take a closer look at how we are syncing changes in <code>Sync</code> method</p>
-<p>we are utilizing ability of DNS to return to us all ip addresses of all instances of our app</p>
-<p>here are followup files to wire everything up</p>
-<p><strong>Dockerfile</strong></p>
-<p><code>Dockerfile</code></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="synchronize-local.net-caches-through-a-headless-kubernetes-service">Synchronize local .NET caches through a headless Kubernetes Service</h1>
+<p>Could reads stay local even when a shared cache was unavailable? In this .NET 6 experiment each pod kept its own dictionary. A write queued a notification and released a semaphore. A background worker resolved <code>NOCACHE_SYNC_HOST</code> and posted the change to each peer except <code>MY_POD_IP</code>.</p>
 <pre><code class="language-dockerfile">FROM mcr.microsoft.com/dotnet/sdk:6.0 as build
 WORKDIR /app
 
@@ -136,20 +30,11 @@ EXPOSE 80
 ENV ASPNETCORE_ENVIRONMENT=Production
 ENTRYPOINT [ &quot;dotnet&quot;, &quot;DistributedCache.dll&quot;]
 </code></pre>
-<p><strong>kube.yml</strong></p>
-<p><a href="kube.yml">Full example <code>kube.yml</code></a></p>
-<p>we are utilizing so called &quot;headless&quot; kubernetes service, it does mean, that inside kubernetes, whenever we are trying to resolve our service, we will receive all desired ip addresses which we may traverse</p>
-<p>Notes:</p>
-<ul>
-<li>yes, of course it may be done in parallel, also we should use keepalive connections and etc but for demo it is good enough already</li>
-<li>alternatively we may talk directly to kubernetes api to get all instances but it will be much more complicated without any need, but on the other hand we can catch addition of new instancess and fullfill their cache</li>
-<li>indeed there is possibility for race conditions - but that is a tradeoff in comparison to single point of failure (ok, you may deploy highly available cache - but how can you be sure it wont have same race conditions)</li>
-</ul>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p>The <a href="kube.yml">manifest</a> points the worker at <code>nocacheheadless</code>. With <code>clusterIP: None</code>, DNS returns endpoint addresses so one update can reach multiple replicas. In <a href="Program.cs">Program.cs</a>, <code>/sync/players</code> calls <code>Sync</code> to update local state without broadcasting it again. Entries default to ten minutes with a cleanup pass every minute.</p>
+<p>This buys local reads at the cost of fan-out on every write. A newly started pod has no history. Missed or reordered messages can leave pods disagreeing. The dictionary also needs concurrency protection and the sync endpoint needs access controls. The <code>IDistributedCache</code> abstraction alone makes none of those guarantees. <a href="dependencies.txt">Project settings</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/dockerfile.min.js" integrity="sha384-hly+Rz036+A3/domxShxHoja13X3lfx8nyG3V8aMeOe7Efwu6gUaSrDxq9BKwYk4" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.12.2/dist/mermaid.min.js" integrity="sha384-1ggI9FC3CkghppRD/XCR4aD+jp4DxwXlJIW0wxhyTLNKuiZEW3c4BwcjKXl0iVAJ" crossorigin="anonymous"></script>
   </main>
 </body>
 </html>

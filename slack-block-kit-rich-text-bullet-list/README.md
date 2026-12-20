@@ -1,8 +1,6 @@
-# Slack Block Kit Rich text Bullet List
+# Make a bullet list with links in Slack Block Kit
 
-Here is an "undocumented" example of how we can compose bullet list with help of block kit
-
-`demo.json`
+Put a `rich_text_list` with `style` set to `bullet` inside the `rich_text` block. Each `rich_text_section` becomes one bullet. The separate text element containing a space keeps the bold label and the link apart.
 
 ```json
 {
@@ -57,6 +55,4 @@ Here is an "undocumented" example of how we can compose bullet list with help of
 }
 ```
 
-it will give us something like this:
-
-![screenshot](screenshot.png)
+![Rendered Slack bullets with an inline link](screenshot.png)

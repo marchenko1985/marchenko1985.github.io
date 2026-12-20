@@ -1,55 +1,20 @@
-# Migrate from npx apollo to rover
+# Replace Apollo service:check and service:push with Rover
 
-`apollo service:check` and `apollo service:push` utils are **deprecated**
+The older Apollo CLI accepted a running GraphQL endpoint. Rover’s subgraph commands take SDL. Use `subgraph introspect` to obtain the federation schema and pass it through standard input with `--schema -`. I used `dracula@dev` as the graph reference and `FOO` as the registered subgraph name.
 
-Alternative is [rover](https://www.apollographql.com/docs/rover/)
-
-Install for windows
+Install [Rover](https://www.apollographql.com/docs/rover/) and supply `APOLLO_KEY` through the environment. For the replacement for `service:check` I queried the local development instance.
 
 ```bash
-iwr 'https://rover.apollo.dev/win/latest' | iex
+set -o pipefail
+rover subgraph introspect http://localhost:5000/graphql |
+  rover subgraph check dracula@dev --name FOO --schema -
 ```
 
-Install for linux/mac
+The equivalent of `service:push` publishes to the selected variant. The router can use an internal address different from the one reached by the build agent.
 
 ```bash
-curl -sSL https://rover.apollo.dev/nix/latest | sh
+rover subgraph introspect https://foo.dev.example.org/graphql |
+  rover subgraph publish dracula@dev --name FOO --routing-url http://foo/graphql --schema -
 ```
 
-**Note:** for rover to work you need `APOLLO_KEY` environment variable (we were passing it as argument before, now it is env variable)
-
-## apollo service:check
-
-before
-
-```bash
-npx apollo service:check --graph=dracula --key=$APOLLO_KEY --endpoint=http://localhost:5000/graphql --serviceName=FOO --variant=dev
-```
-
-after
-
-```bas
-rover subgraph introspect http://localhost:5000/graphql | rover subgraph check dracula@dev --name FOO --schema -
-```
-
-## apollo service:push
-
-before
-
-```bash
-npx apollo service:push --graph=dracula --key=$APOLLO_KEY --endpoint="https://foo.dev.rabota.ua/graphql" --serviceName=Foo --serviceURL="http://foo/graphql" --variant=dev
-```
-
-after
-
-```bash
-rover subgraph introspect https://foo.dev.rabota.ua/graphql | rover subgraph publish dracula@dev --name Foo --routing-url=http://foo/graphql --schema -
-```
-
-## Примечания
-
-`rover subgraph introspect https://whatever.com/graphql` under the hood does something like `curl -X POST https://whatever.com/graphql -H "Content-Type: application/json" -d '{"query":"{_service{sdl}}"}'`
-
-this is required because both `check` and `publish` expects `--schema` input service definition and can not retrieve it from url
-
-that's why we are doing such trick `rover subgraph introspect ... | rover subgraph check --schema -`, where `--schema -` takes schema from stdin, aka previous command
+My original commands used different casing for the name. Match the registered name exactly. For CI save the SDL and check and publish that same file so a deployment between the two operations cannot change the schema.

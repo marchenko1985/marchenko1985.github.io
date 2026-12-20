@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: magnet-node-app
+spec:
+  containers:
+    - name: magnet-node-app
+      image: nginx
+  affinity:
+    nodeAffinity:
+      # allow deployment only to this nodes: kubectl get nodes -l poolDestination=app
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: poolDestination
+                operator: In
+                values:
+                  - app

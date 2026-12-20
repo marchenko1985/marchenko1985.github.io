@@ -1,7 +1,12 @@
-# create element builder without react
+# Chain DOM element creation in a small JavaScript demo
 
-from time to time for small demos need something light to create elements
+I wanted to build a form and a list without a framework. Each helper in the [single-file demo](demo.html.txt) returns the element so the next method can keep working on it.
 
-unfortunately native api does not have chaining so lets build our own
+```js
+document.createElement('input')
+  .withAttributes({ type: 'checkbox', id: 'item-1' })
+  .withAttribute('required', true)
+  .withAttribute('onchange', event => console.log(event.target.checked))
+```
 
-[Full example `demo.html`](demo.html.txt)
+Strings go through `setAttribute`. Functions and booleans become properties. For example, `required="false"` still enables the HTML attribute, while assigning the property `false` clears it. `withChild` also accepts an array of nodes. The prototype methods affect every HTMLElement on the page, so I kept this approach confined to a demo.

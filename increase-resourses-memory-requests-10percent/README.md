@@ -1,60 +1,23 @@
-# Kubernetes increse memory requests by 10% for all deployments
+# Preview a 10% memory increase for Kubernetes Deployments
 
-in case of urgency and need to perform fast change of resources change accross all deployments following script may be used
-
-`increase_resources_memory_10percent.ps1`
+I needed to raise requests and limits quickly. The old script skipped missing values and Gi quantities and rounded Mi values up to the next 10 Mi. The original patch also set `limits.cpu` to null, which could remove an unrelated limit. This preview reports only memory and deliberately handles integral Mi values.
 
 ```powershell
-$deployments = kubectl get deployments -o json | ConvertFrom-Json | Select-Object -ExpandProperty items
-
-foreach($deployment in $deployments) {
-    # $deployment = $deployments |? { $_.metadata.name -eq 'users-api' }
-    foreach($container in $deployment.spec.template.spec.containers) {
-        # $container = $deployment.spec.template.spec.containers[0]
-        if (-not $container.resources.requests.memory) {
-            Write-Host "$($($deployment.metadata.name)) has no memory requests - skipping" -ForegroundColor Cyan
-            continue
+$json = kubectl get deployments -o json
+if ($LASTEXITCODE -ne 0) { throw 'Unable to read deployments' }
+foreach ($deployment in ($json | ConvertFrom-Json).items) {
+    foreach ($container in $deployment.spec.template.spec.containers) {
+        $request = $container.resources.requests.memory
+        $limit = $container.resources.limits.memory
+        if ($request -notmatch '^[0-9]+Mi$' -or $limit -notmatch '^[0-9]+Mi$') { continue }
+        [pscustomobject]@{
+            Deployment = $deployment.metadata.name
+            Container = $container.name
+            RequestMi = [math]::Ceiling([decimal]($request -replace 'Mi$','') * 11 / 100) * 10
+            LimitMi = [math]::Ceiling([decimal]($limit -replace 'Mi$','') * 11 / 100) * 10
         }
-        if (-not $container.resources.limits.memory) {
-            Write-Host "$($($deployment.metadata.name)) has no memory limits - skipping" -ForegroundColor Cyan
-            continue
-        }
-        if ($container.resources.requests.memory.Contains('Gi') -or $container.resources.limits.memory.Contains('Gi')) {
-            Write-Host "$($($deployment.metadata.name)) has big memory requests of $($($container.resources.requests.memory)) - skipping" -ForegroundColor Cyan
-            continue
-        }
-
-        $requestsCurrent = [int]$container.resources.requests.memory.Replace('Gi', '000').Replace('Mi', '')
-        $requestsDesired = [math]::Ceiling( $requestsCurrent * 1.1 / 10 ) * 10
-
-        $limitsCurrent = [int]$container.resources.limits.memory.Replace('Mi', '')
-        $limitsDesired = [math]::Ceiling( $limitsCurrent * 1.1 / 10 ) * 10
-
-        # Write-Host "$($deployment.metadata.name) requests $requestsCurrent > $requestsDesired limits $limitsCurrent > $limitsDesired"
-
-        $patch = @{
-            spec = @{
-                template = @{
-                    spec = @{
-                        containers = @(
-                            @{
-                                name = $container.name
-                                resources = @{
-                                    requests = @{
-                                        memory = "$($requestsDesired)Mi"
-                                    }
-                                    limits = @{
-                                        memory = "$($limitsDesired)Mi"
-                                        cpu = $null
-                                    }
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-        } | ConvertTo-Json -Compress -Depth 100
-        Write-Host "kubectl patch deployment $($deployment.metadata.name) -p '$patch'"
     }
 }
 ```
+
+For 128 Mi the target is 140.8 Mi, rounded to 150 Mi. The increase can therefore exceed 10%. Check the namespace, replica counts, quotas and rollout capacity before editing the deployment source.

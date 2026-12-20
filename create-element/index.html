@@ -3,18 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>create element builder without react · Notes</title>
+  <title>Chain DOM element creation in a small JavaScript demo · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/create-element/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="create-element-builder-without-react">create element builder without react</h1>
-<p>from time to time for small demos need something light to create elements</p>
-<p>unfortunately native api does not have chaining so lets build our own</p>
-<p><a href="demo.html.txt">Full example <code>demo.html</code></a></p>
-</article>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="chain-dom-element-creation-in-a-small-javascript-demo">Chain DOM element creation in a small JavaScript demo</h1>
+<p>I wanted to build a form and a list without a framework. Each helper in the <a href="demo.html.txt">single-file demo</a> returns the element so the next method can keep working on it.</p>
+<pre><code class="language-js">document.createElement('input')
+  .withAttributes({ type: 'checkbox', id: 'item-1' })
+  .withAttribute('required', true)
+  .withAttribute('onchange', event =&gt; console.log(event.target.checked))
+</code></pre>
+<p>Strings go through <code>setAttribute</code>. Functions and booleans become properties. For example, <code>required=&quot;false&quot;</code> still enables the HTML attribute, while assigning the property <code>false</code> clears it. <code>withChild</code> also accepts an array of nodes. The prototype methods affect every HTMLElement on the page, so I kept this approach confined to a demo.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

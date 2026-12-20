@@ -1,29 +1,7 @@
-# onedrive cleaner
+# Review generated project folders in a OneDrive backup
 
-i used to use onedrive for a while
+My project backups included dependencies and build output. I wanted to see which archived projects contained `node_modules`, `bin` or `obj` without opening each directory.
 
-can not site i do like it but i'm fine
+Save the [local preview](index.html.txt) as `index.html` and open it in a browser. Select saved Microsoft Graph directory listings in JSON format. Each file should have a `value` array of drive items. Supply every page and nested listing you want to check. The preview reads only those files and displays the parent path, matching name and **child** ID.
 
-the problem: from time to time i'm taking "backups" from ongoing demos to onedrive and because i'm just drag and dropping folders from my desktop to onedrive it floods with all possible unwanted directories (aka .git)
-
-to solve that afterwards i have created small script which traverses all directories in onedrive and removes those which should not live there
-
-here is what i have ended up with:
-
-[Full example `index.html`](index.html.txt)
-
-to run such app we need some kind of server thats why it requires node and express, aka:
-
-`index.js`
-
-```javascript
-const express = require('express')
-
-const app = express()
-
-app.use(express.static('.'))
-
-app.listen(3000)
-```
-
-[Original dependencies and project settings](dependencies.txt)
+The original cleaner bypassed confirmation and passed the parent ID to the delete function. That could remove the entire project. I replaced it with a read-only report. Even an exact match needs review. For example, `.git` could contain the only copy of local commits and `bin` might hold hand-written scripts.

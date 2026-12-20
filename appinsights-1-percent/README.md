@@ -1,30 +1,10 @@
-# ApplicationInsights set sampling to one percent
+# Review Application Insights ingestion sampling before setting one percent
 
-here is an sample powershell script to set sampling 1% to all appinsights
-
-`appinsights_sampling_1_percent.ps1`
+The original script set `SamplingPercentage` to 1 on every Application Insights component in the current Azure context. I would first check the selected subscription and list affected resources.
 
 ```powershell
-# Install-Module -Name Az -Scope CurrentUser -Repository PSGallery -Force
-# Connect-AzAccount
-# Get-AzSubscription
-# Get-AzSubscription | Where-Object Name -Match Azure | Set-AzContext
-
-foreach($item in Get-AzApplicationInsights) {
-
-    if ($item.SamplingPercentage -and $item.SamplingPercentage -le 1) {
-        # Write-Host $item.Name -ForegroundColor Cyan
-        continue
-    }
-
-    $resource = Get-AzResource -Name $item.Name -ResourceType Microsoft.Insights/Components -ResourceGroupName $item.ResourceGroupName
-    # $resource.Properties.SamplingPercentage = 12.5
-    $resource.Properties.SamplingPercentage = 1
-    try {
-        $resource | Set-AzResource -Force | Out-Null
-        Write-Host $item.Name -ForegroundColor Green
-    } catch {
-        Write-Host $item.Name -ForegroundColor Red
-    }
-}
+Get-AzContext
+Get-AzApplicationInsights | Select-Object Name, ResourceGroupName, SamplingPercentage
 ```
+
+A value of 1 means retain roughly one percent of eligible telemetry. It can hide rare failures. Check SDK-side sampling and telemetry types before interpreting the result. In the historical Az module I loaded one `Microsoft.Insights/Components` resource with `Get-AzResource`, changed `$resource.Properties.SamplingPercentage` and saved with `Set-AzResource`. Preserve the old value and read it back after a change. Treat a missing value separately from an explicit setting.

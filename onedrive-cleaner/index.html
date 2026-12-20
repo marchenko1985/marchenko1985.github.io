@@ -3,33 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>onedrive cleaner · Notes</title>
+  <title>Review generated project folders in a OneDrive backup · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/onedrive-cleaner/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="onedrive-cleaner">onedrive cleaner</h1>
-<p>i used to use onedrive for a while</p>
-<p>can not site i do like it but i'm fine</p>
-<p>the problem: from time to time i'm taking &quot;backups&quot; from ongoing demos to onedrive and because i'm just drag and dropping folders from my desktop to onedrive it floods with all possible unwanted directories (aka .git)</p>
-<p>to solve that afterwards i have created small script which traverses all directories in onedrive and removes those which should not live there</p>
-<p>here is what i have ended up with:</p>
-<p><a href="index.html.txt">Full example <code>index.html</code></a></p>
-<p>to run such app we need some kind of server thats why it requires node and express, aka:</p>
-<p><code>index.js</code></p>
-<pre><code class="language-javascript">const express = require('express')
-
-const app = express()
-
-app.use(express.static('.'))
-
-app.listen(3000)
-</code></pre>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="review-generated-project-folders-in-a-onedrive-backup">Review generated project folders in a OneDrive backup</h1>
+<p>My project backups included dependencies and build output. I wanted to see which archived projects contained <code>node_modules</code>, <code>bin</code> or <code>obj</code> without opening each directory.</p>
+<p>Save the <a href="index.html.txt">local preview</a> as <code>index.html</code> and open it in a browser. Select saved Microsoft Graph directory listings in JSON format. Each file should have a <code>value</code> array of drive items. Supply every page and nested listing you want to check. The preview reads only those files and displays the parent path, matching name and <strong>child</strong> ID.</p>
+<p>The original cleaner bypassed confirmation and passed the parent ID to the delete function. That could remove the entire project. I replaced it with a read-only report. Even an exact match needs review. For example, <code>.git</code> could contain the only copy of local commits and <code>bin</code> might hold hand-written scripts.</p>
+</article>
   </main>
 </body>
 </html>

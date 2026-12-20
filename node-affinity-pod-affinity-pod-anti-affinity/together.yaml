@@ -1,0 +1,31 @@
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: magnet-pods
+spec:
+  containers:
+    - name: magnet-pods
+      image: nginx
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: magnet-pods-redis
+spec:
+  containers:
+    - name: magnet-pods-redis
+      image: redis
+  affinity:
+    podAffinity:
+      # try to deploy to this node: kubectl get po magnet-pods -o wide
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 1
+          podAffinityTerm:
+            labelSelector:
+              matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                    - magnet-pods
+            topologyKey: kubernetes.io/hostname

@@ -3,41 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cloudflare mass delete subdomains · Notes</title>
+  <title>Preview a bulk Cloudflare DNS cleanup by suffix · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/cloudflare-mass-delete-subdomains/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="cloudflare-mass-delete-subdomains">Cloudflare mass delete subdomains</h1>
-<p>In our case we need to delete quadrillion of subdomain which may be automated via api like so</p>
-<p><code>cloudflare_delete_subdomains.ps1</code></p>
-<pre><code class="language-powershell">$headers = @{'Authorization' = &quot;Bearer $($env:CLOUDFLARE_TOKEN)&quot; } # &quot;DNS read/write&quot; token
-$zones = Invoke-RestMethod &quot;https://api.cloudflare.com/client/v4/zones&quot; -Headers $headers | Select-Object -ExpandProperty result | Select-Object id, name
-$zone = $zones | Where-Object name -eq 'rabota.ua' | Select-Object -ExpandProperty id
-$dns = @()
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="preview-a-bulk-cloudflare-dns-cleanup-by-suffix">Preview a bulk Cloudflare DNS cleanup by suffix</h1>
+<p>I needed to retire records below one development subdomain. Select the exact zone ID first and use a scoped read token in <code>$headers</code> for the inventory. The leading dot in the suffix keeps the parent record out of the result.</p>
+<pre><code class="language-powershell">$suffix = '.dev3.example.org'
 $page = 1
-do {
-    $response = Invoke-RestMethod -Method Get -Uri &quot;https://api.cloudflare.com/client/v4/zones/$zone/dns_records?type=A,CNAME&amp;per_page=100&amp;page=$page&quot; -Headers $headers
-    $dns += $response.result
-    $page += 1
-} while ($page -le $response.result_info.total_pages)
-Write-Host &quot;Retrieved $($dns.Count) DNS records&quot;
-$items = $dns | Where-Object name -Like '*.dev3.rabota.ua'
-Write-Host &quot;$($items.Count) are to be removed&quot;
-# $items | Select-Object name, type, content
-# $item = $dns | Where-Object name -EQ 'dictionaries.dev.rabota.ua'
-foreach ($item in $items) {
-    try {
-        Invoke-RestMethod -Method Delete -Uri &quot;https://api.cloudflare.com/client/v4/zones/$zone/dns_records/$($item.id)&quot; -Headers $headers | Out-Null
-        Write-Host &quot;$($item.name) - success&quot; -ForegroundColor Green
-    } catch {
-        Write-Host &quot;$($item.name) - failed&quot; -ForegroundColor Red
-    }
-    Start-Sleep -Seconds 1
-}
+$matchesByName = do {
+    $url = &quot;https://api.cloudflare.com/client/v4/zones/$zoneId/dns_records?page=$page&amp;per_page=100&quot;
+    $result = Invoke-RestMethod -Uri $url -Headers $headers -ErrorAction Stop
+    if (!$result.success) { throw 'DNS inventory failed' }
+    $result.result | Where-Object {
+        $_.type -in 'A','CNAME' -and
+        $_.name.TrimEnd('.').EndsWith($suffix, [StringComparison]::OrdinalIgnoreCase)
+    } | Select-Object id, type, name, content
+    $page++
+} while ($page -le $result.result_info.total_pages)
+$matchesByName | Sort-Object name
 </code></pre>
+<p>The old script removed every match. Finish pagination before modifying any record, since deletions shift later pages. Save the original definitions and review wildcard names and targets. For an approved deletion recheck the current record and use its ID, not a repeated name search.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

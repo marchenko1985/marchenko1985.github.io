@@ -3,41 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Migrate from npx apollo to rover · Notes</title>
+  <title>Replace Apollo service:check and service:push with Rover · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/migrate-npx-apollo-to-rover/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="migrate-from-npx-apollo-to-rover">Migrate from npx apollo to rover</h1>
-<p><code>apollo service:check</code> and <code>apollo service:push</code> utils are <strong>deprecated</strong></p>
-<p>Alternative is <a href="https://www.apollographql.com/docs/rover/">rover</a></p>
-<p>Install for windows</p>
-<pre><code class="language-bash">iwr 'https://rover.apollo.dev/win/latest' | iex
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="replace-apollo-servicecheck-and-servicepush-with-rover">Replace Apollo service:check and service:push with Rover</h1>
+<p>The older Apollo CLI accepted a running GraphQL endpoint. Rover’s subgraph commands take SDL. Use <code>subgraph introspect</code> to obtain the federation schema and pass it through standard input with <code>--schema -</code>. I used <code>dracula@dev</code> as the graph reference and <code>FOO</code> as the registered subgraph name.</p>
+<p>Install <a href="https://www.apollographql.com/docs/rover/">Rover</a> and supply <code>APOLLO_KEY</code> through the environment. For the replacement for <code>service:check</code> I queried the local development instance.</p>
+<pre><code class="language-bash">set -o pipefail
+rover subgraph introspect http://localhost:5000/graphql |
+  rover subgraph check dracula@dev --name FOO --schema -
 </code></pre>
-<p>Install for linux/mac</p>
-<pre><code class="language-bash">curl -sSL https://rover.apollo.dev/nix/latest | sh
+<p>The equivalent of <code>service:push</code> publishes to the selected variant. The router can use an internal address different from the one reached by the build agent.</p>
+<pre><code class="language-bash">rover subgraph introspect https://foo.dev.example.org/graphql |
+  rover subgraph publish dracula@dev --name FOO --routing-url http://foo/graphql --schema -
 </code></pre>
-<p><strong>Note:</strong> for rover to work you need <code>APOLLO_KEY</code> environment variable (we were passing it as argument before, now it is env variable)</p>
-<h2 id="apollo-servicecheck">apollo service:check</h2>
-<p>before</p>
-<pre><code class="language-bash">npx apollo service:check --graph=dracula --key=$APOLLO_KEY --endpoint=http://localhost:5000/graphql --serviceName=FOO --variant=dev
-</code></pre>
-<p>after</p>
-<pre><code class="language-bas">rover subgraph introspect http://localhost:5000/graphql | rover subgraph check dracula@dev --name FOO --schema -
-</code></pre>
-<h2 id="apollo-servicepush">apollo service:push</h2>
-<p>before</p>
-<pre><code class="language-bash">npx apollo service:push --graph=dracula --key=$APOLLO_KEY --endpoint=&quot;https://foo.dev.rabota.ua/graphql&quot; --serviceName=Foo --serviceURL=&quot;http://foo/graphql&quot; --variant=dev
-</code></pre>
-<p>after</p>
-<pre><code class="language-bash">rover subgraph introspect https://foo.dev.rabota.ua/graphql | rover subgraph publish dracula@dev --name Foo --routing-url=http://foo/graphql --schema -
-</code></pre>
-<h2 id="section">Примечания</h2>
-<p><code>rover subgraph introspect https://whatever.com/graphql</code> under the hood does something like <code>curl -X POST https://whatever.com/graphql -H &quot;Content-Type: application/json&quot; -d '{&quot;query&quot;:&quot;{_service{sdl}}&quot;}'</code></p>
-<p>this is required because both <code>check</code> and <code>publish</code> expects <code>--schema</code> input service definition and can not retrieve it from url</p>
-<p>that's why we are doing such trick <code>rover subgraph introspect ... | rover subgraph check --schema -</code>, where <code>--schema -</code> takes schema from stdin, aka previous command</p>
+<p>My original commands used different casing for the name. Match the registered name exactly. For CI save the SDL and check and publish that same file so a deployment between the two operations cannot change the schema.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

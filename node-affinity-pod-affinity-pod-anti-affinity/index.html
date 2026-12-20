@@ -3,247 +3,45 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kubernetes: Node affinity, pod affinity, pod anti affinity · Notes</title>
+  <title>Choose node affinity, pod affinity or anti-affinity in Kubernetes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/node-affinity-pod-affinity-pod-anti-affinity/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="kubernetes-node-affinity-pod-affinity-pod-anti-affinity">Kubernetes: Node affinity, pod affinity, pod anti affinity</h1>
-<p>Концепт affinity и anti affinity проще всего описать на примере магнитов которые могут <strong>притягиваться</strong> друг к другу (<strong>affinity</strong>) или <strong>отталкиваться</strong> (<strong>anti affinity</strong>)</p>
-<p><strong>Affinity</strong> - имеем деплоймент dictionaries и dictionaries-redis, было бы круто, что бы они бежали на одном и том же сервере, соответсвенно они должны как бы “притягиваться” друг к другу</p>
-<p><strong>Anti affinity</strong> - имеем кластер эластика из трех нод, было бы круто что бы каждый бежал на отдельном сервере - соответственно они должны как бы “отталкиваться” друг от друга</p>
-<h2 id="node-affinity-app">Node affinity - говорим что бы приложенька запускалась на app нодах</h2>
-<p>В этом примере мы просим что бы наше приложение запускалось на нодах с лейбочкой <code>poolDestination=app</code></p>
-<blockquote>
-<p>Примечание: сейчас у нас в кластере есть infra и app ноды, первые не предпологают хостить приложения, именно по этому мы тут используем именно <code>required</code>, а не <code>preferred</code>. В будущем этот же концепт будет использоваться для других видов серверов (условно preemtible, сервера с gpu и т.п.)</p>
-</blockquote>
-<h2 id="pod-affinity">Pod affinity - держим редис по ближе к приложению</h2>
-<p>Иллюстрация по описанию (исходный снимок утрачен). Предпочтительное размещение на одной ноде</p>
-<pre class="mermaid">flowchart LR
-    subgraph A["Нода A"]
-        app[dictionary]
-        redis[dictionaries-redis]
-    end
-</pre>
-<p>В этом примере, для деплоймента dictionaries-redis мы выставляем pod affinity в <code>app=dictionary</code>, соответственно приложение будет стараться запуститься на том же сервере где уже бежит dictionary</p>
-<blockquote>
-<p>Примечание: мы намерянно используем <code>preferred</code> т.к. <code>required</code> вылезет боком, ведь если сам dictionaries запущен больше чем в одном экземпляре и на разных серверах то этот affinity просто разорвет редиску надвое</p>
-</blockquote>
-<h2 id="pod-anti-affinity">Pod anti affinity - размазываем приложение по кластеру</h2>
-<p>Иллюстрация по описанию (исходный снимок утрачен). Предпочтительное размещение на разных нодах</p>
-<pre class="mermaid">flowchart LR
-    subgraph A["Нода A"]
-        first[dictionary]
-    end
-    subgraph B["Нода B"]
-        second[dictionary]
-    end
-</pre>
-<p>В этом примере мы просим сервис dictionary по возможности запускаться на тех серверах где он еще не бежит (размазываем по кластеру)</p>
-<blockquote>
-<p>Примечание: тут так же как и с affinity мы используем именно <code>preferred</code>, а не <code>required</code>, ведь иначе куберу пришлось бы добавлять по целому серверу на каждый экземпляр приложения</p>
-</blockquote>
-<p>ВАЖНО: required в pod affinity и anti affinity может наделать делов и стоит его избегать</p>
-<h2 id="section">Дополнительная информация</h2>
-<p>Дальше серия дополнительных примеров и уже не обязательна для ознакомления</p>
-<h3 id="topologykey">topologyKey</h3>
-<p><strong>topologyKey</strong> используется для дележки доступных серверов, во всех наших сценариях мы используем <code>kubernetes.io/hostname</code> что равносильно дележке до конретного сервера.</p>
-<p>Идея этой штуки для чуть более больших кластеров, предположим у нас глобальное приложение и есть сервера в штатах и европе и у каждой ноды есть соответствующая лейбочка, тогда мы бы могли использовать ее за вместо hostname и работать уже с группами серверов</p>
-<p>Другие примеры - наличие серверов с разными операционными системами или архитектурами (тот же arm)</p>
-<h3 id="example-deployments">Example deployments</h3>
-<p>Далее парочка примеров которые можно задеплоить что бы глазами увидеть как оно работает на деле</p>
-<p><strong>magnet-node-app.yml</strong></p>
-<pre><code class="language-yaml">apiVersion: v1
-kind: Pod
-metadata:
-  name: magnet-node-app
-spec:
-  containers:
-    - name: magnet-node-app
-      image: nginx
-  affinity:
-    nodeAffinity:
-      # allow deployment only to this nodes: kubectl get nodes -l poolDestination=app
-      requiredDuringSchedulingIgnoredDuringExecution:
-        nodeSelectorTerms:
-          - matchExpressions:
-              - key: poolDestination
-                operator: In
-                values:
-                  - app
-</code></pre>
-<p>deploy</p>
-<pre><code class="language-bash">kubectl apply -f magnet-node-app.yml
-</code></pre>
-<p>check</p>
-<pre><code class="language-bash">kubectl get po magnet-node-app -o wide
-</code></pre>
-<p>result: приложение всегда будет приезжать но app ноду</p>
-<p>cleanup</p>
-<pre><code class="language-bash">kubectl delete -f magnet-node-app.yml
-</code></pre>
-<p><strong>magnet-pods.yml</strong></p>
-<pre><code class="language-yaml">---
-apiVersion: v1
-kind: Pod
-metadata:
-  name: magnet-pods
-spec:
-  containers:
-    - name: magnet-pods
-      image: nginx
----
-apiVersion: v1
-kind: Pod
-metadata:
-  name: magnet-pods-redis
-spec:
-  containers:
-    - name: magnet-pods-redis
-      image: redis
-  affinity:
-    podAffinity:
-      # try to deploy to this node: kubectl get po magnet-pods -o wide
-      preferredDuringSchedulingIgnoredDuringExecution:
-        - weight: 1
-          podAffinityTerm:
-            labelSelector:
-              matchExpressions:
-                - key: app
-                  operator: In
-                  values:
-                    - magnet-pods
-            topologyKey: kubernetes.io/hostname
-</code></pre>
-<p>deploy</p>
-<pre><code class="language-bash">kubectl apply -f magnet-pods.yml
-</code></pre>
-<p>check</p>
-<pre><code class="language-bash">kubectl get po magnet-pods -o wide
-kubectl get po magnet-pods -o wide
-</code></pre>
-<p>result: redis pod будет стрататься запуститься на той же ноде что и приложение</p>
-<p>cleanup</p>
-<pre><code class="language-bash">kubectl delete -f magnet-pods.yml
-</code></pre>
-<p><strong>spread-pods.yml</strong></p>
-<pre><code class="language-yaml">---
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: spread-pods
-  labels:
-    app: spread-pods
-spec:
-  replicas: 3
-  selector:
-    matchLabels:
-      app: spread-pods
-  template:
-    metadata:
-      labels:
-        app: spread-pods
-    spec:
-      containers:
-        - name: spread-pods
-          image: nginx
-      affinity:
-        podAntiAffinity:
-          # try to deploy to any other nodes than this: kubectl get po -l app=spread-pods -o wide
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 1
-              podAffinityTerm:
-                labelSelector:
-                  matchExpressions:
-                    - key: app
-                      operator: In
-                      values:
-                        - spread-pods
-                topologyKey: kubernetes.io/hostname
-</code></pre>
-<p>deploy</p>
-<pre><code class="language-bash">kubectl apply -f spread-pods.yml
-</code></pre>
-<p>check</p>
-<pre><code class="language-bash">kubectl get po -l app=spread-pods -o wide
-</code></pre>
-<p>result: кубер будет стараться запустить каждый экземпляр приложения на отдельном сервере</p>
-<p>cleanup</p>
-<pre><code class="language-bash">kubectl delete -f spread-pods.yml
-</code></pre>
-<p><strong>magnet-combi.yml</strong></p>
-<pre><code class="language-yaml">---
-apiVersion: v1
-kind: Pod
-metadata:
-  name: magnet-combi-redis
-spec:
-  containers:
-    - name: magnet-combi-redis
-      image: redis
-  affinity:
-    podAffinity:
-      # try to deploy to one of nodes from here: kubectl get po -l app=magnet-combi -o wide
-      preferredDuringSchedulingIgnoredDuringExecution:
-        - weight: 1
-          podAffinityTerm:
-            labelSelector:
-              matchExpressions:
-                - key: app
-                  operator: In
-                  values:
-                    - magnet-combi
-            topologyKey: kubernetes.io/hostname
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: magnet-combi
-  labels:
-    app: magnet-combi
-spec:
-  replicas: 3
-  selector:
-    matchLabels:
-      app: magnet-combi
-  template:
-    metadata:
-      labels:
-        app: magnet-combi
-    spec:
-      containers:
-        - name: magnet-combi
-          image: nginx
-      affinity:
-        podAntiAffinity:
-          # try to deploy to any other nodes than this: kubectl get po -l app=magnet-combi -o wide
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 1
-              podAffinityTerm:
-                labelSelector:
-                  matchExpressions:
-                    - key: app
-                      operator: In
-                      values:
-                        - magnet-combi
-                topologyKey: kubernetes.io/hostname
-</code></pre>
-<p>deploy</p>
-<pre><code class="language-bash">kubectl apply -f magnet-combi.yml
-</code></pre>
-<p>check</p>
-<pre><code class="language-bash">kubectl get po -l app=magnet-combi -o wide
-kubectl get po magnet-combi-redis -o wide
-</code></pre>
-<p>result: nginx должен будет постараться задеплоиться на 3 разных сервера, redis должен будет постараться запуститься на одном из них</p>
-<p>cleanup</p>
-<pre><code class="language-bash">kubectl delete -f magnet-combi.yml
-</code></pre>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.12.2/dist/mermaid.min.js" integrity="sha384-1ggI9FC3CkghppRD/XCR4aD+jp4DxwXlJIW0wxhyTLNKuiZEW3c4BwcjKXl0iVAJ" crossorigin="anonymous"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="choose-node-affinity-pod-affinity-or-anti-affinity-in-kubernetes">Choose node affinity, pod affinity or anti-affinity in Kubernetes</h1>
+<p>I wanted the dictionary service on application nodes, Redis near a dictionary pod and multiple copies of the same service on different machines. Each rule answers a different scheduling question.</p>
+<table>
+<thead>
+<tr>
+<th>What should the scheduler inspect?</th>
+<th>Rule</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Labels on the node</td>
+<td>Node affinity</td>
+<td><a href="nodes.yaml">Select the app pool</a> by <code>poolDestination=app</code></td>
+</tr>
+<tr>
+<td>Nearby pods with matching labels</td>
+<td>Pod affinity</td>
+<td><a href="together.yaml">Prefer the same host</a> for related pods</td>
+</tr>
+<tr>
+<td>Nearby pods to avoid</td>
+<td>Pod anti-affinity</td>
+<td><a href="apart.yaml">Spread replicas</a> over hosts</td>
+</tr>
+</tbody>
+</table>
+<p><code>topologyKey: kubernetes.io/hostname</code> treats each host as a domain. Using a zone label instead changes “nearby” to “in the same zone.” The pod selector matches labels in the specified namespaces, defaulting to the incoming pod’s namespace.</p>
+<p>In the <a href="combined.yaml">combined example</a> I wanted three nginx replicas on different hosts and Redis on one of those hosts. Apply it in a disposable namespace and inspect <code>kubectl get pods -o wide</code>. The preferred rules influence scoring only. A required anti-affinity rule would leave a fourth replica pending on a three-node cluster. Required affinity needs a suitable domain with a matching pod. It does not require a single pod to be on every matching host.</p>
+<p><code>IgnoredDuringExecution</code> means a later label change alone does not evict a running pod. For a numerical distribution across nodes, see <a href="/kubernetes-spread-pods-across-nodes/">topology spread constraints</a>.</p>
+</article>
   </main>
 </body>
 </html>

@@ -3,20 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Run ASP.NET WebForms site in Kubernetes · Notes</title>
+  <title>Run ASP.NET Web Forms on a Windows node in Kubernetes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/kubernetes-aspnet-webforms/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="run-asp.net-webforms-site-in-kubernetes">Run ASP.NET WebForms site in Kubernetes</h1>
-<p>I did not believe but it did worked out</p>
-<p>After adding Windows node pool to cluster and playing with sample project I was able to get it up and running</p>
-<p>Here are samples which were used</p>
-<p><strong>Dockerfile</strong></p>
-<p>Here we are adding optional log monitoring, which will forward all logs to stdout, so we can use kubectl logs to see whats going on</p>
-<p><code>Dockerfile</code></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="run-asp.net-web-forms-on-a-windows-node-in-kubernetes">Run ASP.NET Web Forms on a Windows node in Kubernetes</h1>
+<p>I added a Windows node pool and ran a .NET Framework 4.8 Web Forms application in IIS. The key constraint was compatibility between Windows Server Core LTSC 2019 and the node OS. The <a href="kube.yml">deployment</a> schedules the container on Windows.</p>
 <pre><code class="language-dockerfile">FROM mcr.microsoft.com/dotnet/framework/sdk:4.8 as build
 WORKDIR /code
 
@@ -46,102 +41,9 @@ COPY --from=build /code/App/publish .
 
 ENTRYPOINT [&quot;/LogMonitor/LogMonitor.exe&quot;, &quot;powershell.exe&quot;, &quot;-f&quot;, &quot;/entrypoint.ps1&quot;]
 </code></pre>
-<p><strong>entrypoint.ps1</strong></p>
-<p>Once again, it is kind of optional, this script replaces app settings with corresponding environment variables like it is done in dotnet core. Technically we may rewrite app to do it out of the box, but in my case I wish not to touch app.</p>
-<p><code>entrypoint.ps1</code></p>
-<pre><code class="language-powershell">$webConfigPath = Get-ChildItem -Include Web.config -Recurse | Select-Object -First 1 -ExpandProperty FullName
-$webConfig = [xml](Get-Content $webConfigPath)
-
-foreach($appSetting in $webConfig.configuration.appSettings.add) {
-    $value = [Environment]::GetEnvironmentVariable($appSetting.key)
-    if ($value) {
-        $appSetting.value = $value
-        Write-Host &quot;$($appSetting.key): $value&quot;
-    }
-}
-
-foreach($connectionString in $webConfig.configuration.connectionStrings.add) {
-    $value = [Environment]::GetEnvironmentVariable($connectionString.name)
-    if ($value) {
-        $connectionString.connectionString = $value
-        Write-Host &quot;$($connectionString.name): $value&quot;
-    }
-}
-
-$webConfig.configuration.'system.web'.compilation.RemoveAttribute('debug')
-
-$value = [Environment]::GetEnvironmentVariable('AUTHENTICATION_FORMS_NAME')
-if ($value) {
-    $webConfig.configuration.'system.web'.authentication.forms.SetAttribute('name', $value)
-    Write-Host &quot;authentication.forms.name: $value&quot;
-}
-
-$value = [Environment]::GetEnvironmentVariable('AUTHENTICATION_FORMS_DOMAIN')
-if ($value) {
-    $webConfig.configuration.'system.web'.authentication.forms.SetAttribute('domain', $value)
-    Write-Host &quot;authentication.forms.domain: $value&quot;
-}
-
-$webConfig.Save($webConfigPath)
-
-/ServiceMonitor.exe w3svc
-</code></pre>
-<p><strong>github-action.yml</strong></p>
-<p>Nothing special in github action, the only important change is that we are using <code>windows-latest</code> instead of <code>ubuntu-lates</code>. In my case I was on a macbook so literaly had no chance to build it localy.</p>
-<p><code>githubaction.yml</code></p>
-<pre><code class="language-yaml">name: experiment
-
-on:
-  push:
-    branches: [ main ]
-
-env:
-  IMAGE: gcr.io/my/app
-
-jobs:
-
-  experiment:
-    runs-on: windows-latest
-    if: github.actor != 'dependabot[bot]'
-    steps:
-      - uses: actions/checkout@v3
-
-      - name: variables
-        uses: rabotaua/actions-version@main
-        with:
-          version: 4.1
-
-      - name: docker build
-        run: docker build -t $env:IMAGE .
-
-      - name: docker login
-        run: $env:GOOGLE_KEY | docker login --username _json_key --password-stdin https://gcr.io
-        env:
-          GOOGLE_KEY: ${{ secrets.GOOGLE_KEY }}
-
-      - name: docker push
-        run: |
-          docker tag &quot;$($env:IMAGE)&quot; &quot;$($env:IMAGE):$($env:VERSION)&quot;
-          docker push &quot;$($env:IMAGE):$($env:VERSION)&quot;
-
-      - name: latest
-        if: github.ref == 'refs/heads/master'
-        run: |
-          docker tag &quot;$($env:IMAGE)&quot; &quot;$($env:IMAGE):latest&quot;
-          docker push &quot;$($env:IMAGE):latest&quot;
-</code></pre>
-<p><strong>kube.yml</strong></p>
-<p>And here is our kubernetes manifest. There is nothing special inside, except node selectors asking to run this deploymen on windows nodes.</p>
-<p><a href="kube.yml">Full example <code>kube.yml</code></a></p>
-<p>It was running in production more than month at moment of writing this, and the only one complain was when app was OOM killed so just added more resources, in all other aspects its seems to be working solution</p>
-<h2 id="notes">Notes</h2>
-<ul>
-<li>Thanks to ingress we got some basic metrics for this app even so it does not have prometheus</li>
-<li>To get metrics about resources <a href="/windows-exporter">windows exporter</a> daemon set should be deployed</li>
-<li>Thanks to kubernetes we have warmup with startup probe, rolling update and autoscale</li>
-</ul>
+<p>The <a href="entrypoint.ps1">PowerShell entrypoint</a> overrides existing <code>appSettings</code> by key and connection strings by name, removes the compilation debug attribute and optionally sets the forms cookie name and domain. It saves the root Web.config before starting <code>ServiceMonitor.exe w3svc</code>. The revision targets the site root explicitly and avoids logging configuration values. Check the assumed XML sections and use a domain you control.</p>
+<p>I built on a Windows GitHub Actions runner. Check the runner image and base image versions before repeating it. The Dockerfile assumes the original solution, publish profile and <code>LogMonitorConfig.json</code>, which are absent here. LogMonitor forwarded selected logs to stdout for <code>kubectl logs</code>. For node metrics see <a href="/windows-exporter/">Windows exporter</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/dockerfile.min.js" integrity="sha384-hly+Rz036+A3/domxShxHoja13X3lfx8nyG3V8aMeOe7Efwu6gUaSrDxq9BKwYk4" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

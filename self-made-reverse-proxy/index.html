@@ -3,116 +3,46 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Self made reverse proxies · Notes</title>
+  <title>Forward a language header through a reverse proxy in Go and .NET · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/self-made-reverse-proxy/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="self-made-reverse-proxies">Self made reverse proxies</h1>
-<p>Do not remember why and for what but from backup have two samples of simple reverse proxies</p>
-<p>In both cases it will be a nano reverse proxy which will proxy requests to <code>X-Forwarded-Host</code> and add <code>Accept-Language</code> header</p>
-<h2 id="dotnet-reverse-proxy">dotnet reverse proxy</h2>
-<p><code>dotproxy/Program.cs</code></p>
-<pre><code class="language-csharp">var builder = WebApplication.CreateBuilder(args);
-var httpClient = new HttpClient();
-var app = builder.Build();
-
-app.MapGet(&quot;/&quot;, () =&gt; &quot;Hello World!&quot;);
-
-app.MapMethods(&quot;/{*path}&quot;, new [] {&quot;GET&quot;, &quot;POST&quot;}, async (HttpRequest httpRequest, HttpResponse httpResponse, string path, CancellationToken cancellationToken) =&gt; {
-    var httpRequestMessage = new HttpRequestMessage();
-
-    // request: method
-    httpRequestMessage.Method = new HttpMethod(httpRequest.Method);
-    // request: url, note: for path and query use something like: `httpRequest.GetEncodedPathAndQuery()` instead of `path`
-    httpRequestMessage.RequestUri = new Uri($&quot;{httpRequest.Headers[&quot;X-Forwarded-Proto&quot;]}://{httpRequest.Headers[&quot;X-Forwarded-Host&quot;]}/{path}&quot;);
-
-    // request: body
-    if (HttpMethods.IsPost(httpRequest.Method))
-    {
-        httpRequestMessage.Content = new StreamContent(httpRequest.Body);
-    }
-    // request: headers
-    foreach (var header in httpRequest.Headers)
-    {
-        if (!httpRequestMessage.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray()) &amp;&amp; httpRequestMessage.Content != null)
-        {
-            httpRequestMessage.Content?.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
-        }
-    }
-    httpRequestMessage.Headers.Host = httpRequest.Headers[&quot;X-Forwarded-Host&quot;];
-    // request: override
-    httpRequestMessage.Headers.TryAddWithoutValidation(&quot;Accept-Language&quot;, &quot;en&quot;);
-
-    using var httpResponseMessage = await httpClient.SendAsync(httpRequestMessage, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-
-    // response: status
-    httpResponse.StatusCode = (int)httpResponseMessage.StatusCode;
-    // response: headers
-    foreach(var header in httpResponseMessage.Headers) {
-        httpResponse.Headers[header.Key] = header.Value.ToArray();
-    }
-    foreach (var header in httpResponseMessage.Content.Headers)
-    {
-        httpResponse.Headers[header.Key] = header.Value.ToArray();
-    }
-    httpResponse.Headers.Remove(&quot;transfer-encoding&quot;); // SendAsync removes chunking from the response. This removes the header so it doesn't expect a chunked response.
-    // response: body
-    await httpResponseMessage.Content.CopyToAsync(httpResponse.Body, cancellationToken);
-});
-
-app.Run();
-</code></pre>
-<p>usage example:</p>
-<pre><code class="language-bash">curl -X POST -H &quot;X-Forwarded-Proto: https&quot; -H &quot;X-Forwarded-Host: gateway.marchenko1985.github.io&quot; http://localhost:5000/graphql -H &quot;Content-Type: application/json&quot; -d '{&quot;query&quot;: &quot;{ city(id:1) { name }}&quot;}'
-</code></pre>
-<p>Links:</p>
-<ul>
-<li><a href="https://auth0.com/blog/building-a-reverse-proxy-in-dot-net-core/">Building a Reverse Proxy in .NET Core</a></li>
-<li><a href="https://anduin.aiursoft.cn/post/2020/6/12/creating-a-proxy-to-another-url-with-aspnet-core">Creating a proxy to another URL with ASP.NET Core</a></li>
-</ul>
-<h2 id="golang-reverse-proxy">golang reverse proxy</h2>
-<p>The fun fact the same can be acomplished in go lang literally in few lines of code</p>
-<p><code>goproxy/main.go</code></p>
-<pre><code class="language-go">package main
-
-import (
-	&quot;log&quot;
-	&quot;net/http&quot;
-	&quot;net/http/httputil&quot;
-	&quot;net/url&quot;
-)
-
-func main() {
-	proxy := httputil.NewSingleHostReverseProxy(&amp;url.URL{})
-
-	originalDirector := proxy.Director
-	proxy.Director = func(req *http.Request) {
-		originalDirector(req)
-		req.URL.Host = req.Header.Get(&quot;X-Forwarded-Host&quot;)    // &quot;apply-api.rabota.ua&quot;
-		req.URL.Scheme = req.Header.Get(&quot;X-Forwarded-Proto&quot;) // &quot;https&quot;
-		req.Host = req.Header.Get(&quot;X-Forwarded-Host&quot;)        // &quot;apply-api.rabota.ua&quot;
-		req.Header.Set(&quot;Accept-Language&quot;, &quot;en&quot;)              // overriding header
-	}
-
-	log.Fatal(http.ListenAndServe(&quot;:8080&quot;, proxy))
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="forward-a-language-header-through-a-reverse-proxy-in-go-and.net">Forward a language header through a reverse proxy in Go and .NET</h1>
+<p>Two archived proxies set <code>Accept-Language: en</code> on requests to a GraphQL server. Both originally trusted <code>X-Forwarded-Host</code> and <code>X-Forwarded-Proto</code> to choose the destination. A caller could redirect requests and their credentials elsewhere. These loopback examples pin the upstream in configuration.</p>
+<h2 id="go">Go</h2>
+<pre><code class="language-go">upstream, err := url.Parse(&quot;https://example.org&quot;)
+if err != nil {
+    log.Fatal(err)
 }
+proxy := httputil.NewSingleHostReverseProxy(upstream)
+http.HandleFunc(&quot;/graphql&quot;, func(w http.ResponseWriter, r *http.Request) {
+    r.Host = upstream.Host
+    r.Header.Set(&quot;Accept-Language&quot;, &quot;en&quot;)
+    proxy.ServeHTTP(w, r)
+})
+log.Fatal(http.ListenAndServe(&quot;127.0.0.1:8080&quot;, nil))
 </code></pre>
-<p>usage example:</p>
-<pre><code class="language-bash">curl -X POST -H &quot;X-Forwarded-Proto: https&quot; -H &quot;X-Forwarded-Host: gateway.marchenko1985.github.io&quot; http://localhost:8080/graphql -H &quot;Content-Type: application/json&quot; -d '{&quot;query&quot;: &quot;{ city(id:1) { name }}&quot;}'
+<h2 id="asp.net-core">ASP.NET Core</h2>
+<p>For the equivalent route with the YARP package, register the forwarder once and reuse its HTTP handler.</p>
+<pre><code class="language-csharp">using Yarp.ReverseProxy.Forwarder;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddHttpForwarder();
+var app = builder.Build();
+using var http = new HttpMessageInvoker(new SocketsHttpHandler {
+    AllowAutoRedirect = false, UseCookies = false
+});
+app.MapPost(&quot;/graphql&quot;, async (HttpContext context, IHttpForwarder forwarder) =&gt;
+{
+    context.Request.Headers[&quot;Accept-Language&quot;] = &quot;en&quot;;
+    await forwarder.SendAsync(context, &quot;https://example.org&quot;, http);
+});
+app.Run(&quot;http://127.0.0.1:5000&quot;);
 </code></pre>
-<p>Links:</p>
-<ul>
-<li><a href="https://gist.github.com/aicam/81b9c3f37dc812c323c41287d1bbad20">HttpProxy.go</a></li>
-<li><a href="https://gist.github.com/mpfund/b0d06b476a23cc732e61">simple_proxy.go</a></li>
-<li><a href="https://blog.joshsoftware.com/2021/05/25/simple-and-powerful-reverseproxy-in-go/">The Right Use of ReverseProxy in Golang</a></li>
-<li><a href="https://www.youtube.com/watch?v=tWSmUsYLiE4">FOSDEM 2019: How to write a reverse proxy with Go in 25 minutes</a></li>
-</ul>
-<p>Espacially I did liked that one:</p>
-<p><a href="https://www.youtube.com/watch?v=tWSmUsYLiE4">https://www.youtube.com/watch?v=tWSmUsYLiE4</a></p>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p>Send a POST to <code>/graphql</code> and inspect the language at a test upstream you control. The Go handler also permits other methods. Decide which headers the upstream should trust before exposing either proxy. <a href="dependencies.txt">Original dependencies before the YARP example</a> · <a href="https://www.youtube.com/watch?v=tWSmUsYLiE4">FOSDEM Go reverse proxy talk</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

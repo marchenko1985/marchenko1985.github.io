@@ -3,121 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dotnet mock remote http server for unit tests · Notes</title>
+  <title>Test a sealed HTTP client against a loopback Kestrel server · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dotnet-mock-remote-http-server/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dotnet-mock-remote-http-server-for-unit-tests">dotnet mock remote http server for unit tests</h1>
-<p>There are cases when our 3rd party dependencies are not allowed to be mocked.</p>
-<p>Usualy response is something like - just make a wrappers and technically it is correct and good approach.</p>
-<p>But what if we wish not to have wrappers and keep everything small and tiny?</p>
-<p>Here is one of possible approaches, suppose there is an 3rd party API, something like thisone:</p>
-<pre><code class="language-cs">[HttpGet(&quot;/people&quot;)]
-public IEnumerable&lt;Person&gt; GetPeople() {}
-
-[HttpPost(&quot;/people&quot;)]
-public void SavePerson(Person person) {}
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="test-a-sealed-http-client-against-a-loopback-kestrel-server">Test a sealed HTTP client against a loopback Kestrel server</h1>
+<p>The third-party PeopleClient was sealed and exposed no interface. It did let me choose the service URL. I could therefore test the HTTP contract by giving the client a real local endpoint.</p>
+<p>The <a href="FakeRemoteServer.cs">xUnit example</a> uses an ASP.NET Core web host and a list scoped to one test. GET <code>/people</code> starts empty. POST accepts a JSON person, returns 201 and makes Michael visible to the next GET. A JSON null produces 400 and unknown paths produce 404. The sample uses HttpClient to exercise the stub. Pass the same base URI to the vendor client to test its serialization.</p>
+<pre><code class="language-csharp">.UseKestrel(options =&gt; options.Listen(System.Net.IPAddress.Loopback, 0))
 </code></pre>
-<p>Also they have published client library, which is something like:</p>
-<pre><code class="language-cs">public sealed class PeopleClient {
-    public PeopleClient(Uri uri) {}
-    public IEnumerable&lt;Person&gt; GetPeople() {}
-    public void SavePerson(Person person) {}
-}
-</code></pre>
-<p>Because there is no interface and class is sealed we can not mock it.</p>
-<p>And because we do not wish to make and wrapper around it lets play with our mocked http server</p>
-<p>We gonna need testing library which will take care about all required dependencies</p>
-<pre><code class="language-bash">dotnet add package Microsoft.AspNetCore.Mvc.Testing
-</code></pre>
-<p>And here is sample test:</p>
-<pre><code class="language-cs">using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Net.Http;
-using System.Net.Http.Json;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.AspNetCore.Http;
-using Xunit;
-
-namespace DemoTests;
-
-// dotnet add package Microsoft.AspNetCore.Mvc.Testing
-public class FakeRemoteServer
-{
-    [Fact]
-    public async Task RemoteServerCanBeMocked()
-    {
-        // our dummy storage
-        var storage = new List&lt;Person&gt;();
-
-        // our fake server
-        using var server = new WebHostBuilder().UseKestrel(/*x =&gt; x.ListenLocalhost(8080)*/).Configure(app =&gt;
-        {
-            app.Run(async context =&gt;
-            {
-                if (context.Request.Method == HttpMethods.Get &amp;&amp; context.Request.Path == &quot;/people&quot;)
-                {
-                    await context.Response.WriteAsJsonAsync(storage);
-                }
-                else if (context.Request.Method == HttpMethods.Post &amp;&amp; context.Request.Path == &quot;/people&quot;)
-                {
-                    var person = await context.Request.ReadFromJsonAsync&lt;Person&gt;();
-                    if (person == null)
-                    {
-                        context.Response.StatusCode = StatusCodes.Status400BadRequest;
-                        await context.Response.WriteAsJsonAsync(new { message = &quot;person is null&quot; });
-                    }
-                    else
-                    {
-                        storage.Add(person);
-                        context.Response.StatusCode = StatusCodes.Status201Created;
-                    }
-                }
-                else
-                {
-                    context.Response.StatusCode = StatusCodes.Status404NotFound;
-                    await context.Response.WriteAsync(&quot;Not found&quot;);
-                }
-            });
-
-        }).Build();
-        await server.StartAsync();
-        // now we can pass this uri to what ever client
-        var uri = new Uri(server.ServerFeatures.Get&lt;IServerAddressesFeature&gt;()!.Addresses.First()); // http.BaseAddress = new Uri(&quot;http://localhost:8080&quot;);
-
-        var http = new HttpClient();
-        http.BaseAddress = uri;
-
-        // check that there is no people
-        var list = await http.GetFromJsonAsync&lt;IEnumerable&lt;Person&gt;&gt;(&quot;/people&quot;);
-        Assert.NotNull(list);
-        Assert.Empty(list);
-
-        // born person
-        await http.PostAsJsonAsync(&quot;/people&quot;, new Person { Age = 7, Name = &quot;Michael&quot; });
-
-        list = await http.GetFromJsonAsync&lt;IEnumerable&lt;Person&gt;&gt;(&quot;/people&quot;);
-        Assert.NotNull(list);
-        Assert.NotEmpty(list);
-        Assert.Equal(list.First().Name, &quot;Michael&quot;);
-    }
-}
-
-public record Person
-{
-    public string Name { get; init; } = &quot;&quot;;
-    public int Age { get; init; }
-}
-</code></pre>
-<p>With such approach we can mock any remote http server, yep we still need to implement its endpoints and it is not prove that everything will work with actual server but still allows for many cool things to be done in tests</p>
-<p>Note that we can pass our own port to kestresl server, technically if no port is given and server is starting it should bind to any available random port which should allow to run multiplse such servers in parallel</p>
+<p>Port zero asks the OS to choose an available port. Omitting the port entirely can select a fixed default. Read <code>IServerAddressesFeature.Addresses</code> after <code>StartAsync</code>. This permits parallel tests without sharing ports or state. The simple list assumes sequential requests within each test.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

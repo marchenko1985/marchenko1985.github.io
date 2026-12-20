@@ -18,9 +18,9 @@ import (
 func main() {
 	topic := os.Getenv("TOPIC")
 	offset, err := strconv.ParseInt(os.Getenv("OFFSET"), 10, 64)
-  if err != nil {
-    panic(err)
-  }
+	if err != nil {
+		panic(err)
+	}
 
 	client, err := schemaregistry.NewClient(&schemaregistry.Config{
 		BasicAuthCredentialsSource: "USER_INFO",
@@ -48,11 +48,14 @@ func main() {
 		Dialer:    dialer,
 	})
 	defer reader.Close()
-	reader.SetOffset(int64(offset))
+	if err := reader.SetOffset(offset); err != nil {
+		panic(err)
+	}
 
 	m, err := reader.ReadMessage(context.Background())
 	if err != nil {
 		fmt.Println(err)
+		return
 	}
 
 	fmt.Printf("Topic:     %s\n", m.Topic)
@@ -61,10 +64,22 @@ func main() {
 	fmt.Printf("Partition: %d\n", m.Partition)
 	fmt.Printf("Offset:    %d\n", m.Offset)
 	fmt.Println()
+	if m.Offset != offset {
+		fmt.Printf("Requested offset %d unavailable\n", offset)
+		return
+	}
+	if len(m.Value) == 0 {
+		fmt.Println("Null or empty value")
+		return
+	}
 	fmt.Printf("Bytes:     %v\n", m.Value)
 	fmt.Printf("String:    %s\n", m.Value)
 	fmt.Printf("Magic:     %v\n", m.Value[0] == 0)
 	if m.Value[0] != 0 {
+		return
+	}
+	if len(m.Value) < 5 {
+		fmt.Println("Truncated schema header")
 		return
 	}
 	fmt.Printf("Bytes:     %v\n", m.Value[1:5])

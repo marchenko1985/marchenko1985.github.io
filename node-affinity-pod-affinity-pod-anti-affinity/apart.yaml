@@ -1,0 +1,33 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spread-pods
+  labels:
+    app: spread-pods
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: spread-pods
+  template:
+    metadata:
+      labels:
+        app: spread-pods
+    spec:
+      containers:
+        - name: spread-pods
+          image: nginx
+      affinity:
+        podAntiAffinity:
+          # try to deploy to any other nodes than this: kubectl get po -l app=spread-pods -o wide
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 1
+              podAffinityTerm:
+                labelSelector:
+                  matchExpressions:
+                    - key: app
+                      operator: In
+                      values:
+                        - spread-pods
+                topologyKey: kubernetes.io/hostname

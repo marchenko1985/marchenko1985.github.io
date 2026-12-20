@@ -3,148 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dotnet source generator embed sql · Notes</title>
+  <title>Embed SQL files as C# constants with a Roslyn source generator · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dotnet-source-generator-sql-embed/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dotnet-source-generator-embed-sql">dotnet source generator embed sql</h1>
-<p>Did you ever saw code like this one:</p>
-<pre><code class="language-csharp">con.Query&lt;Whatever&gt;(@&quot;
-SELECT
-  a,
-  b,
-  c,
-  ...
-FROM table
-JOIN quadrillion_more_tables
-WHERE quadrillion_more_considtions
-&quot;);
-</code></pre>
-<p>There is few bad things:</p>
-<ul>
-<li>we do not have code highlight and analysis</li>
-<li>it formats and looks ugly</li>
-<li>it is simple to make mistake</li>
-<li>it is hard to run query</li>
-</ul>
-<p>Imagine how much easier it will be read such code instead:</p>
-<pre><code class="language-csharp">con.Query&lt;Whatever&gt;(Sql.SelectAllWhatever);
-</code></pre>
-<p>To do so we gonna need some static class like this one:</p>
-<pre><code class="language-csharp">public static class Sql {
-  public static string SelectAllWhatever = &quot;SELECT ... FROM ....&quot;;
-}
-</code></pre>
-<p>But problem still remains</p>
-<p>To deal with this we are going to introduce code generator which only purpose will be to inject found sql file contents into this static class</p>
-<p>So technically we may have empty <code>Sql</code> class but make it partial in our project, ok, maybe with some other helpers, aka:</p>
-<p><code>Demo/Sql.cs</code></p>
-<pre><code class="language-csharp">using System.Data;
-
-namespace Demo;
-
-public static partial class Sql
-{
-  public static int Exec(this IDbConnection connection, string sql)
-  {
-    var command = connection.CreateCommand();
-    command.CommandText = sql;
-    if (connection.State != ConnectionState.Open)
-    {
-      connection.Open();
-    }
-    var affected = command.ExecuteNonQuery();
-    if (connection.State == ConnectionState.Open)
-    {
-      connection.Close();
-    }
-
-    return affected;
-  }
-}
-</code></pre>
-<p>Next we are going to create class library in our solution with single file:</p>
-<p><code>SqlConstants/Generator.cs</code></p>
-<pre><code class="language-csharp">using System;
-using System.ComponentModel;
-using System.IO;
-using System.Linq;
-using System.Text;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Text;
-
-namespace SqlConstants
-{
-
-  [Generator]
-  public class Generator : ISourceGenerator
-  {
-    public void Initialize(GeneratorInitializationContext context)
-    {
-      // throw new NotImplementedException();
-    }
-
-    public void Execute(GeneratorExecutionContext context)
-    {
-      var sb = new StringBuilder(@&quot;
-namespace Demo
-{
-    public static partial class Sql
-    {
-        public static void World() =&gt; System.Console.WriteLine(&quot;&quot;ACME&quot;&quot;);
-
-&quot;);
-      sb.Append(@&quot;&quot;);
-      foreach (var file in context.AdditionalFiles.Where(file =&gt; file.Path.EndsWith(&quot;.sql&quot;)))
-      {
-        var name = Path.GetFileNameWithoutExtension(file.Path);
-
-        var content = file.GetText(context.CancellationToken)?.ToString().Replace(&quot;\&quot;&quot;, &quot;\&quot;\&quot;&quot;);
-
-        // if (!content.Contains(&quot;SELECT * &quot;)) throw new Exception(&quot;QUERIES MUST BE WILDCARDED&quot;);
-
-        sb.AppendLine($&quot;public const string {name} = @\&quot;{content}\&quot;;&quot;);
-        // sb.AppendLine($&quot;public static CompaniesByNameContains(this IDbConnection con, {content} + &quot; WHERE name Container(name) &quot;, string name ) {}&quot;);
-      }
-
-      sb.Append(@&quot;
-    }
-}&quot;);
-
-      context.AddSource(&quot;Sql.g.cs&quot;, sb.ToString());
-
-    }
-  }
-}
-</code></pre>
-<p>Inside nothing special, we are traversing all files, looking for <code>.sql</code> ones, and grabing their content into our string builder.</p>
-<p>The result is stored as so called <code>Sql.g.cs</code> it will live in</p>
-<p><img src="gen.png" alt="screenshot" /></p>
-<p>For this to work you gonna need following dependencies:</p>
-<p><code>SqlConstants/SqlConstants.csproj</code></p>
-<pre><code class="language-xml">&lt;Project Sdk=&quot;Microsoft.NET.Sdk&quot;&gt;
-
-  &lt;PropertyGroup&gt;
-    &lt;TargetFramework&gt;netstandard2.0&lt;/TargetFramework&gt;
-  &lt;/PropertyGroup&gt;
-
-  &lt;ItemGroup&gt;
-    &lt;!-- Microsoft.CodeAnalysis.CSharp - 4.0.1 - works fine --&gt;
-    &lt;!-- Microsoft.CodeAnalysis.CSharp - 4.3.0 - brokes build --&gt;
-    &lt;PackageReference Include=&quot;Microsoft.CodeAnalysis.CSharp&quot; Version=&quot;4.0.1&quot; PrivateAssets=&quot;all&quot; /&gt;
-    &lt;PackageReference Include=&quot;Microsoft.CodeAnalysis.Analyzers&quot; Version=&quot;3.3.3&quot;&gt;
-      &lt;PrivateAssets&gt;all&lt;/PrivateAssets&gt;
-      &lt;IncludeAssets&gt;runtime; build; native; contentfiles; analyzers; buildtransitive&lt;/IncludeAssets&gt;
-    &lt;/PackageReference&gt;
-  &lt;/ItemGroup&gt;
-
-&lt;/Project&gt;
-</code></pre>
-<p>Now to wire everything up you gonna need to add reference to this generator into main project</p>
-<p><code>Demo/Demo.csproj</code></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="embed-sql-files-as-c-constants-with-a-roslyn-source-generator">Embed SQL files as C# constants with a Roslyn source generator</h1>
+<p>The SQLite example uses <a href="Demo/Queries/Insert.sql">Insert.sql</a> and <a href="Demo/Queries/SelectAllPlayers.sql">SelectAllPlayers.sql</a> alongside the table definition.</p>
+<p>I wanted SQL editor support without copying queries into strings or shipping loose files beside the executable. In the .NET 6 demo I registered <a href="Generator.cs">Generator.cs</a> as an analyzer and passed the SQL files to the compiler.</p>
 <pre><code class="language-xml">&lt;Project Sdk=&quot;Microsoft.NET.Sdk&quot;&gt;
 
   &lt;PropertyGroup&gt;
@@ -171,8 +39,7 @@ namespace Demo
   &lt;/ItemGroup&gt;
 &lt;/Project&gt;
 </code></pre>
-<p>With this in place after compilation suddenly you <code>Sql</code> class has everytthing you need, and your program become clean:</p>
-<p><code>Demo/Program.cs</code></p>
+<p>The generator walks <code>context.AdditionalFiles</code>, takes each filename without its extension as a member name and doubles embedded quotes for a C# verbatim string. <code>AddSource</code> contributes <code>Sql.g.cs</code> to the compilation. For example, <a href="Demo/CreateTable.sql">CreateTable.sql</a> becomes <code>Demo.Sql.CreateTable</code>.</p>
 <pre><code class="language-csharp">using Dapper;
 using Demo;
 using Microsoft.Data.Sqlite;
@@ -195,7 +62,8 @@ public record Player
   public int Age { get; init; }
 }
 </code></pre>
-<p>Also thing about following, imagine that we are working with SQL Server and want to enforce <code>WITH (NOLOCK)</code> to be present - we may parse content of sql file and throw exceptions from generator if we found something.</p>
+<p><img src="gen.png" alt="Generated SQL constants in the IDE" /></p>
+<p>The filenames have to be valid C# identifiers and unique across subdirectories. A query edit requires a rebuild. Compilation checks constant names, while SQL syntax and parameter binding still need database tests. Keep runtime values as parameters. An idea to enforce <code>NOLOCK</code> globally would also change isolation and allow dirty reads on SQL Server.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

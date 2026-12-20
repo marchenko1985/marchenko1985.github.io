@@ -3,380 +3,71 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>StarCraft 2 API from scratch · Notes</title>
+  <title>Read the StarCraft II protobuf API directly from C# · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/starcraft-api/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="starcraft-2-api-from-scratch">StarCraft 2 API from scratch</h1>
-<p>If you google something like &quot;starcrfat 2 api bot&quot; you definitelly will found some cool tutorials of how to create own bot</p>
-<p>Personaly for me <a href="https://www.youtube.com/watch?v=qpxdB67wJIk">this one</a> was a starting point into subject</p>
-<p>I did <a href="https://www.youtube.com/watch?v=tFx4fopImtE">managed</a> to beat medium computer by terran marine maraudeur three barracks push with help op <a href="https://github.com/BurnySc2/python-sc2">python-sc2</a></p>
-<p>But as usual whenever it comes to a pythong it is like a seven rounds of hell with its duck typing</p>
-<p>So my curiosity land me into trying to figure out how to utilize raw api in a first place with something strongly typed</p>
-<p>Under the cover StarCraft exposes <a href="https://github.com/Blizzard/s2client-proto">protobut api</a> which is documented <a href="https://github.com/Blizzard/s2client-proto/blob/master/docs/protocol.md">here</a></p>
-<p>In followup examples I'm saving some notes of raw usage (without any fancy stuff, libraries, wrappers, etc) for it to become really clear how to get up and running</p>
-<h2 id="starting-starcraft">Starting StarCraft</h2>
-<p>Most of implementations are managing this aspect, there a different modes of how StartCraft may be started but at very minimum it requires to pass few flags to expose api</p>
-<p>Also there is an important note of from where (working directory) StarCraft is launched, otherwise you will get <code>Required library 'icuuc52.dll' does not exist</code></p>
-<p>So, here is how StartCraft should be started:</p>
-<pre><code class="language-bash">cd &quot;D:\Battlenet\StarCraft II\Support&quot;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="read-the-starcraft-ii-protobuf-api-directly-from-c">Read the StarCraft II protobuf API directly from C#</h1>
+<p>I followed a <a href="https://www.youtube.com/watch?v=qpxdB67wJIk">bot tutorial</a> and <a href="https://www.youtube.com/watch?v=tFx4fopImtE">beat the medium computer</a> with a Terran three-barracks Marine and Marauder push using <a href="https://github.com/BurnySc2/python-sc2">python-sc2</a>. I wanted to see how much of the work a strongly typed client could do with the <a href="https://github.com/Blizzard/s2client-proto/blob/master/docs/protocol.md">underlying protocol</a>.</p>
+<h2 id="start-the-local-api">Start the local API</h2>
+<p>The working directory mattered on Windows. Launching from outside the Support directory produced <code>Required library 'icuuc52.dll' does not exist</code>. My paths were specific to this build. A black window with a game cursor meant the client was waiting for requests.</p>
+<pre><code class="language-bat">cd &quot;D:\Battlenet\StarCraft II\Support&quot;
 &quot;D:\Battlenet\StarCraft II\Versions\Base86383\SC2.exe&quot; -listen 127.0.0.1 -port 8168 -displaymode 0 -windowwidth 1024 -windowheight 768 -windowx 0 -windowy 0
 </code></pre>
-<p>Notes:</p>
-<ul>
-<li>In my case StartCraft installed in non default path</li>
-<li>You need to use Support as a working directory to deal with icuu</li>
-<li>Minimal flags are <code>-listen</code> and <code>-port</code>, all other are self explanatory</li>
-<li>If everything fine, black screen with StarCraft cursor will appear - it is ok, and means that we did everything correct</li>
-</ul>
-<h2 id="starcraft-protobuf">StarCraft Protobuf</h2>
-<p>Protobuf definitions can be found <a href="https://github.com/Blizzard/s2client-proto/tree/master/s2clientprotocol">here</a> just drop them to <code>s2clientprotocol</code> in the root of your project so C# will see them.</p>
-<p>Now install few dependencies:</p>
+<p>Copy the <a href="https://github.com/Blizzard/s2client-proto/tree/master/s2clientprotocol">protobuf definitions</a> under <code>s2clientprotocol</code>. I used .NET 6 and generated classes in <code>obj/Debug/net6.0/s2clientprotocol</code> with these packages and project items.</p>
 <pre><code class="language-bash">dotnet add package Grpc.Net.Client
 dotnet add package Google.Protobuf
 dotnet add package Grpc.Tools
 </code></pre>
-<p>And in your csproj file add:</p>
 <pre><code class="language-xml">&lt;ItemGroup&gt;
     &lt;Protobuf Include=&quot;s2clientprotocol/*.proto&quot; GrpcServices=&quot;Client&quot; /&gt;
 &lt;/ItemGroup&gt;
 </code></pre>
-<p>After compiling project in <code>obj/Debug/net6.0/s2clientprotocol</code> you should see bunch of auto generated classes representing protocol</p>
-<p>At the very end whole protocol is just about sending <code>Request</code> as an input and receiving <code>Response</code> as an output via web socket conntection</p>
-<h2 id="websockets">WebSockets</h2>
-<p>WebSockets are used to transit bytes to/from StarCraft</p>
-<p>In my case I'm going to use dotnet, and here are some boiler plate examples:</p>
-<pre><code class="language-cs">var ws = new ClientWebSocket();
+<h2 id="check-the-binary-round-trip">Check the binary round trip</h2>
+<pre><code class="language-csharp">var ws = new ClientWebSocket();
 ws.ConnectAsync(new Uri(&quot;ws://127.0.0.1:8168/sc2api&quot;), CancellationToken.None).Wait();
 Console.WriteLine(&quot;Connected&quot;);
 </code></pre>
-<p>We are expecting StartCraft to be started already (here you may wish to automate this and start it programmantically) but leaved such by intent to be as little as possible</p>
-<p>Sending message:</p>
-<pre><code class="language-cs">var req = new Request { Ping = new RequestPing() };
+<pre><code class="language-csharp">var req = new Request { Ping = new RequestPing() };
 await ws.SendAsync(req.ToByteArray(), WebSocketMessageType.Binary, true, CancellationToken.None);
 </code></pre>
-<p>Receiving response:</p>
-<pre><code class="language-cs">await using var ms = new MemoryStream();
-while(true)
+<p>One WebSocket receive can return just part of a protobuf message. Append only <code>Count</code> bytes each time and wait for <code>EndOfMessage</code>. Rewind the accumulated stream before parsing.</p>
+<pre><code class="language-csharp">using var message = new MemoryStream();
+var buffer = new ArraySegment&lt;byte&gt;(new byte[65536]);
+WebSocketReceiveResult part;
+do
 {
-    var buffer = new ArraySegment&lt;byte&gt;(new byte[1024*1024]);
-    var result = await ws.ReceiveAsync(buffer, CancellationToken.None);
-    if (buffer.Array != null)
-    {
-        ms.Write(buffer.Array, 0, result.Count);
-    }
-    if (result.EndOfMessage)
-    {
-        break;
-    }
-}
-ms.Seek(0, SeekOrigin.Begin);
-var res = Response.Parser.ParseFrom(ms);
-
-Console.WriteLine(res);
+    part = await ws.ReceiveAsync(buffer, CancellationToken.None);
+    if (part.MessageType != WebSocketMessageType.Binary)
+        throw new InvalidDataException(&quot;Expected a binary response&quot;);
+    message.Write(buffer.Array!, buffer.Offset, part.Count);
+} while (!part.EndOfMessage);
+message.Position = 0;
+var response = Response.Parser.ParseFrom(message);
 </code></pre>
+<p>The original ping returned this build information.</p>
 <pre><code class="language-json">{ &quot;ping&quot;: { &quot;gameVersion&quot;: &quot;5.0.8.86383&quot;, &quot;dataVersion&quot;: &quot;22EAC562CD0C6A31FB2C2C21E3AA3680&quot;, &quot;dataBuild&quot;: 86383, &quot;baseBuild
 &quot;: 86383 }, &quot;id&quot;: 0, &quot;status&quot;: &quot;launched&quot; }
 </code></pre>
-<p>I did lied to myself, will need at least some kind of wrapper for further examples:</p>
-<pre><code class="language-cs">public class Client
-{
-    private readonly ClientWebSocket _clientWebSocket;
-
-    public Client(ClientWebSocket clientWebSocket)
-    {
-        _clientWebSocket = clientWebSocket;
-    }
-
-    public async Task SendAsync(Request req) {
-        await _clientWebSocket.SendAsync(req.ToByteArray(), WebSocketMessageType.Binary, true, CancellationToken.None);
-    }
-
-    public async Task&lt;Response&gt; ReceiveAsync()
-    {
-        await using var ms = new MemoryStream();
-        while(true)
-        {
-            var buffer = new ArraySegment&lt;byte&gt;(new byte[1024*1024]);
-            var result = await _clientWebSocket.ReceiveAsync(buffer, CancellationToken.None);
-            if (buffer.Array != null)
-            {
-                ms.Write(buffer.Array, 0, result.Count);
-            }
-            if (result.EndOfMessage)
-            {
-                break;
-            }
-        }
-        ms.Seek(0, SeekOrigin.Begin);
-        return Response.Parser.ParseFrom(ms);
-    }
-}
-</code></pre>
-<h2 id="starting-game">Starting game</h2>
-<p>Steps are described in <code>sc2api.proto</code></p>
-<p>Create game</p>
-<pre><code class="language-cs">await client.SendAsync(new Request
-{
-    CreateGame = new RequestCreateGame
-    {
-        Realtime = true,
-        LocalMap = new LocalMap
-        {
-            MapPath = &quot;D:/Battlenet/StarCraft II/Maps/Flat64.SC2Map&quot;
-        },
-        PlayerSetup =
-        {
-            new PlayerSetup
-            {
-                Type = PlayerType.Participant
-            },
-            new PlayerSetup
-            {
-                Race = Race.Terran,
-                Type = PlayerType.Computer,
-                Difficulty = Difficulty.Medium
-            }
-        }
-    }
-});
-Console.WriteLine(await client.ReceiveAsync());
-// { &quot;createGame&quot;: { }, &quot;id&quot;: 0, &quot;status&quot;: &quot;init_game&quot; }
-</code></pre>
-<p>Join game</p>
-<pre><code class="language-cs">await client.SendAsync(new Request
-{
-    JoinGame = new RequestJoinGame
-    {
-        Race = Race.Zerg,
-        Options = new InterfaceOptions
-        {
-            Raw = true,
-            Score = true
-        }
-    }
-});
-Console.WriteLine(await client.ReceiveAsync());
-// { &quot;joinGame&quot;: { &quot;playerId&quot;: 1 }, &quot;id&quot;: 0, &quot;status&quot;: &quot;in_game&quot; }
-</code></pre>
-<p>In twenty seconds leave the game</p>
-<pre><code class="language-cs">Thread.Sleep(20000);
-await client.SendAsync(new Request { LeaveGame = new RequestLeaveGame() });
-</code></pre>
-<p>Notes:</p>
-<ul>
-<li>because we are not quit we can rerun program as many times as we want without restarting game itself</li>
-<li>in case of error response will contain correspongind error enum and error details description</li>
-</ul>
-<p>Before starting main loop we may want to receive game info:</p>
-<pre><code class="language-cs">await client.SendAsync(new Request { GameInfo = new RequestGameInfo() });
-Console.WriteLine(await client.ReceiveAsync());
-</code></pre>
-<p>Which will contain some basic information about map, players, starting positions etc</p>
-<p>TODO: how to decode data</p>
-<p>Then we may want to retrieve &quot;data&quot;</p>
-<pre><code class="language-cs">await client.SendAsync(new Request { Data = new RequestData
-{
-    UnitTypeId = true
-} });
-Console.WriteLine(await client.ReceiveAsync());
-</code></pre>
-<p>You can pass much more flags to it, in returned response there will be dictionary for a unit types, e.g. for a Zerg worker:</p>
-<pre><code class="language-json">{
-  &quot;unitId&quot;: 104,
-  &quot;name&quot;: &quot;Drone&quot;,
-  &quot;available&quot;: true,
-  &quot;cargoSize&quot;: 1,
-  &quot;attributes&quot;: [&quot;Light&quot;, &quot;Biological&quot;],
-  &quot;movementSpeed&quot;: 2.8125,
-  &quot;armor&quot;: 0,
-  &quot;weapons&quot;: [
-    {
-      &quot;type&quot;: &quot;Ground&quot;,
-      &quot;damage&quot;: 5,
-      &quot;attacks&quot;: 1,
-      &quot;range&quot;: 0.100097656,
-      &quot;speed&quot;: 1.5
-    }
-  ],
-  &quot;mineralCost&quot;: 50,
-  &quot;vespeneCost&quot;: 0,
-  &quot;foodRequired&quot;: 1,
-  &quot;abilityId&quot;: 1342,
-  &quot;race&quot;: &quot;Zerg&quot;,
-  &quot;buildTime&quot;: 272,
-  &quot;sightRange&quot;: 8
-}
-</code></pre>
-<p>Also in protobuf repository three is <code>stableid.json</code> with <code>[ 'Abilities', 'Buffs', 'Effects', 'Units', 'Upgrades' ]</code> keys and inside there the same drone will be <code>{ id: 104, name: 'Drone' }</code> - it should be used as a part of code generation step, note that actual game data contains way more info which might be changed depending on concrete map</p>
-<h2 id="main-loop">Main loop</h2>
-<p>Now when we started a game and grab all required info in a loop we are going to:</p>
-<p><strong>Observing game state</strong></p>
-<pre><code class="language-cs">await client.SendAsync(new Request { Observation = new RequestObservation() });
-Console.WriteLine(await client.ReceiveAsync());
-</code></pre>
-<p>This one will return huge structure with game state data, thats from where all libraries are aquiring all objects</p>
-<p><strong>Sending actions</strong></p>
-<p>Lets send first found worker attack somewhere</p>
-<pre><code class="language-cs">var firstUnit = observation.Observation.Observation.RawData.Units.FirstOrDefault(u =&gt; u.UnitType == 104);
-Console.WriteLine(firstUnit);
-var action1 = new Action
-{
-    ActionRaw = new ActionRaw
-    {
-        UnitCommand = new ActionRawUnitCommand
-        {
-            AbilityId = 23, // Attack
-            TargetWorldSpacePos = new Point2D
-            {
-                X = 40.0f,
-                Y = 40.0f
-            },
-            UnitTags = { firstUnit.Tag }
-        }
-    }
-};
-await client.SendAsync(new Request { Action = new RequestAction { Actions = { action1 } } });
-Console.WriteLine(await client.ReceiveAsync());
-// { &quot;action&quot;: { &quot;result&quot;: [ &quot;Success&quot; ] }, &quot;id&quot;: 0, &quot;status&quot;: &quot;in_game&quot; }
-</code></pre>
-<p>Note: that you can send more than one action per loop</p>
-<p>At the very end most of existing libraries are set of helpers and utilities around all this</p>
-<p>Few more notes</p>
-<h2 id="image-data">Image data</h2>
-<p>In game infor there is an image data for placement grid (where building can be build), path findings (where units can travel), terrain height</p>
-<p>All three are just bytes arrays which might be converted to images like so:</p>
-<pre><code class="language-cs">// works for PlacementGrid and PathingGrid
-var placementGridImage = new Bitmap(gameInfo.GameInfo.StartRaw.PlacementGrid.Size.X, gameInfo.GameInfo.StartRaw.PlacementGrid.Size.Y);
-for (var y = 0; y &lt; gameInfo.GameInfo.StartRaw.PlacementGrid.Size.Y; y++)
-{
-    for (var x = 0; x &lt; gameInfo.GameInfo.StartRaw.PlacementGrid.Size.X; x++)
-    {
-        var index = x + y * gameInfo.GameInfo.StartRaw.PlacementGrid.Size.X;
-        var b = gameInfo.GameInfo.StartRaw.PlacementGrid.Data[index/8];
-        var p = 7 - index % 8;
-        var mask = 1 &lt;&lt; p;
-        var val = (b &amp; mask) != 0;
-        placementGridImage.SetPixel(x, y, System.Drawing.Color.FromArgb(val ? 255 : 0, val ? 255 : 0, val ? 255 : 0));
-    }
-}
-placementGridImage.Save(@&quot;C:\Users\mac\OneDrive\Desktop\PlacementGrid.bmp&quot;);
-
-var terrainHeightImage = new Bitmap(gameInfo.GameInfo.StartRaw.TerrainHeight.Size.X, gameInfo.GameInfo.StartRaw.PathingGrid.Size.Y);
-for (var y = 0; y &lt; gameInfo.GameInfo.StartRaw.TerrainHeight.Size.Y; y++)
-{
-    for (var x = 0; x &lt; gameInfo.GameInfo.StartRaw.TerrainHeight.Size.X; x++)
-    {
-        var index = x + ((gameInfo.GameInfo.StartRaw.TerrainHeight.Size.Y - 1) - y) * gameInfo.GameInfo.StartRaw.TerrainHeight.Size.X;
-        var encodedHeight = gameInfo.GameInfo.StartRaw.TerrainHeight.Data[index];
-        // var decodedHeight = -100.0f + 200.0f * encodedHeight / 255.0f;
-        terrainHeightImage.SetPixel(x, y, System.Drawing.Color.FromArgb(encodedHeight, encodedHeight, encodedHeight));
-    }
-}
-terrainHeightImage.Save(@&quot;C:\Users\mac\OneDrive\Desktop\TerrainHeight.bmp&quot;);
-</code></pre>
-<p>Which will give us:</p>
-<p><img src="PathingGrid.png" alt="PathingGrid" /></p>
-<p><img src="PlacementGrid.png" alt="PlacementGrid" /></p>
-<p><img src="TerrainHeight.png" alt="TerrainHeight" /></p>
-<p>Also, while observing there is two more image data - one for visibility map and second for creep</p>
-<h2 id="debug-commands">Debug commands</h2>
-<p>Here an example of few debug commands which will allow us to control the game (aka recreate some situation)</p>
-<pre><code class="language-cs">await client.SendAsync(new Request { Debug = new RequestDebug { Debug =
-{
-    // disable fog of war (now observation will show us all units on the map)
-    new DebugCommand { GameState = DebugGameState.ShowMap },
-    // will allow us to send commands to any unit on the map
-    new DebugCommand { GameState = DebugGameState.ControlEnemy },
-    // create 40 worker
-    new DebugCommand { CreateUnit = new DebugCreateUnit { Owner = 1, UnitType = 104, Quantity = 40, Pos = new Point2D { X = 40.0f, Y = 40.0f}} }
-}} });
-Console.WriteLine(await client.ReceiveAsync());
-</code></pre>
-<h2 id="displaying-debug-info">Displaying debug info</h2>
-<p>There are thre ways to have debug info right in the game</p>
-<p>Send a chat message</p>
-<pre><code class="language-cs">await client.SendAsync(new Request { Action = new RequestAction { Actions = { new Action { ActionChat = new ActionChat { Channel = ActionChat.Types.Channel.Broadcast, Message = &quot;Hello&quot; } } } } });
-Console.WriteLine(await client.ReceiveAsync());
-// { &quot;action&quot;: { &quot;result&quot;: [ &quot;Success&quot; ] }, &quot;id&quot;: 0, &quot;status&quot;: &quot;in_game&quot; }
-</code></pre>
-<p>Draw a text on screen</p>
-<pre><code class="language-cs">await client.SendAsync(new Request
-{
-    Debug = new RequestDebug
-    {
-        Debug =
-        {
-            new DebugCommand
-            {
-                Draw = new DebugDraw
-                {
-                    Text =
-                    {
-                        new DebugText
-                        {
-                            Text = &quot;Hello&quot;
-                        },
-                        new DebugText
-                        {
-                            Color = new Color {R = 255, G = 0, B = 0},
-                            Size = 24, // 8 default
-                            VirtualPos = new Point { X = 0.5f, Y = 0.5f },
-                            Text = &quot;Hello World&quot;
-                        }
-                    }
-                }
-            }
-        }
-    }
-});
-</code></pre>
-<p><img src="DebugText.png" alt="DebugText" /></p>
-<p>Note: text is persisten and will be overwriten on a next call</p>
-<p>Draw some lines and boxes</p>
-<pre><code class="language-cs">await client.SendAsync(new Request
-{
-    Debug = new RequestDebug
-    {
-        Debug =
-        {
-            new DebugCommand
-            {
-                Draw = new DebugDraw
-                {
-                    Lines =
-                    {
-                        new DebugLine
-                        {
-                            Color = new Color { R = 255, G = 0, B = 0 },
-                            Line = new Line
-                            {
-                                P0 = new Point { X = 0, Y = 0, Z = 20 },
-                                P1 = new Point { X = 255, Y = 255, Z = 20 }
-                            }
-                        }
-                    },
-                    Boxes =
-                    {
-                        new DebugBox
-                        {
-                            Color = new Color { R = 255, G = 0, B = 0 },
-                            Min = new Point { X = 24.0f, Y = 24.0f, Z = 10.0f },
-                            Max = new Point { X = 28.0f, Y = 28.0f, Z = 16.0f },
-                        }
-                    }
-                }
-            }
-        }
-    }
-});
-</code></pre>
-<p>Same story as with text, drawings wont dissapear until next drawn</p>
-<p>Points are calculating from left bottom corner, and should be in range of map size, e.g. if we are on map with size 168 and 200 then points must be within this numbers</p>
-<p>It was fun holidays, there is so much to discover, need to save it somewhere in <a href="https://github.com/mac2000/StarCraft">repo</a></p>
+<h2 id="from-a-game-to-observations">From a game to observations</h2>
+<p>The <a href="protocol.cs">request excerpts</a> assume a small client with <code>SendAsync</code> and <code>ReceiveAsync</code> handling one request and response at a time. They show the message shapes, not a standalone application.</p>
+<ol>
+<li>Create the local game with <code>Flat64.SC2Map</code> and join with raw observations enabled. Check the error enum and details on each response. I left the game after 20 seconds in the first test. Leaving instead of quitting let me reuse the process.</li>
+<li>Read <code>GameInfo</code> for map grids, dimensions and starting locations. Request <code>Data</code> for static definitions such as the Zerg worker, unit type 104.</li>
+<li>Repeatedly request <code>Observation</code>. My first action selected the tag of a worker of type 104 and issued ability 23. Check ownership and handle no matching worker before building the action. Several commands can share one action request. This game was real-time. A stepped game also needs step requests.</li>
+</ol>
+<h2 id="decode-the-map">Decode the map</h2>
+<p>For the one-bit placement and pathing grids I read the most significant bit first. For a pixel at <code>(x, y)</code> compute <code>i = x + y * width</code>, then test <code>(data[i / 8] &amp; (1 &lt;&lt; (7 - i % 8))) != 0</code> using integer division. Check the reported bits per pixel before decoding another layer.</p>
+<p><img src="PathingGrid.png" alt="Cells the units can traverse" /></p>
+<p><img src="PlacementGrid.png" alt="Cells available for structures" /></p>
+<p>Terrain height used one byte per pixel. I reversed the row index when writing the bitmap. The conversion in the sample was <code>-100 + 200 * value / 255.0</code>. Use the terrain layer’s own dimensions for both axes. Visibility and creep arrive with the changing observations.</p>
+<p><img src="TerrainHeight.png" alt="Terrain height rendered in grayscale" /></p>
+<h2 id="inspect-the-local-test">Inspect the local test</h2>
+<p>Debug messages let me set up a repeatable situation, send chat and draw text or geometry. The next draw request replaced earlier overlays. I used the bottom-left map origin for world coordinates and kept points inside the reported dimensions.</p>
+<p><img src="DebugText.png" alt="Text overlay from the local debug run" /></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
