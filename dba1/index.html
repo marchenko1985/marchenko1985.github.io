@@ -3,1782 +3,234 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PostgreSQL administration course notes (DBA1) · Notes</title>
+  <title>PostgreSQL administration with psql, catalogs and two sessions · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dba1/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="postgresql-administration-course-notes-dba1">PostgreSQL administration course notes (DBA1)</h1>
-<h2 id="section"><a href="https://www.youtube.com/watch?v=38Mz_ZLxSUU&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=2">Тема 01 «Установка и управление сервером»</a></h2>
-<p>TLDR: Тут какая то жесть, ребята ставят все из исходников, в обычной ситуации это просто:</p>
-<pre><code class="language-bash">apt update &amp;&amp; apt install -y postgresql postgresql-contrib sudo
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="postgresql-administration-with-psql-catalogs-and-two-sessions">PostgreSQL administration with psql, catalogs and two sessions</h1>
+<p>I took these notes while following the Russian-language DBA1 course. Each heading links to the corresponding lesson. I used PostgreSQL 12 on Ubuntu for the package examples. The <a href="/postgres-notes/">two-node lab</a> records my measurements and the failure I hit during promotion. <a href="/dba2/">DBA2</a> looks inside the pages and WAL.</p>
+<h2 id="install-and-control-a-cluster"><a href="https://www.youtube.com/watch?v=38Mz_ZLxSUU&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=2">1. Install and control a cluster</a></h2>
+<p>The course built from source. For exercises I tested a shorter path inside a disposable Ubuntu container with the following commands as root.</p>
+<pre><code class="language-bash">apt update
+apt install -y postgresql postgresql-contrib sudo
+pg_lsclusters
 pg_ctlcluster 12 main start
 sudo -u postgres psql -c 'select 1'
 </code></pre>
-<p>Примечания:</p>
-<ul>
-<li>проверял в <code>docker run -it --rm ubuntu bash</code></li>
-<li>в <code>postgresql-contrib</code> всякие доп модули которые можно будет включать (аля uuid, crypto, etc)</li>
-</ul>
-<h3 id="section-1">Установка из исходников</h3>
-<pre><code class="language-bash"># dependencies
-apt update &amp;&amp; apt install -y build-essential libreadline-dev zlib1g-dev flex bison libxml2-dev libxslt-dev libssl-dev libxml2-utils xsltproc git sudo
-# sources
-git clone git://git.postgresql.org/git/postgresql.git
-cd postgresql
-# optional to cleanup previous run: make distclean
-./configure
-make
-make install
-# postgres user
-adduser postgres
-# data folder
-mkdir /usr/local/pgsql/data
-chown postgres /usr/local/pgsql/data
-# switch to postgres user
-su - postgres
-# initialize
-/usr/local/pgsql/bin/initdb -D /usr/local/pgsql/data
-# start
-/usr/local/pgsql/bin/pg_ctl -D /usr/local/pgsql/data -l logfile start
-# create database
-/usr/local/pgsql/bin/createdb test
-# test
-/usr/local/pgsql/bin/psql test -c 'select 1'
-# stop (fast|smart|immediate)
-/usr/local/pgsql/bin/pg_ctl -D /usr/local/pgsql/data stop -m fast
+<p>Use the version and cluster name from <code>pg_lsclusters</code>. The contrib package makes extension files available. Install individual extensions in the database that needs them.</p>
+<p>A source install gave me separate control over binaries and data. With the <a href="https://wiki.postgresql.org/wiki/Compile_and_Install_from_source_code">build prerequisites</a> in place, the <a href="https://www.postgresql.org/docs/current/install-short.html">source installation</a> used <code>./configure</code>, <code>make</code> and <code>make install</code> under <code>/usr/local/pgsql</code>. Give the cluster owner an empty writable data directory. Run the following as that unprivileged account.</p>
+<pre><code class="language-bash">export PATH=/usr/local/pgsql/bin:$PATH
+export PGDATA=/usr/local/pgsql/data
+initdb -D &quot;$PGDATA&quot; --auth-local=peer --auth-host=scram-sha-256
+pg_ctl -D &quot;$PGDATA&quot; -l &quot;$HOME/postgres.log&quot; start
+createdb test
+psql test -c 'select 1'
+pg_ctl -D &quot;$PGDATA&quot; stop -m fast
 </code></pre>
-<p>Примечания:</p>
-<ul>
-<li>опять же запускал из под докера</li>
-<li><a href="https://wiki.postgresql.org/wiki/Compile_and_Install_from_source_code">зависимости</a></li>
-<li><a href="https://www.postgresql.org/docs/current/install-short.html">документация</a></li>
-</ul>
-<h2 id="psql"><a href="https://www.youtube.com/watch?v=1W6l8WupZiM&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=3">Тема 02 «Использование psql»</a></h2>
-<h3 id="section-2">Подключение</h3>
-<ul>
-<li><code>psql -d база -U роль -h узел -p порт</code> - снаружи</li>
-<li><code>=&gt; \c[onnect] база роль узел порт</code> - изнутри</li>
-<li><code>=&gt; \conninfo</code> - информация о текущем подключении</li>
-</ul>
-<h3 id="section-3">Получение справки</h3>
-<ul>
-<li><p><code>psql --help</code> опции запуска</p>
-</li>
-<li><p>в самом psql</p>
-<ul>
-<li><code>=&gt; \?</code> - список доступных команд</li>
-<li><code>=&gt; \? variables</code> - список переменных psq</li>
-<li><code>=&gt; \h[elp]</code> - список команд SQL</li>
-<li><code>=&gt; \h команда</code> - синтаксис команды SQL, напр.: <code>\h CREATE TABLE</code></li>
-<li><code>=&gt; \q</code> - выход из psql</li>
-</ul>
-</li>
-</ul>
-<h3 id="section-4">Файлы</h3>
-<ul>
-<li><code>psqlrc</code> - общий системный файл</li>
-<li><code>~/.psqlrc</code> - пользовательский файл</li>
-<li><code>~/.psql_history</code> - история команд</li>
-</ul>
-<h3 id="section-5">Формат вывода запросов</h3>
-<ul>
-<li><code>\t</code> - вывод названия колонок и кол-ва строк</li>
-<li><code>\a</code> - align</li>
-<li><code>\x</code> - аля Format-List из PowerShell когда каждая строка будет выведена в виде отдельной pivot таблички</li>
-<li><code>\timing</code> - вывод времени</li>
-<li><code>\pset fieldsep ' '</code> - разделитель, например если выполнить <code>\t</code>, <code>\a</code>, <code>\pset fieldsep ','</code> мы по сути получим csv</li>
-</ul>
-<h3 id="psql-1">Вызов системных команд из psql</h3>
-<pre><code>=&gt; \! pwd
-=&gt; \! uptime
-=&gt; \setenv TEST Hello
-=&gt; \! echo $TEST
+<p>Smart shutdown waits for sessions to finish. Fast disconnects them and rolls back active transactions. Immediate shutdown leaves recovery work for startup. Never initialize over an existing cluster.</p>
+<h2 id="work-inside-psql"><a href="https://www.youtube.com/watch?v=1W6l8WupZiM&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=3">2. Work inside psql</a></h2>
+<p><code>psql -h HOST -p PORT -U ROLE -d DB</code> fixes all four connection parameters. With no host on Unix, psql usually uses a local socket. <code>\conninfo</code> shows where the session actually landed.</p>
+<table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>List databases and change connection</td>
+<td><code>\l</code>, <code>\c dbname</code></td>
+</tr>
+<tr>
+<td>Find a meta-command or SQL syntax</td>
+<td><code>\?</code>, <code>\? variables</code>, <code>\h CREATE TABLE</code></td>
+</tr>
+<tr>
+<td>Inspect tables and storage details</td>
+<td><code>\dt</code>, <code>\d+ tablename</code></td>
+</tr>
+<tr>
+<td>Expand one result or toggle vertical output</td>
+<td><code>\gx</code>, <code>\x</code></td>
+</tr>
+<tr>
+<td>Toggle headers and footers, then alignment</td>
+<td><code>\t</code>, <code>\a</code></td>
+</tr>
+<tr>
+<td>Change the field separator</td>
+<td><code>\pset fieldsep ','</code></td>
+</tr>
+<tr>
+<td>Run a local command</td>
+<td><code>\! pwd</code></td>
+</tr>
+<tr>
+<td>Send results to a client file and return to the terminal</td>
+<td><code>\o test.txt</code>, then <code>\o</code></td>
+</tr>
+<tr>
+<td>Include a client script or exit</td>
+<td><code>\i file.sql</code>, <code>\q</code></td>
+</tr>
+</tbody>
+</table>
+<p>The unaligned format does not handle CSV quoting. Use <code>\copy</code> with CSV for export. Startup files such as <code>~/.psqlrc</code> affect interactive output. For a repeatable script use <code>psql -X -v ON_ERROR_STOP=1 -f file.sql</code>. Keep sensitive values out of <code>~/.psql_history</code>.</p>
+<pre><code class="language-sql">\set target pg_class
+\set kind r
+SELECT count(*) FROM pg_catalog.:&quot;target&quot; WHERE relkind = :'kind';
 </code></pre>
-<h3 id="section-6">Перенаправление вывода</h3>
-<p>последняя команда выключит перенаправление</p>
-<pre><code>=&gt; \o test.txt
-=&gt; select * from users;
-=&gt; \! cat test.txt
-=&gt; \o
+<p>The double quotes request identifier quoting and the single quotes request literal quoting. Unquoted <code>:name</code> substitutes raw text.</p>
+<h2 id="trace-a-configuration-value"><a href="https://www.youtube.com/watch?v=BY4UGcFn9GU&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=4">3. Trace a configuration value</a></h2>
+<p>I appended <code>work_mem=12MB</code> and another assignment to the configuration. Both entries appeared in <code>pg_file_settings</code>, but only the later valid one won. Look at the input files and the current backend separately.</p>
+<pre><code class="language-sql">SHOW config_file;
+SHOW data_directory;
+SELECT sourcefile, sourceline, name, setting, applied, error
+FROM pg_file_settings
+WHERE name = 'work_mem' OR error IS NOT NULL ORDER BY seqno;
+SELECT name, setting, unit, boot_val, reset_val, source, context, pending_restart
+FROM pg_settings WHERE name IN ('work_mem', 'listen_addresses');
 </code></pre>
-<h3 id="section-7">Запуск скрипта из файла</h3>
 <ul>
-<li><code>psql &lt; filename</code></li>
-<li><code>psql -f filename</code></li>
-<li><code>=&gt; \i filename</code></li>
+<li><code>boot_val</code> is the compiled default. <code>reset_val</code> is what <code>RESET</code> restores in this session. A database, role or session setting can override a file.</li>
+<li><code>ALTER SYSTEM SET work_mem = '16MB'</code> writes <code>postgresql.auto.conf</code>. It is read after <code>postgresql.conf</code>. <code>ALTER SYSTEM RESET work_mem</code> removes that override. Both require a reload for a reloadable setting. These commands run outside a transaction.</li>
+<li><code>SELECT pg_reload_conf();</code> requests a reload. Check for parser errors and <code>pending_restart</code> afterward. Parameters with <code>context = 'postmaster'</code> such as <code>listen_addresses</code> require a restart. Some backend settings apply to new connections only.</li>
+<li><code>SET LOCAL</code> ends with the transaction. A normal <code>SET</code> persists in the session after commit, which matters with pooled connections.</li>
 </ul>
-<h3 id="section-8">Переменные</h3>
-<ul>
-<li><p>Базовые операции</p>
-<ul>
-<li><code>=&gt; \set TEST Hello</code></li>
-<li><code>=&gt; \echo :TEST</code></li>
-<li><code>=&gt; \unset TEST</code></li>
-<li><code>=&gt; \set</code> - выведет список всех переменных (аналог <code>env</code>)</li>
-</ul>
-</li>
-<li><p>Использование в запросах</p>
-<ul>
-<li><code>select now() as curr_time \gset</code> - примечание: запрос должен возвращать только одну запись</li>
-<li><code>=&gt; \echo :curr_time</code> - можем переиспользовать</li>
-</ul>
-</li>
-</ul>
-<h2 id="section-9"><a href="https://www.youtube.com/watch?v=BY4UGcFn9GU&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=4">Тема 03 «Конфигурирование»</a></h2>
-<h3 id="postgresql.conf">postgresql.conf</h3>
-<h4 id="section-10">Основной файл конфигурации</h4>
-<ul>
-<li>читается один раз при старте сервера</li>
-<li>если праметр указан несколько раз, применяется последнее значение</li>
-</ul>
-<h4 id="section-11">Расположение</h4>
-<ul>
-<li><code>SHOW config_file;</code></li>
-<li>при сборке по умолчанию - в каталоге с данными <code>PGDATA</code></li>
-</ul>
-<h4 id="section-12">Дайствия при изменении</h4>
-<p>Файл надо перечитать одним из способов:</p>
-<ul>
-<li><code>pg_ctl reload</code></li>
-<li><code>kill -HUP</code> - это нужно отрпавлять главному процессу</li>
-<li><code>select pg_reload_conf();</code></li>
-</ul>
-<p>Примечание: изменения некоторых из параметро требует перезапуск сервера</p>
-<h3 id="postgres.auto.conf">postgres.auto.conf</h3>
-<p>Файл конфигурации, <strong>управляемый SQL</strong></p>
-<ul>
-<li><code>ALTER SYSTEM SET параметр TO значение;</code> - добавляет или изменяет строку</li>
-<li><code>ALTER SYSTEM RESET параметр;</code> - удаляет строку</li>
-<li><code>ALTER SYSTEM RESET ALL;</code> - удаляет все строки</li>
-<li>Считывается <strong>после</strong> <code>postgresql.conf</code></li>
-<li>Распологается в каталоге с данными <code>PGDATA</code></li>
-<li>Даействия при изменении аналогичто postgresq.conf</li>
-</ul>
-<p>Текущие настройки</p>
-<ul>
-<li><code>pg_settings</code> - системная вьюха со всеми настройками</li>
-<li><code>pg_file_settings</code> - то что было вычитанно с файлов конфигураций</li>
-</ul>
-<p>Пример запроса к pg_file_settings:</p>
-<pre><code class="language-sql">select sourceline, name, setting, applied from pg_file_settings where sourcefile like '%postgresql.conf';
+<p>For an application-specific parameter I used a dotted name. The second argument to <code>current_setting</code> avoids an exception when the name is missing.</p>
+<pre><code class="language-sql">SELECT coalesce(current_setting('myapp.currency_code', true),
+                set_config('myapp.currency_code', 'RUB', false));
 </code></pre>
-<blockquote>
-<p>Примечание: столбец applied говорит не о текущем статусе настройки, а о том может ли быть параметр изменен без перезагрузки сервера, посмтреть текущее (актуальное) значение можно вот так:</p>
-</blockquote>
-<pre><code class="language-sql">select name, setting, unit, boot_val, reset_val, source, sourcefile, sourceline, pending_restart, context from pg_settings where name = 'work_mem'\gx
-</code></pre>
-<p>Примечания:</p>
-<ul>
-<li><p><code>setting, unit</code> - применимо для настроек имеющих unit например объем памяти или время, для строк, unit остается пустым</p>
-</li>
-<li><p><code>boot_val</code> - значение по умолчанию</p>
-</li>
-<li><p><code>reset_val</code> - значение которое мы можем поменять, будет применино при вызове <code>ALTER SYSTEM RESET</code></p>
-</li>
-<li><p><code>source, sourcefile, sourceline</code> - будут заполнены если конфигурация была вычитанна с файла, если <code>source - default</code> - то это значение по умолчанию</p>
-</li>
-<li><p><code>pending_restart</code> - требуется ли перезапуск сервера для применения настройки</p>
-</li>
-<li><p><code>context</code></p>
-<ul>
-<li><code>internal</code> - зменить нельзя, задано при установке</li>
-<li><code>postmaster</code> - требуется перезапус сервера</li>
-<li><code>sighup</code> - требуется перечитать файлы конфиграции</li>
-<li><code>superuser</code> - суперпользователь может изменить для своего сеанса</li>
-<li><code>user</code> - любой пользователь может на ходу менять значения этого параметра</li>
-</ul>
-</li>
-</ul>
-<p>Представление <code>pg_file_settings</code> прям на лету перечитывает файл:</p>
-<pre><code>\! echo work_mem=12MB &gt;&gt; /usr/local/pgsql/data/postgresql.conf
-\! echo work_mem=8MB &gt;&gt; /usr/local/pgsql/data/postgresql.conf
-select sourceline, name, setting, applied from pg_file_settings where name = 'work_mem';
-select pg_reload_conf();
-select name, setting, unit, boot_val, reset_val, source, sourcefile, sourceline, pending_restart, context from pg_settings where name = 'work_mem'\gx
-</code></pre>
-<p>В примере мы дописываем две опции, запрос, выведет обе, но у первой applied будет false.</p>
-<p>После применения, <code>boot_val</code> останеться 4мб, а вот <code>reset_val</code> уже станет 8мб, а так же обновиться source.</p>
-<p>Пример через <code>ALTER SYSTEM</code>:</p>
-<pre><code>ALTER SYSTEM SET work_mem TO '16MB';
-\! cat /usr/local/pgsql/data/postgresql.auto.conf
-SHOW work_mem;
-select pg_reload_conf();
-SHOW work_mem;
-select name, setting, unit, boot_val, reset_val, source, sourcefile, sourceline, pending_restart, context from pg_settings where name = 'work_mem'\gx
-</code></pre>
-<p>Откат, у далением строки из файла:</p>
-<pre><code>ALTER SYSTEM RESET work_mem;
-select pg_reload_conf();
-SHOW work_mem;
-</code></pre>
-<p>По скольку <code>work_mem</code> это пользовательская переменная можно устанавливать еще вот так:</p>
-<ul>
-<li><code>SET work_mem TO '24MB';</code></li>
-<li><code>SELECT set_config('work_mem', '32MB', false);</code> - примечание - последний параметр переключает настройку на весь сеанс или только для следующего запроса</li>
-</ul>
-<p>Посмотреть значение параметра:</p>
-<ul>
-<li><code>SHOW work_mem;</code></li>
-<li><code>SELECT current_setting('work_mem');</code></li>
-<li><code>SELECT name, setting, unit FROM pg_settings WHERE name = 'work_mem';</code></li>
-</ul>
-<h3 id="section-13">Пользовательские параметры</h3>
-<p>Этот же механизм может быть использован для пользовательских параметров используемых в приложении, например:</p>
-<pre><code class="language-sql">SELECT CASE WHEN current_setting('myapp.currency_code', true) IS NULL THEN
-  set_config('myapp.currency_code', 'RUB', false)
-ELSE
-  current_setting('myapp.currency_code')
-END;
-</code></pre>
-<p>Примечания:</p>
-<ul>
-<li>в название переменной обязательно должна быть точка, что бы postgres мог отличить их от системных</li>
-<li>такие переменные можно сложить прямо в <code>postgres.conf</code></li>
-<li><code>set_config</code> - не сохраняет на файл, настройка только в текущем сеансе</li>
-</ul>
-<h3 id="section-14">Практика</h3>
-<p>Получить список параметров (и их значений), для изменения которых требуется перезапуск сервера</p>
-<pre><code class="language-sql">select name, setting from pg_settings where context = 'postmaster';
-</code></pre>
-<p>В файле postgresql.conf устанвить значения для параметра listen_address в * и применить</p>
-<pre><code>ALTER SYSTEM SET listen_addresses TO '*';
-select pg_reload_conf();
-SHOW listen_addresses;
-\q
-/usr/local/pgsql/bin/pg_ctl -D /usr/local/pgsql/data restart
-</code></pre>
-<h2 id="postgresql"><a href="https://www.youtube.com/watch?v=JUcwkizO--Y&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=5">Тема 04 «Общее устройство PostgreSQL»</a></h2>
-<h2 id="section-15">Транзакции</h2>
-<ul>
-<li><strong>атомарность</strong> - все или ничего</li>
-<li><strong>согласованность</strong> - ограничения целостности и пользовательские ограничения</li>
-<li><strong>изоляция</strong> - влияние параллельных процессов</li>
-<li><strong>долговечность</strong> - сохранность данных дажепосле сбоя</li>
-</ul>
-<h3 id="section-16">Выполнение запроса</h3>
-<ul>
-<li><strong>разбор</strong> - синтаксический (нет ли очепяток) и семантический (существуют ли запрашиваемые таблички) анализ (последний использует системный каталог)</li>
-<li><strong>трансформация</strong> - правила, используются для трансформации полученного AST</li>
-<li><strong>планирование</strong> - статистика, используется для построения эфективного плана выполнения</li>
-<li><strong>выполнение</strong> - данные</li>
-</ul>
-<h3 id="section-17">Процессы и память</h3>
-<ul>
-<li>postmaster (сейчас называется просто postgres) - основной процесс, основной задачей которого является запуск и контроль всех остальных процессов, так же именно он обрабатывает входящие подключения от клиентов, при поступлении нового запроса, он порождает новый backend и передает подключение ново созданному backend'у.</li>
-<li>backend</li>
-<li>фоновые процессы</li>
-</ul>
-<h2 id="section-18"><a href="https://www.youtube.com/watch?v=OW1MPSkCOro&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=6">Тема 05 «Изоляция и многоверсионность»</a></h2>
-<h3 id="section-19">Многоверсионность</h3>
-<p>Наличие нескольких версий одной и той же строки</p>
-<ul>
-<li>версии различаются временем действия</li>
-<li>время = номер транзакции (номера выдаются по возврастанию)</li>
-</ul>
-<h3 id="section-20">Снимок данных</h3>
-<ul>
-<li>номер транзакции - определяет момент времени</li>
-<li>список активных странзакций - что бы не смотреть на еще не зафиксированные изменения</li>
-</ul>
-<h3 id="section-21">Блокировки</h3>
-<h4 id="section-22">Блокировки строк</h4>
-<ul>
-<li>чтение никогда не блокирует строк</li>
-<li>изменение строки блокирует ее для изменений, но не для чтений</li>
-</ul>
-<h4 id="section-23">Блокировки таблиц</h4>
-<ul>
-<li>запрещают изменение или удаление таблицы, пока с ней идет работа</li>
-<li>запрещают чтение таблицы при перестроении или перемещении и т.п.</li>
-</ul>
-<h4 id="section-24">Время жизни блокировок</h4>
-<ul>
-<li>устанавливаются по мере необходимости или вручную</li>
-<li>снимаются автоматически при завершении транзакции</li>
-</ul>
-<h3 id="xact">Статус транзакций (xact)</h3>
-<p>Статус транзакций</p>
-<ul>
-<li>служебная информация, два бита</li>
-<li>специальные файлы на диске</li>
-<li>буферы в общей памяти</li>
-</ul>
-<p>Фиксация</p>
-<ul>
-<li>устанавливается бит “транзакция зафиксирована”</li>
-</ul>
-<p>Откат</p>
-<ul>
-<li>устанавливается бит “транзакция прервана”</li>
-<li>выполняется так же быстро, как и фиксация (не нужен откат данных)</li>
-</ul>
-<h3 id="section-25">Очистка</h3>
-<p>Старые версии строк храняться вместе с актуальными</p>
-<ul>
-<li>со временем размер таблиц и индексов увеличивается</li>
-<li>Процесс очистки (vacuum)</li>
-<li>удалет версии строк, которые уже не нужны (то есть не видны ни в одном снимке данных)</li>
-<li>работает параллельно с остальными процессами</li>
-<li>удаленные версии отставляют в файла данных “дыры”, которые затем используются для новых версий строк</li>
-</ul>
-<p>Полная очистка</p>
-<ul>
-<li>полностью перестраивает файлы данных, делая их компактными блокирует таблицу на время работы</li>
-</ul>
-<p>Примечание: важно что бы auto vacuum постоянно подчищал файлы, иначе, если файл сильно вырос и нужно его пожать, необходима полная очистка со всеми вытекающими</p>
-<h3 id="section-26">Автоочистка</h3>
-<ul>
-<li><strong>Autovacuum launcher</strong> - фоновый процесс реагирует на активность изменения данных</li>
-<li><strong>Autovacuum worker</strong> - запускается по необходимости, выполняет очистку</li>
-</ul>
-<h3 id="section-27">Уровни изоляции</h3>
-<ul>
-<li><strong>Read uncommitted</strong> - не поддерживается postgre sql - позволяет читать не зафиксированные данные</li>
-<li><strong>Read commited</strong> - используется по умолчанию - снимок строиться на момент начала оператора, одинаковые запросы могут каждый раз получать разные данные</li>
-<li><strong>Repeatable read</strong> - снимок строиться на момент начала первого оператора транзакции, транзакция может завершиться ошибкой сериализации</li>
-<li><strong>Serializable</strong> - полная изоляция, но дополнительные накладные расходы, транзакция может завершиться ошибкой сериализации</li>
-</ul>
-<h3 id="section-28">Демо</h3>
+<p>The final false gives the value session scope. It does not change the configuration files.</p>
+<h2 id="follow-a-query-through-the-server"><a href="https://www.youtube.com/watch?v=JUcwkizO--Y&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=5">4. Follow a query through the server</a></h2>
+<p>The postmaster accepts a connection and normally starts a backend for it. The backend parses SQL, resolves object names and types, rewrites the query using rules and views, plans it using statistics, then executes the plan against a snapshot. <code>EXPLAIN</code> shows estimates. <code>EXPLAIN ANALYZE</code> actually executes the statement, including writes.</p>
+<p>Each backend has private working memory. Sorts and hashes in the same plan can each allocate memory and parallel workers can multiply that cost. Shared buffers cache relation pages across sessions. Temporary files can indicate an operation spilled to disk, even on a machine with plenty of free RAM.</p>
+<h2 id="observe-two-versions-of-one-row"><a href="https://www.youtube.com/watch?v=OW1MPSkCOro&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=6">5. Observe two versions of one row</a></h2>
+<p>In a scratch database create the row before opening either transaction.</p>
 <pre><code class="language-sql">CREATE TABLE t(s text);
-INSERT INTO T VALUES ('Первая версия');
+INSERT INTO t VALUES ('first');
 </code></pre>
-<p>Начянет транзакцию в выведем ее номер:</p>
+<p>In session A use <code>BEGIN ISOLATION LEVEL READ COMMITTED;</code> and <code>SELECT s, xmin, xmax, ctid FROM t;</code>. Leave the transaction open. In B run the following.</p>
 <pre><code class="language-sql">BEGIN;
-SELECT txid_current();
+UPDATE t SET s = 'second';
+SELECT s, xmin, xmax, ctid FROM t;
 </code></pre>
-<p>Транзакция видит первую (и пока единственную) версию строки:</p>
-<pre><code class="language-sql">SELECT *, xmin, xmax FROM t;
+<p>B sees its own new version. A still sees the first version with a changed <code>xmax</code>. Run <code>COMMIT;</code> in B and repeat A’s query. A now sees the new tuple because Read Committed takes a new snapshot per statement. Finish A with <code>COMMIT;</code>.</p>
+<p><code>xmin</code> identifies the inserting transaction. <code>xmax</code> can also encode a row lock. A zero on the new row does not mean commit cleared the old tuple’s header. A conflicting update waits for B, while a normal reader can use the earlier version.</p>
+<p>Repeatable Read retains the transaction snapshot established by the first qualifying statement. Serializable additionally checks for dependencies that could prevent a serial execution. Be prepared to retry the entire transaction. Long snapshots delay reclamation of obsolete versions.</p>
+<h2 id="relate-buffers-checkpoints-and-wal"><a href="https://www.youtube.com/watch?v=a5ymkoWD7fA&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=7">6. Relate buffers, checkpoints and WAL</a></h2>
+<p>A change makes a cached page dirty. Before PostgreSQL writes that page to its data file, it must flush the corresponding write-ahead log record. A normal synchronous commit can therefore finish before the table page reaches disk. Crash recovery replays WAL starting from the checkpoint’s redo position.</p>
+<pre><code class="language-sql">SELECT pg_current_wal_lsn() AS before_lsn \gset
+UPDATE t SET s = 'third';
+SELECT pg_wal_lsn_diff(pg_current_wal_lsn(), :'before_lsn') AS bytes;
+SELECT name, size, modification FROM pg_ls_waldir() ORDER BY name DESC LIMIT 5;
 </code></pre>
-<p>Примечания:</p>
-<ul>
-<li><code>xmin</code>, <code>xmax</code> - служебные поля, есть везде, не выводяться звездочкой</li>
-<li><code>xmin</code> - номер транзакции которая создала версию этой строки</li>
-<li><code>xmax</code> - номер транзакции которая удалила версию</li>
-<li>в примере, xmin меньше чем мой номер, т.к. вставка произошла ранее, в предыдущей транзакции.</li>
-</ul>
-<p>Запускаем второе подключение:</p>
-<pre><code class="language-sql">BEGIN;
-SELECT txid_current();
-SELECT *, xmin, xmax FROM t;
-UPDATE t SET s = 'Вторая версия';
-SELECT *, xmin, xmax FROM t;
+<p>The distance is cluster-wide. Other writers and full-page images can affect it. Listing WAL files requires suitable privileges. The WAL writer flushes WAL, the background writer makes buffers available, and the checkpointer writes dirty pages for checkpoints. Recycling a segment is independent of whether an individual transaction committed.</p>
+<h2 id="predict-where-a-new-object-will-appear"><a href="https://www.youtube.com/watch?v=fXALI61g3dQ&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=8">7. Predict where a new object will appear</a></h2>
+<p>A cluster contains several databases. Roles and tablespace definitions are shared. Schemas group objects inside a database. A connection works in one database at a time.</p>
+<pre><code class="language-sql">SELECT datname, datistemplate, datallowconn FROM pg_database;
+SHOW search_path;
+SELECT current_schema(), current_schemas(true);
 </code></pre>
-<p>При этом в первом сеансе, версия все еще старая, но зато появился <code>xmax</code>. Дальше если сделаем commit то первый сеанс увидит новую версию. Если и первый сеанс сделает commit, то первая версия останеться “мусорной” и не будет доступна никому.</p>
-<p>Так же при коммите, в обоих сеансах max обнулилось.</p>
-<p>При одновременной попытке обновить строку, ожидаемо, вторая - зависает.</p>
-<h3 id="section-29">Итоги</h3>
-<ul>
-<li>В файлах данных могут храниться несколько версий каждой строки</li>
-<li>Транзакции работают со снимком данных - согласованным срезом на определенный момент времени</li>
-<li>Писатели не блоикруют читателей, читатели не блокируют никого</li>
-<li>Время создания снимка виляет на уровень изоляции</li>
-<li>Версии строк накапливаются, поэтому нужна периодическая очистка</li>
-</ul>
-<h2 id="section-30"><a href="https://www.youtube.com/watch?v=a5ymkoWD7fA&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=7">Тема 06 «Буферный кэш и журнал»</a></h2>
-<h3 id="section-31">Буферный кэш</h3>
-<p>речь об оперативной памяти</p>
-<ul>
-<li>массив буферов - страница данных (8кб), доп. информация</li>
-<li>блокировки в памяти - для совместного доступа</li>
-</ul>
-<h3 id="section-32">Вытеснение</h3>
-<p>Вытеснение редко используемых страниц - “гразный” буфер записывается на диск, на освободившееся место читается другая страница</p>
-<h3 id="wal">Журнал предзаписи (WAL)</h3>
-<p><strong>Проблема:</strong> при сбое теряются данные из оперативной памяти, не записанные на диск</p>
-<h4 id="section-33">Журнал</h4>
-<ul>
-<li>поток информации о выполняемых действиях, позволяющей повторно выполнить потерянные при сбое операции</li>
-<li>запись попадает на диск раньше, чем измененные данные</li>
-</ul>
-<h4 id="section-34">Журнал защищает</h4>
-<ul>
-<li>страницы таблиц, индексов и других объектов</li>
-<li>статус транзакций (xact)</li>
-</ul>
-<h4 id="section-35">Журнал не защищает</h4>
-<ul>
-<li>временные и нежурналируемые таблицы</li>
-</ul>
-<h3 id="section-36">Производительность</h3>
-<p><strong>Синхронный режим</strong> - запись при фиксации обслуживаеющий процесс</p>
-<p><strong>Асинхронный режим</strong> - фоновая запись, walwriter</p>
-<h3 id="section-37">Контрольная точка</h3>
-<p><strong>Периодический сброс всех грязных буферов на диск</strong> - гарантирует попадание на диск всех изменений до контрольной точки, ограничивает размер журнала, необходимого для восстановлений</p>
-<p><strong>Востановление при сбое</strong> - начинается с последней контрольной точки, последовательно проигрываются записи, если изменений нет на диске</p>
-<h3 id="section-38">Основные процессы</h3>
-<ul>
-<li><strong>walwriter</strong> - запись журнала</li>
-<li><strong>checkpointer</strong> - контрольная точка (сброс всех грязных буферов)</li>
-<li><strong>bgwriter</strong> - фоновая запись (сброс части грязных буферов)</li>
-<li>обслуживающие процессы - сброс вытесняемого грязного буфера</li>
-</ul>
-<h3 id="section-39">Демо</h3>
-<p>Журнал WAL - непрерывный поток записей, каждая имеет номер LSN (Log Sequence Number). 64 разрядное число, смещение записи в байтах относительно начала журнала.</p>
-<p>Текущая позиция</p>
-<pre><code class="language-sql">select pg_current_wal_lsn(); -- 0/16BF818
-CREATE TABLE t(n integer);
-INSERT INTO t SELECT gen.id FROM generate_series(1,1000) AS gen(id);
-select pg_current_wal_lsn(); -- 0/16E5E90
-SELECT '0/16E5E90'::pg_lsn - '0/16BF818'::pg_lsn; -- 157304 - 157kb журнала ушло в логе на все про все
+<p>The course installed <code>pgcrypto</code> in <code>template1</code>, switched back to <code>postgres</code> and created <code>acme</code>. New databases cloned from that template inherited the extension. Existing databases did not. Leave <code>template0</code> as the clean baseline. For a one-off experiment I prefer creating the extension only in the target database.</p>
+<p>Unqualified names are resolved in search-path order. The first valid explicit schema also determines where unqualified creations are attempted. <code>pg_catalog</code> is searched implicitly and temporary relations can shadow ordinary tables. A schema writable by someone else in a trusted search path can change which object a query uses. Check privileges on <code>public</code>, especially after upgrading an older cluster.</p>
+<p>To rename the test database, connect to a different database and use <code>ALTER DATABASE acme RENAME TO foo;</code> with no active connections to the target.</p>
+<h2 id="resolve-catalog-identifiers"><a href="https://www.youtube.com/watch?v=szkSbtMSQQ4&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=9">8. Resolve catalog identifiers</a></h2>
+<p>psql’s <code>\set ECHO_HIDDEN on</code> displays the catalog queries behind many backslash commands. The <code>regclass</code>, <code>regtype</code> and <code>regnamespace</code> casts make numeric identifiers readable.</p>
+<pre><code class="language-sql">SELECT a.attnum, a.attname, a.atttypid::regtype AS type
+FROM pg_attribute AS a
+WHERE a.attrelid = 'pg_catalog.pg_class'::regclass
+  AND a.attnum &gt; 0 AND NOT a.attisdropped
+ORDER BY a.attnum;
 </code></pre>
-<p>Физически журнал храниться в файлах по 16mb в отдельном каталоге (PGDATA/pg_wal). Так же можно посмотреть прямо из базы:</p>
-<pre><code class="language-sql">SELECT * FROM pg_ls_waldir() ORDER BY name;
+<p>The positive-number filter removes system columns. A dropped column can retain its slot. An OID identifies a catalog object in context and can change after dump and restore. Use schema-qualified names in portable scripts.</p>
+<h2 id="locate-objects-using-a-tablespace"><a href="https://www.youtube.com/watch?v=XKhoGe9oSNU&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=10">9. Locate objects using a tablespace</a></h2>
+<p>A tablespace maps storage to another location on the <strong>server</strong>. A custom location needs to be empty and owned by the server account. I first looked up an OID and copied the number into later queries. Joining the catalog is less error-prone.</p>
+<pre><code class="language-sql">SELECT t.spcname, d.datname
+FROM (SELECT * FROM pg_tablespace WHERE spcname &lt;&gt; 'pg_global') t
+CROSS JOIN LATERAL pg_tablespace_databases(t.oid) AS x(dbid)
+JOIN pg_database d ON d.oid = x.dbid;
+SELECT oid::regclass, reltablespace FROM pg_class WHERE reltablespace &lt;&gt; 0;
 </code></pre>
-<p>Вернет список файлов с логами, размером и датой изменения, база будет их подчищать в фоне по мере надобности</p>
-<h3 id="section-40">Уровни журнала</h3>
-<ul>
-<li><strong>minimal</strong> - гарантия востановления после сбоя</li>
-<li><strong>replica</strong> (по умолчанию) - резервное копирование, репликация: передача и проигрывание журнала на другом сервере</li>
-<li><strong>logical</strong> - логическая репликация: информация о добавлении, изменении и удалении табличных строк</li>
-</ul>
-<h3 id="section-41">Итоги</h3>
-<ul>
-<li><p>Буферный кэш существенно ускоряет работу, уменьшая число дисковых операций</p>
-</li>
-<li><p>Надежность обеспечивается журналированием</p>
-</li>
-<li><p>Размер журнала ограничен благодаря контрольным точкам</p>
-</li>
-<li><p>Журнал удобен и ипользуется во многих случая</p>
-<ul>
-<li>для востановления после сбоя</li>
-<li>при резервном копировании</li>
-<li>для репликации между серверами</li>
-</ul>
-</li>
-</ul>
-<h2 id="section-42"><a href="https://www.youtube.com/watch?v=fXALI61g3dQ&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=8">Тема 07 «Базы данных и схемы»</a></h2>
-<h3 id="section-43">Кластер баз данных</h3>
-<p>Инициализация кластера создает три базы данных.</p>
-<p>Новая база всегда клонируется из существующей.</p>
-<ul>
-<li><code>postgres</code> - подключение по умолчанию, служебная.</li>
-<li><code>template0</code> - не меняется</li>
-<li><code>template1</code> - общие изменения (копируется от сюда)</li>
-</ul>
-<p>Примечание: например мы всегда используем <code>uuid</code>, есть смысл включить его в <code>template1</code> что бы он был доступен во всех последующих базах.</p>
-<h3 id="section-44">Схемы</h3>
-<p>Пространство имен для объектов внутри базы данных - каждый объект принадлежит какой-либо схеме</p>
-<p>Задачи:</p>
-<ul>
-<li>разделение объектов на логические группы</li>
-<li>предотвращение конфликта имен между приложениями</li>
-</ul>
-<p>Схема и пользователь - разные сущности</p>
-<h3 id="section-45">Базы и схемы кластера</h3>
-<ul>
-<li><code>pg_catalog</code> - системный каталог (есть в каждой базе данных)</li>
-<li><code>public</code> - общая схема по умолчанию (ака <code>dbo</code>)</li>
-</ul>
-<h3 id="section-46">Путь поиска</h3>
-<h4 id="section-47">Обределение схемы объекта</h4>
-<ul>
-<li>квалифицированно имя (схема.имя) явно определеяет схему</li>
-<li>имя без квалификатора проверяется в схемах, указанных в пути поиска</li>
-</ul>
-<h4 id="section-48">Путь поиска</h4>
-<ul>
-<li>задаеться параметром <code>search_path</code> (перечисление схем через запятую)</li>
-<li>исключаются несуществующие схемы и схемы, к которым нет доступа</li>
-<li>подставляются неявно подразумеваемые схемы</li>
-<li>реальное значение показывает функцися <code>current_schemas</code></li>
-<li>первая явно указанная в пути схема используется для создания объектов</li>
-</ul>
-<h3 id="section-49">Специальные схемы</h3>
-<h4 id="public">Схема public</h4>
-<ul>
-<li>по умолчанию входит в путь поиска</li>
-<li>если ничего не менять, все объекты будут в этой схеме</li>
-</ul>
-<h4 id="section-50">Схема, совпадающая по имени с пользователем</h4>
-<ul>
-<li>по умолчанию входит в путь поиска, но не существует</li>
-<li>если создать, объекты пользователя будут в этой схеме</li>
-</ul>
-<h4 id="pg_catalog">Схема pg_catalog</h4>
-<ul>
-<li>схема для объектов системного каталога</li>
-<li>если pg_catalog нет в пути, она неявно подразумевается первой</li>
-</ul>
-<h4 id="section-51">Временные таблицы</h4>
-<ul>
-<li>существуют на время сеанса или транзакции</li>
-<li>не журналируются (невозможно восстановление после сбоя)</li>
-<li>не попадают в общий буферный кэш</li>
-</ul>
-<h4 id="pg_temp_n">Схема pg_temp_N</h4>
-<ul>
-<li>автоматически создается для временных таблиц</li>
-<li><code>pg_temp</code> - ссылка на конкретную временную схему данного сеанса</li>
-<li>если <code>pg_temp</code> нет в пути, она неявно подразумевается самой первой</li>
-<li>по окончании сеанса все объекты временной схемы удаляются, а сама схема остается и повторно используется для других сеансов</li>
-</ul>
-<h3 id="section-52">Демо</h3>
-<p>Список базы данных</p>
-<pre><code>psql -l
-=&gt; \l
-=&gt; select datname, datistemplate, datallowconn, datconnlimit from pg_database;
-</code></pre>
-<p>Примечание:</p>
-<ul>
-<li><code>datistemplate</code> - является ли база данных шаблоном</li>
-<li><code>datallowconn</code> - разрешены ли соединения с базой данных</li>
-<li><code>datconnlimit</code> - максимально количество соединений (-1 - без ограничений)</li>
-</ul>
-<h4 id="section-53">Создание базы из шаблона</h4>
-<p>Подключимся к шаблонной базе template1</p>
-<pre><code>\c template1
-</code></pre>
-<p>Проверим что функция digest не включена</p>
-<pre><code class="language-sql">select digest('hello', 'md5');
-</code></pre>
-<p>Включим расширение</p>
-<pre><code>create extension pgcrypto;
-</code></pre>
-<p>После чего предыдущий запрос заработает, теперь необходимо отключиться от базы, что бы можно было создать на ее основе новую</p>
-<pre><code>\c postgres
-</code></pre>
-<p>И создадим базу</p>
-<pre><code class="language-sql">create database acme;
-</code></pre>
-<p>После чего можно переключиться на нее и проверить что md5 работает</p>
-<h4 id="section-54">Дополнительные примеры</h4>
-<pre><code class="language-sql">ALTER DATABASE acme TO foo; -- переименование базы
-ALTER DATABASE acme CONNECTION LIMIT 10; -- выставляем лимит подключений
-SELECT pg_database_size('acme'); -- размер базы данных
-SELECT pg_size_pretty(pg_database_size('test')); -- размер базы данных
-=&gt; \dn -- выведет списох схем
-CREATE SCHEMA demo;
-SHOW search_path; -- выводит путь поиска
-SELECT current_schemas(true); -- выводит актуальный путь поиска
-=&gt; \dt -- выведет список табличек
-ALTER TABLE test SET SCHEMA demo; -- переместить табличку в другую схему
-=&gt; SET search_path = public, app; -- поменять путь поиска (на текущий сеанс)
-ALTER DATABASE test SET search_path = public, app; -- поменять путь поиска для базы (персистентно)
-CREATE TEMP TABLE t(s text); -- создание времянки, после чего \dt - выведет ее, схема будет pg_temp_4, POI - pg_temp_4 добавилась в начало пути поиска и как следствие может перекрыть существующую табличку, что бы достучаться до оригинальной, нужно явно указзывать схему
-CREATE VIEW v AS SELECT * FROM pg_temp.t; -- создание временной вьюхи (по сути та же временная табличка)
-DROP SCHEMA app; -- удаление пустой схемы
-DROP SCHEMA app CASCADE; -- удаление схемы и всех ее объектьов
-DROP DATABASE acme; -- удаление базы
-</code></pre>
-<h3 id="section-55">Итоги</h3>
-<ul>
-<li><p>Логически</p>
-<ul>
-<li>кластер содержит базы данных</li>
-<li>базы данных - схемы</li>
-<li>схемы - конкретные объекты (таблицы, индексы и т.п.)</li>
-</ul>
-</li>
-<li><p>Базы данных создаются клонированием существующих</p>
-</li>
-<li><p>Схема указывается явно или определяется по пукти поиска</p>
-</li>
-<li><p>Некоторые схемы имеют специальное назначение</p>
-</li>
-</ul>
-<h2 id="section-56"><a href="https://www.youtube.com/watch?v=szkSbtMSQQ4&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=9">Тема 08 «Системный каталог»</a></h2>
-<h3 id="section-57">Системный каталог</h3>
-<p>Набор таблиц и представлений, описывающий все объекты кластера баз данных</p>
-<p>Схемы</p>
-<ul>
-<li>основная схема - pg_catalog</li>
-<li>альтернативное представление - information_schema (стандарт SQL)</li>
-</ul>
-<p>SQL-доступ</p>
-<ul>
-<li>просмотр: SELECT</li>
-<li>изменение: CREATE, ALTER, DROP</li>
-</ul>
-<p>Доступ в psql возможен специальными командам для удобного просмотра</p>
-<h3 id="section-58">Специальные типы данных</h3>
-<h4 id="oid">OID - тип для идентификатора объекта</h4>
-<ul>
-<li>первичные и внешние ключи в табличцах системного каталога</li>
-<li>скрытый столбец, в запросах надо указывать явно</li>
-</ul>
-<h4 id="reg">Reg-типы</h4>
-<ul>
-<li>псевдонимы OID для некоторых таблиц системного каталога (regclass для pg_class и т.п.)</li>
-<li>приведение текстового имени объекта к типу OID и обратно</li>
-</ul>
-<h3 id="section-59">Демо</h3>
-<pre><code class="language-sql">SELECT * FROM pg_database WHERE datname = 'test' \gx -- инфо о базе
-SELECT * FROM pg_namespace WHERE nspname = 'public' \gx -- инфо о схеме
-SELECT relname, relkind, relnamespace, relfilenode, relowner, reltablespace FROM pg_class WHERE relname = 'users'; -- инфо об relation, в постгрес, все все в этой табличке, а именно: таблицы, представления (вклюючая материализированные), индексы, последовательности
-SELECT schemaname, tablename, tableowner, tablespace FROM pg_tables WHERE schemaname = 'public';
-
-</code></pre>
-<p>Примечания:</p>
-<ul>
-<li>по сути <code>pg_tables, pg_views</code> это представление поверх <code>pg_class</code> джойнящее данные</li>
-<li>сокращения <code>\dt, \dv, \di</code> - это сокращения обращающиеся в те же представления</li>
-<li>у сокращений можно подставить плюсик что бы получить доп инфо - <code>\dt+</code></li>
-<li>можно вывести инфо о конкретном объекте <code>\dt+ users</code></li>
-<li><code>\df pg*size</code> - выведет список доступных ф-ий, добавили pgsize что бы хоть что то вывело, т.к. в базе нет пользовательских ф-ий</li>
-<li><code>\sf pg_catalog.pg_database_size(oid)</code> - вывод исходников</li>
-<li><code>\set ECHO_HIDDEN on</code> - трюк, после него вызов всяких \dt будет выводить запрос которым он был получен</li>
-</ul>
-<p>Получение ифы о колонках</p>
-<pre><code class="language-sql">SELECT a.attname, a.atttypid FROM pg_attribute a WHERE a.attrelid = (
-  SELECT oid FROM pg_class WHERE relname = 'users'
-) AND a.attnum &gt; 0;
-
-SELECT attname, atttypid::regtype FROM pg_attribute WHERE attrelid = 'users'::regclass AND attnum &gt; 0;
-</code></pre>
-<p>Примечания:</p>
-<ul>
-<li>если убрать attnum получим xmin, xmax и т.п.</li>
-<li>за вместо того что бы ходить за oid можно сделать <code>'users'::regclass</code></li>
-<li>то же самое касается и типов <code>a.attypid::regtype</code></li>
-</ul>
-<h3 id="section-60">Итоги</h3>
-<ul>
-<li>Системный каталог - метаинформация о кластере в самом кластере</li>
-<li>SQL-доступ и дополнительные команды psql</li>
-<li>Часть таблиц системого каталога храниться в базах данных, часть - общая для всего кластера</li>
-<li>Системный каталог использует специальные типы данных</li>
-</ul>
-<h2 id="section-61"><a href="https://www.youtube.com/watch?v=XKhoGe9oSNU&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=10">Тема 09 «Табличные пространства»</a></h2>
-<ul>
-<li>Табличные пространства позволяют размещать таблички на разных дисках</li>
-<li>Существуют <code>pg_global, pg_default</code></li>
-<li>В одной базе, объекты могут храниться в разных пространствах</li>
-<li><code>pg_global</code> - хранит объекты общие для всех баз данных (читай системные вьюхи)</li>
-<li><code>pg_global</code> - <code>$PGDATA/global/</code></li>
-<li><code>pg_default</code> - <code>$PGDATA/base/dboid/</code>, где <code>dboid</code> - идентификатор базы</li>
-<li>свое пространство - <code>/путь-к-каталогу/ver/dboid/</code> - будет ссылка в <code>$PGDATA/pg_tblspc/tsoid</code></li>
-<li><code>select * from pg_tablespace;</code> - вывести список пространств</li>
-</ul>
-<h3 id="section-62">Создания своего пространства</h3>
-<pre><code>\! mkdir /home/postgres/test -- be sure that it is owned by postgres
-CREATE TABLESPACE test LOCATION '/home/postgres/test';
-\db -- выведет созданное пространство
-CREATE DATABASE bar TABLESPACE test; -- создаст базу с пространством по умолчанию
-CREATE TABLE t2(n numeric) TABLESPACE pg_default; -- все еще можно указывать для таблички
-ALTER TABLE t1 SET TABLESPACE pg_default; -- важно - это физическое перемещение файлов с блокировкой таблички
-ALTER TABLE ALL IN TABLESPACE pg_default SET TABLESPACE test; -- переместит все таблички из pg_default в test
-SELECT pg_size_pretty(pg_tablespace_size('test')); -- размер пространства
-DROP TABLESPACE ts; -- удалить пустое пространство, нет возможности сделать CASCADE, т.к. в пространтсве могут быть объекты из разных баз
-</code></pre>
-<h3 id="section-63">Удаление пространства</h3>
-<pre><code class="language-sql">select oid from pg_tablespace WHERE spcname = 'test'; -- получили id пространства
-select datname from pg_database where oid in (select pg_tablespace_databases(234)); -- список баз использующих это пространство
-select relnamespace::regnamespace, relname, relkind from pg_class where reltablespace = 123; -- список объектов живующих в пространстве
-select count(*) from pg_class where reltablespace = 0; -- для случаев когда пространство по умолчанию
-ALTER DATABASE acme SET TABLESPACE pg_default; -- переедет все объекты в новое пространство
-</code></pre>
-<h3 id="section-64">Вопросы</h3>
-<ul>
-<li>Если поломается диск на котором есть какое либо пространство - свалиться весь постгрес</li>
-<li>Табличное пространство может быть сетевой файловой системой, но это считается плохой идеей</li>
-</ul>
-<h2 id="section-65"><a href="https://www.youtube.com/watch?v=P0lunPuJnkk&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=11">Тема 10 «Низкий уровень»</a></h2>
-<h3 id="section-66">Слои объекта</h3>
-<ul>
-<li><strong>main</strong> - NNN, NNN.1, NNN.2</li>
-<li><strong>fsm</strong> - NNN_fsm, NNN_fsm.1</li>
-<li><strong>vm</strong> - NNN_vm</li>
-</ul>
-<p>Каждый файл занимает не более 1гб (для совместимости с файловыми системами которые не умеют файлы больше)</p>
-<h3 id="section-67">Страницы файцлов</h3>
-<p>Каждый файл разбит на так называемые странички, по умолчанию 8кб, каждая имеет заголовок и данные</p>
-<p>Буфферный кэш не знает с какими страничками он работает (для него это просто странички не важно идет ли речь о табличках, индексах и т.п.)</p>
-<h3 id="section-68">Слои</h3>
-<h4 id="main">Основной слой (main)</h4>
-<ul>
-<li>собственно данные (версии строк)</li>
-<li>существует для всех объектов</li>
-</ul>
-<h4 id="init">Инициализации (init)</h4>
-<ul>
-<li>заготовка пустого основного слоя</li>
-<li>используется при сбое, только для нежуранлируемых таблиц</li>
-</ul>
-<h4 id="fsm">Карта с вободного пространтсва (fsm)</h4>
-<ul>
-<li>отмечает свободное пространство в страницах после очистки</li>
-<li>используется при вставке новый хверсий строк</li>
-<li>существует для всех объектов</li>
-</ul>
-<h4 id="vm">Карта видимости (vm)</h4>
-<ul>
-<li>отмечает страницы, на которых все версии строк видны во всех снимках</li>
-<li>используется для оптимизации работы процесса очистки и ускорения индексного доступа</li>
-<li>существует только для таблиц</li>
-</ul>
-<p>Поля xmin, xmax храняться в таблице, а не в индексе, соотв даже если запрос только на индекс, все равно нужно сходить в табличку, что бы понять показывать это или нет, вот тут visibility map позволяет это обойти, что позволяет выполнять index only scan</p>
-<h4 id="toast">TOAST</h4>
-<ul>
-<li><p>Версия строки должна помещаться на одну страницу (8kb)</p>
-<ul>
-<li>можно сжать часть атрибутов</li>
-<li>или вынести в отдельную TOAST-таблицу</li>
-<li>или сжать и вынести одновременно</li>
-</ul>
-</li>
-<li><p>TOAST-таблица</p>
-<ul>
-<li>схемы pg_toast, pg_toast_temp_N</li>
-<li>табличца поддержана собственным индексом</li>
-<li>“длинные” атрибуты разделены на части размером меньше страницы</li>
-<li>читается только при обращении к “длинному” атрибуту</li>
-<li>собственная версионность</li>
-<li>работает прозрачно для приложения</li>
-</ul>
-</li>
-</ul>
-<p>TOAST - the oversized attribute storage technique</p>
-<p>Примечание - если поменяли версию строки в малой табличке, но новая и старая версии просто ссылаются на одну и ту же версию аттрибута(ов) в TOAST табличке</p>
-<h3 id="section-69">Расположение файлов</h3>
-<pre><code class="language-sql">CREATE DATABASE data_lowlevel;
-\c data_lowlevel
-CREATE TABLE t(id serial PRIMARY KEY, n numeric);
-INSERT INTO T(n) SELECT g.id FROM generate_series(1,10000) AS g(id);
-SELECT pg_relation_filepath('t'); -- путь где храняться файлы таблички, base/16431/16433, первая цифра - oid базы, второе - идентификатор таблички
-SELECT OID FROM pg_database WHERE datname = 'data_lowlevel'; -- oid базы
-SELECT relfilenode FROM pg_class WHERE relname = 't'; -- идентификатор для таблички
-\! ls -lah /usr/local/pgsql/data/base/16431/16433* -- выведет список файлов
-VACUUM t; -- ручной запуск авто очистки для таблички
-SELECT pg_relation_filepath('t_pkey'); -- путь к индексу, base/16431/16439
-\! ls -lah /usr/local/pgsql/data/base/16431/16439* -- fsm у индекса может быть, а vm - нет
-SELECT pg_relation_filepath('t_id_seq'); -- последовательность base/16431/16432
-\! ls -lah /usr/local/pgsql/data/base/16431/16432*
-SELECT pg_relation_size('users', 'main') main, pg_relation_size('users', 'fsm') fsm, pg_relation_size('users', 'vm') vm; -- размер
-select pg_table_size('users'); -- сумма всех слоев таблички
-select pg_indexes_size('users'); -- размер индексов на табличке
-select pg_total_relation_size('users'); -- размер таблички + индексов
-</code></pre>
-<h4 id="oid2name">oid2name</h4>
-<ul>
-<li><code>oid2name</code> - выведет базы и их oid</li>
-<li><code>oid2name -d data_lowlevel</code> - выведет таблички в базе и их filenode</li>
-<li><code>oid2name -d data_lowlevel -s</code> - вывеедт пространства в базе и их oid</li>
-<li><code>oid2name -d data_lowlevel -t t</code> - выведет filenode таблички</li>
-<li><code>oid2name -d data_lowlevel -f 16514</code> - выведет табличку по filenode</li>
-</ul>
-<h3 id="toast-1">Пример TOAST</h3>
-<pre><code class="language-sql">CREATE DATABASE toastdemo;
-\c toastdemo
-CREATE TABLE demo (s text);
-SELECT pg_total_relation_size('demo'); -- 8192
+<p><code>reltablespace = 0</code> means use the database default. Check objects in each database before removing a tablespace. <code>ALTER TABLE ... SET TABLESPACE</code> moves the data and can require substantial time, space and locking. Indexes have their own placement. Moving a database default moves objects using the old default, leaving explicitly separate tablespaces alone.</p>
+<p>A tablespace is part of the same cluster and recovery history. Losing its disk can compromise the cluster. Include every location in the backup plan and verify filesystem durability semantics.</p>
+<h2 id="find-the-bytes-behind-a-table"><a href="https://www.youtube.com/watch?v=P0lunPuJnkk&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=11">10. Find the bytes behind a table</a></h2>
+<p>A relation’s main fork holds data. The free-space map tracks room for new tuples, the visibility map marks all-visible and all-frozen heap pages, and unlogged relations also have an initialization fork. Large forks split into numbered segments. A rewrite can change a filenode while preserving the relation OID.</p>
+<p>I tried storing a large power as text. Inspect the heap and its TOAST relation independently instead of assuming a particular total size.</p>
+<pre><code class="language-sql">CREATE TABLE demo(s text);
 INSERT INTO demo VALUES ('hello');
-SELECT pg_total_relation_size('demo'); -- 16384
-SELECT length( (123456789::numeric ^ 12345::numeric)::text ); -- демо, вот такую длинную строку мы будем вставлять, она не влезет в страницу, так что будет использована TOAST табличка
-INSERT INTO demo(s) SELECT 123456789::numeric ^ 12345::numeric;
-SELECT pg_total_relation_size('demo'); -- 131072 -- хм, у меня не сработало,
-select relname, relfilenode from pg_class where oid = (select reltoastrelid from pg_class where relname = 'demo'); -- TOAST таблички, 16445
-SELECT OID FROM pg_database WHERE datname = 'toastdemo'; -- 16441
-\! ls -lah /usr/local/pgsql/data/base/16441/16445* -- main файл на 152кб, вот тут живет TOAST
-SELECT relfilenode FROM pg_class WHERE relname = 'demo'; -- 16442
-\! ls -lah /usr/local/pgsql/data/base/16441/16442* -- main файл таблички 8кб, остался маленьким, т.к. большие строки уехали в TOAST
-\d+ demo -- выведет инфо о табличке, в частности стратегии хранения (storage)
-ALTER TABLE demo ALTER COLUMN s SET STORAGE extended; -- изменить стратегию хранения (будет применяться только для новых данных, старые остаются как есть)
+INSERT INTO demo SELECT (123456789::numeric ^ 12345::numeric)::text;
+SELECT max(length(s)) FROM demo;
+SELECT pg_relation_filepath(oid), pg_relation_size(oid) AS heap,
+       reltoastrelid::regclass AS toast, pg_relation_size(reltoastrelid) AS toast_heap,
+       pg_total_relation_size(oid) AS total
+FROM pg_class WHERE oid = 'demo'::regclass;
 </code></pre>
-<h4 id="section-70">Стратегии хранения</h4>
-<ul>
-<li><strong>plain</strong> - TOAST не применяется (тип имеет фиксированную длину)</li>
-<li><strong>main</strong> - приоритет сжатия</li>
-<li><strong>extended</strong> - применяется как сжатие, как и отдельное хранение</li>
-<li><strong>external</strong> - только отдельное хранение без сжатия (например если собираемся хранить jpeg - они уже пожаты, нет смысл за зря гонять CPU)</li>
-</ul>
-<h3 id="section-71">Итоги</h3>
-<ul>
-<li>объект представлен несколькими слоями</li>
-<li>слой состоит из одного или нескольких файлов-сегментов</li>
-<li>каждый файл разбит на страницы</li>
-<li>для “длинных” версий строк используется TOAST</li>
-</ul>
-<p>Примечание: вроде как TOAST подключается после превышения 2кб</p>
-<h2 id="section-72"><a href="https://www.youtube.com/watch?v=YSZ-3PuIiKk&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=12">Тема 11 «Мониторинг»</a></h2>
-<h3 id="section-73">Средства ОС</h3>
-<h4 id="section-74">Процессы</h4>
-<ul>
-<li>ps (grep postgres)</li>
-<li>парааметр update_process_title для обновление статус процессов</li>
-</ul>
-<h4 id="section-75">Использование ресурсов</h4>
-<ul>
-<li>iostat, vmstat, sar, top…</li>
-</ul>
-<h4 id="section-76">Дисковое пространство</h4>
-<ul>
-<li>df, du, quota…</li>
-</ul>
-<h3 id="section-77">Статистика внутри базы</h3>
-<ul>
-<li><p>текущие активности системы</p>
-<ul>
-<li>статистика - текущая активность и ожидания обслуживающих и фоновых процессов</li>
-<li>параметр track_activities - включен по умолчанию</li>
-</ul>
-</li>
-<li><p>процесс сбора статистики</p>
-</li>
-<li><p>дополнительные расширения</p>
-</li>
-</ul>
-<h4 id="stats-collector">Настройки процесса stats collector</h4>
-<ul>
-<li>статистика - обращения к таблицам и индексам (доступы, затронутые строки) - <code>track_counts</code> - включен по умолчанию и нужен для автоочистки</li>
-<li>обращения к страницам - <code>track_io_timing</code> - выключен по умолчанию</li>
-<li>вызовы пользовательских функций - <code>track_functions</code> - выключен по умолчанию</li>
-</ul>
-<p>Раз в пол секунды, агрегированная статистика сбрасывается на диск и обновляется в памяти, после чего используется остальными процессами. Примечательно что благодаря этому после перезапуска сервера у нас все равно есть статистика.</p>
-<p>Для сброса статистики есть специальные системные ф-ии.</p>
-<h3 id="section-78">Дополнительная статистика</h3>
-<h4 id="section-79">Расширения в поставке</h4>
-<ul>
-<li><code>pg_stat_statements</code> - статистика по запросам (например топ тяжелых запросов)</li>
-<li><code>pgstattuple</code> - статистика по версиям строк (насколько распухли таблички и не пора ли их чистить)</li>
-<li><code>pg_buffercache</code> - состояние буферного кэша (используем ли мы целиком кэш, какие объекты храним)</li>
-</ul>
-<h4 id="section-80">Другие расширения</h4>
-<ul>
-<li><code>pg_stat_plans</code> - статистика по планам запросов</li>
-<li><code>pg_stat_kcache</code> - статистика по процессору и вводу-выводу</li>
-<li><code>pg_qualstats</code> - статистика по предикатам</li>
-</ul>
-<h3 id="section-81">Журнал сообщений</h3>
-<ul>
-<li>настройка журнальных записей</li>
-<li>ротация файлов журнала</li>
-<li>анализ журнала</li>
-</ul>
-<h4 id="log_destination">Приемник сообщений (log_destination = список) - может быть несколько</h4>
-<ul>
-<li>stderr - поток ошибок</li>
-<li>csvlog - формат CSV (только с коллектором)</li>
-<li>syslog - демон syslog</li>
-<li>eventlog - журнал событий Windows</li>
-</ul>
-<h4 id="logging_collector-on">Коллектор сообщений (logging_collector = on)</h4>
-<ul>
-<li>позволяет собирать дополнительную информацию</li>
-<li>никогда не теряет сообщения (в отличие от syslog)</li>
-<li>записывает stderr и csvlog в log_directory/log_filename</li>
-</ul>
-<p>Примечание: если не будет успевать записывать - может притормаживать остальные процессы</p>
-<h3 id="section-82">Настройки журнала</h3>
-<ul>
-<li>log_min_messages - сообщения определенного уровня</li>
-<li>log_min_duration_statement - время выполнения длинных комманд (логирует долгие запросы)</li>
-<li>log_duration - время выполнения команд</li>
-<li>application_name - имя приложения</li>
-<li>log_checkpoints - контрольные точки</li>
-<li>log_(dis)connections - подключения и отключения</li>
-<li>log_lock_waits - длинные ожидания (отслеживать блокировки)</li>
-<li>log_statement - текст выполняемых команд</li>
-<li>log_temp_files - использование временных файлов</li>
-</ul>
-<p>TODO: можно ли менять эти настройки налету без перезагрузки</p>
-<h3 id="section-83">Ротация файлов журнала</h3>
-<h4 id="section-84">С помощью коллектора сообщений</h4>
-<ul>
-<li>log_filename - маска имени файла</li>
-<li>log_rotation_age - время ротации, мин</li>
-<li>log_rotation_size - размер файла для ротации, кб - лучше не использовать, если ротация по времени</li>
-<li>log_truncate_on_rotation = on - очищает файл при ротации (иначе будет делать append)</li>
-</ul>
-<h4 id="section-85">Комбинируя маску файла и время ротации, получаем разные схемы:</h4>
-<ul>
-<li><code>'postgresql-%H.log', '1h'</code> - 24 файла в сутки</li>
-<li><code>'postgresql-%a.log', '1d'</code> - 7 файлов в неделю</li>
-</ul>
-<h4 id="section-86">Внешние средства</h4>
-<p>например 23 файлв в сутки с apache rotatelogs:</p>
-<p>pg<em>ctl start | rotatelogs имя</em>файла 3600 -n 24</p>
-<h3 id="section-87">Анализ журнала</h3>
-<ul>
-<li>Сресдтва операционной системы - <code>grep, awk,…</code></li>
-<li>Специальные средства анализа - <code>pgBadger</code> - требует определенных настроек журнала</li>
-</ul>
-<h3 id="section-88">Внешний мониторинг</h3>
-<h4 id="section-89">Универсальные системы мониторинга</h4>
-<ul>
-<li>zabbix, munin, cacti, …</li>
-<li>в облаке - okmeter, newrelic, datadog, …</li>
-</ul>
-<h4 id="postgresql-1">Системы мониторинга postgresql</h4>
-<ul>
-<li>PGObserver</li>
-<li>PostgreSQL Workload Analyzer (PoWA)</li>
-<li>Open PostgreSQL Monitoring (OPM)</li>
-</ul>
-<h3 id="section-90">Демо</h3>
-<pre><code class="language-sql">ALTER SYSTEM SET track_io_timing = on;
-ALTER SYSTEM SET track_functions='all';
-SELECT pg_reload_conf();
+<p>The lecture expected 131,072 bytes total. I did not reproduce that exact number in 2021. A repeat on PostgreSQL 17.12 did match it, with 99,890 characters, 8,192 bytes of heap and 81,920 bytes of TOAST heap. The total also counts indexes and auxiliary forks. My original file inspection showed an 8 KB main heap and a roughly 152 KB TOAST file. <code>oid2name</code> helped identify filenodes. <code>pg_relation_filepath</code> avoids hard-coded database OIDs and tablespace paths.</p>
+<p><code>\d+ demo</code> shows storage policy. <code>PLAIN</code> keeps data inline, <code>MAIN</code> favors inline compression, <code>EXTERNAL</code> allows external storage without compression, and <code>EXTENDED</code> allows both. Changing storage policy affects future writes. It does not immediately rewrite existing rows.</p>
+<h2 id="find-a-blocked-session"><a href="https://www.youtube.com/watch?v=YSZ-3PuIiKk&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=12">11. Find a blocked session</a></h2>
+<p>When a second update stopped returning, I inspected it from a third connection. A session can be active while waiting on a lock. Its blocker can be idle in a transaction.</p>
+<pre><code class="language-sql">SELECT pid, state, wait_event_type, wait_event,
+       pg_blocking_pids(pid) AS blockers, now() - xact_start AS age
+FROM pg_stat_activity
+WHERE datname = current_database() AND pid &lt;&gt; pg_backend_pid()
+ORDER BY xact_start;
 </code></pre>
-<p>В отдельном терминале эмулируем нагрузку</p>
-<pre><code class="language-sql">pgbench -i admin_monitoring
-SELECT pg_stat_reset(); -- сброс статистики по таблицам
-SELECT pg_stat_reset_shared('bgwriter'); -- сброс статистики
-pgbench -T 10 admin_monitoring
-VACUUM pgbench_accounts; -- подчисщаем табличку
-</code></pre>
-<p>Статистика</p>
-<pre><code class="language-sql">SELECT * FROM pg_stat_all_tables WHERE relid='users'::regclass \gx -- статистика по табличке, сколько строк вставленно, удалено, обновлено, когда срабатывала автоочистка, sec_scan - полное чтение, idx_scan - скаинрование индекса, можно смотреть как табличкой пользуются
-SELECT * FROM pg_statio_all_tables WHERE relid='users'::regclass \gx -- сколько было операций io, heap_blks_read - чтений с диска, heap_blks_hit - попадание в кэш
-SELECT * FROM pg_stat_all_indexes WHERE relid='users'::regclass \gx
-SELECT * FROM pg_statio_all_indexes WHERE relid='users'::regclass \gx -- то же самое только про индексы
-SELECT * FROM pg_stat_database WHERE datname='test' \gx -- статистика по базе целиком, например раз в секунду собирать xact_commit + xact_rollback это будет TPS
-SELECT * FROM pg_stat_bgwriter \gx -- статистика по сбросу кэша, может триггернуться командой CHECKPOINT,
-</code></pre>
-<p>Примечания по bgwriter:</p>
-<ul>
-<li>buffers_clean - количество страниц, записанных фоновой записью</li>
-<li>buffers_checkpoint - количество страниц, записанных контрольной точкой</li>
-<li>buffers_backend - количество страниц, записанных серверными процессами</li>
-<li>checkpoints_timed - сколько раз срабатывал процесс контрольной точки в соотв с расписнием</li>
-<li>checkpoint_req - вынужденный чекпоинт (напр большая активность, wal переполнен)</li>
-</ul>
-<h4 id="section-91">Текущие активности</h4>
-<p>Пример с расследованием блокировок</p>
-<p>Предположим первый процесс</p>
-<pre><code class="language-sql">BEGIN;
-UPDATE t SET n = n + 1;
-</code></pre>
-<p>В это же время второй:</p>
-<pre><code class="language-sql">UPDATE t SET n = n + 2; -- заблокируется, ожидает первый процесс
-</code></pre>
-<p>Разбор</p>
-<pre><code class="language-sql">SELECT pid, query, state, wait_event, wait_event_type, pg_blocking_pids(pid) FROM pg_stat_activity WHERE backend_type = 'client backend' \gx
-select pid as blocked_pid from pg_stat_activity where backend_type = 'client backend' and cardinality(pg_blocking_pids(pid)) &gt; 0; -- по сути список pid'ов которые заблокированны
--- если бы не было ф-ии pg_blocking_pids
-select locktype, transactionid, pid, mode, granted from pg_locks; -- по полю granted понятно кто залочил, а кто ждет
-SELECT pg_terminate_backend(p.pid) FROM unnest(pg_blocking_pids(:blocked_pid)) AS b(pid); -- аля KILL 23;
-</code></pre>
-<ul>
-<li>У первого процесса state будет idle in transaction - то есть он как бы ничего не делает и в транзакции</li>
-<li>У второго state будет active, wait_event_type - Lock - то есть мы заблокированны, pg_blocking_pids - pid первого процесса</li>
-<li><code>cardinality</code> - кол-во элементов в массиве</li>
-<li><code>pg_blocking_pids</code> - это массив, остображается как {234}, процесс может быть заблокирован несколькими процессами</li>
-<li>после прибивания первого процесса, state второго станет просто idle (без транзакции)</li>
-</ul>
-<p>Примечание: начиная с 9.6 появился параметр <code>idle_in_transaction_session_timeout</code> - принудительно завершает сеансы в которых транзакция простаивает больше указанного времени</p>
-<p>Если докапываться, вот так будет выглядет блокировка, первая транзакция залочила вторую, в представлении вторая транзакция будет иметь тот же trasnactionid, и false в granted, но опять таки что бы со всем этим не возиться есть pg_blocking_pids</p>
-<p>Начиная с верси 10 можно смотреть не только пользовательские но и системные процесс</p>
-<pre><code class="language-sql">SELECT pid, backend_type, backend_start, state FROM pg_stat_activity;
-</code></pre>
-<p>Трюк - показать все порожденные процессы (по сути то же что и в пред примере)</p>
-<pre><code class="language-bash">ps -o pid,command --ppid \`head -n1 $PGDATA/postmaster.pid\`grep FATAL /hosm
-</code></pre>
-<p>Пару примеров с логами</p>
-<pre><code class="language-sql">ALTER SYSTEM SET log_min_duration_statement=0; -- начнет писать вообще все запросы
-ALTER SYSTEM SET log_line_prefix='(pid=%p) '; -- меняет формат строки, в этом примере добавилии pid
-SELECT pg_reload_conf();
-ALTER DATABASE test SET log_min_duration_statement=0; -- можно на конретную базу, а так же на конкретного пользователя
-</code></pre>
-<h2 id="section-92"><a href="https://www.youtube.com/watch?v=j6IinAiKIlk&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=13">Тема 12 «Сопровождение»</a></h2>
-<h3 id="section-93">Процедура очистки</h3>
-<p>Запуск</p>
-<ul>
-<li><code>VACUUM таблица</code> - очистка таблицы</li>
-<li><code>VACUUM</code> - очистка все базы</li>
-<li><code>vacuumdb</code> - консольная утилита</li>
-</ul>
-<p>Примечания</p>
-<ul>
-<li>выполняется параллельно с другими транзакциями</li>
-<li>часты запуск нагружает подсистему ввода-вывода</li>
-<li>редкий запуск приводит к росту размера файлов</li>
-<li>не блокирует табличку</li>
-</ul>
-<h3 id="autovacuum">Фоновый процесс autovacuum</h3>
-<ul>
-<li>частота обработки таблицы динамически меняется в зависимости от частоты изменений</li>
-<li>настраивается конфигурационными параметрами</li>
-<li>процесс autovacuum launcher, запускает процессы autovacuum worker которые приходят чистить конретные таблички</li>
-</ul>
-<h3 id="section-94">Очистка</h3>
-<ul>
-<li><code>VACUUM FULL табличка</code> - очистка таблицы</li>
-<li><code>VACUUM FULL</code> - очистка все базы</li>
-<li><code>vacuumdb --full</code> - консольный аналог</li>
-</ul>
-<p>Примечания</p>
-<ul>
-<li>полностью перестраивает содержимое таблиц и индексов, уменьшая размер файлов и минимизируя место</li>
-<li>требует эксклюзивной блокировки на таблицу</li>
-<li>похожим образом работает <code>TRUNCATE</code></li>
-<li>требует много места что бы пересоздать файлы</li>
-<li>очень желательно не доводить до этого состояния</li>
-<li><strong>pg_repack</strong> - сторонее расширение позволяющее провернуть все это без блокировки</li>
-</ul>
-<h3 id="section-95">Обновление статистики</h3>
-<p>Фоновый процесс autovacuum - автоматически обновляет статистику при значительных изменениях, использует случайная выборка данных (размер настраивается), используется планировщиком запросов</p>
-<h4 id="section-96">Обновление статистики (анализ) вручную</h4>
-<ul>
-<li><code>ANALYZE [таблика]</code></li>
-<li><code>vacuumdb --analyze-only</code></li>
-</ul>
-<h4 id="section-97">Очистка и обновление</h4>
-<ul>
-<li><code>VACUUM ANALYZE [таблица]</code></li>
-<li><code>vacuumdb --analyze</code></li>
-</ul>
-<h3 id="section-98">Обновление карт</h3>
-<p><strong>Карта видимости</strong> - битовая карта страниц с видмыми всем версиями строк (отмечает “давно не менявшиеся” страницы), признак видимости сбрасывается при любом изменении, а устанавливается автоматически в процессе очистки, используется для отпимизации доступ</p>
-<p><strong>Карта свободного пространства</strong> - структура, отмечающая свободное место в страницах, обновляется в том числе при очистке, используется для поиска страниц при вставке новых строк</p>
-<h3 id="section-99">Переполнение и заморозка</h3>
-<p>Номер транзакции 32-битный, пространство номеров закольцовано, старые версии строк “замораживаются” автоочисткой</p>
-<p>Заморозка - берутся версии строк, у которых номер версии достаточно старый и фактически номер заменяется на условное значение минус бесконечности, а так же проставляется спец бит, помечающий строку как замороженную</p>
-<p>Когда счетчик заходит на второй круг, он уже не будет спотыкаться об старые транзакции т.к. их xmin будет минус бесконечность и не будет конфликтовать с вторым кругом счетчика</p>
-<p>Счетчик 32 битный потому что в каждой версии строки есть заголовок (в том числе xmin, xmax), если счетчик 64 бита, то это еще 64 бита на каждую строку, получиться что накладные расходы на служебную информацию будут превышать сами данные</p>
-<h3 id="section-100">Индексы</h3>
-<h4 id="section-101">Лишние индексы</h4>
-<ul>
-<li>не используемые (мониторинг <code>pg_stat_all_indexes.idx_scan</code> - если стабильный 0 на продолжительном времени - скорее всего не нужен) дублирующеся или пересекающиеся (запросы к <code>pg_index</code> - тут можно попытаться найти индексы которые очееень похожи)</li>
-<li>проблемы - накладные расходы на изменения, место на диске</li>
-<li>решение - удаление лишних индексов (аккуратное)</li>
-</ul>
-<h4 id="section-102">Разрастание индексов</h4>
-<ul>
-<li>мониторинг <code>pg_relation_size()</code></li>
-<li>проблемы - место на диске, уменьшение эффективности</li>
-<li>решение - перестроение индексов</li>
-</ul>
-<h3 id="section-103">Перестроение индексов</h3>
-<h4 id="reindex">REINDEX</h4>
-<ul>
-<li><code>REINDEX INDEX индекс</code> - перестроить индекс</li>
-<li><code>REINDEX TABLE таблица</code> - перестроить все индексы таблицы</li>
-<li><code>REINDEX DATABASE база</code> - перстроить все индексы базы</li>
-<li><code>REINDEX SYSTEM</code> - пререстроить все индексы</li>
-</ul>
-<p>Примечания</p>
-<ul>
-<li>перестраивает индекс, минимизируя занимаемое место</li>
-<li>устанавливает экслюзивную блокировку</li>
-</ul>
-<h4 id="vacuum-full">VACUUM FULL</h4>
-<ul>
-<li>всесте с таблицей перестраивает и индексы</li>
-<li>также устанавливает экслюзивную блокировку</li>
-</ul>
-<h4 id="section-104">Пересоздание без экслюзивной блокировки</h4>
-<p>CREATE INDEX новый ON … CONCURRENTLY; DROP INDEX старый;</p>
-<ul>
-<li>допускается создание нескольких индексов по одним и тем же полям</li>
-<li>не все типы индексов поддерживают неблокирующее создание</li>
-<li>неблокирующее создание не транзакционно</li>
-<li>неблокирующее создание может завершитьсмя неудачно</li>
-</ul>
-<h4 id="section-105">Индекс с ограничением целостности</h4>
-<p>Эжакий drop create в один заход</p>
-<p>CREATE UNIQUE INDEX новый ON ... CONCURRENTLY;
-ALTER TABLE ...
-DROP CONSTRAINT старое,
-ADD CONSTRAINT новое [UNIQUE|PRIMARY KEY] USING INDEX новый;</p>
-<h3 id="section-106">Демо</h3>
-<p>Оценить степень разростания объектов, что бы принять решение о полной очистке можно разными способами:</p>
-<ul>
-<li>запросы к системному каталогу</li>
-<li>используя расширение pgstattuple</li>
-</ul>
-<pre><code class="language-sql">CREATE EXTENSION pgstattuple;
--- создаем и заполняем табличку
+<p>Check the owning transaction before intervening. Cancelling a statement leaves its session connected. An idle transaction can retain locks until commit or rollback.</p>
+<p>For CPU and I/O I started with <code>top</code>, <code>iostat</code> and <code>vmstat</code>, then matched the backend PID. <code>pg_stat_all_tables</code> shows table activity, <code>pg_stat_statements</code> aggregates normalized statements, <code>pg_buffercache</code> reports cached pages and <code>track_io_timing</code> enables timing statistics at some cost. Compare counter deltas over a known interval.</p>
+<p>For logging, inspect <code>pg_settings.context</code> and <code>pending_restart</code>. <code>logging_collector</code> requires startup configuration. <code>log_min_duration_statement</code> can be scoped more narrowly. The demo used zero to log everything and <code>%p</code> in <code>log_line_prefix</code> to correlate PIDs. Logging all statements can capture sensitive values and consume disk quickly. Choose a limited window, check rotation and restore previous settings.</p>
+<h2 id="measure-bloat-before-rebuilding"><a href="https://www.youtube.com/watch?v=j6IinAiKIlk&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=13">12. Measure bloat before rebuilding</a></h2>
+<p>Ordinary vacuum reclaims reusable space, updates visibility information and freezes old tuples. <code>ANALYZE</code> updates planner statistics. <code>VACUUM FULL</code> rewrites a table under an exclusive lock and needs extra disk space. Vacuuming alone need not reduce the size shown by the filesystem.</p>
+<p>In the exercise I changed an indexed value on half the rows. Compare the same measurements before and after the update in an isolated database with <code>pgstattuple</code> available.</p>
+<pre><code class="language-sql">CREATE EXTENSION IF NOT EXISTS pgstattuple;
 CREATE TABLE bloat(id serial, s text);
-INSER INTO bloat(s) SELECT g.id::text FROM generate_series(1,100000) AS g(id);
-CREATE INDEX ON bloat(s);
-
-SELECT * FROM pgstattuple('bloat') \gx -- больше всего нас интересует tuple_percent - процент заполнения таблицы реальными данными (не будет 100% т.к. есть мета данные, плюс иногда записи между страницами)
-SELECT * FROM pgstatindex('bloat_s_idx') \gx -- avg_leaf_density - это та же инфа про индекс, leaf_fragmentation - фрагментация
-
+INSERT INTO bloat(s) SELECT i::text FROM generate_series(1,100000) AS g(i);
+CREATE INDEX bloat_s_idx ON bloat(s);
+SELECT tuple_percent, dead_tuple_percent, free_percent FROM pgstattuple('bloat');
+SELECT avg_leaf_density, leaf_fragmentation FROM pgstatindex('bloat_s_idx');
 UPDATE bloat SET s = s || '!' WHERE id % 2 = 0;
-
-SELECT * FROM pgstattuple('bloat') \gx -- tuple_percent станет 50% (мы ж по сути обновлии половину таблички, соотв для половины строк есть 2 версии, а как следвстие только половина места занята реальными данными)
-SELECT * FROM pgstattuple_approx('bloat') \gx -- примерная инфа, из случайно выборки, может быть оправданее чем вызов полноценной
-SELECT * FROM pgstatindex('bloat_s_idx') \gx -- с индексом та же история - avg_leaf_density стал около 50%, а leaf_fragmentation так же 50%
+SELECT tuple_percent, dead_tuple_percent, free_percent FROM pgstattuple('bloat');
+SELECT avg_leaf_density, leaf_fragmentation FROM pgstatindex('bloat_s_idx');
 </code></pre>
-<h3 id="section-107">Итоги</h3>
-<ul>
-<li><p>Процесс очистки решает много задачи помимо очистки</p>
-<ul>
-<li>сбор статистики для планировщика</li>
-<li>обновление карти видимости и свободного пространства</li>
-<li>заморозка старых версий строк</li>
-</ul>
-</li>
-<li><p>Автоочистка должна работать, но требует настройки</p>
-</li>
-<li><p>Индексы требуют мониторинга и (иногда) пересоздания</p>
-</li>
-<li><p>Другие задачи сопровождения рассматриваются отдельно</p>
-</li>
-</ul>
-<p>Примечание: постргес не занимается дефрагментацией файлов (имеется в виду на низком уровне файловой системы)</p>
-<h2 id="section-108"><a href="https://www.youtube.com/watch?v=WPvaaXNI_t4&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=14">Тема 13 «Роли и атрибуты»</a></h2>
-<h3 id="section-109">Роль</h3>
-<ul>
-<li>пользователь субд</li>
-<li>может включать в себя другие роли - быть “групповой ролью”</li>
-<li>никак не связана с пользователем ОС (хотя некоторые программы берут имя пользователя ОС как имя роли по умолчанию)</li>
-<li>определяется уровне кластера (то есть не на уровне базы, а на уровне сервера)</li>
-<li>псевдороль public - неявно включает в себя все остальные роли (когда надо выдать права всем пользователям)</li>
-</ul>
-<h3 id="section-110">Атрибуты</h3>
-<p>Атрибуты определяют свойства роли</p>
-<pre><code class="language-sql">CREATE ROLE роль [WITH] атрибут [, атрибут...]
+<p>On PostgreSQL 17.12 the live tuple percentage fell from 76.61 to 51.83 and average leaf density from 89.83 to 67.57. Leaf fragmentation rose from 0 to 49.91%. Updating 50% of rows does not guarantee 50% density. Page layout, pruning and background maintenance affect the result. <code>pgstattuple_approx</code> can avoid scanning all-visible pages. Check workload and reuse before choosing a rewrite or reindex. A concurrent index build can fail and leave an invalid index. For a unique constraint build a suitable unique index concurrently first and attach it with <code>USING INDEX</code> in a separate step.</p>
+<h2 id="distinguish-login-membership-and-ownership"><a href="https://www.youtube.com/watch?v=WPvaaXNI_t4&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=14">13. Distinguish login, membership and ownership</a></h2>
+<p>Roles can own objects, receive grants and belong to other roles. <code>LOGIN</code> allows a role to authenticate. The course used Alice and Bob as login roles and a separate role for privileges. Inspect <code>\du</code> and compare <code>session_user</code> with <code>current_user</code> before and after <code>SET ROLE</code>. <code>RESET ROLE</code> returns to the original effective identity in the usual login case.</p>
+<p>Membership can allow inherited privileges or explicit switching. Check the version-specific membership options. The ability to administer membership differs from the ability to grant an object privilege. Before removing a role check its objects, grants and default privileges in each database.</p>
+<h2 id="explain-an-unexpected-permission-denial"><a href="https://www.youtube.com/watch?v=Kqr6peCmLB8&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=15">14. Explain an unexpected permission denial</a></h2>
+<p>Bob could have table-level <code>SELECT</code> and still fail at the schema boundary. The owner of a table may lack authority to grant access to its schema. Check the database, schema and object separately.</p>
+<pre><code class="language-sql">SELECT has_database_privilege(current_database(), 'CONNECT'),
+       has_schema_privilege('public', 'USAGE'),
+       has_table_privilege('pg_catalog.pg_class', 'SELECT');
 </code></pre>
-<ul>
-<li><code>LOGIN</code> - возможность подключения</li>
-<li><code>SUPERUSER</code> - суперпользователь</li>
-<li><code>CREATEDB</code> - возможность создания базы данных</li>
-<li><code>CREATEROLE</code> - возможность создавать роли</li>
-<li><code>REPLICATION</code> - использование протокола репликации</li>
-<li>и другие</li>
-</ul>
-<p>Если не указывать роли, применяются их противовесы, NOLOGIN, NOSUPERUSER, NOCREATEDB, …</p>
-<h3 id="section-111">Участие в групповой роли</h3>
-<p>Включение роли в группу - <code>роль1: GRANT группа TO роль2;</code></p>
-<p>Исключение роли из группы - <code>роль1: REVOKE группы FROM роль2;</code></p>
-<p>Право управления участем в групповой роли имеют:</p>
-<ul>
-<li>любая роль в самой себе</li>
-<li>роль с атрибутом <code>SUPERUSER</code> - в любой роли</li>
-<li>роль с атрибутом <code>CREATEROLE</code> - в любой, кроме суперпользовательской</li>
-</ul>
-<h3 id="section-112">Передача права управления</h3>
-<p>Включение в группу с передачей права управления</p>
-<p>роль1: GRANT группа TO роль2 WITH ADMIN OPTION;
--- теперь роль2 управляет группой, включая передачу права управления и может выполнить
-роль2: GRANT группа TO роль3 WITH ADMIN OPTION;</p>
-<p>-- отзыв права передачи управления
-роль1: REVOKE ADMIN OPTION FOR группа FROM роль2;</p>
-<h3 id="section-113">Владельцы</h3>
-<p>Владелец объекта</p>
-<ul>
-<li>роль, создавшая объект (а также роли, включенные в нее)</li>
-<li>может быть изменен командой <code>ALTER … OWNER TO роль</code></li>
-</ul>
-<h3 id="section-114">Демо</h3>
-<p>Примечание, в постгре для обратной совместимости остались users и groups, но по сути это role</p>
-<p>CREATE ROLE alice LOGIN CREATEROLE; -- создаем пользователя alice который может покдлючаться и создавать другие роли
-\c - alice -- переподключаемся под пользователем
-\du -- вывести роли
-SELECT usename FROM pg_user; -- вьюха
-ALTER ROLE bob NOLOGIN; -- забираем права
-ALTER ROLE alice NOCREATEROLE; -- забираем права сами у себя
-\c - postgres -- переключаенмся в суперпользователя
-GRANT postgres TO alice; -- добавляем пользователя alice в группу супер пользователя
-\du -- в третьем столбце покажет что alice является членом группы postgres
-ALTER ROLE alice SET log_min_duration_statement=0; -- трюк - следим за алисой
-ALTER ROLE alice RESET log_min_duration_statement; -- сбрасываем назад
-ALTER ROLE alice IN DATABASE test SET log_min_duration_statement=0; -- то же самое только для конретной базы</p>
-<p>-- alice самаа по себе не стала супер пользователем на что это похоже
-\c - alice -- переключаемся под пользователя alice
-SET ROLE postgres; -- аля sudo su - postgres - перключаемся в пользователя
-SELECT session_user, current_user; -- session_user - выведет пользователя которым подключились и не меняется, current_user - текущий пользовател, изменяектся после set role
-RESET ROLE; -- сбросить роль
-DROP ROLE alice; -- грохнет роль, но не должно быть объектов которыми он владеет в любой из баз на сервере
-REASSIGN OWNED BY alice TO bob; -- переназначаем владельца, может пригодиться при необходимости грохнуть роль
-DROP OWNED BY bob; -- удаляет объекты которым владеет роль</p>
-<h2 id="section-115"><a href="https://www.youtube.com/watch?v=Kqr6peCmLB8&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=15">Тема 14 «Привилегии»</a></h2>
-<h3 id="section-116">Виды привилегий</h3>
-<ul>
-<li><p><strong>таблицы</strong></p>
-<ul>
-<li><code>select</code> - чтение данных (можно задавать на уровне столбцов)</li>
-<li><code>insert</code> - вставка строк (можно задавать на уровне столбцов)</li>
-<li><code>update</code> - изменение строк (можно задавать на уровне столбцов)</li>
-<li><code>references</code> - внешний ключ (можно задавать на уровне столбцов)</li>
-<li><code>delete</code> - удаление строк</li>
-<li><code>truncate</code> - очистка таблицы</li>
-<li><code>trigger</code> - создание триггеров</li>
-</ul>
-</li>
-<li><p><strong>представления</strong></p>
-<ul>
-<li>select (можно задавать на уровне столбцов?)</li>
-<li>trigger</li>
-</ul>
-</li>
-<li><p><strong>последовательности</strong></p>
-<ul>
-<li><code>select</code> - currval</li>
-<li><code>update</code> - nextval, setval</li>
-<li><code>usage</code> - currval, nextval - текущее значение и следующее</li>
-</ul>
-</li>
-<li><p><strong>табличные пространства</strong></p>
-<ul>
-<li><code>create</code></li>
-</ul>
-</li>
-<li><p><strong>база данных</strong></p>
-<ul>
-<li><code>create</code></li>
-<li><code>connect</code></li>
-<li><code>temporary</code> - право на создание временных табличек</li>
-</ul>
-</li>
-<li><p><strong>схемы</strong></p>
-<ul>
-<li><code>create</code></li>
-<li><code>usage</code> - право пользоватся объектами в схеме</li>
-</ul>
-</li>
-<li><p><strong>функции</strong></p>
-<ul>
-<li><code>execute</code> - выполнение с правами <code>security invoker</code> - вызвавшего (по умолчанию), <code>security definer</code> - создавшего</li>
-</ul>
-</li>
-</ul>
-<h3 id="section-117">Категории ролей</h3>
-<ul>
-<li><strong>суперпользователи</strong> - полный доступ ко всем объектам - проверки не выполняються</li>
-<li><strong>владельцы</strong> - доступ в рамках выданных привилегий (изначально получает полный набор), а также действия, не регламентируемые привилегиями, например: удаление, выдача и отзыв привилегий и т.п.</li>
-<li><strong>остальные роли</strong> - доступ исключительно в рамках выданных привилегий</li>
-</ul>
-<h3 id="section-118">Управление привилегиями</h3>
-<pre><code>-- выдача привилегии (одна и та же привилегия может быть независимо выдана разными ролями)
-роль1: GRANT привилегии ON объект TO роль2;
--- отзыв привилегии
-роль1: REVOKE привилегии ON объект TO роль2;
-
--- выдача привилегии с правом передачи
-роль1: GRANT привилегии ON объект TO роль2 WITH GRANT OPTION;
--- отзыв (cascade необходим если привелегии успели быть переданы еще кому либо)
-роль1: REVOKE привилегии ON объект TO роль2 CASCADE;
-роль1: REVOKE GRANT OPTION FOR привилегии ON объект TO роль2 CASCADE;
+<p><code>USAGE</code> allows name resolution. <code>CREATE</code> permits new objects. A column-specific grant can allow <code>SELECT id</code> while <code>SELECT *</code> fails. A serial default may also require sequence access. Use <code>\dn+</code>, <code>\dp</code> and <code>\ddp</code> to inspect grants.</p>
+<p><code>PUBLIC</code> includes every role. Revoking a direct grant does not remove an equivalent privilege received through membership or PUBLIC. <code>WITH GRANT OPTION</code> controls delegation. <code>ALTER DEFAULT PRIVILEGES FOR ROLE alice IN SCHEMA app GRANT SELECT ON TABLES TO readers</code> applies to <strong>future</strong> objects Alice creates. Existing tables need a separate grant.</p>
+<h2 id="separate-row-visibility-from-permitted-writes"><a href="https://www.youtube.com/watch?v=vJfGRQZ58_s&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=16">15. Separate row visibility from permitted writes</a></h2>
+<p>The original section stopped at the two predicates. <code>USING</code> governs existing rows an operation can see or target. <code>WITH CHECK</code> governs proposed rows after insertion or update. An update can need both. When row security is enabled and no applicable policy permits access, ordinary users get default deny. Test with an actual restricted role because owners normally bypass row security. I did not record a policy experiment here.</p>
+<h2 id="diagnose-authentication-in-order"><a href="https://www.youtube.com/watch?v=-R2iNKuMdmk&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=17">16. Diagnose authentication in order</a></h2>
+<ol>
+<li>Check the socket or TCP listener, port, network path and TLS requirements.</li>
+<li>Use <code>SHOW hba_file</code> and inspect <code>pg_hba_file_rules</code> in line order. The first matching entry decides authentication. A failed attempt does not fall through.</li>
+<li>Match the connection type, database, role and client network. <code>local</code> means Unix socket, <code>hostssl</code> requires TLS and <code>replication</code> in the database field matches physical replication connections.</li>
+<li>Check the method. <code>peer</code> asks the OS for the socket client identity. <code>pg_ident.conf</code> can map external names to roles. For password authentication check SCRAM support on both ends. Use <code>\password</code> to avoid typing a literal in SQL history.</li>
+<li>Once authenticated, the role still needs <code>LOGIN</code> and permission to connect to the target database.</li>
+</ol>
+<p>For noninteractive libpq clients a private password file uses host, port, database, user and password in that order. On Unix restrict it to the owner. Avoid <code>trust</code> on reachable networks. It skips authentication entirely.</p>
+<h2 id="choose-a-restore-target-before-a-backup-format"><a href="https://www.youtube.com/watch?v=-V4zzgOVSjg&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=18">17. Choose a restore target before a backup format</a></h2>
+<p><code>COPY</code> moves rows for a table or query. <code>\copy</code> opens the file on the psql client. Neither captures the whole schema. <code>pg_dump</code> snapshots a database and <code>pg_dumpall --globals-only</code> covers cluster roles and tablespaces. Plain SQL goes to psql. Custom and directory archives go to <code>pg_restore</code>, which can list contents and restore selected objects in parallel. Directory format supports parallel dump too.</p>
+<p>For a physical cluster use a clean shutdown copy or a consistent base backup with the required WAL. Include tablespaces and configuration stored outside the data directory. A base backup plus a continuous WAL archive supports recovery to a chosen target. Test the restore in a separate location. Check timeline history, the recovery target and whether connections could accidentally reach production.</p>
+<p><code>archive_command</code> must report success only after a durable copy. A failing archive or a stalled replication slot can fill <code>pg_wal</code>. <code>archive_timeout</code> can force segment switches during light activity. Check <code>pg_stat_archiver</code> and slot retention instead of deleting segments manually.</p>
+<h2 id="locate-replication-lag-and-plan-promotion"><a href="https://www.youtube.com/watch?v=03wNXENAbIk&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=19">18. Locate replication lag and plan promotion</a></h2>
+<pre><code class="language-sql">SELECT application_name, state, sync_state, sent_lsn, write_lsn, flush_lsn,
+       replay_lsn, pg_wal_lsn_diff(sent_lsn, replay_lsn) AS sent_not_replayed
+FROM pg_stat_replication;
 </code></pre>
-<h3 id="section-119">Групповые привилегии</h3>
-<p>Роль получает привилегии своих групповых ролей</p>
-<p>Поведение зависит от атрибута роли</p>
-<p>INHERIT (по умолчанию) - автоматически наследует привилегии группы</p>
-<p>NOINHERIT - требуется явное переключение с помощью SET ROLE</p>
-<h4 id="section-120">Преднастроенные роли</h4>
-<ul>
-<li>pg_signal_backend - сигналы обсуживающими процессам (напр позволяет делать pg_reload_conf)</li>
-<li>pg_read_all_settings - чтение конфигурационных параметров</li>
-<li>pg_read_all_stats - доступ к статистике</li>
-<li>pg_stat_scan_tables - статистика, вызывающая блокировки</li>
-</ul>
-<h3 id="public-1">Привилегии public</h3>
-<p>По умолчанию роль public получает ряд привилегий, удобно, но не безопасно</p>
-<ul>
-<li><p>для базы данных</p>
-<ul>
-<li>connect - подключение</li>
-<li>temporary - создание временных таблиц</li>
-</ul>
-</li>
-<li><p>для схемы public</p>
-<ul>
-<li>create - создание объектов</li>
-<li>usage - доступ к объектам</li>
-</ul>
-</li>
-<li><p>для схем pg_catalog и information_schema</p>
-<ul>
-<li>usage - доступ к объектам</li>
-</ul>
-</li>
-<li><p>для функций</p>
-<ul>
-<li>execute - выполнение</li>
-</ul>
-</li>
-</ul>
-<h3 id="section-121">Привилегии по умолчанию</h3>
-<p>Можно задать дефолтные привелегии которые будут применяться по умолчанию</p>
-<pre><code class="language-sql">ALTER DEFAULT PRIVILEGES [IN SCHEMA схема] GRANT привилегии ON класс_объектов TO роль;
--- отзыв
-ALTER DEFAULT PRIVILEGES [IN SCHEMA схема] REVOKE привилегии ON класс_объектов TO роль;
--- пример REVOKE EXECUTE ON FUNCTIONS FROM public
-</code></pre>
-<h3 id="section-122">Демо</h3>
-<pre><code>\c - postgres
-
-CREATE ROLE alice LOGIN;
-CREATE SCHEMA alice;
-GRANT CREATE, USAGE ON SCHEMA alice to alice;
-
-\c - alice
-
-CREATE TABLE t1(n integer);
-CREATE TABLE t2(n integer, m integer);
-
-\c - postgres
-
-CREATE ROLE bob LOGIN;
-
-\c - bob
-
-select * from alice.t1; -- выдаст ошибку
-
--- посмотреть какие привелегии у кого есть
--- роль=привилегии/кем_выданы
--- U - usage, C - create
-\db+ alice
-
-\c - alice
-
-GRANT CREATE, USAGE ON SCHEMA alice to bob; -- выдаст ошибку, т.к. alice не владелец схемы и ей не выдали привилегии на передачу прав
-
-\c - postgres
-
-ALTER SCHEMA alice OWNER TO alice;
-
-\c - alice
-
-GRANT CREATE, USAGE ON SCHEMA alice to bob;
-
--- посмотреть привилегии на табличку (по умолчанию пусто)
-\dp alice.t1
--- сразу после этого появиться две записи, оригинальная для алисы и новая для боба
-GRANT SELECT ON t1 TO bob;
--- a - insert
--- r - select
--- w - update
--- d - delete
--- D - truncate
--- x - reference
--- t - trigger
-
--- разрешаем вставку в обе колонки
-GRANT INSERT(n,m) ON t2 TO bob;
--- разрешаем чтение только на одну колонку (select * from t2 будет завершаться с ошибкой)
-GRANT SELECT(m) ON t2 TO bob;
-
-GRANT ALL ON t1 TO bob; -- что бы не перечислять, можно выдать все привелегии
-</code></pre>
-<p>Удалять табличку может только владелец или супер пользователь, отдельной привилегии нет</p>
-<p>Привилегия update без select работать не будет, т.к. в начале нужно вычитать, что бы затем обновить</p>
-<p>Знак звездочки рямдо с привилегиями говорит о том что пользователь может их передавать дальше</p>
-<p>Отнимать можно только те привилегии которые были выданы текущим пользователем (то есть я не могу отнять роли, выданные другим пользователем)</p>
-<h2 id="section-123"><a href="https://www.youtube.com/watch?v=vJfGRQZ58_s&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=16">Тема 15 «Политики защиты строк»</a></h2>
-<ul>
-<li>политика ограничивает видимость строк в таблца - видимост определяется предикатами, которые вычисляются для каждой строки с правами вызывающего, клиенту доступны только те строки, для которых предикаты истинны</li>
-<li>предиткат для существующих строк - используется операторами sleect, update, delete, при наррушении политикеи не возникает ошибка (если только не сброшен параметр row_security)</li>
-<li>предикат для новых строк - используется операторами insert, update, если не зада, используется первый предикат, при нарушении политики возникает ошибка</li>
-</ul>
-<p>TODO</p>
-<h2 id="section-124"><a href="https://www.youtube.com/watch?v=-R2iNKuMdmk&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=17">Тема 16 «Подключение и аутентификация»</a></h2>
-<h3 id="section-125">Задачи при подключении</h3>
-<ul>
-<li><strong>Идентификация</strong> - определение имени пользователя базы, имя может отличаться от указанного (при внешней аутентификации)</li>
-<li><strong>Аутентификация</strong> - действительно ли пользователь тот, за кого себя выдает? обычно требуется подтверждение (например, пароль)</li>
-<li><strong>Авторизация</strong> - имеет ли право данный пользователь подключаться к серверу? частично пересекается с функционалом привилегий</li>
-</ul>
-<h3 id="section-126">Основные настройки</h3>
-<p>pg_hba.conf - конфигурационный файл, при изменение нужно перечитать</p>
-<p>Его настройки можно перевычитать точно так же как и обычные (pg_reload_conf, etc)</p>
-<h4 id="section-127">Поля</h4>
-<ul>
-<li><p>тип подключения</p>
-<ul>
-<li><p>local - локально подключение через unix socket</p>
-</li>
-<li><p>host - подключение по tcp/ip (обычно требуется изменение параметра listen_addresses)</p>
-<ul>
-<li>hostssl - шифрованное ssl-подключение по tcp/ip (сервер должен быть собран с поддежкой ssl, также требуется установить параметр ssl)</li>
-<li>hostnossl - нешифрованное подключение по tcp/ip</li>
-</ul>
-</li>
-</ul>
-</li>
-<li><p>имя базы данных</p>
-<ul>
-<li>all - подключение к любой базе</li>
-<li>sameuser - базы, совпадающие по имени с ролью</li>
-<li>samerole - базы, совпадающие по имени с ролью или гшрппой, в которую она входит</li>
-<li>replication - специальное разрешения для протокола репликации</li>
-<li>база - конретная база</li>
-<li>имя[, имя…] - несколько баз</li>
-</ul>
-</li>
-<li><p>имя пользователя</p>
-<ul>
-<li>all - любая роль</li>
-<li>роль - роль с указанным именем</li>
-<li>+роль - роль, входящая в указанную роль</li>
-<li>имя[, имя…] - несколько имен из вышеперечисленного</li>
-</ul>
-</li>
-<li><p>адрес узла</p>
-<ul>
-<li>all - любой ip адрес</li>
-<li>ip-адрес/длина_маски - укананный диапазо ip адресов</li>
-<li>samehost - ip адрес сервера</li>
-<li>samenet - любой ip из любой подсети, к которой подключен сервер</li>
-<li>доменное_имя - ip адрес, соотв указанному имени (например domain.com ), допускается указание части имени, начиная с точки (.com), под капотом резолвиться адрес dns</li>
-</ul>
-</li>
-<li><p>метод аутентификации</p>
-<ul>
-<li><p>простые</p>
-<ul>
-<li>trust - допустить без аутентификации</li>
-<li>reject - отказать без аутентификации</li>
-</ul>
-</li>
-<li><p>пароль</p>
-<ul>
-<li>md5 - пароль храниться в субд и шифруется md5</li>
-<li>scram-sha-256 - пароль храниться в субд, используется протокол scram</li>
-<li>ldap [параметры] - пароль храниться на сервере LDAP</li>
-<li>radius [параметры] - пароль храниться на сервере RADIUS</li>
-<li>pam [параметры] - пароль хранится в подключаемом модуле PAM</li>
-</ul>
-</li>
-<li><p>внешнаяя</p>
-<ul>
-<li>peer [map=…] - запрос имени пользоватекля у ядра ОС (для локальных подключений)</li>
-<li>cert [map=…] - аутентификация с использованием клиентского ssl сертификата</li>
-<li>gss [map=… и другие параметры] - аутентификация Kerberos по протоколу GSS API</li>
-<li>sspi [map=… и другие параметры] - аутентификация Kerberos/NTLM для Windows</li>
-</ul>
-</li>
-</ul>
-</li>
-<li><p>необязательные дополнительные параметры в виду имя=значения</p>
-</li>
-</ul>
-<p>Записи просматриваются сверху вниз, выбирается первая подходящая запись, причем если с ней не получилось, дальше проверки все равно не идут</p>
-<h3 id="section-128">Установить пароль пользователя</h3>
-<pre><code class="language-sql">[CREATE | ALTER] ROLE ...
-PASSWORD 'пароль'
-[ VALID UNTIL дата_время ];
-</code></pre>
-<p>Пароли храняться в системно каталоге <code>pg_authid</code></p>
-<p>метод шифрования определяеться параметром password_encryption, должны совпадать с конфигом</p>
-<h3 id="section-129">Ввод пароля</h3>
-<ul>
-<li><p>установить переменную <code>$PGPASSWORD</code> - неудобно при подключении к разным базам и не безопасно в целом</p>
-</li>
-<li><p>файл с паролями <code>~/.pgpass</code> на узле клиента</p>
-<ul>
-<li>строки в формате <code>host:port:database:username:password</code></li>
-<li>в качестве значения можно использовать звездочку (любое значение)</li>
-<li>строки просматриваются сверху вниз, выбирается первая подходящая</li>
-<li>файл должен иметь права доступа <code>600 (rw- --- ---)</code></li>
-</ul>
-</li>
-</ul>
-<h3 id="section-130">Соответствие имен</h3>
-<p>pg_ident.conf</p>
-<ul>
-<li>название соответствия - указывается в параметре map в pg_hba.conf</li>
-<li>внешнее имя - считается регулярным выражением, если начинается с косой черты</li>
-<li>внутренее имя пользователя БД</li>
-</ul>
-<pre><code>SHOW hba_file;
-\! egrep '^[^#]' /usr/local/pgsql/data/pg_hba.conf
-select line_number, type, database, user_name, address, auth_method from pg_hba_file_rules;
-\! echo 'local all all trast' &gt;&gt; /usr/local/pgsql/data/pg_hba.conf
-select line_number, error from pg_hba_file_rules where error is not null;
-</code></pre>
-<h2 id="section-131"><a href="https://www.youtube.com/watch?v=-V4zzgOVSjg&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=18">Тема 17 «Резервное копирование»</a></h2>
-<p>Виды:</p>
-<ul>
-<li>логическое - аля просто sql файлики с create table и insert into table</li>
-<li>физическое</li>
-</ul>
-<h3 id="section-132">Логическая копия</h3>
-<p>Команды SQL для восстановления с нуля</p>
-<ul>
-<li>можно сделать копию отдельного объекта или базы</li>
-<li>можно восстановиться на кластере другой основной версии</li>
-<li>можно восстановиться на другой архитектуре</li>
-<li>невысокая скорость</li>
-<li>нет возможности востановиться на точку во времени</li>
-</ul>
-<h4 id="copy">COPY - копия таблицы</h4>
-<ul>
-<li>Резервное копирование - вывод таблицы или результатов запроса в файла, на консоль или в программу</li>
-<li>Восстановление - добавление строк из файла или с консоли к существующей таблице</li>
-<li>Серверный вариант - команда SQL COPY - файл будет на сервере</li>
-<li>Клиентский вариант - команда psql \COPY - файл будет на клиенте</li>
-</ul>
-<h4 id="pg_dump">pg_dump - копия базы</h4>
-<ul>
-<li><p>резервное копирование</p>
-<ul>
-<li>выдает на консоль или в файли либо sql-скрипт либо архив в специальном формате с оглавлением</li>
-<li>поддерживает параллельное выполнение</li>
-<li>позволяет ограничить набор выгружаемых объектов (таблицы, схемы, только DML или только DDL и т.п.)</li>
-</ul>
-</li>
-<li><p>востановление</p>
-<ul>
-<li>SQL-скрипт - psql</li>
-<li>формат с оглавлением - pg_restore</li>
-<li>поддерживает паралелльное выполнение</li>
-<li>новая база должна быть создана из шаблона template0</li>
-<li>заранее должны быть созданы роли и табличные пространства</li>
-<li>после восстановления имеет смысл выполнить сбор статистики</li>
-</ul>
-</li>
-</ul>
-<h4 id="pg_dumpall">pg_dumpall - копия кластера</h4>
-<ul>
-<li><p>резервирование</p>
-<ul>
-<li>сохраняет весь кластер, включая роли и табличные пространства</li>
-<li>выдает на консоль или в файл SQL-скирпт</li>
-<li>паралельное выполнение не поддерживается, но можно выгрузить только глобальные объекты и воспользоваться pg_dump</li>
-</ul>
-</li>
-<li><p>востановление</p>
-<ul>
-<li>с помощью psql</li>
-</ul>
-</li>
-</ul>
-<h3 id="section-133">Физическая копия</h3>
-<p>Используется механизм восстановления после сбоя - копия данных и журналы предзаписи (по сути это просто копия файловой системы)</p>
-<ul>
-<li>скорость востановления выше (грубо говоря упирается в скорость дисков)</li>
-<li>можно восстановить кластер на определенный момент времени</li>
-<li>нельзя восстановить отдельную базу данных, только весь кластер</li>
-<li>восстановление только на той же основной версии и архитектуре</li>
-</ul>
-<p><strong>Холодное резервирование</strong></p>
-<p><strong>Горячее резервирование</strong></p>
-<p><strong>файловая система копируется при…</strong></p>
-<p>выключенном сервере</p>
-<p>неаккуратно выключенном серврее</p>
-<p>работающем сервере (нужно специальные средства)</p>
-<p><strong>журналы предварительной записи…</strong></p>
-<p>не нужны</p>
-<p>нужны с последней контрольной точки (находятся в файловой системе)</p>
-<p>нужны за время копирования файловой системы (сервер не должен удалить WAL раньше времени)</p>
-<h4 id="section-134">Автономная копия</h4>
-<ul>
-<li><p>Автономная копия содержит и файлы данных и WAL</p>
-</li>
-<li><p>Резервное копирование - утилита - pg_basebackup</p>
-<ul>
-<li>подключается к серверу по протоколу репликации</li>
-<li>выполняет контрольную точку</li>
-<li>переключается на следующий сегмент WAL</li>
-<li>копирует файловую систему в указанный каталог</li>
-<li>переключается на следующий сегмент WAL</li>
-<li>сохраняет все сегменты WAL, сгенерированные за время копирования</li>
-</ul>
-</li>
-<li><p>Восстановление</p>
-<ul>
-<li>разворачиваем созданную автономную копию</li>
-<li>запускаем сервер</li>
-</ul>
-</li>
-</ul>
-<h4 id="section-135">Протокол репликации</h4>
-<ul>
-<li><p>протокол - получение потока журнальных записей, команды управления резервным копированием и репликацией</p>
-</li>
-<li><p>обсулживается процессом wal_sender - создается для каждого клиента</p>
-</li>
-<li><p>параметр wal_level = replica</p>
-</li>
-<li><p>слот репликации - мы как бы говорим “использовать” слот такой то, тем самым постгрес, перед удалением не нужных wal свериться с слотами репликации</p>
-<ul>
-<li>серверный объект для получения журнальных записей</li>
-<li>помнит, какая запись была считана последней</li>
-<li>сегмент wal не удаляется, пока он полностью не прочитан через слот</li>
-</ul>
-</li>
-</ul>
-<h4 id="section-136">Архив журналов</h4>
-<ul>
-<li><p><strong>Файловый архив</strong></p>
-<ul>
-<li><p>сегменты wal копируются в архив по мере заполнения</p>
-</li>
-<li><p>механизм работает под управлением сервера</p>
-</li>
-<li><p>неизбежны задержки попадания данных в архив (пока до конца не заполнился текущий лог, он не попадет в архи)</p>
-</li>
-<li><p>процесс archiver</p>
-<ul>
-<li>archive_mode = on</li>
-<li>archive_command - команда shell для копирования только что освободившегося wal файла куда мы укажем</li>
-<li>archive_timeout - максимально время для переключения на новый сегмент wal</li>
-<li>алгоритм - при заполнении сегмента wal вызывается archive_command, если команда завершается со статусом 0, сегмент удлаляется, иначе - сегмент остается до тех пор, пока попытка не будет успешной</li>
-</ul>
-</li>
-</ul>
-</li>
-<li><p><strong>Потоковый архив</strong></p>
-<ul>
-<li><p>в архив постоянно записывается поток журнальных записей</p>
-</li>
-<li><p>требуются внешние средства</p>
-</li>
-<li><p>задержки минимальны</p>
-</li>
-<li><p>утилита pg_receivewal</p>
-<ul>
-<li>подключается по протоколу репликации (можно использовать слот) и направляет поток записей wal в файлы-сегменты</li>
-<li>стартовая позиция - начало сегмента, следующего за последним заполненным сегментом, найденным в каталоге, или начало текущего сегмента сервере, если каталог пустой</li>
-<li>в отличие от файлового архива, записи пишутся постоянно при переходе на новый сервер надо перенастраивать параметры</li>
-</ul>
-</li>
-</ul>
-</li>
-</ul>
-<h3 id="section-137">Резервная копия + архив</h3>
-<ul>
-<li><p>настроенное непрерывное арихвирование журналов</p>
-</li>
-<li><p>резервное копирование - pg_basebackup</p>
-<ul>
-<li>подключаемся к серверу по протоколу репликации</li>
-<li>выполняем контрольую точку</li>
-<li>переключается на следующий сегнмент WAL</li>
-<li>копирует файловую систему в указанные каталог (сегменты wal в копии не нужны)</li>
-<li>переключается на следующий сегмент wal</li>
-</ul>
-</li>
-<li><p>восстановление</p>
-<ul>
-<li>разворачиваем резервную копию</li>
-<li>создаем управляющий файла $PGDATA/recovery.conf (чтение wal из архива, указание целевой точки восстановыление)</li>
-<li>запускаем сервер</li>
-</ul>
-</li>
-</ul>
-<h3 id="section-138">Демо</h3>
-<pre><code class="language-sql">select name, setting from pg_settings where name in ('wal_level', 'max_wal_senders');
--- wal_level - replica по умолчанию
--- max_wal_senders != 0 - а как следствие можно подключаться
-select type, database, user_name, address, auth_method from pg_hba_file_rules() where database ='{replication}';
--- по умолчанию включены и разрешены для лоокальных подключения=
-</code></pre>
-<h2 id="section-139"><a href="https://www.youtube.com/watch?v=03wNXENAbIk&amp;list=PLaFqU3KCWw6JhHBp07QSu9uE8zahhKnTn&amp;index=19">Тема 18 «Репликация»</a></h2>
-<h3 id="section-140">Виды</h3>
-<ul>
-<li><p><strong>физическая</strong></p>
-<ul>
-<li>мастер-реплка - поток данных только в одну сторону</li>
-<li>трансляция потока журнальных записей или файлов журнала</li>
-<li>требуется двоичная совместимость серверов</li>
-<li>возможно репликация только всего кластера</li>
-</ul>
-</li>
-<li><p><strong>логическая</strong></p>
-<ul>
-<li>поставщик-подписчик - поток данных возможен в обе стороны</li>
-<li>информация о строках (уровеень журнала logical)</li>
-<li>требуется совместимость на уровне протокола</li>
-<li>возможна выборочная репликация отдельных таблиц</li>
-</ul>
-</li>
-</ul>
-<h3 id="section-141">Задачи</h3>
-<ul>
-<li><p><strong>репликация</strong> - процесс синхронизации нескольких копий кластера баз данных на разных серверах</p>
-<ul>
-<li><strong>отказоустойчивость</strong> - при выходе из строя одного из серверов система должна сохранить доступность (возможна деградация производительности)</li>
-<li><strong>масштабируемость</strong> - распределение нагрузки между серверами</li>
-</ul>
-</li>
-</ul>
-<p>Вопросы автоматизации переключения и перенаправления запросов решаются внешними средствами</p>
-<h3 id="section-142">Физическая репликация</h3>
-<p>Резервная копия:</p>
-<ul>
-<li>базовая резервная копия - pg_basebackup</li>
-<li>журналы упреждающей записи - непрерывное архивирование</li>
-</ul>
-<p>Непрерывное восстановление</p>
-<ul>
-<li>разворачиваем резервную копию</li>
-<li>создаем управляющий файл recovery.conf (standby_mode = on) и запускаем сервер</li>
-<li>сервер восстанавливает согласованность и продолжает применять поступающие журналы</li>
-<li>доставка - поток по протоколу репликации или архив wal</li>
-<li>подключаения (только для чтения) разрешаются сразу после восстановления согласованности</li>
-</ul>
-<h4 id="section-143">Использование реплики</h4>
-<ul>
-<li><p>Допускается</p>
-<ul>
-<li>запросы на чтение данных (select, copy to, курсоры)</li>
-<li>установка парметров сервера (set, reset)</li>
-<li>управление транзакциями (begin, commit, rollback…)</li>
-<li>создание реззервной копии (pg_basebackup)</li>
-</ul>
-</li>
-<li><p>Не допускаются</p>
-<ul>
-<li>любые изменения (insert, update, delete, truncate, nextval…)</li>
-<li>блокировки, пдепологающие изменения (select for update…)</li>
-<li>команды DDL (create, drop…) в том числе создание временных таблиц</li>
-<li>команды сопровождения (vacuum, analyze, reindex…)</li>
-<li>управление доступом (grant, revoke…)</li>
-<li>не срабатывают триггеры и пользовательские (advisory) блокировки</li>
-</ul>
-</li>
-</ul>
-<h4 id="section-144">Переключение на реплику</h4>
-<ul>
-<li><strong>плановое переключение</strong> - останов основного сервера для технических работ без прерывания обслуживание , ручной режим</li>
-<li><strong>аварийное переключение</strong> - переход на реплику из-за сбоя основного сервера, ручной режим, но в принципе можно автоматизировать с помощью дополнительного ПО</li>
-</ul>
-<h4 id="section-145">Восстановление мастера</h4>
-<ul>
-<li><strong>простое подключение бывшего мастера</strong> - не работает - проблема потери записей wal, не попавших на реплику из-за задержки</li>
-<li><strong>востановление “с нуля” из резервной копии</strong> - на месте бывшего мастера разворачивается абсолютно новая реплика, процесс занимает много времени (отчасти можно ускорить rsync)</li>
-<li><strong>утилита pg_rewind</strong> - “откатывает” потерянные записи wal, заменяя соответствующие страницы на диске страницами с нового мастера, есть ряд ограничений, ограничивающий применение</li>
-</ul>
-<h3 id="section-146">Логическая репликация</h3>
-<ul>
-<li><p>Поставщик</p>
-<ul>
-<li>выдает изменения данных построчно в порядке их фиксации (реплицируются команды insert, update, delete)</li>
-<li>возможна начальная синхронизация</li>
-<li>всегда используется слот логической репликации</li>
-<li>параметр wal_level = logical</li>
-</ul>
-</li>
-<li><p>Подписчик</p>
-<ul>
-<li>получает и применяет изменения</li>
-<li>без разбора, трансформаций и планирование - сразу выполнение</li>
-<li>возможны конфликты с локальными данными</li>
-</ul>
-</li>
-</ul>
-<h3 id="section-147">Конфликты</h3>
-<ul>
-<li><p>режимы идентификации для изменения и удаления</p>
-<ul>
-<li>столбцы первичного ключа (по умолчанию)</li>
-<li>столбцы указанного уникального индекса с ограничением not null</li>
-<li>все столбцы</li>
-<li>без идентификации (по умолчанию для системного каталога)</li>
-</ul>
-</li>
-<li><p>конфликты - нарушение ограничений целостности</p>
-<ul>
-<li>репликация приостанавливается до устранения конфликта вручную либо исправления данных, либо пропуск конфликтующей транзакции</li>
-</ul>
-</li>
-</ul>
-<p>На основном сервере</p>
-<pre><code class="language-sql">SELECT * FROM pg_stat_replication \gx
-</code></pre>
-<ul>
-<li>state - streaming</li>
-<li>sync_state - async</li>
-<li>sent_lsn - то что послали</li>
-<li>werite_lsn - подтверждение от реплики</li>
-<li>flush_lsn - реплика записала на диск</li>
-<li>replay_lsn - реплика проиграла</li>
-</ul>
-<pre><code class="language-sql">`\dRs` -- выведет список подписчиков
-SELECT * FROM pg_stat_subscription \gx
-</code></pre>
-<p>Если репликация больше не нужна, надо аккуаратно удалить подписку - иначе публикующем сервере останеться открытым репликационный слот</p>
-<pre><code class="language-sql">DROP SUBSCRIPTION demo;
-</code></pre>
+<p>The gaps separate transport, operating system writes, durable flushes and replay. Bytes are not seconds. Physical replication copies the cluster. A standby can serve reads, but replay can conflict with old snapshots. Feedback can avoid some cancellations at the cost of delaying cleanup on the primary.</p>
+<p>Fence the previous primary before promoting a standby. Redirect clients separately. Once histories diverge, restarting the old primary as a standby is insufficient. Check the prerequisites for <code>pg_rewind</code> or initialize from a new base backup.</p>
+<p>Logical replication publishes changes to selected tables. Updates and deletes need a suitable replica identity, usually the primary key. Schema changes and sequences need separate planning. Inspect <code>\dRs</code> and <code>pg_stat_subscription</code>. A conflicting target row can stop apply until resolved. When retiring a subscription verify that its remote slot was removed so it cannot keep accumulating WAL.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
