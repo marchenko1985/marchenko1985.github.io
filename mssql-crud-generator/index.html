@@ -3,14 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>mssql crud generator · Notes</title>
+  <title>Generate SQL Server CRUD statements from column metadata in C# · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mssql-crud-generator/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mssql-crud-generator">mssql crud generator</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="generate-sql-server-crud-statements-from-column-metadata-in-c">Generate SQL Server CRUD statements from column metadata in C#</h1>
+<p>The console program reads <code>INFORMATION_SCHEMA</code> using <code>NOTES_SQL_CONNECTION</code> and prints SQL for <code>be_Posts</code>. It queries metadata only. The caller must bind the generated value parameters before running the statements.</p>
+<p>This prototype assumes one trusted, unambiguous table name in the default schema, simple identifiers, one unique numeric identity column and writable remaining columns. It doesn’t discover primary keys. A computed column, a composite key or duplicate table names across schemas need different handling.</p>
+<p>Two corrections matter for ordinary tables. Filtering by exact column name keeps <code>CategoryId</code> intact when the identity is <code>Id</code>. <code>SCOPE_IDENTITY()</code> avoids picking up an identity created by a trigger. The earlier code also treated <code>ROWGUIDCOL</code> as an identity, which this version excludes.</p>
 <pre><code class="language-csharp">using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -25,7 +28,7 @@ namespace dsql
     {
         static void Main(string[] args)
         {
-            string connectionString = &quot;Data Source=BETASRV;Initial Catalog=RabotaUA2;User ID=sa;Password=1;Persist Security Info=true;&quot;;
+            string connectionString = Environment.GetEnvironmentVariable(&quot;NOTES_SQL_CONNECTION&quot;);
             string TableName = &quot;be_Posts&quot;;
 
             Console.WriteLine(SCRUDQG.Generator.Create(connectionString, TableName));
@@ -56,11 +59,13 @@ namespace SCRUDQG
             tpl.AppendLine(&quot;) VALUES (&quot;);
             tpl.AppendLine(&quot;{2}&quot;);
             tpl.AppendLine(&quot;);&quot;);
-            tpl.AppendLine(&quot;SELECT @@IDENTITY AS LAST_ID;&quot;);
+            tpl.AppendLine(&quot;SELECT SCOPE_IDENTITY() AS LAST_ID;&quot;);
             tpl.AppendLine(&quot;SET NOCOUNT OFF;&quot;);
 
             string identityColumnName = Helper.getTableIdentity(connectionString, TableName);
-            List&lt;string&gt; columns = new List&lt;string&gt;(Helper.getTableColumns(connectionString, TableName).Replace(identityColumnName,&quot;&quot;).Replace(&quot;,,&quot;,&quot;,&quot;).Trim(',').Split(','));
+            List&lt;string&gt; columns = Helper.getTableColumns(connectionString, TableName)
+                .Split(',').Where(name =&gt; name != identityColumnName).ToList();
+            if (columns.Count == 0) throw new GeneratorException(&quot;No writable columns&quot;);
 
             StringBuilder sbColumns = new StringBuilder();
             StringBuilder sbValues = new StringBuilder();
@@ -94,7 +99,9 @@ namespace SCRUDQG
             tpl.AppendLine(&quot;WHERE {2} = @{2}&quot;);
 
             string identityColumnName = Helper.getTableIdentity(connectionString, TableName);
-            List&lt;string&gt; columns = new List&lt;string&gt;(Helper.getTableColumns(connectionString, TableName).Replace(identityColumnName, &quot;&quot;).Replace(&quot;,,&quot;, &quot;,&quot;).Trim(',').Split(','));
+            List&lt;string&gt; columns = Helper.getTableColumns(connectionString, TableName)
+                .Split(',').Where(name =&gt; name != identityColumnName).ToList();
+            if (columns.Count == 0) throw new GeneratorException(&quot;No writable columns&quot;);
 
             string max = Helper.maxColumnNameWidth(columns);
             StringBuilder sbColumns = new StringBuilder();
@@ -147,11 +154,11 @@ namespace SCRUDQG
             }
             catch (SqlException sqlex)
             {
-                throw sqlex;
+                throw;
             }
             catch (Exception ex)
             {
-                throw ex;
+                throw;
             }
             return result;
         }
@@ -166,7 +173,7 @@ namespace SCRUDQG
         {
             if (!Helper.isTableExists(connectionString, tableName)) throw new GeneratorException(string.Format(&quot;There is no table \&quot;{0}\&quot;&quot;, tableName));
 
-            object oResult = Helper.ExecuteScalar(connectionString, &quot;SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE (COLUMNPROPERTY(OBJECT_ID(TABLE_NAME), COLUMN_NAME, 'IsRowGuidCol') = 1 OR COLUMNPROPERTY(OBJECT_ID(TABLE_NAME), COLUMN_NAME, 'IsIdentity') = 1) AND TABLE_NAME = @TableName&quot;, new List&lt;SqlParameter&gt;() { new SqlParameter(&quot;TableName&quot;, tableName) });
+            object oResult = Helper.ExecuteScalar(connectionString, &quot;SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE (COLUMNPROPERTY(OBJECT_ID(TABLE_NAME), COLUMN_NAME, 'IsIdentity') = 1) AND TABLE_NAME = @TableName&quot;, new List&lt;SqlParameter&gt;() { new SqlParameter(&quot;TableName&quot;, tableName) });
 
             if (oResult == null) throw new GeneratorException(string.Format(&quot;There is no identity field in \&quot;{0}\&quot; table&quot;, tableName));
 

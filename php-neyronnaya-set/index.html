@@ -3,17 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>php нейронная сеть · Notes</title>
+  <title>Train a PHP perceptron on 8×8 line and outline patterns · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/php-neyronnaya-set/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="php">php нейронная сеть</h1>
-<p>Важно, на вход могут подаваться только 1,0</p>
-<p>Не забываем менять размерность.</p>
-<pre><code class="language-php">&lt;?
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="train-a-php-perceptron-on-88-line-and-outline-patterns">Train a PHP perceptron on 8×8 line and outline patterns</h1>
+<p>Flatten each grid into 64 binary inputs in row order. The classifier returns <code>1</code> for a weighted sum above 100 and <code>-1</code> otherwise. I used <code>1</code> for box outlines (called “square” in the code) and <code>-1</code> for lines. On a mistake, each active pixel’s weight changes by the target label.</p>
+<p>The first version tested <code>isset($filename)</code> immediately after assigning the filename. That skipped training even when <code>w1.txt</code> didn’t exist. The corrected branch checks the file itself. Use only a trusted local weight file. Changing the dimensions requires changing the constructor, every vector and the stored weights together.</p>
+<p>The last four grids are probes. Initial weights are random and training makes a single pass, so the labels printed by one run aren’t evidence that the classifier learned shape independently of position or pixel count. The restricted deserialization option in this revision requires PHP 7 or later.</p>
+<pre><code class="language-php">&lt;?php
 /**
     * Simple Perceptron.
     *
@@ -79,7 +80,7 @@ class Perceptron
         * @param string $filename
         */
     public function weight_load($filename) {
-        $this-&gt;W = unserialize(file_get_contents($filename));
+        $this-&gt;W = unserialize(file_get_contents($filename), array(&quot;allowed_classes&quot; =&gt; false));
     }
 
     public function teach($vector, $d) {
@@ -98,14 +99,14 @@ class Perceptron
 $filename = 'w1.txt';
 
 /**
-    * Perceptron will guest squares and lines.
+    * Perceptron will try to distinguish squares and lines.
     * Notice that we are asking about figures,
-    * that was not used in teaching process.
+    * that were not used in teaching process.
     */
 
 $neural = new Perceptron(64); // matrix will be 8x8, dimension 64.
 
-if(!isset($filename)) {
+if(!is_file($filename)) {
     /**
         * Learning squares
         */
@@ -236,10 +237,10 @@ if(!isset($filename)) {
         * End teaching.
         * Write weights to file.
         */
-    $neural-&gt;weight_save(&quot;w1.txt&quot;);
+    $neural-&gt;weight_save($filename);
 } else {
     // If we already learned something - load weight from file.
-    $neural-&gt;weight_load($filename);;
+    $neural-&gt;weight_load($filename);
 }
 
 // Square, that was not been in teaching program
@@ -277,7 +278,7 @@ $v1 = array(0, 0, 0, 0, 0, 0, 0, 0,
 echo $neural-&gt;ask( $v1 )==1?&quot;square&quot;:&quot;line&quot;;
 echo &quot;&lt;br /&gt;&quot;;
 
-// Asking about 5 cells length line rather that 8.
+// Asking about 5 cells length line rather than 8.
 $v1 = array(0, 0, 0, 0, 1, 0, 0, 0,
             0, 0, 0, 1, 0, 0, 0, 0,
             0, 0, 1, 0, 0, 0, 0, 0,

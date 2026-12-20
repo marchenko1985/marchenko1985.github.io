@@ -3,114 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Создание плагина EditArea для ModX · Notes</title>
+  <title>Make EditArea the default editor for MODX chunks, snippets and plugins · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/sozdanie-plagina-editarea-dlya-modx/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="editarea-modx">Создание плагина EditArea для ModX</h1>
-<h2 id="section">Аннотация</h2>
-<p>В ModX очень не удобное редактирование чанков и сниппетов. Админка этого движка предлагает заниматься этим в обычном текстовом поле еще и с совсем мелким шрифтом – что очень сильно напрягает.</p>
-<h2 id="section-1">Задача</h2>
-<p>Необходимо сделать так чтобы выполнять все эти работы можно было без бинокля</p>
-<h2 id="section-2">Решение</h2>
-<p>Для решения этой задачи будем использовать бесплатный редактор <a href="http://www.cdolivet.com/index.php?page=editArea">EditArea</a>, который покрывает все пожелания которые только можно придумать.</p>
-<p>О том как прикрутить куда либо EditArea, я уже успел написать. Плагин уже тоже готов, и лежит <a href="http://code.google.com/p/modxeditarea/">здесь</a>.</p>
-<p>Итак как и любой плагин, этот должен вешаться на события, естественно события связанные с рендером форм для чанков и сниппетов, а заодно и плагинов <code>OnChunkFormPreRender</code>, <code>OnSnipFormRender</code>, <code>OnPluginFormRender</code> (почему для чанков выбрано событие PreRender раскажу чуть позже).</p>
-<p>Естественно что писать с нуля никто ничего не собирался и первое что было сделано, это изучение встроенного плагина tinyMCE, по результатам которого выяснилось что можно еще и зарегистрировать сам редактор в системе, для этого надо повеситься на события <code>OnRichTextEditorRegister</code>, <code>OnRichTextEditorInit</code>.</p>
-<p>Не долго думая, код был скопирован, получилось вот такое:</p>
-<pre><code class="language-php">$e = &amp;$modx-&gt;Event;
-switch ($e-&gt;name) {
-    case &quot;OnRichTextEditorRegister&quot;:
-        $e-&gt;output(&quot;EditArea&quot;);
-        break;
-
-    case &quot;OnRichTextEditorInit&quot;:
-        if($editor==&quot;EditArea&quot;) {
-            $e-&gt;output('&lt;script type=&quot;text/javascript&quot; src=&quot;'.$modx-&gt;config['base_url'].'assets/plugins/editarea/edit_area/edit_area_full.js&quot;&gt;&lt;/script&gt;');
-            $e-&gt;output('&lt;script type=&quot;text/javascript&quot; src=&quot;'.$modx-&gt;config['base_url'].'assets/plugins/editarea/ea_functions.js&quot;&gt;&lt;/script&gt;');
-            foreach($elements as $element) {
-                $e-&gt;output('&lt;script type=&quot;text/javascript&quot;&gt;initEditArea(&quot;'.$element.'&quot;, &quot;'.$modx-&gt;config['manager_language'].'&quot;, &quot;html&quot;)&lt;/script&gt;');
-            }
-        }
-        break;
-
-    default :
-        return;
-        break;
-}
-</code></pre>
-<p>Что мы делаем:</p>
-<p><code>OnRichTextEditorRegister</code> – это событие вызывается когда система запрашивает список установленных редакторов, собственно тут наша задача, просто обозначить что мы существуем.</p>
-<p><code>OnRichTextEditorInit</code> – а вот тут уже по интереснее, это событие наступает когда юзер выбирает редактор, мы робко проверяем что выбрали именно нас и лепим необходимые яваскрипты в вывод. Так же нам передают массив элементов на которые нужно повесить редактор, мы для каждого из них вызываем функцию инициализации редактора, в которую передаем имя элемента, язык админки (это я уже потом добавил, для красоты пущей) и синтаксис подсветки по умолчанию (это нам надо потому что по умолчанию у чанков будет html, а вот у сниппетов и плагинов – php).</p>
-<p>Собственно содержимое файла <code>ea-functions.js</code>:</p>
-<pre><code class="language-js">function onEditAreaChanged(id) {
-  document.getElementById(id).value = editAreaLoader.getValue(id)
-}
-
-function getLangName(lang) {
-  var res = ''
-
-  switch (lang) {
-    case 'english':
-      res = 'en'
-      break
-    case 'russian':
-      res = 'ru'
-      break
-    case 'russian-UTF8':
-      res = 'ru'
-      break
-    default:
-      res = 'en'
-  }
-
-  return res
-}
-
-function initEditArea(el_name, lang, syntax) {
-  var elements = document.getElementsByName(el_name)
-  if (!elements) return
-  var el = elements.item(0)
-
-  if (!el.id) el.id = el.name
-
-  editAreaLoader.init({
-    id: el.id,
-    change_callback: 'onEditAreaChanged',
-    language: 'ru',
-    start_highlight: true,
-    allow_resize: 'y',
-    allow_toggle: true,
-    word_wrap: true,
-    syntax: syntax,
-    toolbar: 'undo, redo, |, select_font, |, syntax_selection, |, change_smooth_selection, highlight, reset_highlight, word_wrap',
-    syntax_selection_allow: 'css,html,js,php,xml,sql'
-  })
-}
-</code></pre>
-<p>Собственно основная функция <code>initEditArea</code> только тем и занимается что создает редактор (там в самом начале еще небольшой шахер махер делается, потому что по умолчанию у текстовых полей нет id’ек, а редактору они нужны). Описывать остальные функции по моему вообще нет никакого смысле так как они ну до безобразия простые.</p>
-<p>И все заработало, теперь на страницах где есть выбор редактора – можно выбрать EditArea и будет счастье, я уже думал радоваться но не тут то было, оказалось что на страницах снипетов и плагинов, редактор не предпологается, поетому пришлось воевать дальше.</p>
-<p>Но, для начала, нужно было решить еще одну вещь, на страницах чанков по умолчанию редактор не используется, а я хочу чтобы использовался, вот именно для этого мы и вешаемся на событие <code>OnChunkFormPrerender</code>.</p>
-<pre><code class="language-php">case &quot;OnChunkFormPrerender&quot;:
-    global $which_editor;
-    $which_editor = 'EditArea';
-    break;
-</code></pre>
-<p>Вот так все просто оказалось. Как нашел – в файле <code>manager/actions/mutate_htmlsnippet.dynamic.php</code> – там видно что при генерации выпадайки с выбором редактора используется переменная <code>$which_editor</code>.</p>
-<p>Для сниппетов и плагинов, код одинаковый и выглядит так:</p>
-<pre><code class="language-php">case &quot;OnSnipFormRender&quot;:
-case &quot;OnPluginFormRender&quot;:
-    $e-&gt;output('&lt;script type=&quot;text/javascript&quot; src=&quot;'.$modx-&gt;config['base_url'].'assets/plugins/editarea/edit_area/edit_area_full.js&quot;&gt;&lt;/script&gt;');
-    $e-&gt;output('&lt;script type=&quot;text/javascript&quot; src=&quot;'.$modx-&gt;config['base_url'].'assets/plugins/editarea/ea_functions.js&quot;&gt;&lt;/script&gt;');
-    $e-&gt;output('&lt;script type=&quot;text/javascript&quot;&gt;initEditArea(&quot;post&quot;, &quot;'.$modx-&gt;config['manager_language'].'&quot;, &quot;php&quot;)&lt;/script&gt;');
-    break;
-</code></pre>
-<p>Мы просто добавляем наши скрипты, и вызываем инициализацию редактора.</p>
-<p>Вот собственно и все.</p>
-<h2 id="section-3">Исходник плагина</h2>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="make-editarea-the-default-editor-for-modx-chunks-snippets-and-plugins">Make EditArea the default editor for MODX chunks, snippets and plugins</h1>
+<p>The MODX manager gave me a small plain textarea for code. I wanted syntax highlighting and a readable font. I started with the bundled TinyMCE plugin and registered <a href="http://www.cdolivet.com/index.php?page=editArea">EditArea</a> the same way. That worked only on forms that already offered an editor selector.</p>
+<h2 id="the-three-paths-through-the-manager">The three paths through the manager</h2>
+<ul>
+<li><code>OnRichTextEditorRegister</code> adds EditArea to the list. <code>OnRichTextEditorInit</code> loads the scripts only when selected and initializes every supplied element with HTML highlighting.</li>
+<li>For chunks I found the selector in <code>manager/actions/mutate_htmlsnippet.dynamic.php</code>. It reads <code>$which_editor</code>, so <code>OnChunkFormPrerender</code> sets that variable before the form renders.</li>
+<li>Snippet and plugin forms had no selector. I used <code>OnSnipFormRender</code> and <code>OnPluginFormRender</code> to initialize the field named <code>post</code> directly with PHP highlighting.</li>
+</ul>
+<p>These are the hooks from the <a href="http://code.google.com/p/modxeditarea/">original plugin</a>. Keep the script paths relative to the MODX base URL.</p>
 <pre><code class="language-php">/*    EVENTS
     OnRichTextEditorRegister
     OnRichTextEditorInit
@@ -151,7 +59,8 @@ switch ($e-&gt;name) {
         break;
 }
 </code></pre>
-<h2 id="javascript">JavaScript</h2>
+<h2 id="assetspluginseditareaea_functions.js">assets/plugins/editarea/ea_functions.js</h2>
+<p>EditArea expects an ID, but some fields had only a name. The helper assigns an ID and copies changes back to the textarea for submission. This revision checks for an empty node list and uses the manager language instead of always selecting Russian.</p>
 <pre><code class="language-js">function onEditAreaChanged(id) {
   document.getElementById(id).value = editAreaLoader.getValue(id)
 }
@@ -178,7 +87,7 @@ function getLangName(lang) {
 
 function initEditArea(el_name, lang, syntax) {
   var elements = document.getElementsByName(el_name)
-  if (!elements) return
+  if (!elements.length) return
   var el = elements.item(0)
 
   if (!el.id) el.id = el.name
@@ -186,7 +95,7 @@ function initEditArea(el_name, lang, syntax) {
   editAreaLoader.init({
     id: el.id,
     change_callback: 'onEditAreaChanged',
-    language: 'ru',
+    language: getLangName(lang),
     start_highlight: true,
     allow_resize: 'y',
     allow_toggle: true,

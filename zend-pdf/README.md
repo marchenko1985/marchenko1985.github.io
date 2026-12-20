@@ -1,4 +1,6 @@
-# Zend PDF
+# Position images, wrap lines and center text with Zend_Pdf
+
+These Zend Framework 1 examples work in PDF points from the bottom left. The font, image and text files are local inputs. Supply `arial.ttf`, `img.jpg` and `wrap.txt` or change the paths.
 
 http://framework.zend.com/manual/ru/zend.pdf.html
 
@@ -6,7 +8,9 @@ http://devzone.zend.com/article/2525
 
 http://agoln.net/archives/81
 
-## Пример:
+## Place an image below the heading
+
+Anchor its top edge below the rule and subtract the scaled height to find the bottom. The original used the image width to set the vertical position.
 
 ```php
 <?php
@@ -37,20 +41,22 @@ $image = Zend_Pdf_Image::imageWithPath('img.jpg');
 $imgWidth = $image->getPixelWidth();
 $imgHeight = $image->getPixelHeight();
 $x1 = 10;
-$y1 = $page_height - $image->getPixelWidth() / 2;
+$y2 = $page_height - 35;
+$y1 = $y2 - $imgHeight / 2;
 $x2 = $x1 + $image->getPixelWidth() / 2;
-$y2 = $y1 + $image->getPixelHeight() / 2;
 $page->drawImage($image, $x1, $y1, $x2, $y2);
 
 $pdf->save('tmp.pdf');
 $pdfData = $pdf->render();
 
 header("Content-Disposition: inline; filename=result.pdf");
-header("Content-type: application/x-pdf");
+header("Content-type: application/pdf");
 echo $pdfData;
 ```
 
-## Wrap:
+## Continue on a new page
+
+Draw the current line after checking the margin. In the old `else` branch the loop advanced to the next token whenever it created a page, losing the first line on that page. `wordwrap` uses a byte limit, so the result is only an approximation of the printed width.
 
 ```php
 <?php
@@ -77,32 +83,30 @@ $page->drawLine(10, $page_height - 25, $page_width - 10, $page_height - 25);
 
 $wrap_txt = file_get_contents('wrap.txt');
 
-$text = wordwrap($wrap_txt, 80, "\r\n", false);
-$token = strtok($text, "\r\n");
-
+$text = wordwrap(str_replace(array("\r\n", "\r"), "\n", $wrap_txt), 80, "\n", false);
 $y = $page_height - 60;
 $page->setFont($font, 10);
-while ($token != false) {
+foreach (explode("\n", $text) as $line) {
     if ($y < 60) {
         $pdf->pages[] = ($page = $pdf->newPage(Zend_Pdf_Page::SIZE_A4));
         $page->setFont($font, 10);
         $y = $page_height - 60;
-    } else {
-        $page->drawText($token, 20, $y, 'UTF-8');
-        $y-=20;
     }
-    $token = strtok("\r\n");
+    $page->drawText($line, 20, $y, 'UTF-8');
+    $y -= 20;
 }
 
 $pdf->save('wrap.pdf');
 $pdfData = $pdf->render();
 
 header("Content-Disposition: inline; filename=result.pdf");
-header("Content-type: application/x-pdf");
+header("Content-type: application/pdf");
 echo $pdfData;
 ```
 
-## Center:
+## Center a single line
+
+Scale the sum of glyph widths by the font size and divide the unused page width equally between the margins. This simple calculation omits kerning and assumes one UTF-16 code unit per character.
 
 ```php
 <?php
@@ -127,7 +131,7 @@ $pdf->save('center.pdf');
 $pdfData = $pdf->render();
 
 header("Content-Disposition: inline; filename=result.pdf");
-header("Content-type: application/x-pdf");
+header("Content-type: application/pdf");
 echo $pdfData;
 
 /**
@@ -162,8 +166,4 @@ function widthForStringUsingFontSize($string, $font, $fontSize) {
 
 ## dompdf
 
-Так же нашел либу dompdf которая генерить pdf прямо из html’а. Но к сожалению возникает целаю куча проблем с кирилицей, так же полученый pdf выглядит криво.
-
-http://code.google.com/p/dompdf/
-
-http://chernev.ru/dompdf.rar
+I also tried [dompdf](https://github.com/dompdf/dompdf) to generate PDFs directly from HTML. In my 2010 test the Cyrillic text and layout came out wrong. I didn’t record the fonts or version, so the observation only applies to that setup.

@@ -3,71 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Uploadify в ModX · Notes</title>
+  <title>Queue multiple uploads in the old MODX file manager · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/uploadify-v-modx/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="uploadify-modx">Uploadify в ModX</h1>
-<p>В <a href="http://modxcms.com/">ModX</a> есть полноценный файловый менеджер, который обладает единственным минусом – неудобной загрузкой файлов.</p>
-<p>Это становиться настоящей проблемой если создаваемый сайт предполагает необходимость загружать сразу много файлов.</p>
-<p>Эту проблему и буду лечить прикрутив <a href="http://www.uploadify.com/">Uploadify</a>, для тех кто не знает, это плагин для <a href="http://jquery.com/">jQuery</a>, позволяющий загружать сразу много файлов, используется в <a href="http://wordpress.org/">Wordpress</a> по умолчанию.</p>
-<p>Для начала необходимо <a href="http://www.uploadify.com/download/">скачать</a> сам <strong>Uploadify</strong>.</p>
-<p>Далее создадим папку <code>/assets/modules/uploadify</code> куда и сложим скачанный плагин.</p>
-<p>Теперь необходимо найти где в ModX спрятан файловый менеджер и заменить его форму загрузки файлов нашим плагином.</p>
-<p>Все что касается файлового менеджера ModX, лежит в файле <code>/manager/actions/files.dynamic.php</code>.</p>
-<p>В нем в районе <strong>520</strong>-й строки объявляется форма загрузки файлов, которую мы в первую очередь прячем, добавляя стиль <code>display:none</code>.</p>
-<pre><code class="language-html">&lt;form enctype=&quot;multipart/form-data&quot; action=&quot;index.php?a=31&quot; method=&quot;post&quot; style=&quot;display:none&quot;&gt;&lt;/form&gt;
-</code></pre>
-<p>Далее перед этой формой вставляем следующий код:</p>
-<pre><code class="language-php">&lt;link href=&quot;&lt;?php echo $modx-&gt;config['base_url']?&gt;assets/modules/uploadify/jquery.uploadify-v2.1.0/uploadify.css&quot; rel=&quot;stylesheet&quot; type=&quot;text/css&quot; /&gt;
-&lt;script type=&quot;text/javascript&quot; src=&quot;&lt;?php echo $modx-&gt;config['base_url']?&gt;assets/modules/uploadify/jquery.uploadify-v2.1.0/swfobject.js&quot;&gt;&lt;/script&gt;
-&lt;script type=&quot;text/javascript&quot; src=&quot;&lt;?php echo $modx-&gt;config['base_url']?&gt;assets/js/jquery-1.3.2.min.js&quot;&gt;&lt;/script&gt;
-&lt;script type=&quot;text/javascript&quot; src=&quot;&lt;?php echo $modx-&gt;config['base_url']?&gt;assets/modules/uploadify/jquery.uploadify-v2.1.0/jquery.uploadify.v2.1.0.min.js&quot;&gt;&lt;/script&gt;
-&lt;script type=&quot;text/javascript&quot;&gt;
-var fileCount = 0;
-$(document).ready(function() {
-    $(&quot;#uploadify&quot;).uploadify({
-        'uploader'       : '&lt;?php echo $modx-&gt;config['base_url']?&gt;assets/modules/uploadify/jquery.uploadify-v2.1.0/uploadify.swf',
-        'script'         : '&lt;?php echo $modx-&gt;config['base_url']?&gt;assets/modules/uploadify/uploadify.php',
-        'cancelImg'      : '&lt;?php echo $modx-&gt;config['base_url']?&gt;assets/modules/uploadify/jquery.uploadify-v2.1.0/cancel.png',
-        'folder'         : '&lt;?php echo $modx-&gt;config['base_url']?&gt;&lt;?php echo substr($startpath, $len, strlen($startpath))=='' ? '/' : substr($startpath, $len, strlen($startpath))?&gt;',
-        'queueID'        : 'fileQueue',
-        'auto'           : true,
-        'multi'          : true,
-                'onSelectOnce'   : function(e, data) { fileCount = data.fileCount; },
-                'onAllComplete'  : function(e, data) { if(data.filesUploaded == fileCount) setTimeout('location=location',500); }
-    });
-});
-&lt;/script&gt;
-&lt;div id=&quot;fileQueue&quot;&gt;&lt;/div&gt;&lt;input type=&quot;file&quot; name=&quot;uploadify&quot; id=&quot;uploadify&quot; /&gt;
-</code></pre>
-<p>Собственно это стандартное включение плагина Uplodify на страницу, не напутайте с путями к файлам Uploadify.</p>
-<p>Есть один момент, который стоит оговорить отдельно, дело в том что файловый менеджер ModX аж никак не Ajax’ый, поэтому мы вешаем простенький код на событие <code>onAllComplete</code>, которое просто перезагружает страницу, чтобы показать пользователю загруженные файлы.</p>
-<p>Осталось реализовать обработку пересылаемых файлов, для этого был создан файл <code>/assetss/modules/uploadify/uploadify.php</code> с следующим кодом:</p>
-<pre><code class="language-php">&lt;?php
-if (!empty($_FILES)) {
-    $tempFile = $_FILES['Filedata']['tmp_name'];
-    $targetPath = $_SERVER['DOCUMENT_ROOT'] . $_REQUEST['folder'] . '/';
-    $targetFile =  str_replace('//','/',$targetPath) . $_FILES['Filedata']['name'];
-
-    $i = 1;
-    while(file_exists($targetFile)) {
-        $targetFile = str_replace('//','/',$targetPath) . $i++ . '-' . $_FILES['Filedata']['name'];
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="queue-multiple-uploads-in-the-old-modx-file-manager">Queue multiple uploads in the old MODX file manager</h1>
+<p>Uploading a folder of files one at a time was cumbersome. I added Uploadify 2.1.0 and jQuery 1.3.2 to the manager. The important part was refreshing the listing only after the whole queue succeeded. The original manager didn’t update it asynchronously.</p>
+<p>In <code>/manager/actions/files.dynamic.php</code>, near line 520 in my version, I hid the existing <code>index.php?a=31</code> upload form and placed the queue above it. The scripts and Flash uploader lived under <code>/assets/modules/uploadify/</code>.</p>
+<pre><code class="language-js">// Options passed to Uploadify alongside the uploader and script paths
+var fileCount = 0
+var queueOptions = {
+  queueID: 'fileQueue',
+  auto: true,
+  multi: true,
+  onSelectOnce: function (event, data) {
+    fileCount = data.fileCount
+  },
+  onAllComplete: function (event, data) {
+    if (data.filesUploaded === fileCount) {
+      setTimeout(function () { window.location.reload() }, 500)
     }
-
-    if(move_uploaded_file($tempFile,$targetFile)) {
-        echo &quot;1&quot;;
-        @chmod($targetFile, 0777);
-    }
-    else {
-        echo &quot;Error moving file &quot; . $tempFile . ' to ' . $targetFile;
-    }
+  }
 }
 </code></pre>
-<p>Собственно говоря, все. Теперь вместо стандартной формы загрузки файлов, используется Uploadify, который позволяет за раз загружать сколько угодно файлов.</p>
+<p>The 500 ms delay was a UI workaround. A smaller success count left the queue visible so a failed upload wouldn’t disappear on refresh.</p>
+<p>Uploadify depended on Flash. I’ve omitted the old <code>uploadify.php</code> handler because it accepted a destination folder and filename from the request without checking permissions. A replacement needs to use the manager’s authenticated upload handling and enforce the destination on the server.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

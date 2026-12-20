@@ -3,188 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Keyword phrases · Notes</title>
+  <title>Turn a keyword in a search snippet into a link with PHP · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/keyword-phrases/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="keyword-phrases">Keyword phrases</h1>
-<p>Необходимо получить фразу(ы) для ключевого слова, и подменить в них ключевое слово на ссылку с необходимым адресом.</p>
-<p>Ф-я получения фраз для ключевого слова:</p>
-<pre><code class="language-php">function getKeywordPhrases($keyword, $target_url) {
-    $url_tpl = 'https://ajax.googleapis.com/ajax/services/search/web?v=1.0&amp;q=%s';
-    $url = sprintf($url_tpl, urlencode($keyword));
-    $results = json_decode(file_get_contents($url));
-    $results = $results-&gt;responseData-&gt;results;
-    mb_regex_encoding('utf-8');
-    mb_internal_encoding('utf-8');
-    $phrases = array();
-    foreach($results as $result) {
-        $sentences = $result-&gt;content;
-        $sentences = strip_tags($sentences);
-        $sentences = explode(&quot;.&quot;, $sentences);
-        foreach($sentences as $sentence) {
-            $sentence = trim($sentence, &quot; ,.:;!?-_()[]\&quot;'`&quot;);
-            if(empty($sentence)) continue;
-            $sentence = mb_strtoupper(mb_substr($sentence, 0, 1, &quot;UTF-8&quot;), &quot;UTF-8&quot;).mb_substr($sentence, 1, mb_strlen($sentence), &quot;UTF-8&quot; ) . '.';
-            if(!preg_match('/'.$keyword.'/ui', $sentence)) continue;
-            $sentence = preg_replace('/'.$keyword.'/ui','&lt;a href=&quot;'.$target_url.'&quot; target=&quot;_blank&quot;&gt;$0&lt;/a&gt;', $sentence);
-            $phrases[] = $sentence;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="turn-a-keyword-in-a-search-snippet-into-a-link-with-php">Turn a keyword in a search snippet into a link with PHP</h1>
+<p>I wanted a list of phrases containing a keyword, with each occurrence linked to a chosen page. The original form used the Google AJAX Web Search API. I requested Russian results with <code>hl=ru&amp;rsz=8</code>, collected <code>responseData.results[].content</code>, skipped the first entry in <code>cursor.pages</code> and followed each remaining <code>start</code> offset. Skipping that entry avoided fetching the first page twice.</p>
+<p><img src="12.png" alt="Original form and list of linked phrases" /></p>
+<p>That API has retired. The extraction step works independently on saved snippets. This version treats the keyword as literal text, including punctuation like the plus signs in <code>C++</code>. It escapes each piece of text before adding markup and uses a fixed, trusted destination.</p>
+<pre><code class="language-php">function linkedPhrases(array $snippets, string $keyword): array {
+    if ($keyword === '') return [];
+    $pattern = '/(' . preg_quote($keyword, '/') . ')/iu';
+    $phrases = [];
+    foreach ($snippets as $snippet) {
+        $text = html_entity_decode(strip_tags($snippet), ENT_QUOTES, 'UTF-8');
+        foreach (explode('.', $text) as $sentence) {
+            $parts = preg_split($pattern, trim($sentence), -1, PREG_SPLIT_DELIM_CAPTURE);
+            if (!$parts || count($parts) === 1) continue;
+            $html = '';
+            foreach ($parts as $i =&gt; $part) {
+                $safe = htmlspecialchars($part, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                $html .= $i % 2 ? '&lt;a href=&quot;/notes/&quot;&gt;' . $safe . '&lt;/a&gt;' : $safe;
+            }
+            $phrases[] = $html . '.';
         }
     }
     return $phrases;
 }
-</code></pre>
-<p>И небольшой пример:</p>
-<pre><code class="language-php">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
-&lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
-&lt;head&gt;
-&lt;meta http-equiv=&quot;Content-Type&quot; content=&quot;text/html; charset=utf-8&quot; /&gt;
-&lt;title&gt;Keyword phrases&lt;/title&gt;
-&lt;style type=&quot;text/css&quot;&gt;
-html,body {padding:0;margin:0;height:100%;overflow:hidden;background:#DDDDDD;background: -moz-linear-gradient(top,#CCCCCC,#EEEEEE);background: -webkit-gradient(linear, left top, left bottom, from(#CCCCCC), to(#EEEEEE));filter: progid:DXImageTransform.Microsoft.gradient(enabled='true',startColorstr=#CCCCCC,endColorstr=#EEEEEE,GradientType=0);}
-form {padding:1em 2em;margin:4em 10em;background:#FFFFFF;background: -moz-linear-gradient(top,#FFFFFF,#EEEEEE);background: -webkit-gradient(linear, left top, left bottom, from(#FFFFFF), to(#EEEEEE));filter: progid:DXImageTransform.Microsoft.gradient(enabled='true',startColorstr=#FFFFFF,endColorstr=#EEEEEE,GradientType=0);-moz-border-radius:10px;-webkit-border-radius:10px;border-radius:10px;-moz-box-shadow: 0px 0px 5px #000000;-webkit-box-shadow: 0px 0px 5px #000000;box-shadow: 0px 0px 5px #000000;}
-label {font-weight:bold;}
-input {font:14px Arial;padding:0.2em 0.4em;border:1px solid #999;-moz-border-radius:3px;-webkit-border-radius:3px;border-radius:3px;}
-button {font:14px Arial;padding:0.2em 0.4em;color:#fff;cursor:pointer;border:none;background-image:-webkit-gradient(linear,left bottom,left top,color-stop(0, rgb(0,0,0)),color-stop(1, rgb(125,126,125)));background-image:-moz-linear-gradient(center bottom,rgb(0,0,0) 0%,rgb(125,126,125) 100%);background-color:#000;-moz-border-radius:3px;-webkit-border-radius:3px;border-radius:3px;}
-h3 {margin:0.5em 0;}
-&lt;/style&gt;
-&lt;?php
-$keyword = isset($_REQUEST['keyword']) ? $_REQUEST['keyword'] : 'мебель на заказ';
-$target_url = isset($_REQUEST['target_url']) ? $_REQUEST['target_url'] : 'http://mebelnazakaz.kiev.ua';
-?&gt;
-&lt;/head&gt;
-&lt;body&gt;
-    &lt;form&gt;
-        &lt;h3&gt;Keyword phrases&lt;/h3&gt;
-        &lt;label&gt;Keyword:&lt;/label&gt;
-        &lt;input type=&quot;text&quot; name=&quot;keyword&quot; value=&quot;&lt;?php echo $keyword ?&gt;&quot; /&gt;
-        &lt;label&gt;Target URL:&lt;/label&gt;
-        &lt;input type=&quot;text&quot; name=&quot;target_url&quot; value=&quot;&lt;?php echo $target_url ?&gt;&quot; /&gt;
-        &lt;button&gt;Get phrases&lt;/button&gt;
-        &lt;h3&gt;Phrases:&lt;/h3&gt;
-        &lt;ol&gt;
-        &lt;?php
-            $phrases = getKeywordPhrases($keyword, $target_url);
-            foreach($phrases as $phrase) echo &quot;&lt;li&gt;$phrase&lt;/li&gt;&quot;;
-        ?&gt;
-        &lt;/ol&gt;
-    &lt;/form&gt;
-&lt;/body&gt;
-&lt;/html&gt;
-&lt;?php
-function getKeywordPhrases($keyword, $target_url) {
-    $url_tpl = 'https://ajax.googleapis.com/ajax/services/search/web?v=1.0&amp;q=%s';
-    $url = sprintf($url_tpl, urlencode($keyword));
-    $results = json_decode(file_get_contents($url));
-    $results = $results-&gt;responseData-&gt;results;
-    mb_regex_encoding('utf-8');
-    mb_internal_encoding('utf-8');
-    $phrases = array();
-    foreach($results as $result) {
-        $sentences = $result-&gt;content;
-        $sentences = strip_tags($sentences);
-        $sentences = explode(&quot;.&quot;, $sentences);
-        foreach($sentences as $sentence) {
-            $sentence = trim($sentence, &quot; ,.:;!?-_()[]\&quot;'`&quot;);
-            if(empty($sentence)) continue;
-            $sentence = mb_strtoupper(mb_substr($sentence, 0, 1, &quot;UTF-8&quot;), &quot;UTF-8&quot;).mb_substr($sentence, 1, mb_strlen($sentence), &quot;UTF-8&quot; ) . '.';
-            if(!preg_match('/'.$keyword.'/ui', $sentence)) continue;
-            $sentence = preg_replace('/'.$keyword.'/ui','&lt;a href=&quot;'.$target_url.'&quot; target=&quot;_blank&quot;&gt;$0&lt;/a&gt;', $sentence);
-            $phrases[] = $sentence;
-        }
-    }
-    return $phrases;
-}
-?&gt;
-</code></pre>
-<p>Ну и собственно вот как это выглядит:</p>
-<p><img src="12.png" alt="screenshot" /></p>
-<p>Параметры:</p>
-<p><a href="http://code.google.com/intl/ru-RU/apis/websearch/docs/reference.html">http://code.google.com/intl/ru-RU/apis/websearch/docs/reference.html</a></p>
-<p>Подправленный адрес для более адекватных результатов:</p>
-<pre><code class="language-php">$url_tpl = 'https://ajax.googleapis.com/ajax/services/search/web?v=1.0&amp;hl=ru&amp;rsz=8&amp;q=%s';
-</code></pre>
-<p>На последок подправленный вариант, которые идет по всем результатам и дает больше результатов:</p>
-<pre><code class="language-php">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
-&lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
-&lt;head&gt;
-&lt;meta http-equiv=&quot;Content-Type&quot; content=&quot;text/html; charset=utf-8&quot; /&gt;
-&lt;title&gt;Keyword phrases&lt;/title&gt;
-&lt;style type=&quot;text/css&quot;&gt;
-html,body {padding:0;margin:0;height:100%;overflow:hidden;background:#DDDDDD;background: -moz-linear-gradient(top,#CCCCCC,#EEEEEE);background: -webkit-gradient(linear, left top, left bottom, from(#CCCCCC), to(#EEEEEE));filter: progid:DXImageTransform.Microsoft.gradient(enabled='true',startColorstr=#CCCCCC,endColorstr=#EEEEEE,GradientType=0);}
-form {padding:1em 2em;margin:4em 10em;background:#FFFFFF;background: -moz-linear-gradient(top,#FFFFFF,#EEEEEE);background: -webkit-gradient(linear, left top, left bottom, from(#FFFFFF), to(#EEEEEE));filter: progid:DXImageTransform.Microsoft.gradient(enabled='true',startColorstr=#FFFFFF,endColorstr=#EEEEEE,GradientType=0);-moz-border-radius:10px;-webkit-border-radius:10px;border-radius:10px;-moz-box-shadow: 0px 0px 5px #000000;-webkit-box-shadow: 0px 0px 5px #000000;box-shadow: 0px 0px 5px #000000;}
-label {font-weight:bold;}
-input {font:14px Arial;padding:0.2em 0.4em;border:1px solid #999;-moz-border-radius:3px;-webkit-border-radius:3px;border-radius:3px;}
-button {font:14px Arial;padding:0.2em 0.4em;color:#fff;cursor:pointer;border:none;background-image:-webkit-gradient(linear,left bottom,left top,color-stop(0, rgb(0,0,0)),color-stop(1, rgb(125,126,125)));background-image:-moz-linear-gradient(center bottom,rgb(0,0,0) 0%,rgb(125,126,125) 100%);background-color:#000;-moz-border-radius:3px;-webkit-border-radius:3px;border-radius:3px;}
-h3 {margin:0.5em 0;}
-&lt;/style&gt;
-&lt;?php
-$keyword = isset($_REQUEST['keyword']) ? $_REQUEST['keyword'] : 'мебель на заказ';
-$target_url = isset($_REQUEST['target_url']) ? $_REQUEST['target_url'] : 'http://mebelnazakaz.kiev.ua';
-?&gt;
-&lt;/head&gt;
-&lt;body&gt;
-    &lt;form&gt;
-        &lt;h3&gt;Keyword phrases&lt;/h3&gt;
-        &lt;label&gt;Keyword:&lt;/label&gt;
-        &lt;input type=&quot;text&quot; name=&quot;keyword&quot; value=&quot;&lt;?php echo $keyword ?&gt;&quot; /&gt;
-        &lt;label&gt;Target URL:&lt;/label&gt;
-        &lt;input type=&quot;text&quot; name=&quot;target_url&quot; value=&quot;&lt;?php echo $target_url ?&gt;&quot; /&gt;
-        &lt;button&gt;Get phrases&lt;/button&gt;
-        &lt;h3&gt;Phrases:&lt;/h3&gt;
-        &lt;ol&gt;
-        &lt;?php
-            $phrases = getKeywordPhrases($keyword, $target_url);
-            foreach($phrases as $phrase) echo &quot;&lt;li&gt;$phrase&lt;/li&gt;&quot;;
-        ?&gt;
-        &lt;/ol&gt;
-    &lt;/form&gt;
-&lt;/body&gt;
-&lt;/html&gt;
-&lt;?php
-function getKeywordPhrases($keyword, $target_url) {
-    $url_tpl = 'https://ajax.googleapis.com/ajax/services/search/web?v=1.0&amp;start=%d&amp;hl=ru&amp;rsz=8&amp;q=%s';
 
-    $data = array();
-    $url = sprintf($url_tpl, 0, urlencode($keyword));
-    $results = json_decode(file_get_contents($url));
-    $items = $results-&gt;responseData-&gt;results;
-    foreach($items as $item) {
-        $data[] = $item-&gt;content;
-    }
-    $pages = $results-&gt;responseData-&gt;cursor-&gt;pages;
-    array_shift($pages);
-    foreach($pages as $page) {
-        $url = sprintf($url_tpl, $page-&gt;start, urlencode($keyword));
-        $results = json_decode(file_get_contents($url));
-        $items = $results-&gt;responseData-&gt;results;
-        foreach($items as $item) {
-            $data[] = $item-&gt;content;
-        }
-    }
-
-    mb_regex_encoding('utf-8');
-    mb_internal_encoding('utf-8');
-    $phrases = array();
-    foreach($data as $item) {
-        $sentences = strip_tags($item);
-        $sentences = explode(&quot;.&quot;, $sentences);
-        foreach($sentences as $sentence) {
-            $sentence = trim($sentence, &quot; ,.:;!?-_()[]\&quot;'`&quot;);
-            if(empty($sentence)) continue;
-            $sentence = mb_strtoupper(mb_substr($sentence, 0, 1, &quot;UTF-8&quot;), &quot;UTF-8&quot;).mb_substr($sentence, 1, mb_strlen($sentence), &quot;UTF-8&quot; ) . '.';
-            if(!preg_match('/'.$keyword.'/ui', $sentence)) continue;
-            $sentence = preg_replace('/'.$keyword.'/ui','&lt;a href=&quot;'.$target_url.'&quot; target=&quot;_blank&quot;&gt;$0&lt;/a&gt;', $sentence);
-            $phrases[] = $sentence;
-        }
-    }
-    return $phrases;
-}
-?&gt;
+echo implode(&quot;\n&quot;, linkedPhrases(['Try &lt;b&gt;C++&lt;/b&gt;. Next sentence.'], 'C++'));
 </code></pre>
+<p>The result is <code>Try &lt;a href=&quot;/notes/&quot;&gt;C++&lt;/a&gt;.</code> Splitting on periods was a shortcut. It breaks abbreviations, decimals and keywords such as <code>.NET</code>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

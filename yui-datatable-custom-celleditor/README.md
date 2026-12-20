@@ -1,8 +1,10 @@
-# YUI DataTable Custom CellEditor
+# Edit two fields in one YUI DataTable cell
 
-При создании интерактивных веб приложений очень часто приходиться иметь дело с формами состоящими из зарание не определенного числа элементов. Для того чтобы каждый раз не изобретать велосипед стоит обратить внимание на уже готовые решения, такие как библиотека YUI и ее класс DataTable.
+I needed a variable number of language and proficiency pairs in a form. Each pair should look like one cell, but saving it must update both fields in the underlying row. A standard text editor changed only the language ID.
 
-Очень здорово если класс DataTable и его CellEditor’ы решат задачу сразу, но что делать если нужно создать custom celleditor для своих данных?Для начала необходимо подключить все необходимые для работы библиотеки (я в своем примере подключаю не минимизированные – для того чтобы можно было в случае необходимости проследить что где и как работает) и создать простую таблицу на основе данных.
+## Display the pair
+
+In YUI 2.8.0r4 I used the unminified DataTable source to follow the editor lifecycle. `lng` holds the records. `languages` and `skills` translate their numeric IDs into labels. The formatter reads both values from `oRecord` because `oData` only contains the language.
 
 ```html
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
@@ -68,102 +70,17 @@
 </html>
 ```
 
-Все делается точно так же как и в примерах документации к [YUI](http://developer.yahoo.com/yui/) виджету [DataTable](http://developer.yahoo.com/yui/docs/YAHOO.widget.DataTable.html).
+![Language and skill rendered together](yui-datatable-custom-celleditor-step1.png)
 
-![step1](yui-datatable-custom-celleditor-step1.png)
+## Change the unit of editing
 
-Сами данные в моем случае хранятся в массиве `YAHOO.example.Data.lng`, массивы `YAHOO.example.Data.languages` и `YAHOO.example.Data.skills` – вспомогательные и служат для форматирования выводимых данных, а так же в будущем для генерации списков в редакторе.
+I copied `TextboxCellEditor`, renamed it `LanguageCellEditor` and kept its `BaseCellEditor` inheritance. That gave me a working editor, but typing a number still changed only the language.
 
-Дальше самое интересное и сложное. Создание редактора началось с копирования класса [TextboxCellEditor](http://developer.yahoo.com/yui/docs/YAHOO.widget.TextboxCellEditor.html) и его постепенного переписывания.
+![First editor accepting a numeric language ID](yui-datatable-custom-celleditor-step2.png)
 
-Редактор наследует класс [BaseCellEditor](http://developer.yahoo.com/yui/docs/YAHOO.widget.BaseCellEditor.html) и обязан реализовать ряд методов, что очень хорошо видно в [исходниках](http://developer.yahoo.com/yui/docs/CellEditor.js.html).
+The decisive changes were in `attach` and `save`. After the base attach succeeds, keep the whole record as `this.value`. Use it to reset both dropdowns. On save, `getInputValue` returns a pair and `updateRow` applies it together. The implementation uses private YUI fields, so it depends on the version.
 
-```js
-;(function () {
-  YAHOO.widget.LanguageCellEditor = function (oConfigs) {
-    this._sId = 'yui-languageceditor' + YAHOO.widget.BaseCellEditor._nCount++
-    YAHOO.widget.LanguageCellEditor.superclass.constructor.call(this, 'language', oConfigs)
-  }
 
-  YAHOO.lang.extend(YAHOO.widget.LanguageCellEditor, YAHOO.widget.BaseCellEditor, {
-    textbox: null,
-
-    renderForm: function () {
-      var elTextbox
-      // Bug 1802582: SF3/Mac needs a form element
-      // wrapping the input
-      if (YAHOO.env.ua.webkit > 420) {
-        elTextbox = this.getContainerEl().appendChild(document.createElement('form')).appendChild(document.createElement('input'))
-      } else {
-        elTextbox = this.getContainerEl().appendChild(document.createElement('input'))
-      }
-      elTextbox.type = 'text'
-      this.textbox = elTextbox
-
-      // Save on enter by default
-      // Bug: 1802582 Set up a listener on each textbox to
-      // track on keypress
-      // since SF/OP can't preventDefault on keydown
-      YAHOO.util.Event.addListener(
-        elTextbox,
-        'keypress',
-        function (v) {
-          if (v.keyCode === 13) {
-            // Prevent form submit
-            YAHOO.util.Event.preventDefault(v)
-            this.save()
-          }
-        },
-        this,
-        true
-      )
-
-      if (this.disableBtns) {
-        // By default this is no-op since enter saves by
-        // default
-        this.handleDisabledBtns()
-      }
-    },
-
-    move: function () {
-      this.textbox.style.width = this.getTdEl().offsetWidth + 'px'
-      YAHOO.widget.LanguageCellEditor.superclass.move.call(this)
-    },
-
-    resetForm: function () {
-      this.textbox.value = YAHOO.lang.isValue(this.value) ? this.value.toString() : ''
-    },
-
-    focus: function () {
-      // Bug 2303181, Bug 2263600
-      this.getDataTable()._focusEl(this.textbox)
-      this.textbox.select()
-    },
-
-    getInputValue: function () {
-      return this.textbox.value
-    }
-  })
-
-  YAHOO.lang.augmentObject(YAHOO.widget.LanguageCellEditor, YAHOO.widget.BaseCellEditor)
-})()
-```
-
-Все что я сделал:
-
-- первым делом это скопировал содержимое их исходников
-- удалил все что не касалось объявления TextboxCellEditor
-- переименовал `TextboxCellEditor` на `LanguageCellEditor`
-
-Основной задачей всех этих манипуляций было получение своего редактора для дальнейшего его изменения.
-
-Получилось вот так:
-
-![step2](yui-datatable-custom-celleditor-step2.png)
-
-Уже сейчас все это дело работает, изменяя цифру мы тем самым меняем язык.
-
-Собственно забавно получается, кода стало еще больше, а эффект все еще смешной, но есть обнадеживающий факт – у меня уже есть свой редактор который я могу изменять как угодно. Изучив немного его исходники стало понятно как он работает, но остался один не закрытый вопрос, как редактировать запись целиком (язык и уровень владения), а не её отдельную часть (язык). После изучения исходников класса `BaseCellEditor` нашел два места которые нужно изменить, собственно методы `attach` и `save`, в них идет основная работа с редактируемыми значениями и их нужно переопределить. Так же нужно в редакторе показывать два списка вместо текстового поля, большую часть кода подсмотрел из класса `DropdownCellEditor`.
 
 ```js
 ;(function () {
@@ -320,15 +237,13 @@
 })()
 ```
 
-![step3](yui-datatable-custom-celleditor-step3.png)
 
-Основная часть задачи уже решена, в методах `attach` и `save` комментариями отмечены места которые были изменены, для достижения результата, теперь наш редактор гоняет запись целиком, вместо того чтобы гонять значение одной ячейки.
 
-Следующим логичным этапом будет добавление возможности добавления и удаления записей, что делается весьма просто.
+![Language and proficiency dropdowns](yui-datatable-custom-celleditor-step3.png)
 
-![step4](yui-datatable-custom-celleditor-step4.png)
+## Add and delete rows
 
-Я просто добавил соответствующие ссылки в шапку таблицы и к каждой записи:
+Replace the original formatter and column definitions before constructing the table. The delete link passes the record ID, which remains useful if the row order changes. Stop the click so the same action doesn’t also open the editor.
 
 ```js
 var formatLanguage = function (elCell, oRecord, oColumn, oData) {
@@ -347,7 +262,7 @@ var formatLanguage = function (elCell, oRecord, oColumn, oData) {
 
 var myColumnDefs = [
   {
-    label: 'LANGUAGES <button onclick="addLanguage(event)">add</button>',
+    label: 'LANGUAGES <button type="button" onclick="addLanguage(event)">add</button>',
     key: 'language',
     formatter: formatLanguage,
     editor: new YAHOO.widget.LanguageCellEditor({
@@ -358,7 +273,7 @@ var myColumnDefs = [
 ]
 ```
 
-и добавил две новые функции:
+
 
 ```js
 function addLanguage(e) {
@@ -383,7 +298,17 @@ function deleteLanguage(e, recordId) {
 }
 ```
 
-Теперь уже совсем то что нужно, но не для меня, мне нужно добиться совсем другого чем я имею сейчас. Первое что мне нужно это чтобы окно редактирования не плавало по странице, а как бы заменяло ячейку, естественно так глубоко я не залез, и пошел простым путем, все что я сделал, это метод
+Wire the cell click after creating the table with these column definitions.
+
+```js
+myDataTable.subscribe('cellClickEvent', myDataTable.onEventShowCellEditor)
+```
+
+![Add button in the header and delete links on the rows](yui-datatable-custom-celleditor-step4.png)
+
+## Make the floating editor look inline
+
+I matched the cell height to the editor while it was visible and reset it on cancel or successful save. These are method fragments for the same editor. The 14-pixel width adjustment was specific to the skin.
 
 ```js
 fixTdHeight: function(bSetHeightToAuto){
@@ -391,7 +316,7 @@ fixTdHeight: function(bSetHeightToAuto){
 }
 ```
 
-который делал высоту ячейки таблицы такой же как и высота редактора, и вызывал этот метод когда окно редактора появлялось либо пряталось (методы: `save`, `move`, `cancel`, `show`).
+
 
 ```js
 move: function(){
@@ -410,16 +335,14 @@ cancel: function(){
 },
 ```
 
-![step5](yui-datatable-custom-celleditor-step5.png)
+Call `oSelf.fixTdHeight(true)` in the successful save branch before hiding the editor.
 
-Вот теперь это уже почти то что мне нужно, но остался еще один важный момент – валидация. Для его реализации пришлось перелопатить целую кучу кода, собственно тут уже каждый сам для себя должен определить что и как ему нужно. Дело в том что поведение редактора по умолчанию меня совсем не устраивает, так например, нажав на кнопку добавления записи, мы добавляем новую запись со значениями равными нулю, мне бы хотелось чтобы при отмене эта запись удалялась. Так же при попытке сохранить значение не удовлетворяющее правилам валидации, редактор просто закрывается и не сохраняет значение – мне нужно оставлять его открытым и показывать уведомление об ошибке.
+![Expanded row matching the editor height](yui-datatable-custom-celleditor-step5.png)
 
-По концовке получился вот такой контрол:
+## Distinguish a draft from an existing row
 
-![result](yui-datatable-custom-celleditor-result.png)
+A new row starts with two zero values. Cancel should remove that draft while keeping an existing row. When validation fails, I wanted to leave the editor open and show an error so the user could correct it. The snippets above cover the editor and layout. The final draft tracking and error display survive only in the screenshots and recording.
 
-Вот что из этого всего получилось в реальных условиях:
+![Final language editor with validation](yui-datatable-custom-celleditor-result.png)
 
-[Watch the custom YUI cell editor in action on YouTube](https://www.youtube.com/watch?v=hMQz_MLIxQw)
-
-К сожалению посмотреть пощупать так просто не получится, придеться довольствоваться видео
+[Watch the original control in use](https://www.youtube.com/watch?v=hMQz_MLIxQw)

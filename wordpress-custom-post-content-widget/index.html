@@ -3,18 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WordPress custom post content widget · Notes</title>
+  <title>Select a custom WordPress post to display in a sidebar widget · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/wordpress-custom-post-content-widget/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="wordpress-custom-post-content-widget">WordPress custom post content widget</h1>
-<h2 id="section">Задача</h2>
-<p>В WP необходимо создать отдельный тип записей и виджет для вывода их контента в сайтбаре. Виджет при добавлении в сайт будет предлагать в виде дропдауна список кастомных записей для выбора.</p>
-<h2 id="section-1">Шаг 1. Создание кастомного типа</h2>
-<p>В <code>functions.php</code> необходимо прописать следующее:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="select-a-custom-wordpress-post-to-display-in-a-sidebar-widget">Select a custom WordPress post to display in a sidebar widget</h1>
+<p>I wanted an editor to choose an existing piece of text from a dropdown. The widget stores only its post ID, so editing the post changes the sidebar content wherever it appears.</p>
+<h2 id="register-the-content-and-the-sidebar">Register the content and the sidebar</h2>
+<p>In a classic theme’s <code>functions.php</code>, register the <code>txt</code> <a href="https://developer.wordpress.org/reference/functions/register_post_type/">post type</a> and a named widget area. The original type was public, so its posts could also appear outside the widget.</p>
 <pre><code class="language-php">function register_post_type_txt() {
     register_post_type('txt',array(
             'label' =&gt; __('Text'),
@@ -23,51 +22,19 @@
     ));
 }
 add_action('init', 'register_post_type_txt');
-</code></pre>
-<p>После чего в админке появится новосозданный кастомный тип записей</p>
-<p><img src="image01.png" alt="screenshot" /></p>
-<p>Подробнее о создании кастомных полей: <a href="http://codex.wordpress.org/Function_Reference/register_post_type">register_post_type</a></p>
-<h2 id="section-2">Шаг 2. Вывод содержимого поста в теме</h2>
-<p>Где угодно в файлах темы (я для примера прописал в <code>header.php</code>) прописать следующее:</p>
-<pre><code class="language-php">&lt;?php
-$postId = 50;
-$queried_post = get_post($postId);
-$title = $queried_post-&gt;post_title;
-$content = $queried_post-&gt;post_content;
-echo _e($title);
-echo '&lt;br /&gt;';
-echo _e($content);
-?&gt;
-</code></pre>
-<p>Примечание: в функцию <code>get_post</code> - обязательно должна передаваться переменная, иначе получим эксепшн.</p>
-<p>Подробнее о ф-ии <a href="http://codex.wordpress.org/Function_Reference/get_post">get_post</a></p>
-<p>Примечание: в проекте для которого все это делалось, юзается плагин <em>qTranslate</em> для создания многоязычного сайта, этот плагин записывает через комменты все переводы в один пост, для того чтобы отобразить нужный, необходимо прогнать текст через ф-ию <code>_e()</code></p>
-<p>Эта заготовка будет использоваться плагином, для вывода содержимого поста.</p>
-<h2 id="section-3">Шаг 3. Создание кастомных сайтбаров</h2>
-<p>В файле <code>functions.php</code> необходимо прописать следующее:</p>
-<pre><code class="language-php">if ( function_exists('register_sidebar') ) {
 
-    register_sidebar(array(
-        'name'  =&gt; 'home_page_text',
-        'before_widget' =&gt; '',
-        'after_widget' =&gt; '',
-        'before_title' =&gt; '',
-        'after_title' =&gt; '',
-    ));
-
-}
+add_action('widgets_init', function () {
+    register_sidebar(array('name' =&gt; 'Home page text', 'id' =&gt; 'home_page_text'));
+});
 </code></pre>
-<p>Тем самым мы добавляем новый сайтбар для размещения виджетов, соотв. в дальнейшем плодим этих сайдтбаров, столько, сколько нам надо.</p>
-<p>После добавления этого кода на странице виджетов должен появиться новый сайтбар:</p>
-<p><img src="image11.png" alt="screenshot" /></p>
-<h2 id="section-4">Шаг 4. Вывод кастомных сайтбаров</h2>
-<p>Где угодно в файлах темы (я для примера пробывал в <code>header.php</code>) прописываем следующее:</p>
-<pre><code class="language-php">&lt;?php dynamic_sidebar( 'home_page_text' )?&gt;
+<p><img src="image01.png" alt="Text post type in the WordPress manager" /></p>
+<p><img src="image11.png" alt="Widget area for the home page" /></p>
+<p>I tested the placement in <code>header.php</code> with <code>$postId = 50;</code> and <code>get_post($postId)</code> before switching to the widget. Current <a href="https://developer.wordpress.org/reference/functions/get_post/">get_post</a> accepts a numeric ID directly. Render the sidebar where the selected content should appear.</p>
+<pre><code class="language-php">&lt;?php dynamic_sidebar('home_page_text'); ?&gt;
 </code></pre>
-<p>Эта ф-ия выведет содержимое кастомного сайтбара, подробнее: <a href="http://codex.wordpress.org/Function_Reference/dynamic_sidebar">dynamic_sidebar</a></p>
-<h2 id="section-5">Шаг 5. Создание виджета (собираем все в кучу)</h2>
-<p>Описание <a href="http://www.lonewolfdesigns.co.uk/create-wordpress-widgets/">create wordpress widgets</a></p>
-<p>Код <code>/wp-content/plugins/custom-post-type-widget.php</code>:</p>
+<h2 id="save-the-selection-per-widget">Save the selection per widget</h2>
+<p>The part that tripped me up was naming the select element. <code>get_field_id</code> and <code>get_field_name</code> generate the identifiers for the current widget instance. A hard-coded field name can prevent WordPress from saving the selection.</p>
+<p>This revision of <code>wp-content/plugins/custom-post-type-widget.php</code> uses the modern constructor, checks publication status again on display and handles a deleted post. The original site used qTranslate, which stored translations as comments within one post. I used <code>_e()</code> with that plugin. The example below uses the ordinary content filter and doesn’t reproduce the old translation setup.</p>
 <pre><code class="language-php">&lt;?php
 /**
     * Plugin Name: Custom Post Type Widget
@@ -86,56 +53,44 @@ function widgets_init_custom_post_type_widget() {
 
 class Custom_Post_Type_Widget extends WP_Widget {
 
-    function Custom_Post_Type_Widget() {
-        parent::WP_Widget(false, $name = 'Custom_Post_Type_Widget');
+    function __construct() {
+        parent::__construct('custom_post_type_widget', 'Custom Post Type Widget');
     }
 
-    function widget( $args, $instance ) {
-        extract( $args );
+    function widget($args, $instance) {
+        $id = absint($instance['txtId'] ?? 0);
+        if (!$id) return;
+        $item = get_post($id);
+        if (!$item || $item-&gt;post_type !== 'txt' || $item-&gt;post_status !== 'publish'
+            || post_password_required($item)) return;
 
-        $txtId = isset($instance['txtId']) ? $instance['txtId'] : false;
-
-        echo $before_widget;
-        if ( $txtId ) {
-            $queried_post = get_post($txtId);
-            $content = $queried_post-&gt;post_content;
-            echo _e($content);
-        }
-        echo $after_widget;
+        echo $args['before_widget'];
+        echo apply_filters('the_content', $item-&gt;post_content);
+        echo $args['after_widget'];
     }
 
-    function update( $new_instance, $old_instance ) {
-        $instance = $old_instance;
-        $instance['txtId'] = $new_instance['txtId'];
-        return $instance;
+    function update($new_instance, $old_instance) {
+        return array('txtId' =&gt; absint($new_instance['txtId'] ?? 0));
     }
 
-    function form( $instance ) {
-        $txtId = isset($instance['txtId']) ? $instance['txtId'] : 0;
-        $opts = '';
-        wp_reset_query();
-        $my_query = null;
-        $my_query = new WP_Query(array(
-            'post_type' =&gt; 'txt',
-            'post_status' =&gt; 'publish',
-            'posts_per_page' =&gt; -1,
-            'caller_get_posts'=&gt; 1
+    function form($instance) {
+        $id = absint($instance['txtId'] ?? 0);
+        $items = get_posts(array(
+            'post_type' =&gt; 'txt', 'post_status' =&gt; 'publish', 'numberposts' =&gt; -1
         ));
-        if( $my_query-&gt;have_posts() ) {
-            while ($my_query-&gt;have_posts()) : $my_query-&gt;the_post();
-                $sel = ($txtId == get_the_ID()) ? ' selected=&quot;selected&quot; ' : '';
-                $opts = $opts . '&lt;option ' . $sel . ' value=&quot;' . get_the_ID() . '&quot;&gt;' . get_the_title() . '&lt;/option&gt;';
-            endwhile;
+        printf('&lt;select id=&quot;%s&quot; name=&quot;%s&quot; class=&quot;widefat&quot;&gt;',
+            esc_attr($this-&gt;get_field_id('txtId')),
+            esc_attr($this-&gt;get_field_name('txtId')));
+        echo '&lt;option value=&quot;0&quot;&gt;Select a post&lt;/option&gt;';
+        foreach ($items as $item) {
+            printf('&lt;option value=&quot;%d&quot; %s&gt;%s&lt;/option&gt;', $item-&gt;ID,
+                selected($id, $item-&gt;ID, false), esc_html(get_the_title($item)));
         }
-        wp_reset_query();
-
-        echo '&lt;p&gt;&lt;select id=&quot;' . $this-&gt;get_field_id( 'txtId' ) . '&quot; name=&quot;' . $this-&gt;get_field_name( 'txtId' ) . '&quot; class=&quot;widefat&quot; style=&quot;width:100%;&quot;&gt;&lt;option value=&quot;0&quot;&gt;- select -&lt;/option&gt;' . $opts . '&lt;/select&gt;&lt;/p&gt;';
+        echo '&lt;/select&gt;';
     }
 }
-?&gt;
 </code></pre>
-<p>Примечание: Очень важно в форме правильно использовать методы <code>$this-&gt;get_field_id</code> и <code>$this-&gt;get_field_name</code> иначе данные не будут сохранятся и будет куча гемороя.</p>
-<p><img src="image21.png" alt="screenshot" /></p>
+<p><img src="image21.png" alt="Widget settings with a dropdown of text posts" /></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -1,163 +1,62 @@
-# ModX Google Map TV
+# Store a map location in a MODX template variable
 
-В ModX есть возможность добавлять кастомные поля к документам. Это крайне полезно при создании сайтов любого типа, от сайта визитки, до полноценного портала.
+I needed editors to pick a point on a map while editing a document. I added a `map` template variable (TV) type to the old MODX manager. The field stored latitude and longitude to five decimal places, separated by `||`. The public page could reconstruct the marker from that single string.
 
-Но приходит момент, когда существующих типов полей становиться недостаточно.
+This was a core patch for Google Maps JavaScript API v2, which has since retired. A manager update could overwrite either change.
 
-В моем случае, мне нужна карта Google Map в качестве TV параметра к странице.
+## Add Map to the type selector
 
-К сожалению разработчики не предусмотрели такой возможности, и придется лезть во внутренности ModX для решения такой задачи.
-
-Править будем всего два файла: `manager/actions/mutate_tmplvars.dynamic.php` и `manager/includes/tmplvars.inc.php`. Так же понадобиться простенький чанк, для вывода карты на страницах сайта.
-
-Кстати, можно достаточно легко сделать виджет для этого дела, но это отдельная история.
-
-## Добавляем новый тип TV
-
-Для этого необходимо в файле `manager/actions/mutate_tmplvars.dynamic.php` в районе строки 310 вставить следующий код:
+In `manager/actions/mutate_tmplvars.dynamic.php`, around line 310 in my copy, I added this option.
 
 ```php
 <option value="map" <?php echo ($content['type']=='map')? "selected='selected'":""; ?>>Map</option>
 ```
 
-Тем самым мы добавляем новый пункт в выпадающий список типов TV на странице создания нового TV.
+![Map option in the template variable type selector](modx-add-new-tv-type.png)
 
-![screenshot](modx-add-new-tv-type.png)
+## Capture the point
 
-## Добавляем Google Maps в админку
+The `map` case in `manager/includes/tmplvars.inc.php` handled address lookup, dragging the marker and panning. After a pan the center became the selected point. The essential part of the generated JavaScript was the same for each interaction.
 
-Для этого необходимо в файле `manager/includes/tmplvars.inc.php` в районе строки 221 вставить следующий код:
+```js
+function storePoint(field, point) {
+  field.value = point.lat().toFixed(5) + '||' + point.lng().toFixed(5)
+}
 
-```php
-//Handle map input
-case "map":
-        $field_html .= "<script src=\"http://maps.google.com/maps?file=api&amp;v=2&amp;sensor=false&amp;key=ABQIAAAALi8oup_hVN3coIirpDRtGBSSY0Zgq2o_FhJKf_QweInG70_auRQ7W64WzKxUfZauYW3SJMv8sNc57g\" type=\"text/javascript\"></script>
-            <script type=\"text/javascript\">
-            jQuery(document).ready(function() {
-                if (GBrowserIsCompatible()) {
-                    var map = new GMap2(document.getElementById('map'));
-                    map.setUIToDefault();
-                    var center = new GLatLng(50.49866,30.58489);
-                    map.setCenter(center, 15);
-                    geocoder = new GClientGeocoder();
-                    var marker = new GMarker(center, {draggable: true});
-                    map.addOverlay(marker);
-                    document.getElementById('tv".$field_id."').value = center.lat().toFixed(5) + '||' + center.lng().toFixed(5);
-
-                    GEvent.addListener(marker, 'dragend', function() {
-                        var point = marker.getPoint();
-                        map.panTo(point);
-                        document.getElementById('tv".$field_id."').value = point.lat().toFixed(5) + '||' + point.lng().toFixed(5);
-                    });
-
-                    GEvent.addListener(map, 'moveend', function() {
-                        map.clearOverlays();
-                        var center = map.getCenter();
-                        var marker = new GMarker(center, {draggable: true});
-                        map.addOverlay(marker);
-                        document.getElementById('tv".$field_id."').value = center.lat().toFixed(5) + '||' + center.lng().toFixed(5);
-
-                        GEvent.addListener(marker, 'dragend', function() {
-                            var point = marker.getPoint();
-                            map.panTo(point);
-                            document.getElementById('tv".$field_id."').value = point.lat().toFixed(5) + '||' + point.lng().toFixed(5);
-                        });
-                    });
-                }
-            });
-
-            function showAddress(address) {
-                var map = new GMap2(document.getElementById('map'));
-                map.addControl(new GSmallMapControl());
-                map.addControl(new GMapTypeControl());
-                if (geocoder) {
-                    geocoder.getLatLng(
-                        address,
-                        function(point) {
-                            if (!point) {
-                                alert(address + ' not found');
-                            } else {
-                                document.getElementById('tv".$field_id."').value = point.lat().toFixed(5) + '||' + point.lng().toFixed(5);
-                                map.clearOverlays()
-                                map.setCenter(point, 14);
-                                var marker = new GMarker(point, {draggable: true});
-                                map.addOverlay(marker);
-
-                                GEvent.addListener(marker, 'dragend', function() {
-                                    var pt = marker.getPoint();
-                                    map.panTo(pt);
-                                    document.getElementById('tv".$field_id."').value = pt.lat().toFixed(5) + '||' + pt.lng().toFixed(5);
-                                });
-
-                                GEvent.addListener(map, 'moveend', function() {
-                                    map.clearOverlays();
-                                    var center = map.getCenter();
-                                    var marker = new GMarker(center, {draggable: true});
-                                    map.addOverlay(marker);
-                                    document.getElementById('tv".$field_id."').value = center.lat().toFixed(5) + '||' + center.lng().toFixed(5);
-
-                                GEvent.addListener(marker, 'dragend', function() {
-                                    var pt = marker.getPoint();
-                                    map.panTo(pt);
-                                    document.getElementById('tv".$field_id."').value = pt.lat().toFixed(5) + '||' + pt.lng().toFixed(5);
-                                });
-                            });
-                        }
-                    });
-                }
-            }
-            </script>
-            <div style=\"position:relative;width:500px;height:300px;\">
-                <div id=\"map\" style=\"width: 500px; height: 300px\"></div>
-                <div style=\"position:absolute;right:7px;top:33px;background-color:#fff;padding:2px;border:1px solid #333;\">
-                    <input type=\"text\" id=\"map".$field_id."\"  style=\"width:200px\" value=\"Ukraine, Kiev, pr. Mayakovskogo 3a\" /> <a href=\"javascript:void(0)\" onclick=\"showAddress(document.getElementById('map".$field_id."').value)\" style=\"text-decoration:none;\"><img style=\"width: 16px; height: 16px;\" src=\"media/style/MODxCarbon/images/icons/preview.png\"></a>
-                </div>
-            </div>
-            <div style=\"display:none\">
-                <input type=\"text\" id=\"tv".$field_id."\" name=\"tv".$field_id."\" value=\"".htmlspecialchars($field_value)."\" ".$field_style." tvtype=\"".$field_type."\" onchange=\"documentDirty=true;\" style=\"width:100%;\" />
-            </div>";
-break;
+GEvent.addListener(marker, 'dragend', function () {
+  var point = marker.getPoint()
+  map.panTo(point)
+  storePoint(field, point)
+})
+GEvent.addListener(map, 'moveend', function () {
+  storePoint(field, map.getCenter())
+})
 ```
 
-Тем самым мы добавляем обработчик для нашего нового типа, который будет отображать в админке, карту и позволять выбрать на ней точку, которая и будет храниться в TV.
+Here `field` is the manager input with ID `tv` followed by the field ID. My original example initialized the map at `50.49866||30.58489`. Restore a saved point before installing the listeners so opening the form doesn’t replace an existing selection with that default.
 
-Выглядеть это будет вот так:
+![Manager map with address field and draggable marker](modx-add-new-tv-type2.png)
 
-![screenshot](modx-add-new-tv-type2.png)
+## Render the public chunk
 
-## Использование Google Map в ModX
+The chunk read `[*map*]` and split it on `||`. It used `map[*id*]` for the container and `[*pagetitle*]` as the popup message. This excerpt assumes the template passed both values as serialized strings and the map was initialized. Treat the title as text when building the popup.
 
-Собственно вот и все, теперь в любом месте сайта можно использовать чанк map для вывода координат, осталась самая малость – показать карту с балунчиком указывающим на выбранные координаты.
-
-Для этого создаем следующий чанк:
-
-```php
-<script src="http://maps.google.com/maps?file=api&amp;v=2&amp;sensor=false&amp;key=ABQIAAAALi8oup_hVN3coIirpDRtGBSSY0Zgq2o_FhJKf_QweInG70_auRQ7W64WzKxUfZauYW3SJMv8sNc57g" type="text/javascript"></script>
-<script type="text/javascript">
-jQuery(document).ready(function(){
-                var pt = '[*map*]'.split('||');
-                var message = '[*pagetitle*]';
-
-                if (GBrowserIsCompatible()) {
-                            var map = new GMap2(document.getElementById('map[*id*]'));
-                            map.setUIToDefault();
-                            map.setCenter(new GLatLng(pt[0], pt[1]), 13);
-                            var marker = new GMarker(new GLatLng(pt[0], pt[1]));
-                            marker.value = 1;
-
-                            GEvent.addListener(marker,"click", function() {
-                                            var myHtml = message;
-                                            map.openInfoWindowHtml(new GLatLng(pt[0], pt[1]), myHtml);
-                            });
-                            map.addOverlay(marker);
-                }
-});
-</script>
-<div id="map[*id*]" style="width:100%;height:300px;"></div>
+```js
+function showPoint(map, coordinates, title) {
+  var parts = coordinates.split('||')
+  if (parts.length !== 2 || !parts[0].trim() || !parts[1].trim()) return
+  var lat = Number(parts[0]), lng = Number(parts[1])
+  if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) return
+  var point = new GLatLng(lat, lng)
+  var marker = new GMarker(point)
+  map.setCenter(point, 13)
+  map.addOverlay(marker)
+  GEvent.addListener(marker, 'click', function () {
+    var message = document.createElement('div')
+    message.appendChild(document.createTextNode(title))
+    map.openInfoWindow(point, message)
+  })
+}
 ```
 
-Следует обратить особое внимание на переменную message – в которую можно запихнуть любой html.
-
-Ну и собственно скриншот:
-
-![screenshot](modx-add-new-tv-type3.png)
+![Public page with a marker at the selected coordinates](modx-add-new-tv-type3.png)

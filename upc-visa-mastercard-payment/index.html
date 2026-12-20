@@ -3,504 +3,119 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>UPC - visa/mastercard payment · Notes</title>
+  <title>Verify a UPC card payment response in PHP · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/upc-visa-mastercard-payment/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="upc-visamastercard-payment">UPC - visa/mastercard payment</h1>
-<p>Номер тестовой карточки: 4999999999990011</p>
-<p><a href="https://secure.upc.ua/ecgtest/merchant">https://secure.upc.ua/ecgtest/merchant</a></p>
-<h2 id="section">Задача</h2>
-<p>Реализовать оплату кредиткой</p>
-<h2 id="section-1">Шаг 1. Регистрация</h2>
-<p>Скачиваем и заполняем заявку на регистрацию <a href="http://ecommerce.upc.ua/site/docs.html">http://ecommerce.upc.ua/site/docs.html</a>, после чего отправляем заявку на <a href="mailto:ec@upc.ua">ec@upc.ua</a></p>
-<p>Через некоторое время получаем письмо с логином\паролем приблизительно следующего вида:</p>
-<blockquote>
-<p>Добрый день</p>
-</blockquote>
-<p>Тестовые данные:</p>
-<p>Адрес шлюза :<a href="https://secure.upc.ua/ecgtest/enter">https://secure.upc.ua/ecgtest/enter</a></p>
-<p>MerchantID=1753019</p>
-<p>TerminalID=E7881019</p>
-<p>Интерфейс торговца :<a href="https://secure.upc.ua/ecgtest/merchant">https://secure.upc.ua/ecgtest/merchant</a></p>
-<p>Логин / Пароль : 1753019 / 1753019</p>
-<p>Сертификат сервера - в аттаче</p>
-<p>Также необходимо, чтобы Вы выслали сертификат торговца (файл с именем 1753019.crt) на адрес ec@upc.ua</p>
-<p>Вся необходимая документация: здесь: <a href="http://ecommerce.upc.ua/site/docs.html">http://ecommerce.upc.ua/site/docs.html</a></p>
-<p>Тестовые карты здесь: <a href="http://ecommerce.upc.ua/docs/Testing.pdf">http://ecommerce.upc.ua/docs/Testing.pdf</a></p>
-<p>(See attached file: test-server.cert)</p>
-<p>В архиве batch.rar документация и примеры по формированию подписи.</p>
-<p>(See attached file: batch.rar)</p>
-<p>В архиве image.rar логотипы.</p>
-<p>(See attached file: image.rar)</p>
-<p>Переходим на страницу <a href="https://secure.upc.ua/ecgtest/merchant/">https://secure.upc.ua/ecgtest/merchant/</a> и меняем пароль на странице профиля.</p>
-<p><img src="image3.png" alt="screenshot" /></p>
-<p>На странице &quot;Терминалы&quot; выбираем наш сайт и указываем URL, для страниц успешной и неудачных транзакций.</p>
-<p><img src="image2.png" alt="screenshot" /></p>
-<p>Так же необходимо сгенерировать и выслать им сертификат, для этого качаем openssl <a href="http://www.slproweb.com/products/Win32OpenSSL.html">http://www.slproweb.com/products/Win32OpenSSL.html</a> и прописываем путь к папке bin в PATH, далее в консоли переходим к папке batch (приатаченой к письму) и запускаем run.bat <code>#MERCHANT_ID#</code> (с правами администратора)</p>
-<p><img src="image0.png" alt="screenshot" /></p>
-<p>Теперь необходимо выслать файл 1753019.crt на <a href="mailto:ec@upc.ua">ec@upc.ua</a> и дождаться ответа от них (пока не будет ответа, ничего работать не будет).</p>
-<p>В ответ они присылают простой ответ, типа &quot;Сертификат подгружен&quot; и все.</p>
-<p>На сервере нам понадобятся как минимум:</p>
-<p>test-server.cert - файл который они выслали в письме подтверждении регистрации (используется для проверки ответа)</p>
-<p>1753019.pem - файл (приватный ключ) который мы сгенерировали (используется для создания сигнатуры отправляемых данных)</p>
-<h2 id="section-2">Шаг 2. Страница заказа</h2>
-<p>Код страницы заказа:</p>
-<pre><code class="language-php">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
-&lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
-&lt;head&gt;
-&lt;meta http-equiv=&quot;Content-Type&quot; content=&quot;text/html; charset=utf-8&quot; /&gt;
-&lt;title&gt;Buy&lt;/title&gt;
-&lt;/head&gt;
-&lt;body&gt;
-
-&lt;?php
-$MerchantID = '1753019';
-$TerminalID = 'E7881019';
-$OrderID = 19;
-$PurchaseTime = date(&quot;ymdHis&quot;) ;
-$TotalAmount = 242;
-$CurrencyID = 980;
-$data = &quot;$MerchantID;$TerminalID;$PurchaseTime;$OrderID;$CurrencyID;$TotalAmount;;&quot;;
-$fp = fopen(&quot;$MerchantID.pem&quot;, &quot;r&quot;);
-$priv_key = fread($fp, 8192);
-fclose($fp);
-$pkeyid = openssl_get_privatekey($priv_key);
-openssl_sign( $data , $signature, $pkeyid);
-openssl_free_key($pkeyid);
-$b64sign = base64_encode($signature);
-?&gt;
-
-&lt;form action=&quot;https://secure.upc.ua/ecgtest/enter&quot; method=&quot;post&quot; &gt;
-    &lt;input name=&quot;Version&quot; type=&quot;hidden&quot; value=&quot;1&quot; /&gt;
-    &lt;input name=&quot;MerchantID&quot; type=&quot;hidden&quot; value=&quot;&lt;?php echo $MerchantID?&gt;&quot; /&gt;
-    &lt;input name=&quot;TerminalID&quot; type=&quot;hidden&quot; value=&quot;&lt;?php echo $TerminalID?&gt;&quot; /&gt;
-    &lt;input name=&quot;TotalAmount&quot; type=&quot;hidden&quot; value=&quot;&lt;?php echo $TotalAmount?&gt;&quot; /&gt;
-    &lt;input name=&quot;Currency&quot; type=&quot;hidden&quot; value=&quot;&lt;?php echo $CurrencyID?&gt;&quot; /&gt;
-    &lt;input name=&quot;locale&quot; type=&quot;hidden&quot; value=&quot;RU&quot; /&gt;
-    &lt;input name=&quot;PurchaseTime&quot; type=&quot;hidden&quot; value=&quot;&lt;?php echo $PurchaseTime ?&gt;&quot; /&gt;
-    &lt;input name=&quot;OrderID&quot; type=&quot;hidden&quot; value=&quot;&lt;?php echo $OrderID?&gt;&quot; /&gt;
-    &lt;input name=&quot;Signature&quot; type=&quot;hidden&quot; value=&quot;&lt;?php echo &quot;$b64sign&quot; ?&gt;&quot;/&gt;
-    Sum: &lt;?php echo $TotalAmount?&gt; &lt;input type=&quot;submit&quot;/&gt;
-&lt;/form&gt;
-
-&lt;/body&gt;
-&lt;/html&gt;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="verify-a-upc-card-payment-response-in-php">Verify a UPC card payment response in PHP</h1>
+<p>My 2010 Visa and Mastercard integration used a hosted Ukrainian Processing Center checkout. The two details worth keeping are the exact order of the signed fields and what the gateway response actually proves. The old success page printed <code>good</code> for a valid signature. That alone didn’t establish that the bank authorized the order.</p>
+<h2 id="sandbox-setup">Sandbox setup</h2>
+<p>I registered a test merchant and terminal, configured success and failure URLs under Terminals and sent UPC the merchant’s public certificate. UPC supplied its own test server certificate for verifying responses. The merchant private key stayed on the server for signing outgoing requests.</p>
+<p>The examples below document that historical interface. For a live integration, confirm the protocol version, certificates, algorithms and callback rules with the provider. The old test account, screenshots and card numbers are omitted.</p>
+<h2 id="build-the-request">Build the request</h2>
+<p>I posted the form to the test gateway at <code>https://secure.upc.ua/ecgtest/enter</code>. The amount was an integer in minor units. For example, <code>12345</code> with currency <code>980</code> means UAH 123.45. <code>OrderID</code> had a 20-byte limit. The PHP example used <code>date(&quot;ymdHis&quot;)</code> for <code>PurchaseTime</code>.</p>
+<p>The request also carried <code>Version</code>, <code>Signature</code> and optionally <code>locale</code> (en, ru or uk) and a UTF-8 <code>PurchaseDesc</code>. The signed text had its own layout.</p>
+<pre><code class="language-text">MerchantId;TerminalId;PurchaseTime;OrderId,Delay;CurrencyId,AltCurrencyId;Amount,AltAmount;SessionData;
 </code></pre>
-<p>Примечание:</p>
-<p><code>$data</code> генериться следующим образом</p>
-<pre><code>MerchantId;TerminalId;PurchaseTime;OrderId,Delay;CurrencyId,AltCurrencyId;Amount,AltAmount;SessionData(SD);
+<p>An absent semicolon-delimited field keeps its place. An absent comma suffix takes the comma away with it. In my case there was no delayed authorization, alternate currency or session data. The last two semicolons mattered.</p>
+<pre><code class="language-php">$request = implode(';', [
+    $merchantId, $terminalId, $purchaseTime, $orderId,
+    $currency, $totalAmount, ''
+]) . ';';
 </code></pre>
-<p>Количество знаков <code>;</code> должно оставаться постоянным. Если какое то поле отсутствует, то ставится <code>;;</code>. Например, если отсутствует <code>SessionData(SD)</code>, то datafile будет выглядеть следующим образом:</p>
-<pre><code>MerchantId;TerminalId;PurchaseTime;OrderId,Delay;CurrencyId,AltCurrencyId;Amount,AltAmount;;
+<p>The old PHP code signed those bytes with the merchant key and Base64-encoded the signature for the form. <code>TotalAmount</code> and <code>Currency</code> were the actual form field names. The optional alternate fields were <code>AltTotalAmount</code> and <code>AltCurrency</code>.</p>
+<h2 id="check-the-response">Check the response</h2>
+<p>The reply added the gateway transaction identifier <code>XID</code> after the order and appended <code>TranCode</code> and <code>ApprovalCode</code> after the session data. For the same simple case, the signed bytes were built as follows.</p>
+<pre><code class="language-php">$response = implode(';', [
+    $merchantId, $terminalId, $purchaseTime, $orderId, $xid,
+    $currency, $totalAmount, $sd, $tranCode, $approvalCode
+]) . ';';
 </code></pre>
-<p>Если отсутствуют поля <code>Delay</code> или <code>AltCurrency</code>, <code>AltAmount</code> то запятая перед этими полями опускается. Например:</p>
-<pre><code>MerchantId;TerminalId;PurchaseTime;OrderId;CurrencyId,AltCurrencyId;Amount,AltAmount;;
-
-MerchantId;TerminalId;PurchaseTime;OrderId,Delay;CurrencyId;Amount;;
-
-MerchantId;TerminalId;PurchaseTime;OrderId;CurrencyId;Amount;;
-</code></pre>
-<p>в нашем случае использовался последний пример. Важно соблюдать порядок иначе ничего работать не будет, в коде использован самый простой рабочий пример.</p>
-<h2 id="section-3">Шаг 3. Страница удачной авторизации</h2>
-<p>Код страницы:</p>
-<pre><code class="language-php">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
-&lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
-&lt;head&gt;
-&lt;meta http-equiv=&quot;Content-Type&quot; content=&quot;text/html; charset=utf-8&quot; /&gt;
-&lt;title&gt;Buy&lt;/title&gt;
-&lt;/head&gt;
-
-&lt;body&gt;
-
-&lt;h1&gt;SUCCESS&lt;/h1&gt;
-
-&lt;h2&gt;$_POST&lt;/h2&gt;
-&lt;pre&gt;&lt;code&gt;&lt;?php print_r($_POST)?&gt;&lt;/code&gt;&lt;/pre&gt;
-
-&lt;h2&gt;Proccessing&lt;/h2&gt;
-
-&lt;?php
-
-$MerchantID = $_POST['MerchantID'];
-$TerminalID = $_POST['TerminalID'];
-$OrderID = $_POST['OrderID'];
-$PurchaseTime = $_POST['PurchaseTime'];
-$TotalAmount = $_POST['TotalAmount'];
-$CurrencyID = $_POST['Currency'];
-$XID = $_POST['XID'];
-$SD = $_POST['SD'];
-$TranCode = $_POST['TranCode'];
-$ApprovalCode = $_POST['ApprovalCode'];
-
-$data = &quot;$MerchantID;$TerminalID;$PurchaseTime;$OrderID;$XID;$CurrencyID;$TotalAmount;$SD;$TranCode;$ApprovalCode;&quot;;
-
-echo 'data: '.$data.'&lt;br /&gt;';
-
-$signature = $HTTP_POST_VARS[&quot;Signature&quot;];
-$signature = base64_decode($signature) ;
-$fp = fopen(&quot;test-server.cert&quot;, &quot;r&quot;);
-$cert = fread($fp, 8192);
-fclose($fp);
-$pubkeyid = openssl_get_publickey($cert);
-
-$ok = openssl_verify($data, $signature, $pubkeyid);
-if ($ok == 1) {
-    echo &quot;good&quot;;
-} elseif ($ok == 0) {
-    echo &quot;bad&quot;;
-} else {
-    echo &quot;ugly, error checking signature&quot;;
-}
-openssl_free_key($pubkeyid);
-?&gt;
-
-&lt;/body&gt;
-&lt;/html&gt;
-</code></pre>
-<p>Если все прошло успешно скрипт вернет good что говорит о том что проплата прошла успешно.</p>
-<p>Примечание:</p>
-<p>Тут тоже очень важно не напортачить с переменной $data, которая генериться следующим образом:</p>
-<pre><code>MerchantId;TerminalId;PurchaseTime;OrderId,Delay;Xid;CurrencyId,AltCurrencyId;Amount,AltAmount;SessionData;TranCode;ApprovalCode;
-</code></pre>
-<p>Правила те же самые если полей типа <code>Delay</code>, <code>AltCurrencyId</code>, <code>AltAmount</code> нет - запятая перед ними удаляется</p>
-<p>В идеале на странице <code>success.php</code> должна будет выглядеть так:</p>
-<p><img src="image1.png" alt="screenshot" /></p>
-<h2 id="section-4">Шаг 4. Страница ошибки</h2>
-<p>Собственно здесь и делать нечего, из полученных данных отменяем заказ по <code>OrderID</code> и в зависимости от кода ответа показываем соотв. сообщение.</p>
-<h2 id="section-5">Тестовые карточки</h2>
-<p>Для тестирования можно использовать тестовые кредитки из документации <a href="http://ecommerce.upc.ua/site/docs.html">http://ecommerce.upc.ua/site/docs.html</a></p>
-<p>На момент моих экспериментов они были следующими:</p>
+<p>The gateway also sent reconciliation fields such as <code>Rrn</code> and <code>ProxyPan</code>. They weren’t part of this signature string.</p>
+<ol>
+<li>Verify the decoded signature against the gateway certificate. Only a strict <code>openssl_verify(...) === 1</code> means verification succeeded.</li>
+<li>Match the verified merchant, terminal, order, amount and currency to the stored request. Check the gateway result separately, preserving leading zeros.</li>
+<li>Record a given transaction once. A browser redirect to either page is insufficient to mark an order paid or cancel it. The old failure handler trusted <code>OrderID</code> alone, which I wouldn’t repeat.</li>
+</ol>
+<h2 id="response-codes-from-the-test-documentation">Response codes from the test documentation</h2>
 <table>
 <thead>
 <tr>
-<th>Обобщенные коды ответа для магазина</th>
-<th>Примерная интерпретация ответа на странице возврата электронного магазина</th>
-<th>Номер карты (срок действия 12/2012; CVV2 – 999)</th>
+<th>Code</th>
+<th>Meaning</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>000</td>
-<td>Сделка авторизована</td>
-<td>4999999999990011</td>
+<td>Authorized</td>
 </tr>
 <tr>
 <td>105</td>
-<td>Тразакция не разрешена банком-эмитентом</td>
-<td>4999999999990029</td>
+<td>Issuer declined the transaction</td>
 </tr>
 <tr>
 <td>116</td>
-<td>Недостаточно средств</td>
-<td>4999999999990037</td>
+<td>Insufficient funds</td>
 </tr>
 <tr>
 <td>111</td>
-<td>Несуществующая карта</td>
-<td>4999999999990045</td>
+<td>Unknown card</td>
 </tr>
 <tr>
 <td>108</td>
-<td>Карта утеряна или украдена</td>
-<td>4999999999990052</td>
+<td>Lost or stolen card</td>
 </tr>
 <tr>
 <td>101</td>
-<td>Неверный срок действия карты</td>
-<td>4999999999990060</td>
+<td>Invalid expiration date</td>
 </tr>
 <tr>
 <td>130</td>
-<td>Превышен допустимый лимит расходов</td>
-<td>4999999999990078</td>
+<td>Spending limit exceeded</td>
 </tr>
 <tr>
 <td>290</td>
-<td>Банк-издатель недоступен</td>
-<td>4999999999990086</td>
+<td>Issuer unavailable</td>
 </tr>
 <tr>
 <td>291</td>
-<td>Техническая или коммуникационная проблема</td>
-<td>4999999999990094</td>
+<td>Technical or communication failure</td>
 </tr>
 <tr>
 <td>401</td>
-<td>Ошибка формата</td>
-<td></td>
+<td>Format error</td>
 </tr>
 <tr>
 <td>402</td>
-<td>Ошибки в параметрах Acquirer/Merchant</td>
-<td></td>
+<td>Acquirer or merchant parameter error</td>
 </tr>
 <tr>
 <td>403</td>
-<td>Ошибки при соединении с ресурсом платежной системы (DS)</td>
-<td>4999999999990102</td>
+<td>Payment system directory service connection failed</td>
 </tr>
 <tr>
 <td>404</td>
-<td>Ошибка аутентификации покупателя</td>
-<td>4999999999990110</td>
+<td>Cardholder authentication failed</td>
 </tr>
 <tr>
 <td>405</td>
-<td>Ошибка подписи</td>
-<td></td>
+<td>Signature error</td>
 </tr>
 <tr>
 <td>501</td>
-<td>Транзакция отменена пользователем</td>
-<td></td>
+<td>User canceled</td>
 </tr>
 <tr>
 <td>502</td>
-<td>Сессия браузера устарела</td>
-<td></td>
+<td>Browser session expired</td>
 </tr>
 </tbody>
 </table>
-<h2 id="section-6">Данне которые мы передаем</h2>
-<p>Все данные передаются POST запросом на адрес <a href="https://secure.upc.ua/ecgtest/enter">https://secure.upc.ua/ecgtest/enter</a></p>
-<table>
-<thead>
-<tr>
-<th>Параметр</th>
-<th>Название (назначение)</th>
-<th>Комментарий</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Version</td>
-<td>Значение версии интерфейса SG</td>
-<td>Версия протокола взаимодействия. Действующая версия в данный момент – 1v. Этот параметр является справочным для обработчика взодных данных шлюза.</td>
-</tr>
-<tr>
-<td>MerchantID</td>
-<td>Идентификатор торговца</td>
-<td>Выдается при регистрации</td>
-</tr>
-<tr>
-<td>TerminalID</td>
-<td>Идентификатор терминала</td>
-<td>Выдается при регистрации, завязан на кокнретный сайт</td>
-</tr>
-<tr>
-<td>TotalAmount</td>
-<td>Сумма заказа</td>
-<td>В мелких единицах валюты (копейки, центы)</td>
-</tr>
-<tr>
-<td>Currency</td>
-<td>Валюта</td>
-<td>Определяется договором с обслуживающим банком 643 руб. 840 у.е. 978 eur. 980 грн.</td>
-</tr>
-<tr>
-<td>AltTotalAmount (опционально)</td>
-<td>Сумма заказа (альтернативная валюта)</td>
-<td></td>
-</tr>
-<tr>
-<td>AltCurrency (опционально)</td>
-<td>Альтернативная Валюта</td>
-<td></td>
-</tr>
-<tr>
-<td>PurchaseTime</td>
-<td>Время запроса в формате yyMMddHHmmss или yyMMddHHmmssZ</td>
-<td>100921113510 Или 100921113510+0300 Если зона не указана используется та же что и у шлюза</td>
-</tr>
-<tr>
-<td>locale</td>
-<td>Язык интерфейса (en, ru, uk)</td>
-<td>Язык страницы шлюза</td>
-</tr>
-<tr>
-<td>OrderID</td>
-<td>Номер заказа длиной до 20 байт</td>
-<td></td>
-</tr>
-<tr>
-<td>SD (опционально)</td>
-<td>Session Data – данные сессии</td>
-<td></td>
-</tr>
-<tr>
-<td>PurchaseDesc (опционально)</td>
-<td>Краткое описание покупки товара (utf-8)</td>
-<td></td>
-</tr>
-<tr>
-<td>Signature</td>
-<td>Значение сгенерированной сигнатуры</td>
-<td>См. примечание</td>
-</tr>
-<tr>
-<td>Delay</td>
-<td>Идентификатор платежа пре-авторизация</td>
-<td>Для преавторизации, значение должно быть равно 1, иначе 0 или пусто. Хз, что это за хрень для работы не нужно</td>
-</tr>
-</tbody>
-</table>
-<p>Примечание: Генерация сигнатуры</p>
-<pre><code class="language-php">&lt;?php
-$MerchantID = '1753019';
-$TerminalID = 'E7881019';
-$OrderID = 19;
-$PurchaseTime = date(&quot;ymdHis&quot;) ;
-$TotalAmount = 242;
-$CurrencyID = 980;
-$data = &quot;$MerchantID;$TerminalID;$PurchaseTime;$OrderID;$CurrencyID;$TotalAmount;;&quot;;
-$fp = fopen(&quot;$MerchantID.pem&quot;, &quot;r&quot;);
-$priv_key = fread($fp, 8192);
-fclose($fp);
-$pkeyid = openssl_get_privatekey($priv_key);
-openssl_sign( $data , $signature, $pkeyid);
-openssl_free_key($pkeyid);
-$b64sign = base64_encode($signature);
-?&gt;
-</code></pre>
-<p>Данные которые получаем в ответ</p>
-<p>Все данные передаются POST на страницу <code>success.php</code> (указаную в шаге 1)</p>
-<table>
-<thead>
-<tr>
-<th>Параметр</th>
-<th>Название (назначение)</th>
-<th>Комментарий</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>MerchantID</td>
-<td>Идентификатор торговца</td>
-<td></td>
-</tr>
-<tr>
-<td>TerminalID</td>
-<td>Идентификатор терминала</td>
-<td></td>
-</tr>
-<tr>
-<td>TotalAmount</td>
-<td>Сумма заказа</td>
-<td></td>
-</tr>
-<tr>
-<td>Currency</td>
-<td>Валюта</td>
-<td></td>
-</tr>
-<tr>
-<td>AltTotalAmount (опционально)</td>
-<td>Сумма заказа (альтернативная валюта)</td>
-<td></td>
-</tr>
-<tr>
-<td>AltCurrency (опционально)</td>
-<td>Альтернативная Валюта</td>
-<td></td>
-</tr>
-<tr>
-<td>PurchaseTime</td>
-<td>Время запроса в формате yyMMddHHmmss</td>
-<td></td>
-</tr>
-<tr>
-<td>OrderID</td>
-<td>Номер заказа длиной до 20 байт</td>
-<td></td>
-</tr>
-<tr>
-<td>XID</td>
-<td>Идентификатор транзакции (номер заказа, дополненный до 20 символов)</td>
-<td></td>
-</tr>
-<tr>
-<td>SD</td>
-<td>Session Data – данные сессии</td>
-<td></td>
-</tr>
-<tr>
-<td>ApprovalCode</td>
-<td>Код авторизации хоста</td>
-<td></td>
-</tr>
-<tr>
-<td>Rrn</td>
-<td>Retrieval Reference Number</td>
-<td>Уникальный номер транзакции в системе авторизации и расчетов обслуживающего банка</td>
-</tr>
-<tr>
-<td>ProxyPan</td>
-<td>4 последние цифры номера карты.</td>
-<td>Пример: <code>499999******0011</code></td>
-</tr>
-<tr>
-<td>TranCode</td>
-<td>Код завершения тразакции</td>
-<td></td>
-</tr>
-<tr>
-<td>Signature</td>
-<td></td>
-<td>см. примечание</td>
-</tr>
-<tr>
-<td>Delay</td>
-<td></td>
-<td></td>
-</tr>
-<tr>
-<td>Email</td>
-<td></td>
-<td>Email – введенный пользователем на странице шлюза</td>
-</tr>
-</tbody>
-</table>
-<p>Примечание:</p>
-<p>Проверка данный ответа</p>
-<pre><code class="language-php">&lt;?php
-
-$MerchantID = $_POST['MerchantID'];
-$TerminalID = $_POST['TerminalID'];
-$OrderID = $_POST['OrderID'];
-$PurchaseTime = $_POST['PurchaseTime'];
-$TotalAmount = $_POST['TotalAmount'];
-$CurrencyID = $_POST['Currency'];
-$XID = $_POST['XID'];
-$SD = $_POST['SD'];
-$TranCode = $_POST['TranCode'];
-$ApprovalCode = $_POST['ApprovalCode'];
-
-$data = &quot;$MerchantID;$TerminalID;$PurchaseTime;$OrderID;$XID;$CurrencyID;$TotalAmount;$SD;$TranCode;$ApprovalCode;&quot;;
-
-echo 'data: '.$data.'&lt;br /&gt;';
-
-$signature = $HTTP_POST_VARS[&quot;Signature&quot;];
-$signature = base64_decode($signature) ;
-$fp = fopen(&quot;test-server.cert&quot;, &quot;r&quot;);
-$cert = fread($fp, 8192);
-fclose($fp);
-$pubkeyid = openssl_get_publickey($cert);
-
-$ok = openssl_verify($data, $signature, $pubkeyid);
-if ($ok == 1) {
-    echo &quot;good&quot;;
-} elseif ($ok == 0) {
-    echo &quot;bad&quot;;
-} else {
-    echo &quot;ugly, error checking signature&quot;;
-}
-openssl_free_key($pubkeyid);
-?&gt;
-</code></pre>
+<p>These are UPC transaction codes, independent of HTTP status. An authorization can still require a separate capture when preauthorization is used.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

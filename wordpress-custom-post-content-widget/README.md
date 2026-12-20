@@ -1,12 +1,10 @@
-# WordPress custom post content widget
+# Select a custom WordPress post to display in a sidebar widget
 
-## Задача
+I wanted an editor to choose an existing piece of text from a dropdown. The widget stores only its post ID, so editing the post changes the sidebar content wherever it appears.
 
-В WP необходимо создать отдельный тип записей и виджет для вывода их контента в сайтбаре. Виджет при добавлении в сайт будет предлагать в виде дропдауна список кастомных записей для выбора.
+## Register the content and the sidebar
 
-## Шаг 1. Создание кастомного типа
-
-В `functions.php` необходимо прописать следующее:
+In a classic theme’s `functions.php`, register the `txt` [post type](https://developer.wordpress.org/reference/functions/register_post_type/) and a named widget area. The original type was public, so its posts could also appear outside the widget.
 
 ```php
 function register_post_type_txt() {
@@ -17,77 +15,27 @@ function register_post_type_txt() {
     ));
 }
 add_action('init', 'register_post_type_txt');
+
+add_action('widgets_init', function () {
+    register_sidebar(array('name' => 'Home page text', 'id' => 'home_page_text'));
+});
 ```
 
-После чего в админке появится новосозданный кастомный тип записей
+![Text post type in the WordPress manager](image01.png)
 
-![screenshot](image01.png)
+![Widget area for the home page](image11.png)
 
-Подробнее о создании кастомных полей: [register_post_type](http://codex.wordpress.org/Function_Reference/register_post_type)
-
-## Шаг 2. Вывод содержимого поста в теме
-
-Где угодно в файлах темы (я для примера прописал в `header.php`) прописать следующее:
+I tested the placement in `header.php` with `$postId = 50;` and `get_post($postId)` before switching to the widget. Current [get_post](https://developer.wordpress.org/reference/functions/get_post/) accepts a numeric ID directly. Render the sidebar where the selected content should appear.
 
 ```php
-<?php
-$postId = 50;
-$queried_post = get_post($postId);
-$title = $queried_post->post_title;
-$content = $queried_post->post_content;
-echo _e($title);
-echo '<br />';
-echo _e($content);
-?>
+<?php dynamic_sidebar('home_page_text'); ?>
 ```
 
-Примечание: в функцию `get_post` - обязательно должна передаваться переменная, иначе получим эксепшн.
+## Save the selection per widget
 
-Подробнее о ф-ии [get_post](http://codex.wordpress.org/Function_Reference/get_post)
+The part that tripped me up was naming the select element. `get_field_id` and `get_field_name` generate the identifiers for the current widget instance. A hard-coded field name can prevent WordPress from saving the selection.
 
-Примечание: в проекте для которого все это делалось, юзается плагин _qTranslate_ для создания многоязычного сайта, этот плагин записывает через комменты все переводы в один пост, для того чтобы отобразить нужный, необходимо прогнать текст через ф-ию `_e()`
-
-Эта заготовка будет использоваться плагином, для вывода содержимого поста.
-
-## Шаг 3. Создание кастомных сайтбаров
-
-В файле `functions.php` необходимо прописать следующее:
-
-```php
-if ( function_exists('register_sidebar') ) {
-
-    register_sidebar(array(
-        'name'  => 'home_page_text',
-        'before_widget' => '',
-        'after_widget' => '',
-        'before_title' => '',
-        'after_title' => '',
-    ));
-
-}
-```
-
-Тем самым мы добавляем новый сайтбар для размещения виджетов, соотв. в дальнейшем плодим этих сайдтбаров, столько, сколько нам надо.
-
-После добавления этого кода на странице виджетов должен появиться новый сайтбар:
-
-![screenshot](image11.png)
-
-## Шаг 4. Вывод кастомных сайтбаров
-
-Где угодно в файлах темы (я для примера пробывал в `header.php`) прописываем следующее:
-
-```php
-<?php dynamic_sidebar( 'home_page_text' )?>
-```
-
-Эта ф-ия выведет содержимое кастомного сайтбара, подробнее: [dynamic_sidebar](http://codex.wordpress.org/Function_Reference/dynamic_sidebar)
-
-## Шаг 5. Создание виджета (собираем все в кучу)
-
-Описание [create wordpress widgets](http://www.lonewolfdesigns.co.uk/create-wordpress-widgets/)
-
-Код `/wp-content/plugins/custom-post-type-widget.php`:
+This revision of `wp-content/plugins/custom-post-type-widget.php` uses the modern constructor, checks publication status again on display and handles a deleted post. The original site used qTranslate, which stored translations as comments within one post. I used `_e()` with that plugin. The example below uses the ordinary content filter and doesn’t reproduce the old translation setup.
 
 ```php
 <?php
@@ -108,55 +56,42 @@ function widgets_init_custom_post_type_widget() {
 
 class Custom_Post_Type_Widget extends WP_Widget {
 
-    function Custom_Post_Type_Widget() {
-        parent::WP_Widget(false, $name = 'Custom_Post_Type_Widget');
+    function __construct() {
+        parent::__construct('custom_post_type_widget', 'Custom Post Type Widget');
     }
 
-    function widget( $args, $instance ) {
-        extract( $args );
+    function widget($args, $instance) {
+        $id = absint($instance['txtId'] ?? 0);
+        if (!$id) return;
+        $item = get_post($id);
+        if (!$item || $item->post_type !== 'txt' || $item->post_status !== 'publish'
+            || post_password_required($item)) return;
 
-        $txtId = isset($instance['txtId']) ? $instance['txtId'] : false;
-
-        echo $before_widget;
-        if ( $txtId ) {
-            $queried_post = get_post($txtId);
-            $content = $queried_post->post_content;
-            echo _e($content);
-        }
-        echo $after_widget;
+        echo $args['before_widget'];
+        echo apply_filters('the_content', $item->post_content);
+        echo $args['after_widget'];
     }
 
-    function update( $new_instance, $old_instance ) {
-        $instance = $old_instance;
-        $instance['txtId'] = $new_instance['txtId'];
-        return $instance;
+    function update($new_instance, $old_instance) {
+        return array('txtId' => absint($new_instance['txtId'] ?? 0));
     }
 
-    function form( $instance ) {
-        $txtId = isset($instance['txtId']) ? $instance['txtId'] : 0;
-        $opts = '';
-        wp_reset_query();
-        $my_query = null;
-        $my_query = new WP_Query(array(
-            'post_type' => 'txt',
-            'post_status' => 'publish',
-            'posts_per_page' => -1,
-            'caller_get_posts'=> 1
+    function form($instance) {
+        $id = absint($instance['txtId'] ?? 0);
+        $items = get_posts(array(
+            'post_type' => 'txt', 'post_status' => 'publish', 'numberposts' => -1
         ));
-        if( $my_query->have_posts() ) {
-            while ($my_query->have_posts()) : $my_query->the_post();
-                $sel = ($txtId == get_the_ID()) ? ' selected="selected" ' : '';
-                $opts = $opts . '<option ' . $sel . ' value="' . get_the_ID() . '">' . get_the_title() . '</option>';
-            endwhile;
+        printf('<select id="%s" name="%s" class="widefat">',
+            esc_attr($this->get_field_id('txtId')),
+            esc_attr($this->get_field_name('txtId')));
+        echo '<option value="0">Select a post</option>';
+        foreach ($items as $item) {
+            printf('<option value="%d" %s>%s</option>', $item->ID,
+                selected($id, $item->ID, false), esc_html(get_the_title($item)));
         }
-        wp_reset_query();
-
-        echo '<p><select id="' . $this->get_field_id( 'txtId' ) . '" name="' . $this->get_field_name( 'txtId' ) . '" class="widefat" style="width:100%;"><option value="0">- select -</option>' . $opts . '</select></p>';
+        echo '</select>';
     }
 }
-?>
 ```
 
-Примечание: Очень важно в форме правильно использовать методы `$this->get_field_id` и `$this->get_field_name` иначе данные не будут сохранятся и будет куча гемороя.
-
-![screenshot](image21.png)
+![Widget settings with a dropdown of text posts](image21.png)

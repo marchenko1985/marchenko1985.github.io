@@ -1,4 +1,10 @@
-# mssql crud generator
+# Generate SQL Server CRUD statements from column metadata in C#
+
+The console program reads `INFORMATION_SCHEMA` using `NOTES_SQL_CONNECTION` and prints SQL for `be_Posts`. It queries metadata only. The caller must bind the generated value parameters before running the statements.
+
+This prototype assumes one trusted, unambiguous table name in the default schema, simple identifiers, one unique numeric identity column and writable remaining columns. It doesn’t discover primary keys. A computed column, a composite key or duplicate table names across schemas need different handling.
+
+Two corrections matter for ordinary tables. Filtering by exact column name keeps `CategoryId` intact when the identity is `Id`. `SCOPE_IDENTITY()` avoids picking up an identity created by a trigger. The earlier code also treated `ROWGUIDCOL` as an identity, which this version excludes.
 
 ```csharp
 using System;
@@ -15,7 +21,7 @@ namespace dsql
     {
         static void Main(string[] args)
         {
-            string connectionString = "Data Source=BETASRV;Initial Catalog=RabotaUA2;User ID=sa;Password=1;Persist Security Info=true;";
+            string connectionString = Environment.GetEnvironmentVariable("NOTES_SQL_CONNECTION");
             string TableName = "be_Posts";
 
             Console.WriteLine(SCRUDQG.Generator.Create(connectionString, TableName));
@@ -46,11 +52,13 @@ namespace SCRUDQG
             tpl.AppendLine(") VALUES (");
             tpl.AppendLine("{2}");
             tpl.AppendLine(");");
-            tpl.AppendLine("SELECT @@IDENTITY AS LAST_ID;");
+            tpl.AppendLine("SELECT SCOPE_IDENTITY() AS LAST_ID;");
             tpl.AppendLine("SET NOCOUNT OFF;");
 
             string identityColumnName = Helper.getTableIdentity(connectionString, TableName);
-            List<string> columns = new List<string>(Helper.getTableColumns(connectionString, TableName).Replace(identityColumnName,"").Replace(",,",",").Trim(',').Split(','));
+            List<string> columns = Helper.getTableColumns(connectionString, TableName)
+                .Split(',').Where(name => name != identityColumnName).ToList();
+            if (columns.Count == 0) throw new GeneratorException("No writable columns");
 
             StringBuilder sbColumns = new StringBuilder();
             StringBuilder sbValues = new StringBuilder();
@@ -84,7 +92,9 @@ namespace SCRUDQG
             tpl.AppendLine("WHERE {2} = @{2}");
 
             string identityColumnName = Helper.getTableIdentity(connectionString, TableName);
-            List<string> columns = new List<string>(Helper.getTableColumns(connectionString, TableName).Replace(identityColumnName, "").Replace(",,", ",").Trim(',').Split(','));
+            List<string> columns = Helper.getTableColumns(connectionString, TableName)
+                .Split(',').Where(name => name != identityColumnName).ToList();
+            if (columns.Count == 0) throw new GeneratorException("No writable columns");
 
             string max = Helper.maxColumnNameWidth(columns);
             StringBuilder sbColumns = new StringBuilder();
@@ -137,11 +147,11 @@ namespace SCRUDQG
             }
             catch (SqlException sqlex)
             {
-                throw sqlex;
+                throw;
             }
             catch (Exception ex)
             {
-                throw ex;
+                throw;
             }
             return result;
         }
@@ -156,7 +166,7 @@ namespace SCRUDQG
         {
             if (!Helper.isTableExists(connectionString, tableName)) throw new GeneratorException(string.Format("There is no table \"{0}\"", tableName));
 
-            object oResult = Helper.ExecuteScalar(connectionString, "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE (COLUMNPROPERTY(OBJECT_ID(TABLE_NAME), COLUMN_NAME, 'IsRowGuidCol') = 1 OR COLUMNPROPERTY(OBJECT_ID(TABLE_NAME), COLUMN_NAME, 'IsIdentity') = 1) AND TABLE_NAME = @TableName", new List<SqlParameter>() { new SqlParameter("TableName", tableName) });
+            object oResult = Helper.ExecuteScalar(connectionString, "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE (COLUMNPROPERTY(OBJECT_ID(TABLE_NAME), COLUMN_NAME, 'IsIdentity') = 1) AND TABLE_NAME = @TableName", new List<SqlParameter>() { new SqlParameter("TableName", tableName) });
 
             if (oResult == null) throw new GeneratorException(string.Format("There is no identity field in \"{0}\" table", tableName));
 

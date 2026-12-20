@@ -1,11 +1,13 @@
-# php нейронная сеть
+# Train a PHP perceptron on 8×8 line and outline patterns
 
-Важно, на вход могут подаваться только 1,0
+Flatten each grid into 64 binary inputs in row order. The classifier returns `1` for a weighted sum above 100 and `-1` otherwise. I used `1` for box outlines (called “square” in the code) and `-1` for lines. On a mistake, each active pixel’s weight changes by the target label.
 
-Не забываем менять размерность.
+The first version tested `isset($filename)` immediately after assigning the filename. That skipped training even when `w1.txt` didn’t exist. The corrected branch checks the file itself. Use only a trusted local weight file. Changing the dimensions requires changing the constructor, every vector and the stored weights together.
+
+The last four grids are probes. Initial weights are random and training makes a single pass, so the labels printed by one run aren’t evidence that the classifier learned shape independently of position or pixel count. The restricted deserialization option in this revision requires PHP 7 or later.
 
 ```php
-<?
+<?php
 /**
     * Simple Perceptron.
     *
@@ -71,7 +73,7 @@ class Perceptron
         * @param string $filename
         */
     public function weight_load($filename) {
-        $this->W = unserialize(file_get_contents($filename));
+        $this->W = unserialize(file_get_contents($filename), array("allowed_classes" => false));
     }
 
     public function teach($vector, $d) {
@@ -90,14 +92,14 @@ class Perceptron
 $filename = 'w1.txt';
 
 /**
-    * Perceptron will guest squares and lines.
+    * Perceptron will try to distinguish squares and lines.
     * Notice that we are asking about figures,
-    * that was not used in teaching process.
+    * that were not used in teaching process.
     */
 
 $neural = new Perceptron(64); // matrix will be 8x8, dimension 64.
 
-if(!isset($filename)) {
+if(!is_file($filename)) {
     /**
         * Learning squares
         */
@@ -228,10 +230,10 @@ if(!isset($filename)) {
         * End teaching.
         * Write weights to file.
         */
-    $neural->weight_save("w1.txt");
+    $neural->weight_save($filename);
 } else {
     // If we already learned something - load weight from file.
-    $neural->weight_load($filename);;
+    $neural->weight_load($filename);
 }
 
 // Square, that was not been in teaching program
@@ -269,7 +271,7 @@ $v1 = array(0, 0, 0, 0, 0, 0, 0, 0,
 echo $neural->ask( $v1 )==1?"square":"line";
 echo "<br />";
 
-// Asking about 5 cells length line rather that 8.
+// Asking about 5 cells length line rather than 8.
 $v1 = array(0, 0, 0, 0, 1, 0, 0, 0,
             0, 0, 0, 1, 0, 0, 0, 0,
             0, 0, 1, 0, 0, 0, 0, 0,

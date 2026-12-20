@@ -3,18 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Zend PDF · Notes</title>
+  <title>Position images, wrap lines and center text with Zend_Pdf · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/zend-pdf/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="zend-pdf">Zend PDF</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="position-images-wrap-lines-and-center-text-with-zend_pdf">Position images, wrap lines and center text with Zend_Pdf</h1>
+<p>These Zend Framework 1 examples work in PDF points from the bottom left. The font, image and text files are local inputs. Supply <code>arial.ttf</code>, <code>img.jpg</code> and <code>wrap.txt</code> or change the paths.</p>
 <p><a href="http://framework.zend.com/manual/ru/zend.pdf.html">http://framework.zend.com/manual/ru/zend.pdf.html</a></p>
 <p><a href="http://devzone.zend.com/article/2525">http://devzone.zend.com/article/2525</a></p>
 <p><a href="http://agoln.net/archives/81">http://agoln.net/archives/81</a></p>
-<h2 id="section">Пример:</h2>
+<h2 id="place-an-image-below-the-heading">Place an image below the heading</h2>
+<p>Anchor its top edge below the rule and subtract the scaled height to find the bottom. The original used the image width to set the vertical position.</p>
 <pre><code class="language-php">&lt;?php
 
 require_once 'Zend/Loader/Autoloader.php';
@@ -43,19 +45,20 @@ $image = Zend_Pdf_Image::imageWithPath('img.jpg');
 $imgWidth = $image-&gt;getPixelWidth();
 $imgHeight = $image-&gt;getPixelHeight();
 $x1 = 10;
-$y1 = $page_height - $image-&gt;getPixelWidth() / 2;
+$y2 = $page_height - 35;
+$y1 = $y2 - $imgHeight / 2;
 $x2 = $x1 + $image-&gt;getPixelWidth() / 2;
-$y2 = $y1 + $image-&gt;getPixelHeight() / 2;
 $page-&gt;drawImage($image, $x1, $y1, $x2, $y2);
 
 $pdf-&gt;save('tmp.pdf');
 $pdfData = $pdf-&gt;render();
 
 header(&quot;Content-Disposition: inline; filename=result.pdf&quot;);
-header(&quot;Content-type: application/x-pdf&quot;);
+header(&quot;Content-type: application/pdf&quot;);
 echo $pdfData;
 </code></pre>
-<h2 id="wrap">Wrap:</h2>
+<h2 id="continue-on-a-new-page">Continue on a new page</h2>
+<p>Draw the current line after checking the margin. In the old <code>else</code> branch the loop advanced to the next token whenever it created a page, losing the first line on that page. <code>wordwrap</code> uses a byte limit, so the result is only an approximation of the printed width.</p>
 <pre><code class="language-php">&lt;?php
 require_once 'Zend/Loader/Autoloader.php';
 $autoloader = Zend_Loader_Autoloader::getInstance();
@@ -80,31 +83,28 @@ $page-&gt;drawLine(10, $page_height - 25, $page_width - 10, $page_height - 25);
 
 $wrap_txt = file_get_contents('wrap.txt');
 
-$text = wordwrap($wrap_txt, 80, &quot;\r\n&quot;, false);
-$token = strtok($text, &quot;\r\n&quot;);
-
+$text = wordwrap(str_replace(array(&quot;\r\n&quot;, &quot;\r&quot;), &quot;\n&quot;, $wrap_txt), 80, &quot;\n&quot;, false);
 $y = $page_height - 60;
 $page-&gt;setFont($font, 10);
-while ($token != false) {
+foreach (explode(&quot;\n&quot;, $text) as $line) {
     if ($y &lt; 60) {
         $pdf-&gt;pages[] = ($page = $pdf-&gt;newPage(Zend_Pdf_Page::SIZE_A4));
         $page-&gt;setFont($font, 10);
         $y = $page_height - 60;
-    } else {
-        $page-&gt;drawText($token, 20, $y, 'UTF-8');
-        $y-=20;
     }
-    $token = strtok(&quot;\r\n&quot;);
+    $page-&gt;drawText($line, 20, $y, 'UTF-8');
+    $y -= 20;
 }
 
 $pdf-&gt;save('wrap.pdf');
 $pdfData = $pdf-&gt;render();
 
 header(&quot;Content-Disposition: inline; filename=result.pdf&quot;);
-header(&quot;Content-type: application/x-pdf&quot;);
+header(&quot;Content-type: application/pdf&quot;);
 echo $pdfData;
 </code></pre>
-<h2 id="center">Center:</h2>
+<h2 id="center-a-single-line">Center a single line</h2>
+<p>Scale the sum of glyph widths by the font size and divide the unused page width equally between the margins. This simple calculation omits kerning and assumes one UTF-16 code unit per character.</p>
 <pre><code class="language-php">&lt;?php
 require_once 'Zend/Loader/Autoloader.php';
 $autoloader = Zend_Loader_Autoloader::getInstance();
@@ -127,7 +127,7 @@ $pdf-&gt;save('center.pdf');
 $pdfData = $pdf-&gt;render();
 
 header(&quot;Content-Disposition: inline; filename=result.pdf&quot;);
-header(&quot;Content-type: application/x-pdf&quot;);
+header(&quot;Content-type: application/pdf&quot;);
 echo $pdfData;
 
 /**
@@ -160,9 +160,7 @@ function widthForStringUsingFontSize($string, $font, $fontSize) {
 }
 </code></pre>
 <h2 id="dompdf">dompdf</h2>
-<p>Так же нашел либу dompdf которая генерить pdf прямо из html’а. Но к сожалению возникает целаю куча проблем с кирилицей, так же полученый pdf выглядит криво.</p>
-<p><a href="http://code.google.com/p/dompdf/">http://code.google.com/p/dompdf/</a></p>
-<p><a href="http://chernev.ru/dompdf.rar">http://chernev.ru/dompdf.rar</a></p>
+<p>I also tried <a href="https://github.com/dompdf/dompdf">dompdf</a> to generate PDFs directly from HTML. In my 2010 test the Cyrillic text and layout came out wrong. I didn’t record the fonts or version, so the observation only applies to that setup.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
