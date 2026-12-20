@@ -1,68 +1,33 @@
-# dotnet preconfigured console application
+# Run one .NET console task with host logging and dependency injection
 
-For simple console apps there is no need for anything fancy
-
-But as soon as you need logging, dependency injection and other things you will probably end up with something manualy configured
-
-How about instead of doing everything by hands to use defaults from an web application
-
-To do so we are going to change project sdk to "Microsoft.NET.Sdk.Web" from simple "Microsoft.NET.Sdk" it will give us access to usual builders we have in web apps
-
-And our app may look something like:
+The original experiment switched to `Microsoft.NET.Sdk.Web` to get configuration, logging and dependency injection. I set Development in debug builds so Rider and the terminal picked up the same settings. Starting a WebApplication can also open a listening port. A console job can use the Generic Host instead.
 
 ```csharp
-using Foo;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
-// var builder = WebApplication.CreateBuilder(args); // instead pass environment name as Development in Debug mode, it will make both "Run" command from JetBrains Rider and "dotnet run" in shell commands behave the same way
-var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+var builder = Host.CreateApplicationBuilder(args);
+builder.Services.AddSingleton<Worker>();
+using var host = builder.Build();
+await host.StartAsync();
+try
 {
-    #if DEBUG
-    EnvironmentName = "Development",
-    #endif
-    Args = args
-});
-
-// now we have preconfigured logging, app settings, environments, etc and may register our services as usual
-builder.Services.AddSingleton<IWorker, Worker>();
-
-var app = builder.Build();
-
-// app.Run(); // instead of running the app we will require our worker from DI container and run it, for logger and other services to recognize the flow we manually calling start/stop routines for app, otherwise logger is not fast enough to print messages (they are buffered behind the scene)
-await app.StartAsync();
-await app.Services.GetRequiredService<IWorker>().Work();
-await app.StopAsync();
-
-// some dummy sample worker, wrapped in a namespace just to check if logging levels from app settings will take effect
-namespace Foo
+    await host.Services.GetRequiredService<Worker>().Work();
+}
+finally
 {
-    internal interface IWorker
-    {
-        Task Work();
-    }
+    await host.StopAsync();
+}
 
-    internal class Worker : IWorker
+class Worker(ILogger<Worker> logger)
+{
+    public Task Work()
     {
-        private readonly ILogger<Worker> _logger;
-        public Worker(ILogger<Worker> logger)
-        {
-            _logger = logger;
-        }
-        public Task Work()
-        {
-            _logger.LogDebug("WORKING");
-            return Task.CompletedTask;
-        }
+        logger.LogDebug("WORKING");
+        return Task.CompletedTask;
     }
 }
 ```
 
-The benefits are:
-
-- app is preconfigured the same way we expect it to be, all logging and other stuff is added by default, environment variables and handled, etc
-- in case of need it will be dramatically easy to switch to web
-
-The same way as we do it for web apps we may have launch settings but there is even better way which will make running app from rider and shell consistent
-
-Having all that reduces boiler plate code of console apps dramatically, usually it is all possible vairations of cronjob
-
-Also I do like this approach because can move code pieces between projects without being aware if that is web or console app
+This version uses C# 12 and the Microsoft.Extensions.Hosting package. Set `DOTNET_ENVIRONMENT` explicitly and enable Debug for the worker category to see `WORKING`. Stopping and disposing the host lets hosted services shut down and logging providers flush. `RunAsync` would keep a one-shot job waiting for shutdown.

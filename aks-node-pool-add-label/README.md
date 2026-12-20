@@ -1,34 +1,15 @@
-# Azure Kubernetes (AKS) - add label to existing node pool
+# Add an AKS node pool label without dropping existing labels
 
-In our cluster we have custom admission webhoot that performs certain number of checks one of which is requirement for deployments to define node selector
-
-And for very old project to experiment we have added windows node pool but forget to add node label
-
-Here is how it can be fixed:
+Our admission webhook required a node selector on every Deployment. The Windows pool I created for a legacy application lacked the custom label that selector expected. I updated the pool so replacement nodes would inherit it.
 
 ```bash
-# STEP 0: AZ CLI
-# current
-az account show --query name --output tsv
-# available
-az account list --query "[].{name:name}" --output tsv
-# change
-az account set --subscription="mysubscription"
-
-# STEP 1: Add label to existing AKS node pool
-
-# list clusters
-az aks list --query "[].{Name:name,ResourceGroup:resourceGroup}" --output table
-CLUSTER_NAME=mycluster
-RESOURCE_GROUP=myrg
-
-# list node pools
-az aks nodepool list --cluster-name $CLUSTER_NAME --resource-group $RESOURCE_GROUP --query "[].{name:name}" --output tsv
-POOL_NAME=win
-
-# update labels - note old labels will be overwritten
-az aks nodepool update --resource-group $RESOURCE_GROUP --cluster-name $CLUSTER_NAME --name $POOL_NAME --labels poolDestination=win
+az account show --query name -o tsv
+az aks nodepool show -g "$RESOURCE_GROUP" --cluster-name "$CLUSTER_NAME" \
+  -n "$POOL_NAME" --query nodeLabels
+# Example for a pool with no other custom labels
+az aks nodepool update -g "$RESOURCE_GROUP" --cluster-name "$CLUSTER_NAME" \
+  -n "$POOL_NAME" --labels poolDestination=windows
+kubectl get nodes -L poolDestination,kubernetes.io/os
 ```
 
-From what I see it seems that this operation is quite fast and does not require any downtime
-
+The update replaces the custom label set. Include any existing labels you need to retain. Verify both the Azure subscription and the kubectl context. I saw a quick update with no visible downtime on that pool. Check scheduling constraints before changing labels on a busy pool.

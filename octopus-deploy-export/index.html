@@ -3,30 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Export Octopus Deploy History as CSV · Notes</title>
+  <title>Export Octopus deployment history from the XML reporting endpoint · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/octopus-deploy-export/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="export-octopus-deploy-history-as-csv">Export Octopus Deploy History as CSV</h1>
-<p>Even so Octopus Deploy stored limited amount of releases history there is an endpoint to export full history which is dramatically helpfull for audit</p>
-<p>The script itselft is as simple as</p>
-<p><code>octopus-deploy-export.ps1</code></p>
-<pre><code class="language-powershell">Get-Date
-$res = Invoke-RestMethod &quot;https://robota.octopus.app/api/reporting/deployments/xml?apikey=$($env:OCTOPUS_CLI_API_KEY)&quot;
-$res = [xml]$res.Substring(1)
-Write-Host &quot;Got $($res.Deployments.Deployment.Count) records from OCtopus&quot;
-$res.Deployments.Deployment | ConvertTo-Csv -NoTypeInformation | Out-File /Users/mac/Desktop/octopus.csv
-Write-Host &quot;Lines in csv: $((Get-Content /Users/mac/Desktop/octopus.csv).Count)&quot;
-Get-Date
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="export-octopus-deployment-history-from-the-xml-reporting-endpoint">Export Octopus deployment history from the XML reporting endpoint</h1>
+<p>The reporting endpoint gave me deployment history beyond what I could see in the retained release list. Check the earliest and latest returned dates before treating it as a complete audit. Separate release retention, reporting retention and the permissions of the API identity.</p>
+<pre><code class="language-powershell">$uri = &quot;$($env:OCTOPUS_URL.TrimEnd('/'))/api/reporting/deployments/xml&quot;
+$response = Invoke-WebRequest -Uri $uri -Headers @{ 'X-Octopus-ApiKey' = $env:OCTOPUS_API_KEY }
+[xml]$report = $response.Content.TrimStart([char]0xFEFF)
+$rows = @($report.SelectNodes('/Deployments/Deployment'))
+if (!$rows.Count) { throw 'No deployments found. Check the reporting scope and XML format.' }
+$rows | Export-Csv ./octopus.csv -NoTypeInformation -Encoding utf8 -NoClobber
+(Import-Csv ./octopus.csv | Measure-Object).Count
 </code></pre>
-<p>Which will produce CSV file with something like:</p>
-<pre><code class="language-csv">&quot;DeploymentId&quot;,&quot;DeploymentName&quot;,&quot;ProjectId&quot;,&quot;ProjectName&quot;,&quot;ProjectSlug&quot;,&quot;TenantId&quot;,&quot;TenantName&quot;,&quot;ChannelId&quot;,&quot;ChannelName&quot;,&quot;EnvironmentId&quot;,&quot;EnvironmentName&quot;,&quot;ReleaseId&quot;,&quot;ReleaseVersion&quot;,&quot;TaskId&quot;,&quot;TaskState&quot;,&quot;Created&quot;,&quot;QueueTime&quot;,&quot;StartTime&quot;,&quot;CompletedTime&quot;,&quot;DurationSeconds&quot;,&quot;DeployedBy&quot;
-&quot;Deployments-1&quot;,&quot;Deploy to Dev&quot;,&quot;Projects-1&quot;,&quot;adjwt&quot;,&quot;adjwt&quot;,&quot;&quot;,&quot;&quot;,&quot;Channels-2&quot;,&quot;master&quot;,&quot;Environments-1&quot;,&quot;dev&quot;,&quot;Releases-1&quot;,&quot;1.1.28-b5144e3-master&quot;,&quot;ServerTasks-421&quot;,&quot;Success&quot;,&quot;2018-06-20T13:44:17&quot;,&quot;2018-06-20T13:44:17&quot;,&quot;2018-06-20T13:44:17&quot;,&quot;2018-06-20T13:44:41&quot;,&quot;24&quot;,&quot;administrator&quot;
-&quot;Deployments-2&quot;,&quot;Deploy to Dev (#2)&quot;,&quot;Projects-1&quot;,&quot;adjwt&quot;,&quot;adjwt&quot;,&quot;&quot;,&quot;&quot;,&quot;Channels-2&quot;,&quot;master&quot;,&quot;Environments-1&quot;,&quot;dev&quot;,&quot;Releases-1&quot;,&quot;1.1.28-b5144e3-master&quot;,&quot;ServerTasks-422&quot;,&quot;Success&quot;,&quot;2018-06-20T13:50:18&quot;,&quot;2018-06-20T13:50:18&quot;,&quot;2018-06-20T13:50:18&quot;,&quot;2018-06-20T13:50:36&quot;,&quot;18&quot;,&quot;administrator&quot;
-</code></pre>
+<p>The original removed the first character unconditionally. Strip only a leading byte order mark or the opening XML bracket may disappear. Count parsed CSV records since quoted fields can contain newlines. Keep the report private.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

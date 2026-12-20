@@ -3,74 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cert-Manager · Notes</title>
+  <title>Troubleshoot cert-manager webhook trust and Cloudflare DNS-01 issuance · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/cert-manager/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="cert-manager">Cert-Manager</h1>
-<p>certificates have 90 days life time and rotated 30 days before expire, there is <code>certmanager_certificate_expiration_timestamp_seconds</code> prometheus metric to watch for this</p>
-<h2 id="installation">Installation</h2>
-<pre><code class="language-bash">kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.10.0/cert-manager.yaml
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="troubleshoot-cert-manager-webhook-trust-and-cloudflare-dns-01-issuance">Troubleshoot cert-manager webhook trust and Cloudflare DNS-01 issuance</h1>
+<p>Immediately after installing cert-manager v1.10.0, the first ClusterIssuer failed with <code>failed calling webhook &quot;webhook.cert-manager.io&quot;</code> and <code>x509: certificate signed by unknown authority</code>. At that point the API server could not yet verify the admission webhook. I checked readiness before debugging Cloudflare.</p>
+<pre><code class="language-bash">kubectl -n cert-manager get pods
+cmctl check api --wait=2m
+kubectl get clusterissuer letsencrypt
 </code></pre>
-<p>Wait for pods in Cert-manager namespace to be up and running</p>
-<pre><code class="language-bash">kubectl -n cert-manager get po
-</code></pre>
-<blockquote>
-<p>note: to upgrade just apply new version but before read upgrading notes if any</p>
-</blockquote>
-<p>You need to wait few minutes after installing certmanager before proceeding, underneath it will create and sign self signed certificate for webhooks which will be used by cainjector and while it is not done trying to create cluster issues will error:</p>
-<pre><code>Error from server (InternalError): error when creating &quot;issuer.yml&quot;: Internal error occurred: failed calling webhook &quot;webhook.cert-manager.io&quot;: failed to call webhook: Post &quot;https://cert-manager-webhook.cert-manager.svc:443/mutate?timeout=10s&quot;: x509: certificate signed by unknown authority
-</code></pre>
-<h2 id="cluster-issuer">Cluster Issuer</h2>
-<p>Next, we need to create cluster wide certificate issuer, done once per cluster</p>
-<pre><code class="language-yaml">---
-apiVersion: v1
-kind: Secret
-metadata:
-  name: cloudflare-api-token-secret
-  namespace: cert-manager
-type: Opaque
-stringData:
-  api-token: fRVcLb3iZ0RHF9YL2Y4yGWDx11XvO_MMBt-jvOHh
----
-apiVersion: cert-manager.io/v1
-kind: ClusterIssuer
-metadata:
-  name: letsencrypt
-spec:
-  acme:
-    server: https://acme-v02.api.letsencrypt.org/directory
-    email: svc@rabota.ua
-    privateKeySecretRef:
-      name: letsencrypt
-    solvers:
-      - dns01:
-          cloudflare:
-            apiTokenSecretRef:
-              name: cloudflare-api-token-secret
-              key: api-token
-</code></pre>
-<p>Notes:</p>
-<ul>
-<li>if everything fine <code>kubectl get clusterissuer</code> should show our letstencrypt issuer in ready state</li>
-</ul>
-<h2 id="wildcard-certificate">Wildcard Certificate</h2>
-<p>To not create certificates each time we may want to create them once and reuse them</p>
-<pre><code class="language-yaml">---
-apiVersion: v1
-kind: Secret
-metadata:
-  name: wildcard-tls
-  namespace: dev
-type: kubernetes.io/tls
-stringData:
-  tls.key: &quot;&quot;
-  tls.crt: &quot;&quot;
----
-apiVersion: cert-manager.io/v1
+<p>Wait for the webhook and CA injection to complete. A persistent trust error warrants checking the webhook CA bundle, service and cainjector logs. Follow the <a href="https://cert-manager.io/docs/installation/">current installation guide</a> for new clusters.</p>
+<h2 id="request-a-wildcard-certificate">Request a wildcard certificate</h2>
+<p>For a ClusterIssuer, place the <a href="https://cert-manager.io/docs/configuration/acme/dns01/cloudflare/">scoped Cloudflare token</a> in the cluster resource namespace, normally <code>cert-manager</code>. The solver references <code>cloudflare.apiTokenSecretRef.name</code> and <code>key</code>. Keep that token separate from the ACME account key. Test with the staging issuer before production.</p>
+<pre><code class="language-yaml">apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
   name: wildcard-tls
@@ -78,201 +27,17 @@ metadata:
 spec:
   secretName: wildcard-tls
   issuerRef:
-    group: cert-manager.io
     kind: ClusterIssuer
     name: letsencrypt
   dnsNames:
-    - &quot;dev.rabota.ua&quot;
-    - &quot;*.dev.rabota.ua&quot;
+    - dev.example.org
+    - &quot;*.dev.example.org&quot;
 </code></pre>
-<p>Notes:</p>
-<ul>
-<li>secret in this example is added just for <code>kubectl delete -f</code> will delete it also</li>
-<li>secret will be created or updated and filled with tls keys</li>
-<li>need to be done per each namespace</li>
-<li>wait till <code>kubectl -n dev get certificate wildcard-tls</code> will become ready (may take up to few minutes, in my initial case it was almost 3min)</li>
-<li>after that <code>kubectl -n dev get secret wildcard-tls -o yaml</code> should be filled by certificates</li>
-</ul>
-<h2 id="ingress-wildcard-usage-example">Ingress wildcard usage example</h2>
-<p>For ingress to use an pre-created wildcard certificate we need to add the following to its spec:</p>
-<pre><code class="language-yaml">tls:
-  - hosts:
-      - demo.dev.rabota.ua
-    secretName: wildcard-tls
+<p>Replace the example domain. The wildcard excludes the base name, so I requested both. Let cert-manager create the TLS Secret. Ingresses in <code>dev</code> can reference it by name in <code>spec.tls</code>. For separate per-service certificates, use the issuer annotation and distinct secret names.</p>
+<pre><code class="language-bash">cmctl status certificate wildcard-tls -n dev
+kubectl -n dev get certificate,certificaterequest,order,challenge
 </code></pre>
-<p>here is a deployment example:</p>
-<pre><code class="language-yaml">apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: demo
-  namespace: dev
-  labels:
-    app: demo
-spec:
-  selector:
-    matchLabels:
-      app: demo
-  template:
-    metadata:
-      labels:
-        app: demo
-    spec:
-      nodeSelector:
-        kubernetes.io/os: linux
-      containers:
-        - name: demo
-          image: nginx
-          ports:
-            - containerPort: 80
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: demo
-  namespace: dev
-spec:
-  type: ClusterIP
-  selector:
-    app: demo
-  ports:
-    - protocol: TCP
-      port: 80
-      targetPort: 80
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: demo
-  namespace: dev
-  labels:
-    app: demo
-spec:
-  # ADDED
-  tls:
-    - hosts:
-        - demo.dev.rabota.ua
-      secretName: wildcard-tls
-  # -----
-
-  ingressClassName: external
-  rules:
-    - host: demo.dev.rabota.ua
-      http:
-        paths:
-          - backend:
-              service:
-                name: demo
-                port:
-                  number: 80
-            path: /
-            pathType: ImplementationSpecific
-</code></pre>
-<p>and to check:</p>
-<pre><code class="language-bash">curl -s -i -v --resolve demo.dev.rabota.ua:443:20.13.179.68  https://demo.dev.rabota.ua/
-</code></pre>
-<p>also <code>kubectl get ing demo</code> should state that it is listening not only port 80 but 443 as well</p>
-<p>to cleanup demo run <code>kubectl delete ing,svc,deployment demo -n dev</code></p>
-<h2 id="ingress-personal-certificate-per-service">Ingress personal certificate per service</h2>
-<p>For this to work DNS record should be precreated and pointing to cluster, otherwise certificate wont be created. Do not forget that domain for this example must be demo.dev. Do not forget that in future access will be allowed only from cloudflare so proxy mode should be turned on.</p>
-<p>In case we need to have a dedicated certificate per service we may do so by applying the following to ingress:</p>
-<pre><code class="language-yaml">apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: demo
-  namespace: dev
-  labels:
-    app: demo
-
-  # ADDED
-  annotations:
-    cert-manager.io/cluster-issuer: letsencrypt
-  # -----
-
-spec:
-  # ADDED
-  tls:
-    - hosts:
-        - demo.dev.rabota.ua
-      secretName: demo-tls
-  # -----
-
-  ingressClassName: external
-  rules:
-    - host: demo.dev.rabota.ua
-      http:
-        paths:
-          - backend:
-              service:
-                name: demo
-                port:
-                  number: 80
-            path: /
-            pathType: ImplementationSpecific
-</code></pre>
-<p>So technically we are notifying cert manager about the need of new certificate by adding <code>cert-manager.io/issuer: letsencrypt</code> annotation to ingress.</p>
-<p>After that <code>kubectl get certificates</code> will show our new demo-tls certificate and in few minutes when it will become ready <code>kubectl get secrets demo-tls -o yaml</code> will contain our certs (in my case I did not created DNS and realized that only after 7mins of looking around, after adding DNS it took</p>
-<p>All this may be checked the same as before:</p>
-<pre><code class="language-bash">curl -s -i -v --resolve demo.dev.rabota.ua:443:20.13.179.68  https://demo.dev.rabota.ua/
-</code></pre>
-<p>And to cleanup:</p>
-<pre><code class="language-bash">kubectl -n dev delete ing,svc,deployment demo
-
-# certificate will be deleted automaticaly by cert-manager
-#kubectl -n dev delete certificate demo-tls
-
-kubectl -n dev delete secret demo-tls
-</code></pre>
-<h2 id="uninstall">Uninstall</h2>
-<p>Delete all resources (except secrets) created by cert-manager</p>
-<pre><code class="language-bash">kubectl get Issuers,ClusterIssuers,Certificates,CertificateRequests,Orders,Challenges --all-namespaces
-</code></pre>
-<p>Delete cert-manager</p>
-<pre><code class="language-bash">kubectl delete -f https://github.com/cert-manager/cert-manager/releases/download/v1.10.0/cert-manager.yaml
-</code></pre>
-<p>Delete namespace</p>
-<pre><code class="language-bash">kubectl delete ns cert-manager
-</code></pre>
-<h2 id="cloudflare-token">Cloudflare Token</h2>
-<p><a href="https://cert-manager.io/docs/configuration/acme/dns01/cloudflare/">https://cert-manager.io/docs/configuration/acme/dns01/cloudflare/</a></p>
-<p>cert-manager</p>
-<p><code>xxxxxxxxxxxxxxxxxxxxxx</code></p>
-<pre><code class="language-bash">curl -X GET &quot;https://api.cloudflare.com/client/v4/user/tokens/verify&quot; \
-     -H &quot;Authorization: Bearer xxxxxxxxxxxxxxxxxxxxxx&quot; \
-     -H &quot;Content-Type:application/json&quot;
-</code></pre>
-<h2 id="command-line-tool">Command line tool</h2>
-<p><a href="https://cert-manager.io/docs/reference/cmctl/">https://cert-manager.io/docs/reference/cmctl/</a></p>
-<pre><code class="language-bash">brew install cmctl
-</code></pre>
-<p>Manual certificate renew</p>
-<pre><code class="language-bash">kubectl -n dev get certificates
-cmctl status certificate wildcard-tls -n dev
-cmctl renew wildcard-tls -n dev
-# Manually triggered issuance of Certificate dev/wildcard-tls
-``
-
-## Troubleshooting
-
-[https://cert-manager.io/docs/troubleshooting/webhook/#error-x509-certificate-signed-by-unknown-authority](https://cert-manager.io/docs/troubleshooting/webhook/#error-x509-certificate-signed-by-unknown-authority)
-
-Certmanager website has very detailed troubleshooting guides
-
-Example of troubleshooting dedicated certificate
-
-```bash
-kubectl get certificate demo-tls
-</code></pre>
-<p>Shows as not ready for more than 5 minutes</p>
-<pre><code class="language-bash">kubectl get cecrtificaterequest
-</code></pre>
-<p>Shows that our request is approved but not ready</p>
-<pre><code class="language-bash">kubectl describe certificaterequest demo-tls-rkn65
-</code></pre>
-<p>Explains what wen wrong, in my case initially I had wrong configuration of ingress so it was not able to find issuer</p>
-<pre><code>Normal  IssuerNotFound   9m40s  cert-manager-certificaterequests-issuer-acme        Referenced &quot;Issuer&quot; not found: issuer.cert-manager.io &quot;letsencrypt&quot; not found
-</code></pre>
-<p><a href="https://cert-manager.io/docs/troubleshooting/">https://cert-manager.io/docs/troubleshooting/</a></p>
-<p>By mistake in ingress annotation I have asked for issuer rather than cluster issuer, and because there is no such issuer in dev namespace certificate creation process stuck</p>
+<p>A pending DNS-01 challenge is a later stage. Check zone permissions and TXT propagation before requesting a renewal. <code>cmctl renew wildcard-tls -n dev</code> triggers a new issuance when needed. <a href="https://cert-manager.io/docs/troubleshooting/">Troubleshooting guide</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

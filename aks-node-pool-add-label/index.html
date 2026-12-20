@@ -3,40 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Azure Kubernetes (AKS) - add label to existing node pool · Notes</title>
+  <title>Add an AKS node pool label without dropping existing labels · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/aks-node-pool-add-label/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="azure-kubernetes-aks-add-label-to-existing-node-pool">Azure Kubernetes (AKS) - add label to existing node pool</h1>
-<p>In our cluster we have custom admission webhoot that performs certain number of checks one of which is requirement for deployments to define node selector</p>
-<p>And for very old project to experiment we have added windows node pool but forget to add node label</p>
-<p>Here is how it can be fixed:</p>
-<pre><code class="language-bash"># STEP 0: AZ CLI
-# current
-az account show --query name --output tsv
-# available
-az account list --query &quot;[].{name:name}&quot; --output tsv
-# change
-az account set --subscription=&quot;mysubscription&quot;
-
-# STEP 1: Add label to existing AKS node pool
-
-# list clusters
-az aks list --query &quot;[].{Name:name,ResourceGroup:resourceGroup}&quot; --output table
-CLUSTER_NAME=mycluster
-RESOURCE_GROUP=myrg
-
-# list node pools
-az aks nodepool list --cluster-name $CLUSTER_NAME --resource-group $RESOURCE_GROUP --query &quot;[].{name:name}&quot; --output tsv
-POOL_NAME=win
-
-# update labels - note old labels will be overwritten
-az aks nodepool update --resource-group $RESOURCE_GROUP --cluster-name $CLUSTER_NAME --name $POOL_NAME --labels poolDestination=win
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="add-an-aks-node-pool-label-without-dropping-existing-labels">Add an AKS node pool label without dropping existing labels</h1>
+<p>Our admission webhook required a node selector on every Deployment. The Windows pool I created for a legacy application lacked the custom label that selector expected. I updated the pool so replacement nodes would inherit it.</p>
+<pre><code class="language-bash">az account show --query name -o tsv
+az aks nodepool show -g &quot;$RESOURCE_GROUP&quot; --cluster-name &quot;$CLUSTER_NAME&quot; \
+  -n &quot;$POOL_NAME&quot; --query nodeLabels
+# Example for a pool with no other custom labels
+az aks nodepool update -g &quot;$RESOURCE_GROUP&quot; --cluster-name &quot;$CLUSTER_NAME&quot; \
+  -n &quot;$POOL_NAME&quot; --labels poolDestination=windows
+kubectl get nodes -L poolDestination,kubernetes.io/os
 </code></pre>
-<p>From what I see it seems that this operation is quite fast and does not require any downtime</p>
+<p>The update replaces the custom label set. Include any existing labels you need to retain. Verify both the Azure subscription and the kubectl context. I saw a quick update with no visible downtime on that pool. Check scheduling constraints before changing labels on a busy pool.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

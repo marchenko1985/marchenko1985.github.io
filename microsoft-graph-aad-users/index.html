@@ -3,224 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Talking to Microsoft Graph API or how to retrieve AAD users · Notes</title>
+  <title>List disabled Microsoft Entra users with Microsoft Graph · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/microsoft-graph-aad-users/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="talking-to-microsoft-graph-api-or-how-to-retrieve-aad-users">Talking to Microsoft Graph API or how to retrieve AAD users</h1>
-<p>I want to get list of AD users so I can make an desicion for 3rd party app to remove deactivated users</p>
-<h2 id="azure-app-registration-and-permissions">Azure App Registration and Permissions</h2>
-<p>To do so we gonna need register our app which can be done from ActiveDirectory <a href="https://portal.azure.com/#view/Microsoft_AAD_IAM/ActiveDirectoryMenuBlade/%7E/RegisteredApps">app registrations</a> section</p>
-<p><img src="newregistration.png" alt="register new app" /></p>
-<p>On a registration screen there is nothing fancy we are just give it a name and press create</p>
-<p><img src="register.png" alt="registration" /></p>
-<p>After an app was created we want its client id and tenant id</p>
-<p><img src="ids.png" alt="identifiers" /></p>
-<p>Next navigate to client credentials to create new one</p>
-<p><img src="creds1.png" alt="where to create azure app client credentials" /></p>
-<p><img src="creds2.png" alt="where to create azure app client credentials" /></p>
-<p><img src="creds3.png" alt="where to create azure app client credentials" /></p>
-<p>Make sure to copy secret value (not secret id) and keep it secret</p>
-<p><img src="creds4.png" alt="where to create azure app client credentials" /></p>
-<p>Now it is time to give our app some permissions, navigate to API permissions section and add some</p>
-<p><img src="perms1.png" alt="adding permissions to azure app" /></p>
-<p>Choose Microsoft Graph</p>
-<p><img src="perms2.png" alt="adding permissions to azure app" /></p>
-<p>Add wanted permissions</p>
-<p><img src="perms3.png" alt="adding permissions to azure app" /></p>
-<p>Note that we are choosing application level permissions so they will work in background</p>
-<p>Now we need to grant requested permissions (even so we have add them manually it is still requires contest)</p>
-<p><img src="perms4.png" alt="adding permissions to azure app" /></p>
-<p>It will just show an confirmation dialogue where we should press yes and if everything fine we should see green checkmars aside permissions</p>
-<h2 id="microsoft-graph-api">Microsoft Graph API</h2>
-<p>If previous septs were done correctly we should have:</p>
-<pre><code class="language-bash">tenant_id=xxx
-client_id=xxx
-client_secret=xxx
-
-# https://learn.microsoft.com/en-us/graph/auth-v2-service?context=graph%2Fapi%2F1.0&amp;view=graph-rest-1.0#token-request
-token=$(curl -s -X POST &quot;https://login.microsoftonline.com/$tenant_id/oauth2/v2.0/token&quot; -H &quot;Content-Type: application/x-www-form-urlencoded&quot; -d &quot;client_id=$client_id&amp;scope=https%3A%2F%2Fgraph.microsoft.com%2F.default&amp;client_secret=$client_secret&amp;grant_type=client_credentials&quot; | jq -r &quot;.access_token&quot;)
-
-# https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0&amp;tabs=http
-curl -s https://graph.microsoft.com/v1.0/users -H &quot;Authorization: Bearer $token&quot; | jq &quot;.value&quot;
-</code></pre>
-<p>So with this approach we may talk to Azure ActiveDirectory in our background jobs</p>
-<h2 id="az-cli-azure-app">AZ CLI Azure App</h2>
-<p>There is a way to automate application creation</p>
-<p>BUT I was not able to setup permissions</p>
-<pre><code class="language-bash">
-# STEP 0: AZ CLI
-echo current
-az account show --query name --output tsv
-echo available
-az account list --query &quot;[].{name:name}&quot; --output tsv
-echo change
-az account set --subscription=&quot;mysubs&quot;
-
-tenant_id=$(az account show --query tenantId --output tsv)
-echo &quot;tenant_id: $tenant_id&quot;
-
-# STEP 1: APP REGISTRATION
-
-# https://learn.microsoft.com/en-us/cli/azure/ad/app?view=azure-cli-latest
-az ad app create --display-name mactemp
-
-# https://learn.microsoft.com/en-us/cli/azure/ad/app?view=azure-cli-latest#az-ad-app-list
-client_id=$(az ad app list --query &quot;[?displayName=='mactemp'].{client_id:appId}[0]&quot; --output tsv)
-echo &quot;client_id: $client_id&quot;
-
-# https://learn.microsoft.com/en-us/cli/azure/ad/app/credential?view=azure-cli-latest#az-ad-app-credential-reset
-client_secret=$(az ad app credential reset --id $client_id --append --display-name mactemp --years 10 --query password --output tsv)
-echo &quot;client_secret: $client_secret&quot;
-
-
-
-# # https://learn.microsoft.com/en-us/cli/azure/ad/app/permission?view=azure-cli-latest#az-ad-app-permission-admin-consent
-# az ad app permission admin-consent --id $client_id
-
-# # https://learn.microsoft.com/en-us/cli/azure/ad/app/permission?view=azure-cli-latest#az-ad-app-permission-grant
-# az ad app permission grant --id $client_id --api 00000003-0000-0000-c000-000000000000
-
-# # az ad sp show --id 00000003-0000-0000-c000-000000000000
-# # az ad sp show --id 00000003-0000-0000-c000-000000000000 --query &quot;appRoles[*].{id:id,name:value}&quot; --output tsv
-# id=$(az ad sp show --id 00000003-0000-0000-c000-000000000000 --query &quot;appRoles[?value=='Directory.Read.All'].id&quot; --output tsv)
-# az ad app permission add --id $client_id --api 00000003-0000-0000-c000-000000000000 --api-permissions $id=Role
-# id=$(az ad sp show --id 00000003-0000-0000-c000-000000000000 --query &quot;appRoles[?value=='User.Read.All'].id&quot; --output tsv)
-# az ad app permission add --id $client_id --api 00000003-0000-0000-c000-000000000000 --api-permissions $id=Role
-
-# az ad sp create --id $client_id
-# az ad app permission grant --id $client_id --api 00000003-0000-0000-c000-000000000000 --scope Directory.Read.All
-# az ad app permission grant --id $client_id --api 00000003-0000-0000-c000-000000000000 --scope User.Read.All
-
-
-# STEP 2: TOKEN
-
-# https://learn.microsoft.com/en-us/graph/auth-v2-service?context=graph%2Fapi%2F1.0&amp;view=graph-rest-1.0#token-request
-token=$(curl -X POST &quot;https://login.microsoftonline.com/$tenant_id/oauth2/v2.0/token&quot; -H &quot;Content-Type: application/x-www-form-urlencoded&quot; -d &quot;client_id=$client_id&amp;scope=https%3A%2F%2Fgraph.microsoft.com%2F.default&amp;client_secret=$client_secret&amp;grant_type=client_credentials&quot; | jq -r &quot;.access_token&quot;)
-
-# STEP 3: API
-curl https://graph.microsoft.com/v1.0/users -H &quot;Authorization: Bearer $token&quot; | jq
-
-# STEP 4: CLEANUP
-az ad app delete --id $client_id
-</code></pre>
-<h2 id="creating-and-azure-app-for-device-flow">Creating and Azure app for device flow</h2>
-<p>Trying to mimicate <a href="https://moiaune.dev/2021/10/22/azure-device-flow-authentication-in-go/">Azure Device Flow Authentication in Go</a> which has quite a good example of how to get up and running with device auth flow in Go.</p>
-<p>The same way as previous we need to make sure we are in the right subscription</p>
-<pre><code class="language-bash"># current
-az account show --query name --output tsv
-# available
-az account list --query &quot;[].{name:name}&quot; --output tsv
-# change
-az account set --subscription=&quot;mysubs&quot;
-
-# tenant_id
-tenant_id=$(az account show --query tenantId --output tsv)
-echo &quot;tenant_id: $tenant_id&quot;
-</code></pre>
-<p>Now we can create our app</p>
-<pre><code class="language-bash"># https://learn.microsoft.com/en-us/cli/azure/ad/app?view=azure-cli-latest
-az ad app create --display-name mactemp
-
-# https://learn.microsoft.com/en-us/cli/azure/ad/app?view=azure-cli-latest#az-ad-app-list
-client_id=$(az ad app list --query &quot;[?displayName=='mactemp'].{client_id:appId}[0]&quot; --output tsv)
-echo &quot;client_id: $client_id&quot;
-
-# https://learn.microsoft.com/en-us/cli/azure/ad/app/credential?view=azure-cli-latest#az-ad-app-credential-reset
-client_secret=$(az ad app credential reset --id $client_id --append --display-name mactemp --years 10 --query password --output tsv)
-echo &quot;client_secret: $client_secret&quot;
-
-# allow public flows
-# https://learn.microsoft.com/en-us/azure/healthcare-apis/register-application-cli-rest#change-the-flag-for-public-client-applications
-# https://github.com/Azure/azure-cli/issues/7955#issuecomment-611976458
-# az ad app show --id $client_id | grep ublic -C 1
-# this should enable &quot;Allow public client flows&quot; checkbox on &quot;Authentication&quot; tab in the sidebar
-az ad app update --id $client_id --set isFallbackPublicClient=true
-</code></pre>
-<p>The device authentication flow is described <a href="https://learn.microsoft.com/en-us/azure/active-directory/develop/v2-oauth2-device-code">here</a></p>
-<pre><code class="language-bash">curl -X POST &quot;https://login.microsoftonline.com/$tenant_id/oauth2/v2.0/devicecode&quot; -H &quot;Content-Type: application/x-www-form-urlencoded&quot; -d &quot;client_id=$client_id
-&amp;scope=user.read%20openid%20profile&quot;
-</code></pre>
-<p>The response will be something like:</p>
-<pre><code class="language-json">{
-  &quot;user_code&quot;:&quot;CW3AD73A4&quot;,
-  &quot;device_code&quot;:&quot;CAQABAAEAAAD--DLA3....&quot;,
-  &quot;verification_uri&quot;:&quot;https://microsoft.com/devicelogin&quot;,
-  &quot;expires_in&quot;:900,
-  &quot;interval&quot;:5,
-  &quot;message&quot;:&quot;To sign in, use a web browser to open the page https://microsoft.com/devicelogin and enter the code CW3AD73A4 to authenticate.&quot;
-}
-</code></pre>
-<p>While user opens browsers and logs in, your app is expected to be pulling results</p>
-<pre><code class="language-bash">curl -X POST &quot;https://login.microsoftonline.com/$tenant_id/oauth2/v2.0/token&quot; -H &quot;Content-Type: application/x-www-form-urlencoded&quot; -d &quot;grant_type=urn:ietf:params:oauth:grant-type:device_code&amp;client_id=$client_id&amp;device_code=CAQABAAEAAAD--DLA3VO.....&quot;
-</code></pre>
-<p>And the response will be something like:</p>
-<pre><code class="language-json">{
-  &quot;token_type&quot;:&quot;Bearer&quot;,
-  &quot;scope&quot;:&quot;openid profile User.Read email&quot;,
-  &quot;expires_in&quot;:4184,
-  &quot;ext_expires_in&quot;:4184,
-  &quot;access_token&quot;:&quot;eyJ0eXAiOiJKV1QiLC...&quot;,
-  &quot;id_token&quot;:&quot;eyJ0eXAiOiJKV1QiLCJhbG...&quot;
-}
-</code></pre>
-<p>Libraries in majority of languages will have something around validation of tokens but we will try to call user info endpoint found at <a href="https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration">https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration</a></p>
-<pre><code class="language-bash">curl https://graph.microsoft.com/oidc/userinfo -H &quot;Authorization: Bearer eyJ0eXAiOiJKV1QiLCJub25j...&quot;
-</code></pre>
-<p>The response will be something like:</p>
-<pre><code class="language-json">{
-  &quot;sub&quot;:&quot;g_461q6Bo2lIySX1faMNhrOkMY_Q2h6i-1GpzjinOqM&quot;,
-  &quot;name&quot;:&quot;Alexandr Marchenko&quot;,
-  &quot;family_name&quot;:&quot;Marchenko&quot;,
-  &quot;given_name&quot;:&quot;Alexandr&quot;,
-  &quot;picture&quot;:&quot;https://graph.microsoft.com/v1.0/me/photo/$value&quot;,
-  &quot;email&quot;:&quot;AlexandrM@rabota.ua&quot;
-}
-</code></pre>
-<p>Noth that <code>access_token</code> is used, if you will try to use <code>id_token</code> you will get an error like:</p>
-<pre><code class="language-json">{
-  &quot;error&quot;:{
-    &quot;code&quot;:&quot;InvalidAuthenticationToken&quot;,
-    &quot;message&quot;:&quot;Access token validation failure. Invalid audience.&quot;,
-    &quot;innerError&quot;:{
-      &quot;date&quot;:&quot;2023-02-04T14:50:48&quot;,
-      &quot;request-id&quot;:&quot;b9a5ab76-0620-4f44-9987-9970e7438d2f&quot;,
-      &quot;client-request-id&quot;:&quot;b9a5ab76-0620-4f44-9987-9970e7438d2f&quot;
-    }
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="list-disabled-microsoft-entra-users-with-microsoft-graph">List disabled Microsoft Entra users with Microsoft Graph</h1>
+<p>I needed to reconcile accounts in a third-party application with the directory. A disabled account is different from a user missing from a partial response. Match by the stable directory object ID, request <code>accountEnabled</code> explicitly and follow every page before proposing changes.</p>
+<p>The background job used an app registration and client credentials. For listing full user profiles, grant the Microsoft Graph <strong>application</strong> permission <code>User.Read.All</code> with administrator consent. A delegated <code>User.Read</code> grant only covers the signed-in user. Prefer a managed identity or certificate to a stored client secret.</p>
+<pre><code class="language-javascript">async function disabledUsers(accessToken) {
+  let url = 'https://graph.microsoft.com/v1.0/users?$select=id,displayName,accountEnabled'
+  const disabled = []
+  while (url) {
+    const response = await fetch(url, {
+      headers: { Authorization: 'Bearer ' + accessToken }
+    })
+    if (!response.ok) throw Error('Graph HTTP ' + response.status)
+    const page = await response.json()
+    disabled.push(...page.value.filter(user =&gt; user.accountEnabled === false))
+    url = page['@odata.nextLink']
   }
+  return disabled
 }
 </code></pre>
-<p>The Go lang implementation will be something like:</p>
-<p><code>device/main.go</code></p>
-<pre><code class="language-go">package main
-
-import (
-	&quot;fmt&quot;
-	&quot;os&quot;
-
-	&quot;github.com/Azure/go-autorest/autorest/azure/auth&quot;
-)
-
-func main() {
-	clientID := os.Args[1]
-	tenantID := os.Args[2]
-	deviceConfig := auth.NewDeviceFlowConfig(clientID, tenantID)
-
-	// https://github.com/Azure/azure-sdk-for-go/issues/3804#issuecomment-452118022
-	spToken, _ := deviceConfig.ServicePrincipalToken()
-	token := spToken.Token()
-	fmt.Println(&quot;AccessToken&quot;)
-	fmt.Println(token.AccessToken)
-}
-</code></pre>
-<p>And to run it:</p>
-<pre><code class="language-bash">go run device/main.go $client_id $tenant_id
-</code></pre>
-<p>But unfortunately at moment that does not work and complains about wrong requested scopes, so probably need to be done semi-manually</p>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p>Use a Graph access token acquired for <code>https://graph.microsoft.com/.default</code>. If a page fails, retry according to <code>Retry-After</code> or fail the entire report. Review guests, missing IDs and exclusions before deprovisioning. The sample only lists candidates.</p>
+<p>The portal and <code>az ad app</code> both configure the registration. Granting consent is separate from declaring a permission. I also tried <a href="https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code">device code flow</a> for interactive use. It needs a public client and a person to sign in. <a href="https://learn.microsoft.com/en-us/graph/api/user-list">List users reference</a> · <a href="dependencies.txt">Original dependencies</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
