@@ -3,182 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>docker buildx · Notes</title>
+  <title>Build and publish one Docker tag for AMD64 and ARM64 · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/docker-buildx/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="docker-buildx">docker buildx</h1>
-<p><strong>Quick Start</strong></p>
-<pre><code class="language-bash">docker buildx create --name builder --platform linux/amd64,linux/arm64 --use
-docker buildx build --push -t robota.azurecr.io/mactemp .
-docker buildx rm builder
-</code></pre>
-<p><strong>TLDR</strong></p>
-<p>Dockerfile</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="build-and-publish-one-docker-tag-for-amd64-and-arm64">Build and publish one Docker tag for AMD64 and ARM64</h1>
+<p>On an Apple Silicon Mac I kept encountering images built only for AMD64. I used a tiny nginx image to separate platform selection from application problems. Put <code>index.html</code> next to this Dockerfile.</p>
 <pre><code class="language-dockerfile">FROM nginx:alpine
 COPY index.html /usr/share/nginx/html/index.html
 </code></pre>
-<p>Сборка as is (то что мы обычно делаем):</p>
-<pre><code class="language-bash">docker build -t mactemp .
+<h2 id="test-one-architecture-locally">Test one architecture locally</h2>
+<pre><code class="language-bash">docker build -t mactemp:native .
+docker buildx build --platform linux/amd64 --load -t mactemp:amd64 .
+docker image inspect mactemp:native mactemp:amd64 --format '{{.Os}}/{{.Architecture}}'
 </code></pre>
-<p>Сборка под конкретную платформу:</p>
-<pre><code class="language-bash">docker build --platform=linux/amd64 -t mactemp .
+<p>The first build uses the default platform. The second explicitly loads one AMD64 image into the local store. Running it on ARM may need emulation.</p>
+<h2 id="publish-both-variants-together">Publish both variants together</h2>
+<p>Pushing two independent builds under the same tag replaces the first reference. Instead, push a multi-platform index. After logging in to your registry, substitute your own repository below.</p>
+<pre><code class="language-bash">docker buildx create --name mactemp --driver docker-container --use
+docker buildx inspect --bootstrap
+image=registry.example.org/demo/mactemp:1
+docker buildx build --platform linux/amd64,linux/arm64 --push -t &quot;$image&quot; .
+docker buildx imagetools inspect &quot;$image&quot;
 </code></pre>
-<p><strong>Сборка и публикация под множество платформ сразу:</strong></p>
-<pre><code class="language-bash">docker buildx create --name builder --platform linux/amd64,linux/arm64 --use
-docker buildx build --push -t robota.azurecr.io/mactemp .
-docker buildx rm builder
-</code></pre>
-<p>Сборка под конкретную платформу средствами buildx (аля то же самое что и сборка as is)</p>
-<pre><code class="language-bash">docker buildx create --name builder --use
-docker buildx build --load --platform linux/amd64 -t robota.azurecr.io/mactemp .
-docker buildx rm builder
-</code></pre>
-<hr />
-<p>Дальше, заметка с деталями, что, как, почему…</p>
-<p><strong>Проблема:</strong> частенько, пытаясь разобраться в какой либо поломке, делаешь docker run my-awesome-service и сталкиваешься с image was build for amd64 planform, и приехали, это нужно или искать тот же коммит и собирать образ заново, не факт что это будет то же самое что и в проде и в целом на ровном месте целое приключение</p>
-<p><strong>Хотелка:</strong> было бы круто, если бы образ собирался сразу под amd64 и arm64, что бы его можно было гонять и в кубере, и локально на маке</p>
-<p><strong>Как это работает?</strong></p>
-<p>Имя следующий Dockerfile:</p>
-<pre><code class="language-bash">FROM nginx:alpine
-COPY index.html /usr/share/nginx/html/index.html
-</code></pre>
-<p>Мы можем собрать его под свою платформу вот так:</p>
-<pre><code class="language-bash">docker build -t mactemp1 .
-</code></pre>
-<p>Или под целевую платформу вот так:</p>
-<pre><code class="language-bash">docker build --platform=linux/amd64 -t mactemp2 .
-</code></pre>
-<p>Но при этом это два отдельных образа</p>
-<p>И вот что интересно, если посмотреть на <a href="https://hub.docker.com/_/nginx">страничку docker hub</a> для того же nginx, увидим что образ поддерживает сразу несколько платформ</p>
-<p><img src="image-20250616-083306.png" alt="image-20250616-083306.png" /></p>
-<p>Но при этом, вытягивая образ и делая инспецию видим следующее:</p>
-<p><img src="image-20250616-083440.png" alt="image-20250616-083440.png" /></p>
-<p>Примечание: в docker hub образ числиться как поддерживающий сразу N платформ, при этом вытянув образ локально - мы видим arm64</p>
-<p>Два ключевых момента, которые расставляют все по своим местам:</p>
-<ol>
-<li><code>docker engine</code> (который локальный docker) поддерживает и работает с одной платформой, она может быть разной, но не может быть больше одной платформы одновременно</li>
-<li><code>docker registry</code> (который docker hub, azure container registry, …) позволяют под одним и тем же URL хранить N образов под разными платформами</li>
-<li><code>docker pull</code> вытягивает образ подходящий под текущую платформу, но позволяет передавать флаг <code>--platform=linux/amd64</code></li>
-<li><code>docker pull</code> не может вытянуть образа под все платформы, т.к. в локальном docker engine они по сути перетрут друг друга - <em>docker engine не умеет держать образ сразу под несколько платформ</em> - каждая платформа это отдельный образ и единственный способ иметь их локально и не перетерать - это хранить их под разными именами</li>
-<li><code>docker registry</code> по сути выступает сахаром\плюшкой которая за для добства держит образа, собранные под разные платформы в одном флаке, но по сути это эдакие alias/links/references</li>
-</ol>
-<p><strong>Публикация образа</strong></p>
-<p>Описаное выше поясняет как работает read операции вокруг этого дела, но вопрос - как быть с create/update - как собрать и опубликовать образ, ведь исходя из того что описано выше мы могли бы сделать одно из двух:</p>
-<pre><code class="language-bash">docker build --platform=linux/amd64 -t mactemp .
-docker publish mactemp
-
-docker build --platform=linux/arm64 -t mactemp .
-docker publish mactemp # will override previous image
-</code></pre>
-<p>или вот так:</p>
-<pre><code class="language-bash">docker build --platform=linux/amd64 -t mactemp1 .
-docker publish mactemp1
-
-docker build --platform=linux/arm64 -t mactemp2 .
-docker publish mactemp2 # different images
-</code></pre>
-<p>Вот тут на сцену и выходит поделка buildkit и его плагин для docker - buildx</p>
-<p>BuildX это в какой то мере docker compose - поделка позволяющая упросить рутину</p>
-<p>Под капотом эта штука хэндлит тот факт что в docker engine нельзя иметь образ сразу под несколькоми платформами, собирает разные образа и публикует их в кучу в container registry</p>
-<p>Пожалуй самое ключевое отличие которое нужно осознать и которое поможет понять что и как происходит дальше - <em>образа собираются в отдельном контейнере и не доступны локально</em></p>
-<p><strong>builders</strong></p>
-<p>посмотреть список доступных сборщиков можно вот так:</p>
-<pre><code class="language-bash">docker buildx ls
-</code></pre>
-<p>будет показана табличка со списком доступных сборщиков, выбранный будет помечен звездочкой</p>
-<p>переключаться между ними можно вот так:</p>
-<pre><code class="language-bash">docker buildx use [name]
-</code></pre>
-<p>проинспектировать сборщик можно вот так</p>
-<pre><code class="language-bash">docker buildx inspect # will inspect current/default builder
-docker buildx inspect [name]
-</code></pre>
-<p>вот эти инспекции и вот это все нам не понадобяться и тут скорее для справки, см. дальше</p>
-<p>В зависимости от используемого софта (colima, docker for mac, …) список сборщиков может уже содержать какие то предзаготовленные сборщики</p>
-<p>Для чистоты экспериментов, создаем свой сборщик, что бы явно понимать что/куда/как и попытаться разобраться как оно работает</p>
-<pre><code class="language-bash">docker buildx create --name my --use --platform linux/amd64,linux/arm64
-</code></pre>
-<p>Примечания:</p>
-<ul>
-<li>флаг <code>--use</code> переключает buildx на новосоздаваемый сборщик, без него, после создания нужно переключиться руками вот так <code>docker buildx use my</code></li>
-<li>опционально можно передать флаг <code>--driver docker-container</code> - это значение по умолчанию, говорит о том что сборка будет происходить в отдельном контейнере, альтернативно можно передать <code>--driver docker</code> - это по сути тоже самое что собирать локально докером, то есть по сути без плюшек buildx</li>
-<li>по умолчанию buildx будет собирать образа под все под что только сможет, ограничить его можно передав флаг <code>--platform linux/amd64,linux/arm64</code></li>
-</ul>
-<p>Теперь пожалуй самое важное - стоит выполнить:</p>
-<pre><code class="language-bash">docker buildx ls
-docker ps
-</code></pre>
-<p>Мы должны будем не только увидеть новый сборщик в первой команде, но и бегущий контейнер во второй</p>
-<p>В этом ключевое отличие buildx - он собирает образа внутри контейнера, как следствие, они, не доступны локально - то есть собрав образ через buildx его нельзя будет запустить - и вот этот момент трохи взрывает мозг</p>
-<p><strong>publish</strong></p>
-<p>Если нельзя использовать собранные образа то в чем прикол, зачем это надо и как это дело используется? 🤔</p>
-<p>Предполагается что:</p>
-<ol>
-<li>За для локальных экспериментов, все это нафиг не нужно, условно, если мне нужно собирать и запускать образ локально, мне нафиг не нужно куча платформ, мне нужна моя платформа, и я могу просто сделать <code>docker build -t mactemp .</code> и все</li>
-<li>В случае сборки под мультиплатформы, нам опять же локально оно не нужно, т.к. докер так не умеет и как следствие использование buildx предпологает сборку+публикацию в один шаг, а именно:</li>
-</ol>
-<pre><code class="language-bash">docker buildx build --push -t robota.azurecr.io/mactemp .
-</code></pre>
-<p>Профит в том что на деле - оно не такое страшное и ужастное, просто трохи не привычное, но это очень быстро проходит после сборки пары образов начинаешь въезжать в это дело</p>
-<p><strong>cleanup</strong></p>
-<p>После сборки и публикации образа, в зависимости от обстоятельств мы можем хотеть почистить за собой, ведь контейнер сборщика все так же работает</p>
-<p>Тут два варианта:</p>
-<p><strong>stop</strong> - стопнуть контейнер сборщика, он автоматически запуститься при следующей сборке</p>
-<pre><code class="language-bash">docker buildx stop my
-</code></pre>
-<p><strong>remove</strong> - удалить сборщик, соотв освободиться дисковое пространство, но при следующем использовании будет нужно его заново создать</p>
-<pre><code class="language-bash">docker buildx rm my
-</code></pre>
-<p>Раз уж упомянуто дисковое пространство стоит отметить что образа собираются внутри контейнера и не доступны снаружи, по чуть чуть там нособирается куча кеша, слоев, базовых образов и вот этого всего и весь прикол в том что привычные <code>docker system prune</code> нифига их не почистят, т.к. просто напросто не знают о них</p>
-<p>Для этого есть две вот такие команды:</p>
-<pre><code class="language-bash">docker buildx prune # remove build cache (aka docker system prune)
-docker buildx du # disk usage (aka docker system df)
-</code></pre>
-<hr />
-<p><strong>github actions</strong></p>
-<p>В github actions нам необходимы следующие prerequisites</p>
-<pre><code class="language-yaml">- uses: docker/setup-qemu-action@v3
-- uses: docker/setup-buildx-action@v3
-</code></pre>
-<p>где:</p>
-<ul>
-<li><code>qemu</code> - утилита для виртуализации, с помощью нее создаются виртуалки под разные платформы</li>
-<li><code>buildx</code> - убедиться что установлен плагин и доступна команда docker buildx</li>
-</ul>
-<p>Так же, нам необходимо авторизировать docker в целевом container registry, это out of scope этой заметки, но в самом просто случае, если использовать старые добрые username и password это может быть похожим на:</p>
-<pre><code class="language-yaml">- uses: docker/login-action@v3
-  with:
-    registry: mac.azurecr.io
-    username: mac
-    password: abracadabra
-</code></pre>
-<p>И по большому счету, это все, на деле, предзаготовленный сборщик уже готов к работе и можно запускать публикацию и сборку as easy as:</p>
-<pre><code class="language-yaml">- run: docker buildx build --push --platform linux/amd64,linux/arm64 -t robota.azurecr.io/mactemp:latest .
-</code></pre>
-<p>То есть тут даже не нужны никакие супер хитрые action'ы и\или настройки, так же, можно не париться с зачисткой сборщиков, т.к. сам action эфимерен и удалиться послершения</p>
-<p>По мимо этого можно встретить <a href="https://github.com/docker/build-push-action">docker/build-push-action</a>:</p>
-<pre><code class="language-yaml">- uses: docker/build-push-action@v6
-  with:
-    context: &quot;.&quot; # optional, context path
-    file: &quot;Dockerfile&quot; # optional, path to docker file
-    platforms: linux/amd64,linux/arm64 # optional, platforms
-    push: true # without push, this step is &quot;useless&quot;, at least to check if it builds at all
-    tags: &quot;robota.azurecr.io/mactemp:latest&quot; # image tag
-    labels: |
-      org.opencontainers.image.title=mactemp
-      org.opencontainers.image.source=https://github.com/rabotaua/mactemp
-      org.opencontainers.image.version=1.2.0
-      org.opencontainers.image.revision=192a4d4
-      org.opencontainers.image.vendor=robota.ua
-</code></pre>
-<p><strong>azure container registry</strong></p>
-<p>В ажурном портале, если провалиться в детали образа, в его манифесте должно будет быть что то типа такого</p>
-<p><img src="image-20250617-063327.png" alt="image-20250617-063327.png" /></p>
-<p>На скриншоте показан кусок манифеста в котором перечисляются платформы под которые собирался образ, в нашем случае искомые amd64 и arm64</p>
+<p>Look for both Linux platforms in the registry output. Docker selects the matching manifest on pull. The platforms shown by <code>buildx inspect</code> describe builder capabilities. The build command chooses the outputs. A base image must support each target, and foreign <code>RUN</code> steps may require emulation or a native builder node.</p>
+<p>In GitHub Actions I used registry login and Buildx setup followed by the same build command. With <code>docker/build-push-action</code> the corresponding inputs are <code>platforms: linux/amd64,linux/arm64</code>, <code>push: true</code> and <code>tags</code>.</p>
+<p>Use <code>docker buildx ls</code> to find the active builder and <code>docker buildx du</code> to inspect cache usage. Remove a disposable builder with <code>docker buildx rm mactemp</code> when finished. This can discard its cache.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/dockerfile.min.js" integrity="sha384-hly+Rz036+A3/domxShxHoja13X3lfx8nyG3V8aMeOe7Efwu6gUaSrDxq9BKwYk4" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

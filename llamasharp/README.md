@@ -1,24 +1,6 @@
-# LLamaSharp
+# Run a local GGUF model in C# with LLamaSharp
 
-In addition to [previous article where i was trying to fine tune model](https://marchenko1985.github.io/qwen/) here is one more note
-
-We have figured out how to fine tune models and more importantly faced the pipeline of model conversion between different formats
-
-So i was wondering if it will be possible to run model from withing C# without relying on 3rd party server running (aka not ollama, no mlx, etc)
-
-And it is possible, there is [LLamaSharp](https://github.com/SciSharp/LLamaSharp) that can run GGUF models
-
-And we did prepare GGUF model so, technically we are ready to go, and indeed it is quite simple and literally works out of the box, aka:
-
-```bash
-dotnet new console
-dotnet add package LLamaSharp
-dotnet add package LLamaSharp.Backend.Cpu
-```
-
-and our Program.cs
-
-`Program.cs`
+I reused the GGUF file from the [Qwen experiment](../qwen/README.md) to stream output directly in .NET 10. The [project settings](dependencies.txt) pair LLamaSharp 0.25.0 with its CPU backend at the same version. Put `model.gguf` in the working directory and run `dotnet run`.
 
 ```csharp
 using LLama;
@@ -33,7 +15,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 // Tick to disable stderr logging from LlamaSharp
 NativeLibraryConfig.All.WithLogCallback((level, message) => { });
 
-var modelPath = "/Users/mac/Desktop/finetun/model.gguf";
+var modelPath = "model.gguf";
 
 // For Apple Silicon (M1/M2/M3/M4):
 // - GpuLayerCount = -1 means offload ALL layers to GPU (Metal), 0 - means CPU only
@@ -71,6 +53,4 @@ await foreach (var token in executor.InferAsync(input, inferenceParams))
 Console.WriteLine();
 ```
 
-so we can `dotnet run` and it will print model output and now we can use some simple models right from dotnet.
-
-[Original dependencies and project settings](dependencies.txt)
+This worked without an Ollama or MLX server. If generation differs from the CLI, compare the prompt template and sampling settings before converting the weights again. [LLamaSharp](https://github.com/SciSharp/LLamaSharp).

@@ -3,20 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fine-Tune Qwen2.5-Coder for TypeScript-Only Output on Macbook Air M1 · Notes</title>
+  <title>Fine-tune Qwen2.5-Coder on an M1 MacBook Air and export to GGUF · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/qwen/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="fine-tune-qwen2.5-coder-for-typescript-only-output-on-macbook-air-m1">Fine-Tune Qwen2.5-Coder for TypeScript-Only Output on Macbook Air M1</h1>
-<p>Here is my journey of attempts to fine tune model locally on macbook air</p>
-<p>First of all, important thing to understand - fine tuning is about teaching model of desired output format - not learning something new</p>
-<p>In this example, we are going to give it a try and fine tune Qwen model so it will always output typescript only code, no javascript leakage, no markdown, no explanations</p>
-<h2 id="trainging-data-samples">Trainging Data Samples</h2>
-<p>Technically, fine tuning is quite easy and simple</p>
-<p>We need to prepare samples dataset first which will contain user prompts and generated response aka:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="fine-tune-qwen2.5-coder-on-an-m1-macbook-air-and-export-to-gguf">Fine-tune Qwen2.5-Coder on an M1 MacBook Air and export to GGUF</h1>
+<p>I wanted TypeScript without Markdown fences or explanations. I trained a LoRA adapter with MLX and kept the system prompt during testing. Output could still drift without it. This experiment did not establish a minimum dataset size or guarantee valid TypeScript.</p>
+<h2 id="test-the-adapter-first">Test the adapter first</h2>
+<p>The <a href="generate.ts">sample generator</a> calls the OpenAI Responses API with <code>OPENAI_API_KEY</code> and can incur charges. It shuffles roughly a hundred examples and writes an 80/20 split to <code>train.jsonl</code> and <code>valid.jsonl</code>. Inspect the generated answers before training. Each line contains one conversation.</p>
 <pre><code class="language-json">{
   &quot;messages&quot;: [
     { &quot;role&quot;: &quot;system&quot;, &quot;content&quot;: &quot;system prompt goes here&quot; },
@@ -25,19 +22,9 @@
   ]
 }
 </code></pre>
-<p>For more or less adequate results we need at minimum ~500 such samples, the more is better</p>
-<p>Obviously we won't create this manually so let's utilize GPT</p>
-<p><a href="generate.ts">Full example <code>generate.ts</code></a></p>
-<p>This script will prepare something around one hundred of such samples, shufle them and store results in <code>train.jsonl</code> and <code>valid.jsonl</code></p>
-<p>Bot files contains json lines, where each line is an sample as described above.</p>
-<h2 id="mlx-lm-fine-tune-qwen">MLX LM Fine Tune Qwen</h2>
-<p>After data samples are prepared we are ready for fine tuning</p>
-<p>On Mac we do not have CUDA but there is <a href="https://github.com/ml-explore/mlx-lm">mlx-lm</a></p>
-<p>To avoid seven rounds of hell with python and its dependencies we can simply</p>
+<p>I trained eight layers for 100 iterations. Test the same held-out prompts with and without the adapter before spending time on export.</p>
 <pre><code class="language-bash">brew install mlx-lm
 </code></pre>
-<p>From what i understand mlx-lm is like simplified ollama, we can use it not only for fine tuning but to inference as well</p>
-<p>Here is quick example, let's fine tune model with our examples</p>
 <pre><code class="language-bash">mlx_lm.lora \
     --model &quot;Qwen/Qwen2.5-Coder-0.5B-Instruct&quot; \
     --train \
@@ -47,68 +34,21 @@
     --num-layers 8 \
     --iters 100
 </code></pre>
-<p>Where:</p>
-<ul>
-<li><code>--model &quot;Qwen/Qwen2.5-Coder-0.5B-Instruct&quot;</code> base model that will be fine tuned, note that we using models from Hugging Face not Ollama</li>
-<li><code>--data .</code> - path to directory with <code>train.jsonl</code> and <code>valid.jsonl</code> files</li>
-<li><code>--adapter-path ./adapters</code> - path to directory where mlx should store results of fine tune</li>
-<li><code>--batch-size 1</code> - samples per training step. Higher - faster but more RAM. Ideally will be somewhere between 2 and 4</li>
-<li><code>--num-layers 2</code> - number of layers to apply LoRA. More - better quality but more RAM. Ideally will be somewhere between 8 and 16</li>
-<li><code>--iters 10</code> - training iterations. More - better learning but takes longer. Should be between 500 and 1000</li>
-</ul>
-<blockquote>
-<p>Note: by intent in sample we are using such small values, just to prove it works without us waiting forever for training to complete.</p>
-</blockquote>
-<p>Now, when our model is fine tuned we can test it like so:</p>
 <pre><code class="language-bash">mlx_lm.generate \
     --model &quot;Qwen/Qwen2.5-Coder-0.5B-Instruct&quot; \
     --adapter-path ./adapters \
     --system-prompt &quot;You are a TypeScript code generator. Output only valid TypeScript code, no markdown, no explanations.&quot; \
     --prompt &quot;Create a function that calculates the average of two numbers&quot;
 </code></pre>
-<blockquote>
-<p>Note: here we are still passing prompt - without it model still may output whatever else, for model to trully output only typescript we need more training samples and do real full fine tune step, after which it should be possible to remove systemp prompt and expect desired output, without us asking model to respond with typescript.</p>
-</blockquote>
-<p>With this in place we have our short iteration loop in place and can play with samples until we are fine with results.</p>
-<h2 id="ollama">Ollama</h2>
-<p>Technically we may stop after previous steps, but in my case i wanted to run this model in Ollama which leads to never ending issues and problems</p>
-<p>If we are training llama, mistrel, etc everything works out of the box, as easy as</p>
-<p><a href="https://docs.ollama.com/import#importing-a-fine-tuned-adapter-from-safetensors-weights">import fine tuned adapter</a></p>
-<p>But in our case we are dealing with unsupported model - which leads us to never ending problems and issues</p>
-<p>We need to use MLX Fuse to export our model</p>
-<p>Then, we are going to use llama.cpp to convert it to GGUF</p>
-<p>And only then we will be able to create Ollama model from it</p>
-<p>And each step may broke everything so we gonna need to verify results after every step</p>
-<h2 id="mlx-fuse">MLX Fuse</h2>
-<p>From my understanding fuse is a way to expoport model internals into folder</p>
-<p>Ideally if we are working with supported models we can simply run</p>
-<pre><code class="language-bash">mlx_lm.fuse \
-  --model &quot;Qwen/Qwen2.5-Coder-0.5B-Instruct&quot; \
-  --adapter-path ./adapters \
-  --export-gguf \
-  --gguf-path ./model.gguf
-</code></pre>
-<p>But it will fail with error: <code>ValueError: Model type qwen2 not supported for GGUF conversion.</code></p>
-<p>So, we should use:</p>
+<h2 id="find-the-failing-conversion">Find the failing conversion</h2>
+<p>Direct export with <code>mlx_lm.fuse --export-gguf</code> failed with <code>ValueError: Model type qwen2 not supported for GGUF conversion.</code> I fused the adapter into the base weights first.</p>
 <pre><code class="language-bash">mlx_lm.fuse \
   --model &quot;Qwen/Qwen2.5-Coder-0.5B-Instruct&quot; \
   --adapter-path ./adapters \
   --save-path ./fused
 </code></pre>
-<h2 id="llama.cpp">llama.cpp</h2>
-<p>Now, we want convert our fused model into gguf, and to do it we are going to use <code>llama.cpp</code> which can be installed like so:</p>
-<pre><code class="language-bash">brew install llama.cpp
-</code></pre>
-<p>it has bunch of helpers, and one of them is a pythong script to perform conversion</p>
-<pre><code class="language-bash">/opt/homebrew/Cellar/llama.cpp/7310/bin/convert_hf_to_gguf.py /Users/mac/Desktop/finetun/fused --outtype f16 --outfile model.gguf
-</code></pre>
-<p>BUT, there is a catch, now, if we will try to test our model like so:</p>
-<pre><code class="language-bash">llama-cli -m model.gguf --system-prompt &quot;You are a TypeScript code generator. Output only valid TypeScript code, no markdown, no explanations.&quot; --prompt &quot;Create a function that calculates the average of two numbers&quot; -n 100 --no-conversation
-</code></pre>
-<p>it will produce garbage, literally garbage, not even close to code at all, not talking about typescript</p>
-<p>That's becuase of mlx format which is not supported by llama.cpp, so still we need to perform one more conversion before proceeding</p>
-<p><code>convert.py</code></p>
-<pre><code class="language-py">#!/usr/bin/env python3
+<p>The first llama.cpp conversion did not produce a usable result in my setup. I copied the model directory to keep the tokenizer and configuration, then rewrote the single weights file as FP16 using <code>convert.py</code>. This changes precision. I did not isolate whether dtype, metadata or the converter version was decisive.</p>
+<pre><code class="language-python">#!/usr/bin/env python3
 import os
 import mlx.core as mx
 import numpy as np
@@ -126,50 +66,26 @@ os.makedirs(&quot;./fused_standard&quot;, exist_ok=True)
 save_file(np_weights, &quot;./fused_standard/model.safetensors&quot;)
 print(&quot;Done!&quot;)
 </code></pre>
-<p>if you take closer look - all we are doing is changing type from float 32 to float 16</p>
-<p>Note: as for dependencies we need something like:</p>
 <pre><code class="language-bash">python3 -m venv venv
 source venv/bin/activate
 pip install mlx numpy safetensors torch transformers sentencepiece
 </code></pre>
-<p>So it is unavoidable to do everything without python.</p>
-<p>At the very end we need to do following:</p>
 <pre><code class="language-bash">cp -r fused fused_standard
 python convert.py
 </code></pre>
-<p>fused standard will have same files, except <code>model.safetensors</code> where we are changing types</p>
-<p>Now, we can run converter once again</p>
-<pre><code class="language-bash">/opt/homebrew/Cellar/llama.cpp/7310/bin/convert_hf_to_gguf.py /Users/mac/Desktop/finetun/fused_standard --outtype f16 --outfile model.gguf
-</code></pre>
-<p>and still it wont work: <code>ModuleNotFoundError: No module named 'gguf'</code></p>
-<p>thankfully opus was able to figure out workaround, we are going to clone llama cpp repo and install gguf that was only one possible way for make things working</p>
+<p>The Homebrew converter then raised <code>ModuleNotFoundError: No module named 'gguf'</code>. I used the converter from a llama.cpp checkout so it could find the matching Python package.</p>
 <pre><code class="language-bash">git clone https://github.com/ggml-org/llama.cpp
-python llama.cpp/convert_hf_to_gguf.py /Users/mac/Desktop/finetun/fused_standard --outtype f16 --outfile model.gguf
+python llama.cpp/convert_hf_to_gguf.py ./fused_standard --outtype f16 --outfile model.gguf
 </code></pre>
-<p>and test it</p>
 <pre><code class="language-bash">llama-cli -m model.gguf --system-prompt &quot;You are a TypeScript code generator. Output only valid TypeScript code, no markdown, no explanations.&quot; --prompt &quot;Create a function that calculates the average of two numbers&quot; -n 100 --no-conversation
 </code></pre>
-<p>And it generates something meaningfull</p>
-<h2 id="ollama-1">Ollama</h2>
-<p>Now, when we have gguf we can play with ollama, actually it is quite easy and simple</p>
-<p>we need to create model like so:</p>
+<h2 id="import-into-ollama">Import into Ollama</h2>
 <pre><code class="language-bash">echo &quot;FROM ./model.gguf&quot; &gt; Modelfile
 ollama create typescript-coder -f Modelfile
 </code></pre>
-<p>And finally:</p>
 <pre><code class="language-bash">ollama run typescript-coder &quot;Create a function that calculates the average of two numbers&quot;
 </code></pre>
-<h3 id="why-is-python-required-for-conversion">Why is Python required for conversion?</h3>
-<p><strong>Short answer</strong>: MLX uses a proprietary safetensors format that only MLX can read.</p>
-<p>MLX saves model weights with <code>{&quot;format&quot;: &quot;mlx&quot;}</code> metadata in the safetensors file. This format:</p>
-<ul>
-<li>Cannot be read by the standard <code>safetensors</code> library</li>
-<li>Cannot be read by llama.cpp's <code>convert_hf_to_gguf.py</code></li>
-<li>Can only be loaded using <code>mlx.core.mx.load()</code></li>
-</ul>
-<p>Additionally, <code>mlx_lm.fuse --export-gguf</code> exists but only supports llama/mixtral/mistral models, <strong>not Qwen2</strong>.</p>
-<p>The 17-line <code>convert.py</code> script is the minimal solution: it loads weights via MLX, converts to numpy, and saves with the standard safetensors library.</p>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p>The minimal Modelfile only names the weights. Compare equivalent system prompts and chat templates before attributing output differences to training. The same file also worked <a href="/llamasharp/">inside a .NET process</a>. <a href="dependencies.txt">Original generator settings</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

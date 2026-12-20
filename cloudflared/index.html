@@ -3,155 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CloudflarD to Nginx on Mac Mini Homelab · Notes</title>
+  <title>Keep nginx behind a Cloudflare Tunnel on macOS · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/cloudflared/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="cloudflard-to-nginx-on-mac-mini-homelab">CloudflarD to Nginx on Mac Mini Homelab</h1>
-<p>Backing up my previous home lab setup</p>
-<p>I had an public ip address from my ISP. On my router DHCP static ip address were configured for mac mini, as well as 443 port forwarding to it.</p>
-<p>So, any traffic from outside to my ip port 443 were forwarded to macmini</p>
-<p>On mac mini side, nginx were installed via brew (no docker stuff here)</p>
-<p>From a cloudflare, i had an wildcard subdomain pointing to my ip address, and ssl configured to strict mode (no http anywhere, only https)</p>
-<p>Here are config snippets from nginx</p>
-<p><strong>nginx.conf</strong></p>
-<pre><code class="language-conf">worker_processes 1;
-
-events {
-  multi_accept on;
-  worker_connections 1024;
-}
-
-http {
-  charset utf-8;
-  client_max_body_size 10M;
-  default_type application/octet-stream;
-  gzip on;
-  gzip_vary on;
-  include mime.types;
-  keepalive_timeout 65;
-  sendfile on;
-  server_tokens off;
-  tcp_nodelay on;
-  tcp_nopush on;
-
-  # for ip in $(curl -s https://www.cloudflare.com/ips-v4/)
-  # do
-  #   echo &quot;set_real_ip_from $ip;&quot;
-  # done
-  set_real_ip_from 173.245.48.0/20;
-  set_real_ip_from 103.21.244.0/22;
-  set_real_ip_from 103.22.200.0/22;
-  set_real_ip_from 103.31.4.0/22;
-  set_real_ip_from 141.101.64.0/18;
-  set_real_ip_from 108.162.192.0/18;
-  set_real_ip_from 190.93.240.0/20;
-  set_real_ip_from 188.114.96.0/20;
-  set_real_ip_from 197.234.240.0/22;
-  set_real_ip_from 198.41.128.0/17;
-  set_real_ip_from 162.158.0.0/15;
-  set_real_ip_from 104.16.0.0/13;
-  set_real_ip_from 104.24.0.0/14;
-  set_real_ip_from 172.64.0.0/13;
-  set_real_ip_from 131.0.72.0/22;
-  real_ip_header X-Forwarded-For;
-  real_ip_recursive on;
-
-  include servers/*;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="keep-nginx-behind-a-cloudflare-tunnel-on-macos">Keep nginx behind a Cloudflare Tunnel on macOS</h1>
+<p>When my ISP stopped providing a public IP, wildcard DNS and port forwarding to the Mac mini stopped working. Cloudflared could reach HTTP services directly, but my PHP sites still needed nginx to pass requests to PHP-FPM.</p>
+<p>I installed <code>cloudflared</code> with Homebrew and used the service installation command from the Cloudflare dashboard. Keep the tunnel token private. The <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/as-a-service/macos/">macOS service</a> installed with <code>sudo</code> runs under launchd at <code>/Library/LaunchDaemons/com.cloudflare.cloudflared.plist</code>. Checking <code>brew services list</code> alone led me to the wrong service.</p>
+<p>Route the public hostname to <code>http://127.0.0.1:8080</code> and preserve the host header. Here is the Prometheus proxy adapted to loopback. Protect the hostname with an access policy before exposing a dashboard.</p>
+<pre><code class="language-nginx">server {
+    listen 127.0.0.1:8080;
+    server_name prometheus.example.org;
+    location / {
+        proxy_set_header Host $host;
+        proxy_pass http://127.0.0.1:9090;
+    }
 }
 </code></pre>
-<p>technically nothing fancy here, usual config may be used, the only thing changed is this block with ip addresses, so nginx logs will contain real ip instead of cloudflare</p>
-<p>note: we will allow traffic only from cloudflare, the settings above is technically optional and needed only if you wish to see real ip addresses in logs</p>
-<p>also, you may notice this <code>include servers/*;</code> that's where all service definitions leave, here are few examples of how it looks like</p>
-<p><strong>3000.conf</strong></p>
-<pre><code class="language-conf">server {
-  server_name 3000.marchenko1985.github.io;
-
-  include cloudflare.conf;
-  include common.conf;
-
-  location / {
-    proxy_pass http://192.168.105.109:3000;
-    include proxy_headers.conf;
-  }
-}
-</code></pre>
-<p><strong>calendar.conf</strong></p>
-<pre><code class="language-conf">server {
-  server_name calendar.marchenko1985.github.io;
-
-  include cloudflare.conf;
-  include common.conf;
-
-  location / {
-    root html;
-    fastcgi_pass 127.0.0.1:9000;
-    fastcgi_index index.php;
-    fastcgi_param SCRIPT_FILENAME /Users/mini/Desktop/calendar/public$fastcgi_script_name;
-    include fastcgi_params;
-    fastcgi_read_timeout 5s;
-  }
-}
-</code></pre>
-<p>as, you may see, everywhere we are including two more files, here they are</p>
-<p><strong>cloudflare.conf</strong></p>
-<pre><code class="language-conf">listen 8080 ssl;
-# https
-ssl_certificate /opt/homebrew/etc/nginx/cloudflare.pem;
-ssl_certificate_key /opt/homebrew/etc/nginx/cloudflare.key;
-# mtls
-ssl_verify_client on;
-ssl_client_certificate /opt/homebrew/etc/nginx/authenticated_origin_pull_ca.pem;
-</code></pre>
-<p>here are are adding cloudflare trusted https certs for strict tls to work, as well as mtls so only traffic from cloudflare will pass thru.</p>
-<p><strong>common.conf</strong></p>
-<pre><code class="language-conf">location = /favicon.ico {
-  log_not_found off;
-}
-
-location = /robots.txt {
-  log_not_found off;
-}
-</code></pre>
-<p>nothing interesting here, just few tuning options, may be good to add some cache control directives for static content, etc.</p>
-<p>thanks to brew, nginx is installed as launchd service out of the box so will be running after system restart.</p>
-<p>This approach allows to expose not only local services but also service on local network. Also we may play with nginx configuration options to have some basic auth. And the beauty of setup there is no http, as result no need to have redirect to https rules, and the best one only traffic from cloudflare is allowed.</p>
-<p>But at moment i have loose my public ip address and because of that need to find alternative approach, very first attempt was around cloudflared which may completely replace nginx on its own, but because i have few small php services and php-fpm which can not be handled by cloudfalred seems like i still need nginx</p>
-<p>The key difference: with cloudflared i do not need port forwarding on my router anymore, as well as ssl stuff in nginx - from tunnel everything will be in plain http which is fine for internal net.</p>
-<p>so after following up cloudflare wizzard from here <a href="https://one.dash.cloudflare.com/a46509e2e3b4f05df1e7bbb3d89af270/networks/connectors">https://one.dash.cloudflare.com/a46509e2e3b4f05df1e7bbb3d89af270/networks/connectors</a></p>
-<p>i was able to install cloudflared as easy as</p>
-<pre><code class="language-bash">brew install cloudflared
-sudo cloudflared service install eyJhIj......bSJ9
-</code></pre>
-<p><a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/as-a-service/macos/">https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/as-a-service/macos/</a></p>
-<p>and after starting it, cleanup nginx from all previous cloudflare additions, aka, now configs are as simple as:</p>
-<pre><code class="language-conf">server {
-  listen 80;
-  server_name prometheus.marchenko1985.github.io;
-
-  # include cloudflare.conf;
-  # include common.conf;
-
-  location / {
-    proxy_pass http://localhost:9090;
-    include proxy_headers.conf;
-    auth_basic &quot;auth&quot;;
-    auth_basic_user_file /opt/homebrew/etc/nginx/prometheus.htpasswd;
-  }
-}
-</code></pre>
-<p>the only thing did not like - brew services list shows one service, but cloudflared installs system daemon at /Library/LaunchDaemons/com.cloudflare.cloudflared.plist</p>
-<p>so instead, i have uninstalled everything and following docs from here <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/">https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/</a> downloaded binary and used it instead</p>
-<p>at cloudflare portal i have added so called application</p>
-<p><img src="screen1.png" alt="screen1" /></p>
-<p>not how cloudflare warns us that it wont create any dns record because of wildcard, so we need to create one manually like so</p>
-<p><img src="screen2.png" alt="screen2" /></p>
-<p>for a target use: <code>[tunnel_id].cfargotunnel.com</code></p>
-<p>you can retrieve your tunnel id from here <a href="https://one.dash.cloudflare.com/a46509e2e3b4f05df1e7bbb3d89af270/networks/connectors">https://one.dash.cloudflare.com/a46509e2e3b4f05df1e7bbb3d89af270/networks/connectors</a></p>
+<p>Check <code>curl -H 'Host: prometheus.example.org' http://127.0.0.1:8080/</code> before debugging the tunnel. Only the local hop uses plain HTTP. No inbound router rule is needed.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/nginx.min.js" integrity="sha384-CppArOy5YFkx1rJ0ZUWNnkF+CAV5OO9pHj3Fk7Kox4p/9H581UDmEck1buzehnjF" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

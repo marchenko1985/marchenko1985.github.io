@@ -3,29 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Notion API · Notes</title>
+  <title>Import movies into Notion with PowerShell · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/notion/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="notion-api">Notion API</h1>
-<p>It is needed once per few years and each time took some time to recover knowledge, so writing a note for myself</p>
-<p>Let's pretend in Notion we have an movies database with some sample fields</p>
-<p>We will use following script to get some sample movies</p>
-<pre><code class="language-powershell">$genres = Invoke-RestMethod &quot;https://api.themoviedb.org/3/genre/movie/list?language=en&quot; -Headers @{ Authorization = &quot;Bearer $($env:TMDB)&quot; } | Select-Object -ExpandProperty genres
-$movies = @()
-$movies += Invoke-RestMethod &quot;https://api.themoviedb.org/3/movie/popular?language=en-US&amp;page=1&quot; -Headers @{ Authorization = &quot;Bearer $($env:TMDB)&quot; } | Select-Object -ExpandProperty results | Select-Object title, overview, @{n = 'poster'; e = { &quot;https://image.tmdb.org/t/p/w500$($_.poster_path)&quot; } }, @{n = 'rating'; e = { $_.vote_average } }, @{n = 'year'; e = { [int]$_.release_date.Substring(0, 4) } }, @{n = 'genres'; e = { $_.genre_ids | ForEach-Object { $genres | Where-Object id -eq $_ | Select-Object -ExpandProperty name } } }
-$movies += Invoke-RestMethod &quot;https://api.themoviedb.org/3/movie/top_rated?language=en-US&amp;page=1&quot; -Headers @{ Authorization = &quot;Bearer $($env:TMDB)&quot; } | Select-Object -ExpandProperty results | Select-Object title, overview, @{n = 'poster'; e = { &quot;https://image.tmdb.org/t/p/w500$($_.poster_path)&quot; } }, @{n = 'rating'; e = { $_.vote_average } }, @{n = 'year'; e = { [int]$_.release_date.Substring(0, 4) } }, @{n = 'genres'; e = { $_.genre_ids | ForEach-Object { $genres | Where-Object id -eq $_ | Select-Object -ExpandProperty name } } }
-$movies | ConvertTo-Json | Out-File movies.json
-</code></pre>
-<p>Next step is to configure and database in Notion with corresponding columts</p>
-<p>After that is done we gonna need to</p>
-<p><a href="https://www.notion.so/profile/integrations">https://www.notion.so/profile/integrations</a></p>
-<p>Create integration, and grab its token</p>
-<p>Then, in notion, click on tripple dots, and choose created integration from connections menu</p>
-<p>After that following sample scripts should work</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="import-movies-into-notion-with-powershell">Import movies into Notion with PowerShell</h1>
+<p>Each movie is a page. The database schema determines the shape of each property, while the body of the page consists of child blocks. This example uses Notion API version <code>2022-06-28</code>. Newer versions separate databases and data sources.</p>
+<p>Create a <a href="https://www.notion.so/profile/integrations">Notion integration</a>, grant it access to the database through Connections and set <code>NOTION</code> in the environment. Search the objects the integration can see, then assign the matching ID to <code>$databaseId</code>.</p>
 <pre><code class="language-powershell">Invoke-RestMethod -Method Post &quot;https://api.notion.com/v1/search&quot; -Headers @{ Authorization = &quot;Bearer $($env:NOTION)&quot;; &quot;Notion-Version&quot; = &quot;2022-06-28&quot; } -ContentType &quot;applicaion/json&quot; -Body (ConvertTo-Json -Depth 100 -InputObject @{
   query = &quot;&quot;
   filter = @{
@@ -34,26 +21,9 @@ $movies | ConvertTo-Json | Out-File movies.json
   }
 }) | Select-Object -ExpandProperty results | Where-Object object -EQ &quot;database&quot; | Select-Object id, @{n=&quot;title&quot;;e={ $_.title.plain_text }}
 </code></pre>
-<p>in my case it was</p>
-<table>
-<thead>
-<tr>
-<th>id</th>
-<th>title</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>1d637d44-7d4b-80f8-b5a6-c9977db0f450</td>
-<td>movies</td>
-</tr>
-</tbody>
-</table>
-<p>note: technically it is in url, but without dashes</p>
-<p>having database id in place we should be able to do some basic CRUD</p>
-<p><strong>create</strong></p>
+<p>Create Title (title), Genres (multi-select), Rating and Year (numbers), Poster (files) and Overview (rich text). Try one insert before importing a collection.</p>
 <pre><code class="language-powershell">Invoke-RestMethod -Method Post &quot;https://api.notion.com/v1/pages&quot; -Headers @{ Authorization = &quot;Bearer $($env:NOTION)&quot;; &quot;Notion-Version&quot; = &quot;2022-06-28&quot; } -ContentType &quot;application/json&quot; -Body (ConvertTo-Json -Depth 100 -InputObject @{
-    parent     = @{ database_id = &quot;1d637d44-7d4b-80f8-b5a6-c9977db0f450&quot; }
+    parent     = @{ database_id = &quot;$databaseId&quot; }
     properties = @{
       Title    = @{ title = @(@{ text = @{ content = &quot;Inception&quot; } }) }
       Genres   = @{ multi_select = @( @{ name = &quot;Sci-Fi&quot; }, @{ name = &quot;Thriller&quot; } ) }
@@ -64,36 +34,21 @@ $movies | ConvertTo-Json | Out-File movies.json
     }
   })
 </code></pre>
-<p>Note: more details of how properties are composed can be found <a href="https://developers.notion.com/reference/block">here</a></p>
-<p><strong>read</strong></p>
-<pre><code class="language-powershell">Invoke-RestMethod -Method Get &quot;https://api.notion.com/v1/pages/1d637d44-7d4b-81dc-a4a3-f943559bd2d2&quot; -Headers @{ Authorization = &quot;Bearer $($env:NOTION)&quot;; &quot;Notion-Version&quot; = &quot;2022-06-28&quot; }
+<h2 id="import-a-sample">Import a sample</h2>
+<p>Set <code>TMDB</code> to a TMDB read token. The popular and top-rated lists can overlap. Deduplicate by movie ID before using this beyond a demo. Rerunning the import creates more pages.</p>
+<pre><code class="language-powershell">$genres = Invoke-RestMethod &quot;https://api.themoviedb.org/3/genre/movie/list?language=en&quot; -Headers @{ Authorization = &quot;Bearer $($env:TMDB)&quot; } | Select-Object -ExpandProperty genres
+$movies = @()
+$movies += Invoke-RestMethod &quot;https://api.themoviedb.org/3/movie/popular?language=en-US&amp;page=1&quot; -Headers @{ Authorization = &quot;Bearer $($env:TMDB)&quot; } | Select-Object -ExpandProperty results | Select-Object title, overview, @{n = 'poster'; e = { &quot;https://image.tmdb.org/t/p/w500$($_.poster_path)&quot; } }, @{n = 'rating'; e = { $_.vote_average } }, @{n = 'year'; e = { [int]$_.release_date.Substring(0, 4) } }, @{n = 'genres'; e = { $_.genre_ids | ForEach-Object { $genres | Where-Object id -eq $_ | Select-Object -ExpandProperty name } } }
+$movies += Invoke-RestMethod &quot;https://api.themoviedb.org/3/movie/top_rated?language=en-US&amp;page=1&quot; -Headers @{ Authorization = &quot;Bearer $($env:TMDB)&quot; } | Select-Object -ExpandProperty results | Select-Object title, overview, @{n = 'poster'; e = { &quot;https://image.tmdb.org/t/p/w500$($_.poster_path)&quot; } }, @{n = 'rating'; e = { $_.vote_average } }, @{n = 'year'; e = { [int]$_.release_date.Substring(0, 4) } }, @{n = 'genres'; e = { $_.genre_ids | ForEach-Object { $genres | Where-Object id -eq $_ | Select-Object -ExpandProperty name } } }
+$movies | ConvertTo-Json -Depth 10 | Out-File movies.json
 </code></pre>
-<p><strong>update</strong></p>
-<pre><code class="language-powershell">Invoke-RestMethod -Method Patch &quot;https://api.notion.com/v1/pages/1d637d44-7d4b-81dc-a4a3-f943559bd2d2&quot; -Headers @{ Authorization = &quot;Bearer $($env:NOTION)&quot;; &quot;Notion-Version&quot; = &quot;2022-06-28&quot; } -ContentType &quot;application/json&quot; -Body (ConvertTo-Json -Depth 100 -InputObject @{
-    parent     = @{ database_id = &quot;1d637d44-7d4b-80f8-b5a6-c9977db0f450&quot; }
-    properties = @{
-      Title      = @{ title = @(@{ text = @{ content = &quot;Inception2&quot; } }) }
-      # Genres   = @{ multi_select = @( @{ name = &quot;Sci-Fi&quot; }, @{ name = &quot;Thriller&quot; } ) }
-      # Rating   = @{ number = 8.8 }
-      Year       = @{ number = 2020 }
-      # Overview = @{ rich_text = @(@{ text = @{ content = &quot;A thief who steals corporate secrets through dream-sharing tech is given the inverse task of planting an idea.&quot; } }) }
-      # Poster   = @{ files = @( @{ type = &quot;external&quot;; name = &quot;poster.jpg&quot;; external = @{ url = &quot;https://image.tmdb.org/t/p/w500/74hLDKjD5aGYOotO6esUVaeISa2.jpg&quot; } } ) }
-    }
-  })
-</code></pre>
-<p>Note: with <code>Patch</code> you may update wanted fields</p>
-<p><strong>delete</strong></p>
-<pre><code class="language-powershell">Invoke-RestMethod -Method Patch &quot;https://api.notion.com/v1/pages/1d637d44-7d4b-81dc-a4a3-f943559bd2d2&quot; -Headers @{ Authorization = &quot;Bearer $($env:NOTION)&quot;; &quot;Notion-Version&quot; = &quot;2022-06-28&quot; } -ContentType &quot;application/json&quot; -Body (ConvertTo-Json -Depth 100 -InputObject @{ archived = $true })
-</code></pre>
-<p>Now, when we have basic CRUD, lets fill the database with movies</p>
-<p><strong>seed</strong></p>
 <pre><code class="language-powershell">$movies = Get-Content movies.json | ConvertFrom-Json
 foreach ($movie in $movies) {
   Invoke-RestMethod -Method Post &quot;https://api.notion.com/v1/pages&quot; -Headers @{ Authorization = &quot;Bearer $($env:NOTION)&quot;; &quot;Notion-Version&quot; = &quot;2022-06-28&quot; } -ContentType &quot;application/json&quot; -Body (ConvertTo-Json -Depth 100 -InputObject @{
-      parent     = @{ database_id = &quot;1d637d44-7d4b-80f8-b5a6-c9977db0f450&quot; }
+      parent     = @{ database_id = &quot;$databaseId&quot; }
       properties = @{
         Title    = @{ title = @(@{ text = @{ content = $movie.title } }) }
-        Genres   = @{ multi_select = $movie.genres | ForEach-Object { @{ name = $_ } } }
+        Genres   = @{ multi_select = @($movie.genres | ForEach-Object { @{ name = $_ } }) }
         Rating   = @{ number = $movie.rating }
         Year     = @{ number = $movie.year }
         Overview = @{ rich_text = @(@{ text = @{ content = $movie.overview } }) }
@@ -102,9 +57,9 @@ foreach ($movie in $movies) {
     })
 }
 </code></pre>
-<p>and very last one</p>
-<p><strong>query</strong></p>
-<pre><code class="language-powershell">Invoke-RestMethod -Method Post &quot;https://api.notion.com/v1/databases/1d637d44-7d4b-80f8-b5a6-c9977db0f450/query&quot; -Headers @{ Authorization = &quot;Bearer $($env:NOTION)&quot;; &quot;Notion-Version&quot; = &quot;2022-06-28&quot; } -ContentType &quot;application/json&quot; -Body (ConvertTo-Json -Depth 100 -InputObject @{
+<h2 id="query-by-genre-and-year">Query by genre and year</h2>
+<p>This reads one page of results. For more, pass <code>next_cursor</code> as <code>start_cursor</code> while <code>has_more</code> is true.</p>
+<pre><code class="language-powershell">Invoke-RestMethod -Method Post &quot;https://api.notion.com/v1/databases/$databaseId/query&quot; -Headers @{ Authorization = &quot;Bearer $($env:NOTION)&quot;; &quot;Notion-Version&quot; = &quot;2022-06-28&quot; } -ContentType &quot;application/json&quot; -Body (ConvertTo-Json -Depth 100 -InputObject @{
     filter = @{
       and = @(
         @{
@@ -123,94 +78,8 @@ foreach ($movie in $movies) {
     }
   }) | Select-Object -ExpandProperty results | Select-Object @{n='title';e={ $_.Properties.Title.title.plain_text }}, @{n='year';e={ $_.Properties.Year.number }}, @{n='genres';e={ $_.Properties.Genres.multi_select | Select-Object -ExpandProperty name }}
 </code></pre>
-<p>note: more on how to query fields can be found <a href="https://developers.notion.com/reference/post-database-query-filter">here</a></p>
-<p><strong>rich_text</strong></p>
-<p>note, rich text fields may contain basic markup</p>
-<p>that's the reason why it is returned as array</p>
-<p>once you have some markup it may look like:</p>
-<pre><code class="language-json">[
-  {
-    &quot;type&quot;: &quot;text&quot;,
-    &quot;text&quot;: {
-      &quot;content&quot;: &quot;The adventures of a group of explorers who make use of a newly &quot;
-    }
-  },
-  {
-    &quot;type&quot;: &quot;text&quot;,
-    &quot;text&quot;: {
-      &quot;content&quot;: &quot;discovered&quot;
-    },
-    &quot;annotations&quot;: {
-      &quot;bold&quot;: true
-    }
-  },
-  {
-    &quot;type&quot;: &quot;text&quot;,
-    &quot;text&quot;: {
-      &quot;content&quot;: &quot; wormhole to surpass the limitations on human space travel and conquer the vast distances involved in an interstellar voyage.&quot;
-    }
-  }
-]
-</code></pre>
-<p>in example above, i have removed defaulted falsy properties, note how one bold word is extracted into dedicated array item.</p>
-<p>while creating - same shape should be used.</p>
-<p><strong>children</strong></p>
-<p>each record in database is actual page, so it can contain any children</p>
-<pre><code class="language-powershell">Invoke-RestMethod -Method Post &quot;https://api.notion.com/v1/pages&quot; -Headers @{ Authorization = &quot;Bearer $($env:NOTION)&quot;; &quot;Notion-Version&quot; = &quot;2022-06-28&quot; } -ContentType &quot;application/json&quot; -Body (ConvertTo-Json -Depth 100 -InputObject @{
-    parent     = @{ database_id = &quot;1d637d44-7d4b-80f8-b5a6-c9977db0f450&quot; }
-    properties = @{
-      Title    = @{ title = @(@{ text = @{ content = &quot;Children2&quot; } }) }
-      Genres   = @{ multi_select = @( @{ name = &quot;Sci-Fi&quot; }, @{ name = &quot;Thriller&quot; } ) }
-      Rating   = @{ number = 8.8 }
-      Year     = @{ number = 2010 }
-      Overview = @{ rich_text = @(@{ text = @{ content = &quot;A thief who steals corporate secrets through dream-sharing tech is given the inverse task of planting an idea.&quot; } }) }
-      Poster   = @{ files = @( @{ type = &quot;external&quot;; name = &quot;poster.jpg&quot;; external = @{ url = &quot;https://image.tmdb.org/t/p/w500/74hLDKjD5aGYOotO6esUVaeISa2.jpg&quot; } } ) }
-    }
-    children   = @(
-      @{
-        object    = &quot;block&quot;
-        type      = &quot;paragraph&quot;
-        paragraph = @{
-          rich_text = @(
-            @{
-              type = &quot;text&quot;
-              text = @{
-                content = &quot;A thief who steals corporate secrets through dream-sharing tech is given the inverse task of planting an idea.&quot;
-              }
-            }
-          )
-        }
-      },
-      # header
-      @{
-        object    = &quot;block&quot;
-        type      = &quot;heading_2&quot;
-        heading_2 = @{
-          rich_text = @(
-            @{
-              type = &quot;text&quot;
-              text = @{
-                content = &quot;Children&quot;
-              }
-            }
-          )
-        }
-      }
-      # image
-      @{
-        object = &quot;block&quot;
-        type   = &quot;image&quot;
-        image  = @{
-          type     = &quot;external&quot;
-          external = @{
-            url = &quot;https://image.tmdb.org/t/p/w500/74hLDKjD5aGYOotO6esUVaeISa2.jpg&quot;
-          }
-        }
-      }
-    )
-  })
-</code></pre>
-<p>note: technically this children is same as properties but can be anything</p>
+<h2 id="put-content-below-the-properties">Put content below the properties</h2>
+<p>The <a href="children.ps1">page creation example</a> adds a paragraph, a heading and an image in the same request. For an existing page, use its page ID for reads or updates. Setting <code>archived</code> to true on that page moves it to the trash.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

@@ -3,25 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LLamaSharp · Notes</title>
+  <title>Run a local GGUF model in C# with LLamaSharp · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/llamasharp/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="llamasharp">LLamaSharp</h1>
-<p>In addition to <a href="https://marchenko1985.github.io/qwen/">previous article where i was trying to fine tune model</a> here is one more note</p>
-<p>We have figured out how to fine tune models and more importantly faced the pipeline of model conversion between different formats</p>
-<p>So i was wondering if it will be possible to run model from withing C# without relying on 3rd party server running (aka not ollama, no mlx, etc)</p>
-<p>And it is possible, there is <a href="https://github.com/SciSharp/LLamaSharp">LLamaSharp</a> that can run GGUF models</p>
-<p>And we did prepare GGUF model so, technically we are ready to go, and indeed it is quite simple and literally works out of the box, aka:</p>
-<pre><code class="language-bash">dotnet new console
-dotnet add package LLamaSharp
-dotnet add package LLamaSharp.Backend.Cpu
-</code></pre>
-<p>and our Program.cs</p>
-<p><code>Program.cs</code></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="run-a-local-gguf-model-in-c-with-llamasharp">Run a local GGUF model in C# with LLamaSharp</h1>
+<p>I reused the GGUF file from the <a href="/qwen/">Qwen experiment</a> to stream output directly in .NET 10. The <a href="dependencies.txt">project settings</a> pair LLamaSharp 0.25.0 with its CPU backend at the same version. Put <code>model.gguf</code> in the working directory and run <code>dotnet run</code>.</p>
 <pre><code class="language-csharp">using LLama;
 using LLama.Common;
 using LLama.Native;
@@ -34,7 +24,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 // Tick to disable stderr logging from LlamaSharp
 NativeLibraryConfig.All.WithLogCallback((level, message) =&gt; { });
 
-var modelPath = &quot;/Users/mac/Desktop/finetun/model.gguf&quot;;
+var modelPath = &quot;model.gguf&quot;;
 
 // For Apple Silicon (M1/M2/M3/M4):
 // - GpuLayerCount = -1 means offload ALL layers to GPU (Metal), 0 - means CPU only
@@ -71,8 +61,7 @@ await foreach (var token in executor.InferAsync(input, inferenceParams))
 
 Console.WriteLine();
 </code></pre>
-<p>so we can <code>dotnet run</code> and it will print model output and now we can use some simple models right from dotnet.</p>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p>This worked without an Ollama or MLX server. If generation differs from the CLI, compare the prompt template and sampling settings before converting the weights again. <a href="https://github.com/SciSharp/LLamaSharp">LLamaSharp</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

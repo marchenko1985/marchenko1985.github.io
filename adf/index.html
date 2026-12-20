@@ -3,18 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Atlassian Document Format (ADF) to HTML/Markdown · Notes</title>
+  <title>Convert a Jira ADF description to HTML and Markdown in Node.js · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/adf/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="atlassian-document-format-adf-to-htmlmarkdown">Atlassian Document Format (ADF) to HTML/Markdown</h1>
-<p>Huge thanks to Petr for posting such <a href="https://gist.github.com/ThePlenkov/f800bc78cb33fc489d457ab8a4751413">gist</a></p>
-<p>Let's pretend we are retrieving Jira ticket description from API, it will contain description in ADF format, and we need to convert it to HTML or Markdown</p>
-<p>Here is an snippet of how it may be done</p>
-<p><code>adf.ts</code></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="convert-a-jira-adf-description-to-html-and-markdown-in-node.js">Convert a Jira ADF description to HTML and Markdown in Node.js</h1>
+<p>Jira returned a description as an Atlassian Document Format tree. The Markdown transformer I tried lacked an encoder, so I used HTML as the intermediate format. Thanks to <a href="https://gist.github.com/ThePlenkov/f800bc78cb33fc489d457ab8a4751413">Petr for the original example</a>.</p>
+<p>In <code>adf.ts</code>, parse the JSON with the Atlaskit schema, encode the document as HTML and pass it to Showdown. This prototype sets a global document in Node. Isolate it from concurrent requests and sanitize untrusted output before rendering.</p>
 <pre><code class="language-typescript">import { defaultSchema } from &quot;@atlaskit/adf-schema/schema-default&quot;;
 import { JSONDocNode, JSONTransformer } from &quot;@atlaskit/editor-json-transformer&quot;;
 import { JIRATransformer } from &quot;@atlaskit/editor-jira-transformer&quot;;
@@ -41,8 +39,8 @@ export function markdownify(adf: JSONDocNode) {
   return markdown;
 }
 </code></pre>
-<p>And usage example</p>
-<p><code>adf.test.ts</code></p>
+<h2 id="check-the-conversion">Check the conversion</h2>
+<p>Save this as <code>adf.test.ts</code> and run <code>npm test</code> with the original package settings below. Include a real ticket with mentions or embedded cards in regression tests. Plain Markdown can lose those details.</p>
 <pre><code class="language-typescript">import { describe, it, expect } from &quot;vitest&quot;;
 import { JSONDocNode } from &quot;@atlaskit/editor-json-transformer&quot;;
 import { htmlify, markdownify } from &quot;./adf&quot;;
@@ -77,8 +75,6 @@ const hello: JSONDocNode = {
   ],
 };
 </code></pre>
-<p>Just in case, packages</p>
-<p><code>package.json</code></p>
 <pre><code class="language-json">{
   &quot;scripts&quot;: {
     &quot;test&quot;: &quot;vitest&quot;

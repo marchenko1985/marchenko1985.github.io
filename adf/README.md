@@ -1,12 +1,8 @@
-# Atlassian Document Format (ADF) to HTML/Markdown
+# Convert a Jira ADF description to HTML and Markdown in Node.js
 
-Huge thanks to Petr for posting such [gist](https://gist.github.com/ThePlenkov/f800bc78cb33fc489d457ab8a4751413)
+Jira returned a description as an Atlassian Document Format tree. The Markdown transformer I tried lacked an encoder, so I used HTML as the intermediate format. Thanks to [Petr for the original example](https://gist.github.com/ThePlenkov/f800bc78cb33fc489d457ab8a4751413).
 
-Let's pretend we are retrieving Jira ticket description from API, it will contain description in ADF format, and we need to convert it to HTML or Markdown
-
-Here is an snippet of how it may be done
-
-`adf.ts`
+In `adf.ts`, parse the JSON with the Atlaskit schema, encode the document as HTML and pass it to Showdown. This prototype sets a global document in Node. Isolate it from concurrent requests and sanitize untrusted output before rendering.
 
 ```typescript
 import { defaultSchema } from "@atlaskit/adf-schema/schema-default";
@@ -36,9 +32,9 @@ export function markdownify(adf: JSONDocNode) {
 }
 ```
 
-And usage example
+## Check the conversion
 
-`adf.test.ts`
+Save this as `adf.test.ts` and run `npm test` with the original package settings below. Include a real ticket with mentions or embedded cards in regression tests. Plain Markdown can lose those details.
 
 ```typescript
 import { describe, it, expect } from "vitest";
@@ -75,10 +71,6 @@ const hello: JSONDocNode = {
   ],
 };
 ```
-
-Just in case, packages
-
-`package.json`
 
 ```json
 {

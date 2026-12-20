@@ -3,19 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MediaPipe Hand Recognition · Notes</title>
+  <title>Track fingertips in a browser with MediaPipe Hand Landmarker · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mediapipe-hand-recognition/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mediapipe-hand-recognition">MediaPipe Hand Recognition</h1>
-<p><img src="screenshot.png" alt="screenshot" /></p>
-<p>Awesome <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker">MediaPipe</a> library has built in <a href="https://mediapipe-studio.webapps.google.com/demo/hand_landmarker">hand detection</a> which may be run right inside browser</p>
-<p><a href="index.html.txt">Full example <code>index.html</code></a></p>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
-</article>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="track-fingertips-in-a-browser-with-mediapipe-hand-landmarker">Track fingertips in a browser with MediaPipe Hand Landmarker</h1>
+<p>MediaPipe returns 21 landmarks per hand. In the <a href="index.html.txt">browser example</a>, <code>detectForVideo</code> takes a camera frame and an increasing timestamp in milliseconds. The drawing loop connects the joints, marks five fingertips in blue and highlights the index fingertip in orange.</p>
+<pre><code class="language-javascript">const tips = [4, 8, 12, 16, 20].map(i =&gt; landmarks[i]);
+const indexTip = landmarks[8];
+const x = indexTip.x * canvas.width;
+const y = indexTip.y * canvas.height;
+</code></pre>
+<p>Coordinates are normalized. Match the canvas aspect ratio to the video and mirror both layers together. Only read the points when a hand is present.</p>
+<p><img src="screenshot.png" alt="Hand skeleton and fingertip overlays on the camera feed" /></p>
+<p>Save the example as <code>index.html</code> and serve it on localhost or HTTPS for camera access. The browser downloads the model before inference. See the <a href="dependencies.txt">project settings</a> and <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker/web_js">MediaPipe guide</a>.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

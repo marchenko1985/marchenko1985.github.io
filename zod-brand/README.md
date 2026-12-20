@@ -1,24 +1,12 @@
-# zod brand primitive types
+# Distinguish validated email addresses and UUIDs with Zod brands
 
-Youtube suggested great video [The HIDDEN GEM in Zod & Valibot You NEED To Use](https://www.youtube.com/watch?v=FGqTX7Mmn2w)
+With `demo(email: string, uuid: string)` TypeScript accepts the arguments in either order. Parse each value at the boundary with Zod 4 and use the inferred brands in the function signature.
 
-Key idea is that whenever you have function like this:
-
-```ts
-function demo(email: string, uuid: string) {}
-```
-
-you are actually not controlling primitive types passed to the function
-
-and with zod, you can
-
-here is an example
-
-```ts
+```typescript
 import z from "zod";
 
-const EmailSchema = z.email().brand("Email");
-const UuidSchema = z.uuid().brand("UUID");
+const EmailSchema = z.email().brand<"Email">();
+const UuidSchema = z.uuid().brand<"UUID">();
 
 type Email = z.infer<typeof EmailSchema>;
 type UUID = z.infer<typeof UuidSchema>;
@@ -37,4 +25,4 @@ const id = UuidSchema.parse("123e4567-e89b-12d3-a456-426614174000");
 demo(email, id); // works
 ```
 
-with this in place we can pass validated primitives accross our app
+Try `demo(id, email)` to see the type error. The runtime values remain strings. Validation happens during `parse`, so a type assertion would bypass the check. [Video that prompted the experiment](https://www.youtube.com/watch?v=FGqTX7Mmn2w).

@@ -3,277 +3,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Distributed Git or keeping your remote in sync · Notes</title>
+  <title>Push to GitHub and update a working tree on a home server · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/git-sync-remote/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="distributed-git-or-keeping-your-remote-in-sync">Distributed Git or keeping your remote in sync</h1>
-<p>In my current setup I have laptop I'm working on, and small local server to play with.</p>
-<p>Let's pretend we want to have some web site with bunch of files hosted on server.</p>
-<p>We may:</p>
-<ul>
-<li>manually ssh into server and edit files there</li>
-<li>keep files locally and rsync them to remote</li>
-<li>use git 🤔</li>
-</ul>
-<p>Goal:</p>
-<ul>
-<li>as usual store repo in github</li>
-<li>have local clone to edit files and on server the same clone to host site</li>
-<li>once if push changes - they should automatically arrive to server</li>
-<li>ideally server may want to run some scripts once changes arrived</li>
-</ul>
-<p>Before proceeding there are two topics worth mentioning:</p>
-<ul>
-<li>bare repo - aka <code>git init --bare</code> - is an option when we want to have an central repo stored somewhere not in github and in our case not as usefull because we want rather forcibly push changes to remote</li>
-<li>setup without 3rd parties like github is possible</li>
-</ul>
-<p>Here is how can we do it without github</p>
-<p>On remote run following:</p>
-<pre><code class="language-bash">mkdir ~/github.com/mac2000/demo
-cd ~/github.com/mac2000/demo
-git init
-echo hello &gt; README.md
-git add .
-git commit -m init
-
-# allow remote push
-git config receive.denyCurrentBranch updateInstead
-</code></pre>
-<p>Locally run:</p>
-<pre><code class="language-bash">git clone ssh://mini/~/github.com/mac2000/demo
-cd demo
-echo foo &gt; foo.txt
-git add .
-git commit -m foo
-git push
-</code></pre>
-<p>After push, you should see your changes on remote - profit 🎉</p>
-<p><strong>Hooks</strong></p>
-<p><strong>pre-receive</strong></p>
-<p>There is one more thing we should take care of - if there are some changes on remote - our push will be rejected, and we won't know why, so on remote create following pre-receive hook</p>
-<pre><code class="language-bash">touch .git/hooks/pre-receive
-chmod +x .git/hooks/pre-receive
-vim .git/hooks/pre-receive
-
-</code></pre>
-<pre><code class="language-sh">#!/usr/bin/env bash
-set -e
-
-if [[ $(git --work-tree=.. status --short | wc -l) -ne 0 ]]
-then
-  echo &quot;[pre-receive]: rejecting push beacause of local changes&quot;
-  exit 1
-fi
-
-</code></pre>
-<p>now, whenever you push changes from your local machine, at least it will be clear what went wrong</p>
-<p>notes:</p>
-<ul>
-<li>from pre-receive hook we <strong>can not</strong> do things like <code>git clean</code>, <code>git reset</code>, ...</li>
-<li>pre-receive hook is ran in .git directory, that's why we passing <code>--work-tree=..</code></li>
-</ul>
-<p><strong>post-receive</strong></p>
-<p>Here is second one, for exapmle lets pretend we have node.js project</p>
-<pre><code class="language-bash">touch .git/hooks/post-receive
-chmod +x .git/hooks/post-receive
-vim .git/hooks/post-receive
-
-</code></pre>
-<pre><code class="language-sh">#!/usr/bin/env bash
-set -e
-
-eval &quot;$(/opt/homebrew/bin/brew shellenv)&quot;
-
-echo &quot;[post-receive] npm install&quot;
-npm install --quiet --prefix ..
-
-</code></pre>
-<p>notes:</p>
-<ul>
-<li>hooks will not have your profile, as a result empty <code>PATH</code>, so either use full path to executables, or like in this example eval brew env</li>
-<li>do not forget about working directory</li>
-<li>stdout and stderr of this script will be printed on local machine while pushing changes 💪</li>
-</ul>
-<p>With this in place it is already possible to do whatever tricks we want</p>
-<p><strong>github</strong></p>
-<p>and for github setup is quite simple</p>
-<p>let's pretend we have created github.com/mac2000/demo, so on both machines run</p>
-<pre><code class="language-bash">git clone https://github.com/mac2000/demo
-</code></pre>
-<p>to allow remote push, on remote machine, run:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="push-to-github-and-update-a-working-tree-on-a-home-server">Push to GitHub and update a working tree on a home server</h1>
+<p>I edit on a laptop and serve files from a Mac mini. A second push URL lets me update both copies with <code>git push origin main</code>. Fetches still come from GitHub.</p>
+<p>On the mini, clone the repository and run this inside the clone on the branch being deployed.</p>
 <pre><code class="language-bash">git config receive.denyCurrentBranch updateInstead
 </code></pre>
-<p>then prepare pre-receive and post-receive hooks as described above</p>
-<p>on local machine our goal now is to push to two remotes instead of one (github)</p>
-<p>to see configured remotes run:</p>
-<pre><code class="language-bash">git remote show origin
-</code></pre>
-<p>to add one more remote to origin run:</p>
+<p>Git normally refuses a push to the checked-out branch. With <code>updateInstead</code> it updates the files when the index and working tree are clean. Keep generated files outside the checkout or ignore them.</p>
+<p>On the laptop, set <strong>both</strong> push URLs. Once an explicit push URL exists, Git stops using the fetch URL as the default push destination. Replace the sample paths and run the setup once.</p>
 <pre><code class="language-bash">git remote set-url --add --push origin https://github.com/mac2000/demo
 git remote set-url --add --push origin ssh://mini/~/github.com/mac2000/demo
 </code></pre>
-<p>note: we need to run this command twice, because initially this setting is unset and as soon as we ran first one, we will loose github, after running this commands <code>git remote show origin</code> should display both push urls</p>
-<p>and finally try to change, commit, push something - everything is wired up and you should see log similar to this one:</p>
-<pre><code class="language-log">Enumerating objects: 6, done.
-Counting objects: 100% (6/6), done.
-Delta compression using up to 8 threads
-Compressing objects: 100% (4/4), done.
-Writing objects: 100% (5/5), 7.66 KiB | 7.66 MiB/s, done.
-Total 5 (delta 0), reused 0 (delta 0), pack-reused 0 (from 0)
-remote: [post-receive] npm install # 👈 post-receive script in action
-remote:
-remote: added 66 packages, and audited 67 packages in 438ms
-remote:
-remote: 14 packages are looking for funding
-remote:   run `npm fund` for details
-remote:
-remote: found 0 vulnerabilities
-To ssh://mini/~/github.com/mac2000/demo # 👈 pushed to our remote
-   6c32237..79b1693  main -&gt; main
-Enumerating objects: 6, done.
-Counting objects: 100% (6/6), done.
-Delta compression using up to 8 threads
-Compressing objects: 100% (4/4), done.
-Writing objects: 100% (5/5), 7.66 KiB | 7.66 MiB/s, done.
-Total 5 (delta 0), reused 0 (delta 0), pack-reused 0 (from 0)
-To https://github.com/mac2000/demo  # 👈 pushed to github
-   6c32237..79b1693  main -&gt; main
+<pre><code class="language-bash">git remote get-url --push --all origin
+git push origin main
 </code></pre>
-<p><strong>troubleshooting</strong></p>
-<p>note if push to one origin fails, it won't stop git and it will try to push to others</p>
-<p>in such case there is possibility to catch following issue:</p>
-<ul>
-<li>on remote you have some changes</li>
-<li>as result push is prevented</li>
-<li>but push to github succeed</li>
-</ul>
-<p>so keep an eye on git push logs</p>
-<p><strong>alternatives</strong></p>
-<p>in my case, initially, i wanted to have something independed of github/bitbucket/gitlab/... which is kind of solved</p>
-<p>there are other ways to configure something similar is you are stick to github</p>
-<p>you may want to configure webhook on github side, it will call an endpoint on your server, which will git pull changes</p>
-<p>alternativelly you may provide ssh key to github and create some kind of github action that will ssh into your server and do the work</p>
-<p>both cases require server to be exposed somehow to external network and obviously you tied up with github</p>
-<p><strong>scp, rsync</strong></p>
-<p>also there are</p>
-<pre><code class="language-bash">scp -r . mini:~/github.com/mac2000/demo
-</code></pre>
-<p>but as you may guess it will be way to slow</p>
-<p>alternativelly we may want</p>
-<pre><code class="language-bash">rsync -avz --delete --filter=':- .gitignore' -e ssh . mini:~/github.com/mac2000/demo
-</code></pre>
-<p>but at the very end, having git is an ultimate answer to the question - what files are changed on remote</p>
-<p><strong>ticks</strong></p>
-<p>also, with git hooks we can do all sorts of tricks, e.g.</p>
-<p>inf post-receive hook we are receiving oldrev newrev refname stdin which allows us to answer the question - what files were changed, e.g.:</p>
+<p>The pushes are independent. If one fails, fix that checkout and retry. Compare <code>git rev-parse HEAD</code> on each machine. Only pushes from a configured clone update the server.</p>
+<h2 id="optional-build-hook">Optional build hook</h2>
+<p>On the mini I used an executable <code>.git/hooks/post-receive</code> because Homebrew was missing from the hook environment. Receive hooks run inside the Git directory. The original test ran <code>npm install --quiet --prefix ..</code> after every push. To narrow that down, read the ref and compare the old and new trees.</p>
 <pre><code class="language-bash">#!/usr/bin/env bash
 set -e
-
-while read oldrev newrev refname
-do
-  echo &quot;oldrev: $oldrev&quot;
-  echo &quot;newrev: $newrev&quot;
-  echo &quot;refname: $refname&quot;
-  git diff --name-only &quot;$oldrev&quot; &quot;$newrev&quot;
+eval &quot;$(/opt/homebrew/bin/brew shellenv)&quot;
+while read -r old new ref; do
+  [[ $ref == refs/heads/main ]] || continue
+  git diff --name-only &quot;$old&quot; &quot;$new&quot;
 done
 </code></pre>
-<p>you may want to run your script only for main branch</p>
-<pre><code class="language-bash">while read oldrev newrev refname
-do
-  echo &quot;oldrev: $oldrev&quot;
-  echo &quot;newrev: $newrev&quot;
-  echo &quot;refname: $refname&quot;
-  if [ &quot;$refname&quot; = &quot;refs/heads/main&quot; ]
-  then
-    echo &quot;main branch pushed - do the workd&quot;
-  fi
-done
-</code></pre>
-<p>for git diff options are:</p>
-<ul>
-<li><code>git diff --name-only &quot;$oldrev&quot; &quot;$newrev&quot;</code> - list file names</li>
-<li><code>git diff --name-status &quot;$oldrev&quot; &quot;$newrev&quot;</code> - list file names prefixed with one letter change code, e.g. <code>A</code> - added, <code>M</code> - modified, <code>D</code> - deleted</li>
-<li><code>git diff --diff-filter=AM --name-only &quot;$oldrev&quot; &quot;$newrev&quot;</code> - list file names filtered by change, in this example only added or modified files will be printed</li>
-</ul>
-<p>let's imagin we have nodejs project served by nginx</p>
-<p>so our script may become something like (pseudo)</p>
-<pre><code>if changed_files.includes('package.json') {
-  npm install
-}
-
-npm run build
-
-if changed_files.includes('nginx.conf') {
-  nginx -s reload
-}
-
-if changed_files.includes('demo.plist') {
-  launchctl load ~/Library/LaunchAgents/demo.plist
-}
-
-...
-</code></pre>
-<p>also, what's important you are not forced to write your script in bash, here is an example of such script written in node</p>
-<p><code>post-receive.js</code></p>
-<pre><code class="language-javascript">#!/usr/bin/env /opt/homebrew/bin/node
-
-import { createInterface } from &quot;readline&quot;;
-import { execSync } from &quot;child_process&quot;;
-
-const { oldrev, newrev, refname } = await read();
-console.log({ oldrev, newrev, refname });
-// remote: {
-// remote:   oldrev: 'e1be22c77fc76247341a376204d277a75c8b08a5',
-// remote:   newrev: '2632b65ca1c3be923a25d9bd53bcb8f6d52b9ddc',
-// remote:   refname: 'refs/heads/main'
-// remote: }
-
-const files = changes(oldrev, newrev);
-console.log({ files });
-// remote:   files: [ '.gitignore', 'foo.txt', 'package-lock.json', 'package.json' ]
-
-if (refname === &quot;refs/heads/main&quot; &amp;&amp; files.includes(&quot;package.json&quot;)) {
-  console.log(&quot;package.json changed, running npm install&quot;);
-  try {
-    execSync(&quot;npm install&quot;, { stdio: &quot;inherit&quot; });
-    // remote: /bin/sh: npm: command not found - do not forget about paths, or eval brew
-  } catch (e) {
-    console.error(&quot;npm install failed&quot;, e);
-    process.exit(1);
-  }
-}
-
-async function readStdin() {
-  const rl = createInterface({ input: process.stdin, terminal: false });
-  return new Promise((resolve) =&gt; {
-    const lines = [];
-    rl.on(&quot;line&quot;, (line) =&gt; lines.push(line));
-    rl.on(&quot;close&quot;, () =&gt; {
-      // technically there may be more than one line, aka push with commits to different branches
-      resolve(lines);
-    });
-  });
-}
-
-async function read() {
-  const lines = await readStdin();
-  const [oldrev, newrev, refname] = lines[0].split(/\s+/);
-  return { oldrev, newrev, refname };
-}
-
-function changes(oldrev, newrev) {
-  return execSync(`git diff --name-only ${oldrev} ${newrev}`)
-    .toString()
-    .trim()
-    .split(&quot;\n&quot;)
-    .map((l) =&gt; l.trim())
-    .filter(Boolean);
-}
-</code></pre>
+<p>For an existing branch this gives the files to check before reinstalling dependencies or restarting a service. Handle all-zero revisions separately for branch creation and deletion. Only trusted writers should be able to trigger builds. A failed post-receive hook cannot undo an accepted push.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
