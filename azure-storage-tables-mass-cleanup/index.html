@@ -3,112 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Azure Storage Tables mass cleanup unwanted records · Notes</title>
+  <title>Plan Azure Table Storage cleanup by partition and age · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/azure-storage-tables-mass-cleanup/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="azure-storage-tables-mass-cleanup-unwanted-records">Azure Storage Tables mass cleanup unwanted records</h1>
-<p>Here is an use case - we have an pretty big table with bunch of unwanted records that we want to remove</p>
-<p>The goal is to remove records older than X months</p>
-<p>Doing thins one by one will be incredibly slow</p>
-<p>But Azure Storage is designed in a way to handle bazillion of requests</p>
-<p>So instead let's parallelize everything</p>
-<p>Here is an conceptual flow</p>
-<p><strong>readers</strong></p>
-<p>First of all we may retriever records like so:</p>
-<pre><code class="language-cs">client.QueryAsync&lt;TableEntity&gt;(&quot;ParititonKey ge '0' and ParittionKey lt '1'&quot;)
-</code></pre>
-<p>which will receive only records where partition key starts from &quot;0&quot;</p>
-<p>with this in place we may do something like:</p>
-<pre><code class="language-cs">var entities = new BlockingCollection&lt;TableEntity&gt;();
-
-var filters = new [] {
-  &quot;ParititonKey ge '0' and ParittionKey lt '2'&quot;,
-  &quot;ParititonKey ge '2' and ParittionKey lt '4'&quot;,
-  &quot;ParititonKey ge '4' and ParittionKey lt '6'&quot;,
-  &quot;ParititonKey ge '8'&quot;
-};
-
-Task.Run(() =&gt; filters.Select(filter =&gt; {
-  await foreach (var entity in client.QueryAsync&lt;TableEntity&gt;(filter)) {
-    entities.Add(entity);
-  }
-}))
-</code></pre>
-<p>as you can gues we are going to create four connections and read data in parallel, here you will notice slownes of your wifi faster than azure storage which will handle this easily</p>
-<p><strong>grouper</strong></p>
-<p>Even so responses have records sorted by partition key we still need to group them into batches by 100 items for further deletion</p>
-<p>so our readers will push records to blocking collection and we will have dedicated task to process this collection, aka:</p>
-<pre><code class="language-cs">Task.Run(() =&gt;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="plan-azure-table-storage-cleanup-by-partition-and-age">Plan Azure Table Storage cleanup by partition and age</h1>
+<p>I wanted to remove records whose last modification was more than three months old. The original run read about 10,000 entities per second and removed nearly 100,000 in one minute. The table took roughly one to two hours. Those numbers describe different stages. The reader counter included rows we skipped.</p>
+<h2 id="count-candidates-first">Count candidates first</h2>
+<pre><code class="language-csharp">var cutoff = DateTimeOffset.UtcNow.Date.AddMonths(-3);
+var before = new DateTimeOffset(cutoff, TimeSpan.Zero);
+var filter = TableClient.CreateQueryFilter($&quot;Timestamp lt {before}&quot;);
+long candidates = 0;
+await foreach (var row in client.QueryAsync&lt;TableEntity&gt;(
+    filter: filter, select: new[] { &quot;PartitionKey&quot;, &quot;RowKey&quot;, &quot;Timestamp&quot; }))
 {
-    var partitions = new ConcurrentDictionary&lt;string, List&lt;TableEntity&gt;&gt;();
-    var prev = string.Empty;
-
-    foreach (var entity in entities.GetConsumingEnumerable(token.Token))
-    {
-        if (prev == string.Empty)
-        {
-            prev = entity.PartitionKey;
-        }
-
-        partitions.AddOrUpdate(entity.PartitionKey,
-            key =&gt; [entity],
-            (key, list) =&gt;
-            {
-                list.Add(entity);
-                return list;
-            });
-
-
-
-        if (partitions[entity.PartitionKey].Count &gt;= 100 || entity.PartitionKey != prev)
-        {
-            if (partitions.TryRemove(entity.PartitionKey, out var batch))
-            {
-                batches.Add(batch);
-                prev = entity.PartitionKey;
-            }
-        }
-    }
-
-    foreach (var batch in partitions.Values)
-    {
-        batches.Add(batch);
-    }
-
-    batches.CompleteAdding();
-});
+    candidates++;
+}
+Console.WriteLine(candidates);
 </code></pre>
-<p><strong>remover</strong></p>
-<p>and finally we have our blocking collection with prepared batches for deletion which may be as easy as</p>
-<pre><code class="language-cs">Task.Run(() =&gt; Parallel.ForEach(Partitioner.Create(batches.GetConsumingEnumerable(token.Token), EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, async batch =&gt;
-{
-    await client.SubmitTransactionAsync(batch.Select(entity =&gt; new TableTransactionAction(TableTransactionActionType.Delete, entity)), token.Token).ConfigureAwait(false);
-}));
-</code></pre>
-<p><strong>printer</strong></p>
-<p>just for fun we may want to collect some counters of how we are doing and print them in dedicated thread, in my case output is something like:</p>
-<pre><code class="language-log">elapsed:       00:00:49
-rps:              3,281
-consumed:       161,000
-skipped:        160,696
-pushed:             304
-partitions:          58
-batched:            188
-deleted:            188
-failures:             0
-memory:             110
-</code></pre>
-<p>With all this in place whole table was processed in hour or two, average consumtion speed was approx ~10K documents per seconds, in a minute this scrip did deleted almost ~100K docs</p>
-<p>The interesting fact - replacing table entity with dedicated class tripples memory usage</p>
-<p>Whenever we need to cleanup something big our goal is just to run it somewhere with ethernet connection, as close as possible to the storage and play with number of filters</p>
-<p>From a runner perspective - cpu and disk are not a problem, the network utilization may become a bottleneck, but still you may run multiple such scripts in different places</p>
-<p>Here is what I have end up with</p>
-<p><a href="Program.cs">Full example <code>Program.cs</code></a></p>
-<p>Ideally bunch of code may be removed with help of custom partitioner or may be RX or even better some linq, but it was not the goal</p>
+<p>This uses Azure.Data.Tables and an existing TableClient. Timestamp means last modification, so use an explicit business date for creation-based retention. A timestamp filter can still scan the table.</p>
+<h2 id="how-the-original-pipeline-worked">How the original pipeline worked</h2>
+<ol>
+<li>Split reads by disjoint <strong>lexical</strong> PartitionKey ranges. The notes proposed four readers. The saved version used two ranges split at <code>5</code> and assumed keys started at <code>0</code> or later. Check coverage for empty and nonnumeric keys.</li>
+<li>Group records by partition. Azure Table Storage transactions support at most 100 actions within one partition and a 4 MiB payload. Flush partial groups at EOF. Parallel readers interleave keys, so seeing a different key does not prove a partition is complete.</li>
+<li>Before any removal, preserve the observed ETag to avoid deleting a newer update. Reconcile failed transactions separately. The original <code>Parallel.ForEach</code> used an async delegate and could report completion before writes finished. Use an awaited worker pool with bounded queues and cancellation.</li>
+<li>Track scanned, skipped, queued, confirmed and failed counts independently. I observed about three times the memory usage with a custom entity class in this test. The queue depth and unbounded buffers make that hard to attribute to the class alone.</li>
+</ol>
+<p>The published example stops at counting. Run close to the storage region, plan for throttling and verify recovery from a sample before committing to a retention job.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

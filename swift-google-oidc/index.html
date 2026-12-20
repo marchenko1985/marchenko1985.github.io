@@ -3,193 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SwiftUI Google OpenID Connect · Notes</title>
+  <title>Sign in to Google on iOS and read a spreadsheet with PKCE · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/swift-google-oidc/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="swiftui-google-openid-connect">SwiftUI Google OpenID Connect</h1>
-<p>I want to build small iOS app that will talk to Google API, so I need &quot;Signin with Google&quot; feature and oh my gosh it was so frustrating from beginning to end...</p>
-<p>Majority of links everywhere talking about Firebase which is not something I want to bring, little bit less info is about official documented library here <a href="https://developers.google.com/identity/sign-in/ios/start-integrating">
-Google Sign-In for iOS and macOS</a></p>
-<p>But it is not clear to me how it works, why changed user did not trigger view rerender, why profile is optional and so on and so on</p>
-<p>Wish to save a note of how we can have google authentication without any third party libraries at all</p>
-<p><video width="405" height="813" controls><source src="GoogleSignin.mp4" type="video/mp4"></video></p>
-<h2 id="how-does-it-work">How does it work</h2>
-<p>Before touching any Swift we need to understand few building blocks</p>
-<p>After registering an app in Google we have our client id and so called ios url scheme - this one is so funy</p>
-<p>Technically whenever we want to login user our job is to create an authorization link and open browser pointing to that link</p>
-<p>User will authorize, and callback will be called - this callback will be not something like <code>http://localhost/?foo=bar</code> but <code>our_custom_ios_scheme_url:/callback?foo=bar</code></p>
-<p>Our app job is to register itself in system as a handler for such urls, so it will catch it, exchange tockens and draw successfull screen</p>
-<h2 id="authorize-endpoint">Authorize endpoint</h2>
-<p>Authentication url formation is done like this:</p>
-<pre><code class="language-bash">## prerequisites
-# random string, aka our secret we will use to verify later, look for &quot;code_challange&quot; note
-secret=$(openssl rand -base64 32 | tr -dc 'a-zA-Z0-9' | head -c 43)
-# base64url(sha256(code_verifier))
-hash=$(echo -n &quot;$secret&quot; | openssl sha256 -binary | openssl base64 | tr '+/' '-_' | tr -d '=')
-
-response_type='code'
-client_id='98400000000-700000000000000000000000000000va4.apps.googleusercontent.com'
-# note: redirect_uri is not usual url, it's a custom url scheme provided by Google, and its scheme MUST be exactly like that, part after `:/` can be anything, url will be handled by our app
-redirect_uri='com.googleusercontent.apps.98400000000-700000000000000000000000000000va4:/callback'
-scope='openid profile email'
-# note: can be used to pass data between stages
-state='HELLO'
-# note: this one is like csrf token but inversed, on client side we are creating secret and hashing it with SHA256 to check later when callback will be called
-code_challenge=&quot;$hash&quot;
-code_challenge_method='S256'
-
-# open browser with autorization url, after logging in, user will be redirected to our app with code, state and the secret
-open &quot;https://accounts.google.com/o/oauth2/v2/auth?response_type=$response_type&amp;client_id=$client_id&amp;redirect_uri=$redirect_uri&amp;scope=$scope&amp;state=$state&amp;code_challenge=$code_challenge&amp;code_challenge_method=$code_challenge_method&quot;
-</code></pre>
-<p>This link can be opened in browser but after login you will receive an message that Safari can not handle given link (that's because of this custom scheme)</p>
-<p>Inside iOS everything will be fine</p>
-<h2 id="pcke">PCKE</h2>
-<p>But before there is one more catch with PCKE, here is pretty cool <a href="https://www.oauth.com/playground/authorization-code-with-pkce.html">playground</a> to generate code challange, make sure your results are comparable</p>
-<p>Here is working example for nodejs:</p>
-<pre><code class="language-js">const crypto = require('crypto')
-
-// https://www.oauth.com/playground/authorization-code-with-pkce.html
-const code_verifier = 'M9amGcIBsnKiJTiBEfN3YPf8aegQ8qQL2w97fh0PtzYrfKoa'
-// base64url(sha256(code_verifier))
-const expected_code_challenge = '25_Rx2lQGJHR1UCD1Rvx_eYnyBF-Zm2g3s3oI6fzL60'
-
-const code_challenge = crypto.createHash('sha256').update(code_verifier).digest('base64url')
-console.log(code_challenge == expected_code_challenge)
-</code></pre>
-<p>and here is how you can have base64url encoded sha256 in Swift:</p>
-<pre><code class="language-swift">import UIKit
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sign-in-to-google-on-ios-and-read-a-spreadsheet-with-pkce">Sign in to Google on iOS and read a spreadsheet with PKCE</h1>
+<p>I wanted an iOS app to read a Google Sheet. Many examples assumed a web backend with a client secret. A native app is a public client. The <a href="GoogleOpenIdConnectApp.swift">Swift prototype</a> follows the authorization code exchange and lists Drive files. The Sheets request was a separate test. For a new app I would use Google Sign-In or AppAuth with a system authentication session.</p>
+<ol>
+<li>Register an iOS OAuth client for the bundle ID, configure the consent screen and enable Sheets. Register the reversed client ID as a URL scheme in the app target. The callback must match the client configuration, including the slash and path.</li>
+<li>Generate a fresh verifier and state for every sign-in. Keep them for that session. Send the S256 challenge to the authorization endpoint. Request only the scopes needed, such as <code>https://www.googleapis.com/auth/spreadsheets.readonly</code>. The historical demo requested broader Drive access.</li>
+<li>Open the system browser session. On return, validate the callback and state, handle cancellation, then exchange the code via <code>https://oauth2.googleapis.com/token</code> using the original redirect URI and verifier.</li>
+<li>Use the access token with <code>spreadsheets.values.get</code>. Use an ID token only for identity after validation. For offline access retain a refresh token securely when provided. A later exchange may omit it.</li>
+</ol>
+<pre><code class="language-swift">import Foundation
 import CryptoKit
 
-// https://www.oauth.com/playground/authorization-code-with-pkce.html
-
-// Define the expected code challenge
-let expected = &quot;25_Rx2lQGJHR1UCD1Rvx_eYnyBF-Zm2g3s3oI6fzL60&quot;
-
-// Define the code verifier
-let codeVerifier = &quot;M9amGcIBsnKiJTiBEfN3YPf8aegQ8qQL2w97fh0PtzYrfKoa&quot;
-
-let codeChallenge = Data(SHA256.hash(data: Data(codeVerifier.utf8))).base64EncodedString()
-    .replacingOccurrences(of: &quot;+&quot;, with: &quot;-&quot;)
-    .replacingOccurrences(of: &quot;/&quot;, with: &quot;_&quot;)
-    .trimmingCharacters(in: [&quot;=&quot;])
-
-print(codeChallenge == expected)
-</code></pre>
-<h2 id="ios-url-scheme">iOS URL scheme</h2>
-<p>With this in place inside our empty app we may add an button that will open browser, aka:</p>
-<p><code>demo1.swift</code></p>
-<pre><code class="language-swift">import SwiftUI
-import CryptoKit
-
-struct ContentView: View {
-    var url: URL {
-        let codeVerifier = UUID().uuidString
-        let codeChallenge = Data(SHA256.hash(data: Data(codeVerifier.utf8))).base64EncodedString()
-            .replacingOccurrences(of: &quot;+&quot;, with: &quot;-&quot;)
-            .replacingOccurrences(of: &quot;/&quot;, with: &quot;_&quot;)
-            .trimmingCharacters(in: [&quot;=&quot;])
-
-        var url = URL(string: &quot;https://accounts.google.com/o/oauth2/v2/auth&quot;)!
-        url.append(queryItems: [
-            URLQueryItem(name:&quot;response_type&quot;,value: &quot;code&quot;),
-            URLQueryItem(name:&quot;client_id&quot;,value: &quot;98400000000-700000000000000000000000000000va4.apps.googleusercontent.com&quot;),
-            URLQueryItem(name:&quot;redirect_uri&quot;,value: &quot;com.googleusercontent.apps.98400000000-700000000000000000000000000000va4:/callback&quot;),
-            URLQueryItem(name:&quot;scope&quot;,value: &quot;openid profile email https://www.googleapis.com/auth/drive.readonly&quot;),
-            URLQueryItem(name:&quot;state&quot;,value: codeVerifier),
-            URLQueryItem(name:&quot;code_challenge&quot;,value: codeChallenge),
-            URLQueryItem(name:&quot;code_challenge_method&quot;,value: &quot;S256&quot;)
-        ])
-
-        return url
-    }
-    var body: some View {
-        VStack {
-            Image(systemName: &quot;globe&quot;)
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text(&quot;Hello, world!&quot;)
-            Link(&quot;Login&quot;, destination: url)
-        }
-        .padding()
-    }
-}
-
-@main
-struct GoogleDemoApp: App {
-    var body: some Scene {
-        WindowGroup {
-            ContentView()
-        }
-    }
+func challenge(for verifier: String) -&gt; String {
+    let digest = SHA256.hash(data: Data(verifier.utf8))
+    return Data(digest).base64EncodedString()
+        .replacingOccurrences(of: &quot;+&quot;, with: &quot;-&quot;)
+        .replacingOccurrences(of: &quot;/&quot;, with: &quot;_&quot;)
+        .replacingOccurrences(of: &quot;=&quot;, with: &quot;&quot;)
 }
 </code></pre>
-<p>It wont work out of the box - reason is the same - this custom schemas</p>
-<p><img src="demo1.png" alt="demo1" /></p>
-<p>To fix that add it to your app info like so:</p>
-<p><img src="demo2.png" alt="demo2" /></p>
-<p>Now, at least error message is gone, but still nothing works, we need to add url handler to our app like so:</p>
-<pre><code class="language-swift">@main
-struct GoogleDemoApp: App {
-    var body: some Scene {
-        WindowGroup {
-            ContentView()
-                // added url handler
-                .onOpenURL(perform: { url in
-                    print(&quot;OPEN:&quot;, url)
-                })
-        }
-    }
-}
-</code></pre>
-<p>And finally we get our callback working, url will be something like this:</p>
-<pre><code>com.googleusercontent.apps.98400000000-700000000000000000000000000000va4:/callback?state=C05ABF67&amp;code=xxxxx&amp;scope=email%20profile&amp;authuser=0&amp;prompt=consent
-</code></pre>
-<p>So it is our job now to extract <code>code</code> from it as well as <code>state</code> (note: technically it is a bad idea and we do not need to pass code verifier via state which makes it silly, but I left it as is so it is repeatable)</p>
-<h2 id="token-endpoint">Token endpoint</h2>
-<p>Now, when we have code we gonna send an post request like this one:</p>
-<pre><code class="language-bash">code='...' # code we have extracted from callback url
-code_verifier='...' # code verifier we have created when we generate auth link
-client_id='98400000000-700000000000000000000000000000va4.apps.googleusercontent.com'
-redirect_uri='com.googleusercontent.apps.98400000000-700000000000000000000000000000va4:/callback'
-grant_type='authorization_code'
-
-curl -X POST https://oauth2.googleapis.com/token -H 'Content-Type: application/x-www-form-urlencoded' -d &quot;code=$code&amp;code_verifier=$code_verifier&amp;client_id=$client_id&amp;redirect_uri=$redirect_uri&amp;grant_type=$grant_type&quot;
-</code></pre>
-<p>and in response we will receive <code>access_token</code> that we may use to talk to Google API</p>
-<p>also there is an <code>refresh_token</code> that we should store somewhere in local storage (user default) to persist authentication beween app restarts</p>
-<h2 id="refresh-endpoint">Refresh endpoint</h2>
-<p>Refresh endpoin is even easier and can be called like so:</p>
-<pre><code class="language-bash">grant_type='refresh_token'
-refresh_token='...' # refresh token we have saved
-code_verifier='...' # code verifier we have created when we generate auth link
-client_id='98400000000-700000000000000000000000000000va4.apps.googleusercontent.com'
-
-curl -X POST https://oauth2.googleapis.com/token -H 'Content-Type: application/x-www-form-urlencoded' -d &quot;grant_type=$grant_type&amp;refresh_token=$refresh_token&amp;code_verifier=$code_verifier&quot;
-</code></pre>
-<p>Refresh endpoint will give you new access token, refresh token itself stays untouched</p>
-<h2 id="google-sheets-api">Google Sheets API</h2>
-<p>As an example I am using Sheets API which is pretty simple and straight forward</p>
-<p>aka here is how we can retrieve some cell values:</p>
-<pre><code class="language-bash">access_token='...' # our access token we have retrieved initially or after refresh
-spreadsheet_id='...' # id of your spreadheet (take it from url)
-sheet_name='Sheet1'
-range='A2'
-curl &quot;https://sheets.googleapis.com/v4/spreadsheets/$spreadsheet_id/values/$sheet_name!$range&quot; -H &quot;Authorization: Bearer $access_token&quot;
-</code></pre>
-<h2 id="recap">Recap</h2>
-<p>Here is a full code of what I have ended up with</p>
-<p><a href="GoogleOpenIdConnectApp.swift">Full example <code>GoogleOpenIdConnectApp.swift</code></a></p>
-<p>The only thing changed is that we are using popover window with <code>SFSafariViewController</code> so our signin flow is more straight forward</p>
-<h2 id="widgets-and-app-groups">Widgets and App Groups</h2>
-<p>To share tokens between app and widget you need to create an so called app group which can be done in target settings</p>
-<p>Just create an group, something like <code>groups.GoogleOpenIdConnectDemo</code> and select it for both targets app and widget, and everywhere replace used of app storage to something like this:</p>
-<pre><code class="language-swift">@AppStorage(&quot;access_token&quot;,store: UserDefaults.init(suiteName: &quot;group.GoogleOpenIdConnect&quot;)) var accessToken: String?
-</code></pre>
-<p><img src="demo3.png" alt="demo3" /></p>
+<p>The prototype used Safari view presentation and preferences while experimenting. Use <code>ASWebAuthenticationSession</code> for a manual flow and <a href="/swift-keychain/">Keychain</a> for credentials. For a widget, give both targets the same App Group and share a minimal cached display value. A shared UserDefaults suite is unsuitable for bearer tokens.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

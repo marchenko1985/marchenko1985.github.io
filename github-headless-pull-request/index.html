@@ -3,88 +3,49 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Headless GitHub - create an pull request modifying file · Notes</title>
+  <title>Create a GitHub pull request for a single Markdown edit through REST · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/github-headless-pull-request/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="headless-github-create-an-pull-request-modifying-file">Headless GitHub - create an pull request modifying file</h1>
-<p>Imagine you have an static site, where each page has corresponding markdown file in GitHub repository.</p>
-<p>You want to somehow allow visitors to propose changes to your site.</p>
-<p>But visitors are not IT nerds and do not know anything about Git and GitHub.</p>
-<p>An alternative approach will be to have some kind of lambda function that will do the work and hide all complexity from the end user.</p>
-<p>For thing to happen we need:</p>
-<ol>
-<li>Retrieve current file sha</li>
-<li>Create new branch</li>
-<li>Push changes to it</li>
-<li>Create an pull request</li>
-</ol>
-<h2 id="retrieving-file-contents"><a href="https://docs.github.com/en/rest/repos/contents#get-repository-content">Retrieving file contents</a></h2>
-<p>File &quot;contents&quot; can be retrieved as easy as</p>
-<pre><code class="language-bash">curl -s -H &quot;Authorization: token $GITHUB_TOKEN&quot; &quot;https://api.github.com/repos/mac2000/demo/contents/README.md&quot;
-</code></pre>
-<p>From an respond we need two things:</p>
-<ul>
-<li><code>content</code> - base64 endocded file content string</li>
-<li><code>sha</code> - file sha, we need it when we will call update endpoint, to point out that we are updating exiting file rather than creating new one</li>
-</ul>
-<p>Here is how we may get content</p>
-<pre><code class="language-bash">curl -s -H &quot;Authorization: token $GITHUB_TOKEN&quot; &quot;https://api.github.com/repos/mac2000/demo/contents/README.md&quot; | jq -r &quot;.content&quot; | base64 -d
-</code></pre>
-<h2 id="creating-branch"><a href="https://docs.github.com/en/rest/git/refs#create-a-reference">Creating branch</a></h2>
-<p>This one is pretty straight forward</p>
-<pre><code class="language-bash">curl -X POST -H &quot;Authorization: token $GITHUB_TOKEN&quot; &quot;https://api.github.com/repos/mac2000/demo/git/refs&quot; -d &quot;{\&quot;ref\&quot;:\&quot;refs/heads/my-awesome-branch\&quot;,\&quot;sha\&quot;:\&quot;xxxxxxxxx\&quot;}&quot;
-</code></pre>
-<p>where:</p>
-<ul>
-<li><code>my-awesome-branch</code> - is our branch name</li>
-<li><code>xxxxxxxxx</code> - is an sha of commit from where we are creating branch, usually it will be an main branch last commit</li>
-</ul>
-<h2 id="push-changes"><a href="https://docs.github.com/en/rest/repos/contents#create-or-update-file-contents">Push changes</a></h2>
-<p>To save updated content we need encode it, aka: <code>echo &quot;My new content&quot; | base64</code>, pass previous sha (we did saved it when contents were retrieved) and pass branch name created in previous step</p>
-<pre><code class="language-bash">curl -X PUT -H &quot;Authorization: token $GITHUB_TOKEN&quot; &quot;https://api.github.com/repos/mac2000/demo/contents/README.md&quot; -d &quot;{\&quot;message\&quot;:\&quot;Update readme\&quot;,\&quot;content\&quot;:\&quot;$CONTENT_ENCODED\&quot;,\&quot;sha\&quot;:\&quot;$CONTENT_SHA\&quot;,\&quot;branch\&quot;:\&quot;my-awesome-branch\&quot;}&quot;
-</code></pre>
-<p>Notes:</p>
-<ul>
-<li>it is important to not mess up with sha of file and branch, otherwise you will receive an error like this: &quot;README.md does not match xxxxxxxxx&quot;</li>
-<li>we can pass commiter object to store user email in case we want to notify him after merge or to ask some questions</li>
-</ul>
-<h2 id="create-pull-request"><a href="https://docs.github.com/en/rest/pulls/pulls#create-a-pull-request">Create pull request</a></h2>
-<p>And the very last step is to create an pull request, aka</p>
-<pre><code class="language-bash">curl -X POST -H &quot;Authorization: token $GITHUB_TOKEN&quot; &quot;https://api.github.com/repos/mac2000/demo/pulls&quot; -d &quot;{\&quot;title\&quot;:\&quot;hello\&quot;,\&quot;head\&quot;:\&quot;my-awesome-branch\&quot;,\&quot;base\&quot;:\&quot;main\&quot;,\&quot;body\&quot;:\&quot;world\&quot;}&quot;
-</code></pre>
-<p>Note: pull request body is a good place to pass any meta data we want</p>
-<h2 id="recap">Recap</h2>
-<p>With this in place we can have whole edit page experience or suggest changes on our website, without the need for end user to deal with GitHub at all.</p>
-<p>Here is an snippet I have ended up with:</p>
-<p><code>sample.sh</code></p>
-<pre><code class="language-bash">#!/usr/bin/env bash
-
-# step 1: retrieve
-CONTENT=$(curl -s -H &quot;Authorization: token $GITHUB_TOKEN&quot; &quot;https://api.github.com/repos/mac2000/demo/contents/README.md&quot;)
-CONTENT_DECODED=$(echo $CONTENT | jq -r .content | base64 -d)
-CONTENT_SHA=$(echo $CONTENT | jq -r .sha)
-echo &quot;BEFORE: '$CONTENT_DECODED'&quot;
-CONTENT_DECODED=&quot;$CONTENT_DECODED mac was here&quot;
-echo &quot;AFTER: '$CONTENT_DECODED'&quot;
-CONTENT_ENCODED=$(echo -n &quot;$CONTENT_DECODED&quot; | base64)
-
-# step 2: create branch
-BRANCH_NAME=&quot;update-readme-$(date +%s)&quot;
-MAIN_BRANCH_SHA=$(curl -s -H &quot;Authorization: token $GITHUB_TOKEN&quot; &quot;https://api.github.com/repos/mac2000/demo/git/ref/heads/main&quot; | jq -r .object.sha)
-curl -X POST -H &quot;Authorization: token $GITHUB_TOKEN&quot; &quot;https://api.github.com/repos/mac2000/demo/git/refs&quot; -d &quot;{\&quot;ref\&quot;:\&quot;refs/heads/$BRANCH_NAME\&quot;,\&quot;sha\&quot;:\&quot;$MAIN_BRANCH_SHA\&quot;}&quot;
-
-# step 3: push changes
-curl -X PUT -H &quot;Authorization: token $GITHUB_TOKEN&quot; &quot;https://api.github.com/repos/mac2000/demo/contents/README.md&quot; -d &quot;{\&quot;message\&quot;:\&quot;Update readme\&quot;,\&quot;content\&quot;:\&quot;$CONTENT_ENCODED\&quot;,\&quot;sha\&quot;:\&quot;$CONTENT_SHA\&quot;,\&quot;branch\&quot;:\&quot;$BRANCH_NAME\&quot;}&quot;
-
-# step 4: create pull request
-curl -X POST -H &quot;Authorization: token $GITHUB_TOKEN&quot; &quot;https://api.github.com/repos/mac2000/demo/pulls&quot; -d &quot;{\&quot;title\&quot;:\&quot;hello\&quot;,\&quot;head\&quot;:\&quot;$BRANCH_NAME\&quot;,\&quot;base\&quot;:\&quot;main\&quot;,\&quot;body\&quot;:\&quot;world\&quot;}&quot;
-</code></pre>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="create-a-github-pull-request-for-a-single-markdown-edit-through-rest">Create a GitHub pull request for a single Markdown edit through REST</h1>
+<p>I wanted a visitor to propose a correction without having to learn Git. The part I kept mixing up was the SHA. A new branch needs a <strong>commit SHA</strong> and an update to an existing file needs its <strong>blob SHA</strong>.</p>
+<p>Start with <code>/repos/{owner}/{repo}</code> and use a server-side GitHub App installation with the required contents and pull request permissions. Here is the request sequence for <code>README.md</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Request</th>
+<th>What to keep or send</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /git/ref/heads/main</code></td>
+<td>Save <code>object.sha</code> as the base commit</td>
+</tr>
+<tr>
+<td><code>GET /contents/README.md?ref=&lt;base-commit&gt;</code></td>
+<td>Decode <code>content</code> from Base64 and save the file’s <code>sha</code></td>
+</tr>
+<tr>
+<td><code>POST /git/refs</code></td>
+<td>Send <code>ref</code> equal to <code>refs/heads/edit-42</code> and the base commit SHA</td>
+</tr>
+<tr>
+<td><code>PUT /contents/README.md</code></td>
+<td>Send <code>branch</code>, <code>message</code>, the original blob SHA and the edited UTF-8 file encoded in Base64</td>
+</tr>
+<tr>
+<td><code>POST /pulls</code></td>
+<td>Send <code>head</code> equal to <code>edit-42</code>, <code>base</code> equal to <code>main</code> and a title</td>
+</tr>
+</tbody>
+</table>
+<p>Reading at the captured commit keeps the base and file versions consistent. Generate a unique branch per proposal and check each response. On a conflict show the current text and preserve the visitor’s draft. Blindly replacing the SHA risks overwriting somebody else’s changes.</p>
+<p>Restrict editable paths and sizes on the server. Never expose the app credential to the browser or publish visitor contact details as commit metadata without consent. <a href="https://docs.github.com/en/rest/repos/contents">GitHub Contents API</a></p>
+</article>
   </main>
 </body>
 </html>

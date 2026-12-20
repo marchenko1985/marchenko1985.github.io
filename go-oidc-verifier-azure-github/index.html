@@ -3,310 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Golang OIDC verifier for Azure and Github Actions · Notes</title>
+  <title>Verify Microsoft Entra and GitHub Actions identities in a Go API · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/go-oidc-verifier-azure-github/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="golang-oidc-verifier-for-azure-and-github-actions">Golang OIDC verifier for Azure and Github Actions</h1>
-<p><strong>Challenge:</strong> imagine you have some small rest api which you want to protect by requiring some kind of auth</p>
-<p>aka as simple as:</p>
-<p><code>service/main.go</code></p>
-<pre><code class="language-go">package main
-
-import (
-	&quot;fmt&quot;
-	&quot;log&quot;
-	&quot;net/http&quot;
-)
-
-func main() {
-	fmt.Println(&quot;curl localhost:8080&quot;)
-	log.Fatal(http.ListenAndServe(&quot;:8080&quot;, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		secret := retrieveSecret()
-		fmt.Fprint(w, secret)
-	})))
-}
-
-func retrieveSecret() string {
-	return &quot;I'm some secret we want to protect&quot;
-}
-</code></pre>
-<p>The simples possible way is to add some check for secret being passed in header</p>
-<p>But it will require us to remember about it, rotate it, hide it, ...</p>
-<p>Instead we are going to protect this api with oidc</p>
-<p>For providers we are going to use Azure and GitHub</p>
-<p>In both cases we do not want to register any apps or doing something fancy, everything should just work out of the box without any specifics or configurations</p>
-<h2 id="azure">Azure</h2>
-<p>For Azure our service should accept user access token that may be received like so:</p>
-<pre><code class="language-bash">az account get-access-token --query accessToken -o tsv
-</code></pre>
-<p>Token will be something like this:</p>
-<pre><code class="language-json">{
-  &quot;aud&quot;: &quot;https://management.core.windows.net/&quot;,
-  &quot;iss&quot;: &quot;https://sts.windows.net/695e0000-0000-0000-0000-000000000c41/&quot;,
-  &quot;iat&quot;: 1710251613,
-  &quot;nbf&quot;: 1710251613,
-  &quot;exp&quot;: 1710256394,
-  &quot;acr&quot;: &quot;1&quot;,
-  &quot;aio&quot;: &quot;AVQAq/...&quot;,
-  &quot;amr&quot;: [&quot;pwd&quot;, &quot;mfa&quot;],
-  &quot;appid&quot;: &quot;04b07795-8ddb-461a-bbee-02f9e1bf7b46&quot;,
-  &quot;appidacr&quot;: &quot;0&quot;,
-  &quot;family_name&quot;: &quot;Marchenko&quot;,
-  &quot;given_name&quot;: &quot;Alexandr&quot;,
-  &quot;groups&quot;: [&quot;00000000-0000-0000-0000-000000000001&quot;, &quot;00000000-0000-0000-0000-000000000002&quot;, &quot;00000000-0000-0000-0000-000000000003&quot;],
-  &quot;idtyp&quot;: &quot;user&quot;,
-  &quot;name&quot;: &quot;Alexandr Marchenko&quot;,
-  &quot;oid&quot;: &quot;57400000-0000-0000-0000-00000000c607&quot;,
-  &quot;onprem_sid&quot;: &quot;S-1-5-21-1282360863-452469976-1639649100-2204&quot;,
-  &quot;puid&quot;: &quot;10037FFEAE2D019E&quot;,
-  &quot;rh&quot;: &quot;0.AR8AtWReaRMtqE67Eab9otYMQUZIf3kAutdPukPawfj2MBOFAJw.&quot;,
-  &quot;scp&quot;: &quot;user_impersonation&quot;,
-  &quot;sub&quot;: &quot;8_1Al2XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXEqa8&quot;,
-  &quot;tid&quot;: &quot;695e0000-0000-0000-0000-000000000c41&quot;,
-  &quot;unique_name&quot;: &quot;AlexandrM@example.com&quot;,
-  &quot;upn&quot;: &quot;AlexandrM@example.com&quot;,
-  &quot;uti&quot;: &quot;VqWW-xxxxxxxx_hhhhJ2AA&quot;,
-  &quot;ver&quot;: &quot;1.0&quot;,
-  &quot;wids&quot;: [&quot;62e90000-0000-0000-0000-000000005e10&quot;, &quot;b79f0000-0000-0000-0000-000000005509&quot;],
-  &quot;xms_cae&quot;: &quot;1&quot;,
-  &quot;xms_cc&quot;: [&quot;CP1&quot;],
-  &quot;xms_filter_index&quot;: [&quot;31&quot;],
-  &quot;xms_rd&quot;: &quot;0.42LlYBRilAcA&quot;,
-  &quot;xms_ssm&quot;: &quot;1&quot;,
-  &quot;xms_tcdt&quot;: 1528879851
-}
-</code></pre>
-<p>What is important here:</p>
-<ul>
-<li><code>iss</code> - issuer - who signed the token, will contain our tenant id - so if we were able to validate token we can be sure it is our user</li>
-<li><code>groups</code> - claim containing active directory groups user belongs to - can be used to restrict access even further</li>
-</ul>
-<p>Everything else in this concrete example does not matter</p>
-<p>Here is an example of verifying such token</p>
-<p><code>azure/main.go</code></p>
-<pre><code class="language-go">package main
-
-import (
-	&quot;context&quot;
-	&quot;fmt&quot;
-	&quot;log&quot;
-	&quot;os&quot;
-
-	oidc &quot;github.com/coreos/go-oidc&quot;
-)
-
-func main() {
-	tenantID := &quot;695e0000-0000-0000-0000-000000000c41&quot;
-	ctx := context.Background()
-	token := os.Getenv(&quot;token&quot;)
-	if token == &quot;&quot; {
-		log.Fatal(&quot;No token provided&quot;)
-	}
-
-	provider, err := oidc.NewProvider(ctx, &quot;https://sts.windows.net/&quot;+tenantID+&quot;/&quot;)
-	if err != nil {
-		log.Fatal(&quot;Error creating OIDC provider:&quot;, err)
-	}
-
-	verifier := provider.Verifier(&amp;oidc.Config{SkipClientIDCheck: true})
-	idToken, err := verifier.Verify(ctx, token)
-	if err != nil {
-		log.Fatal(&quot;Error verifying ID token:&quot;, err)
-	}
-
-	fmt.Println(&quot;Verified ID token: &quot;, idToken.Subject)
-	var claims struct {
-		Groups []string `json:&quot;groups&quot;`
-	}
-	if err := idToken.Claims(&amp;claims); err != nil {
-		log.Fatal(err)
-	}
-	wanted := &quot;00000000-0000-0000-0000-000000000001&quot;
-	found := false
-	for _, group := range claims.Groups {
-		if group == wanted {
-			fmt.Println(&quot;User is in group&quot;, wanted)
-			found = true
-			break
-		}
-	}
-	if found {
-		fmt.Println(&quot;OK&quot;)
-	} else {
-		fmt.Println(&quot;User is not in group&quot;, wanted)
-	}
-}
-</code></pre>
-<p>Just replace <code>tenantID</code> and <code>wanted</code> identifiers and run it like so:</p>
-<pre><code class="language-bash">token=$(az account get-access-token --query accessToken -o tsv) go run azure/main.go
-</code></pre>
-<p>And if everything fine you will see an output like this:</p>
-<pre><code>Verified ID token:  8_1Al2....
-User is in group 00000000-0000-0000-0000-000000000001
-OK
-</code></pre>
-<p>Things to note:</p>
-<ul>
-<li>We do not need to register any apps, for app to work we need to pass <code>SkipClientIDCheck</code> flag</li>
-<li>We can perform as complex checks as we want agains this token - main job ob verifying signature is done with help of <a href="https://github.com/coreos/go-oidc">go-oidc</a></li>
-<li>This snippet can be easily copy pasted into our web service</li>
-</ul>
-<p>So ideally in future we will do something like</p>
-<pre><code class="language-bash">token=$(az account get-access-token --query accessToken -o tsv)
-curl http://localhost:8000 -H &quot;Authorization: Bearer $token&quot;
-</code></pre>
-<h2 id="github">GitHub</h2>
-<p>From GitHub side we may want to call our service from withing GitHub actions</p>
-<p>While there is a way to authorize against Azure in Github actions we may want to stick with its tokens, once again to not register any apps and to not configure anything</p>
-<p>Here is an sample github action yaml that you may use to generate github token:</p>
-<pre><code class="language-yml">name: sample
-on:
-  workflow_dispatch:
-permissions:
-  contents: read
-  # this one is required
-  id-token: write
-jobs:
-  sample:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/github-script@v6
-        with:
-          script: |
-            core.getIDToken('HelloWorld').then(token =&gt; {
-              // just for demo purposes we are printing it as hex, otherwise github will mask the token
-              console.log(Buffer.from(token, 'utf8').toString('hex'))
-            })
-            //.then(token =&gt; {
-            //  core.setSecret(token)
-            //  core.setOutput('token', token)
-            //})
-</code></pre>
-<p>For demo purposes we are printing the token in hex format so we can copy it from logs, and decode with following snippet:</p>
-<pre><code class="language-js">const hex = &quot;65794a306....&quot;;
-const token = Buffer.from(hex, &quot;hex&quot;).toString(&quot;utf8&quot;);
-console.log(token);
-</code></pre>
-<p>And the token will be something like:</p>
-<pre><code class="language-json">{
-  &quot;jti&quot;: &quot;8b780000-0000-0000-0000-00000000efa2&quot;,
-  &quot;sub&quot;: &quot;repo:mac2000/mactemp:ref:refs/heads/main&quot;,
-  &quot;aud&quot;: &quot;HelloWorld&quot;,
-  &quot;ref&quot;: &quot;refs/heads/main&quot;,
-  &quot;sha&quot;: &quot;185b51481a2a3e50f96a504a7e957bec7b1ec471&quot;,
-  &quot;repository&quot;: &quot;mac2000/mactemp&quot;,
-  &quot;repository_owner&quot;: &quot;mac2000&quot;,
-  &quot;repository_owner_id&quot;: &quot;20000080&quot;,
-  &quot;run_id&quot;: &quot;8250335905&quot;,
-  &quot;run_number&quot;: &quot;2&quot;,
-  &quot;run_attempt&quot;: &quot;1&quot;,
-  &quot;repository_visibility&quot;: &quot;private&quot;,
-  &quot;repository_id&quot;: &quot;73000094&quot;,
-  &quot;actor_id&quot;: &quot;800008&quot;,
-  &quot;actor&quot;: &quot;mac2000&quot;,
-  &quot;workflow&quot;: &quot;sample&quot;,
-  &quot;head_ref&quot;: &quot;&quot;,
-  &quot;base_ref&quot;: &quot;&quot;,
-  &quot;event_name&quot;: &quot;workflow_dispatch&quot;,
-  &quot;ref_protected&quot;: &quot;true&quot;,
-  &quot;ref_type&quot;: &quot;branch&quot;,
-  &quot;workflow_ref&quot;: &quot;mac2000/mactemp/.github/workflows/sample.yml@refs/heads/main&quot;,
-  &quot;workflow_sha&quot;: &quot;185b51481a2a3e50f96a504a7e957bec7b1ec471&quot;,
-  &quot;job_workflow_ref&quot;: &quot;mac2000/mactemp/.github/workflows/sample.yml@refs/heads/main&quot;,
-  &quot;job_workflow_sha&quot;: &quot;185b51481a2a3e50f96a504a7e957bec7b1ec471&quot;,
-  &quot;runner_environment&quot;: &quot;github-hosted&quot;,
-  &quot;iss&quot;: &quot;https://token.actions.githubusercontent.com&quot;,
-  &quot;nbf&quot;: 1710252203,
-  &quot;exp&quot;: 1710253103,
-  &quot;iat&quot;: 1710252803
-}
-</code></pre>
-<p>Previously I already did something similar for token exchanger <a href="https://marchenko1985.github.io/github-token-exchanger/">here</a></p>
-<p>So our goal now to do something similar we did for Azure, e.g.:</p>
-<p><code>github/main.go</code></p>
-<pre><code class="language-go">package main
-
-import (
-	&quot;context&quot;
-	&quot;fmt&quot;
-	&quot;log&quot;
-	&quot;os&quot;
-	&quot;strings&quot;
-
-	oidc &quot;github.com/coreos/go-oidc&quot;
-)
-
-func main() {
-	token := os.Getenv(&quot;token&quot;)
-	if token == &quot;&quot; {
-		log.Fatal(&quot;No token provided&quot;)
-	}
-	ctx := context.Background()
-	provider, err := oidc.NewProvider(ctx, &quot;https://token.actions.githubusercontent.com&quot;)
-	if err != nil {
-		log.Fatal(&quot;Error creating OIDC provider:&quot;, err)
-	}
-
-	verifier := provider.Verifier(&amp;oidc.Config{SkipClientIDCheck: true})
-	idToken, err := verifier.Verify(ctx, token)
-	if err != nil {
-		log.Fatal(&quot;Error verifying ID token:&quot;, err)
-	}
-
-	fmt.Println(&quot;Verified ID token: &quot;, idToken.Subject)
-	if !strings.HasPrefix(idToken.Subject, &quot;repo:mac2000/&quot;) {
-		log.Fatal(&quot;Not a repo:mac2000/* token&quot;)
-	}
-	found := false
-	for _, audience := range idToken.Audience {
-		if audience == &quot;HelloWorld&quot; {
-			found = true
-			break
-		}
-	}
-	if found {
-		fmt.Println(&quot;OK&quot;)
-	} else {
-		log.Fatal(&quot;Invalid audience&quot;)
-	}
-}
-</code></pre>
-<p>To run this app - first we need to create an github action, receive hex encoded token, decode it, expose it as environment variable and only then run our app:</p>
-<pre><code class="language-bash">token='xxxxxxx'
-go run github/main.go
-</code></pre>
-<p>output will be</p>
-<pre><code>Verified ID token:  repo:mac2000/mactemp:ref:refs/heads/main
-OK
-</code></pre>
-<p>Things to note:</p>
-<ul>
-<li>We use <code>HelloWorld</code> audience as a first level check, but everyone can create such token</li>
-<li>So as a second level check we are checking subject that is sticked to repository and restricts access to only us</li>
-<li>If everything passes we can be sure it is our repo and is signed by Github</li>
-</ul>
-<p>Later, it may be used in github something like so:</p>
-<pre><code class="language-js">core
-  .getIDToken(&quot;acr&quot;)
-  .then((token) =&gt; fetch(&quot;https://our-secret-service.marchenko1985.github.io&quot;, { headers: { Authorization: `Bearer ${token}` } }))
-  .then((res) =&gt; res.text())
-  .then((secret) =&gt; {
-    core.setSecret(secret);
-    core.setOutput(&quot;secret&quot;, secret);
-  });
-</code></pre>
-<p>So now the last part - put everthing together which should not be challenging at all, just extract functions and try to check incomming token against both providers, aka:</p>
-<p><a href="protected/main.go">Full example <code>protected/main.go</code></a></p>
-<p>Obviously this one is not ideal and is not ment to be copy pasted but rather as an example for further ideas</p>
-<p>e.g. you may put it into dedicated packages, create dedicated verifier struct on top of it, hidding iteration, use wait groups to verify tokens simultaneosly and etc</p>
-<p>In my case main function takes almost half a minute to respond, that's why I do not care at all and leaving this for future.</p>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="verify-microsoft-entra-and-github-actions-identities-in-a-go-api">Verify Microsoft Entra and GitHub Actions identities in a Go API</h1>
+<p>The Go experiment protected a small endpoint without distributing an API key. I tried two trusted issuers. Each required its own validation rules and a separate decision about who could use the endpoint.</p>
+<table>
+<thead>
+<tr>
+<th>Caller</th>
+<th>Expected audience</th>
+<th>Authorization after verification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Microsoft Entra</td>
+<td>This API’s registered audience</td>
+<td>Required application role or delegated scope and, where needed, approved tenant group</td>
+</tr>
+<tr>
+<td>GitHub Actions</td>
+<td>A dedicated audience for the service</td>
+<td>Exact permitted repository subject and branch or environment</td>
+</tr>
+</tbody>
+</table>
+<p>I used issuer discovery and <code>go-oidc</code> to obtain verification keys. The original Microsoft example used <code>SkipClientIDCheck: true</code>. That skipped a critical audience check. A genuine token intended for Azure management or Microsoft Graph grants no access to this API. Use an access token intended for the API and a validator supporting the issuer’s access token format. Pin the tenant and token version. A missing groups claim can signal group overage. Resolve that case explicitly or deny access.</p>
+<p>For GitHub, the provider is <code>https://token.actions.githubusercontent.com</code>. The workflow can choose an audience, so a matching audience alone cannot identify the repository. The original subject prefix allowed every repository owned by the organization. A narrower example is <code>repo:example/project:ref:refs/heads/main</code>. Environment-based subjects have a different form.</p>
+<p>Parse the Bearer scheme explicitly. Verify signature, issuer, audience and time bounds before evaluating claims. Test a valid token sent to the wrong service, a different repository, an expired token and a valid identity without the required role. Configure the issuer list in advance. <a href="dependencies.txt">Original Go dependencies</a></p>
+</article>
   </main>
 </body>
 </html>

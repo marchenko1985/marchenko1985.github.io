@@ -3,319 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Microsoft Team automated notifications · Notes</title>
+  <title>Send an Alertmanager notification to Microsoft Teams · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/microsoft-teams-automated-notifications/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="microsoft-team-automated-notifications">Microsoft Team automated notifications</h1>
-<p>Вопрос: насколько сложно\просто настроить автоматизированые уведомления в Microsoft Teams по сравнению со Slack?</p>
-<h2 id="email">Email</h2>
-<p>Как по мне так это killer feature которая ну очень user friendly, т.к. по сути даже не нужны никакие скрипты и даже человек отдаленный от инженерии, поковырять рулы в почте сможет что то автоматизировать</p>
-<p>Создав канал в teams кликаем по троеточию и выбираем get channel email</p>
-<p><img src="image-20240507-105515.png" alt="image-20240507-105515.png" /></p>
-<p>В появившемся окошке забираем почтовый адрес этого канала</p>
-<p><img src="image-20240507-105546.png" alt="image-20240507-105546.png" /></p>
-<p>Идем в почту и отправляем самое обычное письмо на этот адрес - профит</p>
-<p><img src="image-20240507-105614.png" alt="image-20240507-105614.png" /></p>
-<p>Имхо это очень даже крутой подход, в отрыве от всех притязаний к teams, нужно отдать должное</p>
-<h2 id="webhook">WebHook</h2>
-<p>Второй способ чуть ближе к тому с чем сталкиваемся в том же слаке, но при этом и тут он по своему проще</p>
-<p>Идем в настройки канала</p>
-<p><img src="image-20240507-105745.png" alt="image-20240507-105745.png" /></p>
-<p>В самом низу кликаем кнопку Edit в разделе Connections</p>
-<p><img src="image-20240507-105859.png" alt="image-20240507-105859.png" /></p>
-<p>В появившемся попапе в поиске вводим WebHook и кликаем add или configure</p>
-<p><img src="image-20240507-105945.png" alt="image-20240507-105945.png" /></p>
-<p>Вводим название, опционально логотип и давим create</p>
-<p><img src="image-20240507-110048.png" alt="image-20240507-110048.png" /></p>
-<p>Чутка подумав оно обновит страничку и покажет сам webhook</p>
-<p><img src="image-20240507-110121.png" alt="image-20240507-110121.png" /></p>
-<p>Так же в самом канале появиться уведомление о том что был подключен вебхук</p>
-<p><img src="image-20240507-110211.png" alt="image-20240507-110211.png" /></p>
-<p>Так, ну и осталось отправить сообщение, с первого попавшегося в сети примера все завелось</p>
-<pre><code class="language-bash">curl -X POST 'https://ruaup.webhook.office.com/webhookb2/1893ca41-23b0-4307-b1e7-2f74c899e5fb@695e64b5-2d13-4ea8-bb11-a6fda2d60c41/IncomingWebhook/177657ef132b424cbb6bae18416f8361/57434352-42b0-4090-9d36-9561ae89c607' -H 'Content-Type: application/json' -d '{
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="send-an-alertmanager-notification-to-microsoft-teams">Send an Alertmanager notification to Microsoft Teams</h1>
+<p>I compared Teams with Slack for automated channel messages. For an existing system that could already send mail, the easiest route was the channel’s email address when enabled by the tenant. Structured alerts needed a webhook and a card.</p>
+<p>The 2024 experiment used an Incoming Webhook connector. For a new setup select a supported Teams Workflow webhook trigger, check its authentication requirements and assign a co-owner. Keep the callback URL private. The connector and Workflow payload contracts can differ.</p>
+<h2 id="minimal-adaptive-card">Minimal Adaptive Card</h2>
+<pre><code class="language-json">{
   &quot;type&quot;: &quot;message&quot;,
-  &quot;attachments&quot;: [
-    {
-      &quot;contentType&quot;: &quot;application/vnd.microsoft.card.adaptive&quot;,
-      &quot;content&quot;: {
-        &quot;type&quot;: &quot;AdaptiveCard&quot;,
-        &quot;body&quot;: [
-          {
-            &quot;type&quot;: &quot;TextBlock&quot;,
-            &quot;text&quot;: &quot;Message Text&quot;
-          }
-        ],
-        &quot;$schema&quot;: &quot;http://adaptivecards.io/schemas/adaptive-card.json&quot;,
-        &quot;version&quot;: &quot;1.0&quot;
-      }
-    }
-  ]
-}'
-</code></pre>
-<p><img src="image-20240507-110256.png" alt="image-20240507-110256.png" /></p>
-<h2 id="formatting">Formatting</h2>
-<p>Скидываю заготовку пример которой поделился Бартек</p>
-<pre><code class="language-bash">curl -X POST 'https://ruaup.webhook.office.com/webhookb2/1893ca41-23b0-4307-b1e7-2f74c899e5fb@695e64b5-2d13-4ea8-bb11-a6fda2d60c41/IncomingWebhook/177657ef132b424cbb6bae18416f8361/57434352-42b0-4090-9d36-9561ae89c607' -H 'Content-Type: application/json' -d '{
-  &quot;@type&quot;: &quot;MessageCard&quot;,
-  &quot;@context&quot;: &quot;http://schema.org/extensions&quot;,
-  &quot;themeColor&quot;: &quot;0076D7&quot;,
-  &quot;title&quot;: &quot;Title goes here&quot;,
-  &quot;text&quot;: &quot;Text goes here&quot;,
-  &quot;sections&quot;: [
-    {
-      &quot;activityTitle&quot;: &quot;Section title goes here&quot;,
-      &quot;activitySubtitle&quot;: &quot;section subtitle goes here&quot;,
-      &quot;facts&quot;: [
-        {
-          &quot;name&quot;: &quot;key1&quot;,
-          &quot;value&quot;: &quot;val1&quot;
-        },
-        {
-          &quot;name&quot;: &quot;key2&quot;,
-          &quot;value&quot;: &quot;val2&quot;
-        },
-        {
-          &quot;name&quot;: &quot;key3&quot;,
-          &quot;value&quot;: &quot;val3&quot;
-        }
+  &quot;attachments&quot;: [{
+    &quot;contentType&quot;: &quot;application/vnd.microsoft.card.adaptive&quot;,
+    &quot;content&quot;: {
+      &quot;type&quot;: &quot;AdaptiveCard&quot;,
+      &quot;version&quot;: &quot;1.2&quot;,
+      &quot;body&quot;: [
+        { &quot;type&quot;: &quot;TextBlock&quot;, &quot;weight&quot;: &quot;Bolder&quot;, &quot;text&quot;: &quot;API latency is high&quot; },
+        { &quot;type&quot;: &quot;TextBlock&quot;, &quot;wrap&quot;: true, &quot;text&quot;: &quot;Check the latest rollout.&quot; }
       ]
     }
-  ]
-}'
-</code></pre>
-<p><img src="image-20240507-111038.png" alt="image-20240507-111038.png" /></p>
-<h2 id="mention">Mention</h2>
-<p>Тут трохи мудреное, по концовке, самый простой и рабочий способ</p>
-<pre><code class="language-bash">curl -s -i -X POST 'https://ruaup.webhook.office.com/webhookb2/1893ca41-23b0-4307-b1e7-2f74c899e5fb@695e64b5-2d13-4ea8-bb11-a6fda2d60c41/IncomingWebhook/177657ef132b424cbb6bae18416f8361/57434352-42b0-4090-9d36-9561ae89c607' -H 'Content-Type: application/json' -d '{
-  &quot;type&quot;: &quot;message&quot;,
-  &quot;attachments&quot;: [
-    {
-      &quot;contentType&quot;: &quot;application/vnd.microsoft.card.adaptive&quot;,
-      &quot;content&quot;: {
-        &quot;type&quot;: &quot;AdaptiveCard&quot;,
-        &quot;body&quot;: [
-          {
-            &quot;type&quot;: &quot;TextBlock&quot;,
-            &quot;text&quot;: &quot;Hello &lt;at&gt;alexandrm@rabota.ua&lt;/at&gt;&quot;
-          }
-        ],
-        &quot;$schema&quot;: &quot;http://adaptivecards.io/schemas/adaptive-card.json&quot;,
-        &quot;version&quot;: &quot;1.0&quot;,
-        &quot;msteams&quot;: {
-          &quot;entities&quot;: [
-            {
-              &quot;type&quot;: &quot;mention&quot;,
-              &quot;text&quot;: &quot;&lt;at&gt;alexandrm@rabota.ua&lt;/at&gt;&quot;,
-              &quot;mentioned&quot;: {
-                &quot;id&quot;: &quot;alexandrm@rabota.ua&quot;,
-                &quot;name&quot;: &quot;alexandrm@rabota.ua&quot;
-              }
-            }
-          ]
-        }
-      }
-    }
-  ]
-}'
-</code></pre>
-<p><img src="image-20240513-071728.png" alt="image-20240513-071728.png" /></p>
-<h2 id="designer">Designer</h2>
-<p><a href="https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/connectors-using?tabs=cURL%2Ctext1">https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/connectors-using?tabs=cURL%2Ctext1</a></p>
-<p><a href="https://adaptivecards.io/designer/">https://adaptivecards.io/designer/</a></p>
-<p><a href="https://adaptivecards.io/samples/">https://adaptivecards.io/samples/</a></p>
-<p>Эдакий WYSIWYG тул для сообщений Teams</p>
-<p><img src="image-20240513-071425.png" alt="image-20240513-071425.png" /></p>
-<h2 id="alertmanager">Alertmanager</h2>
-<p>Пример на что может быть похоже уведомление от alertmanager</p>
-<p><img src="image-20240513-082249.png" alt="image-20240513-082249.png" /></p>
-<pre><code class="language-js">const body = {
-  receiver: &quot;default&quot;,
-  status: &quot;firing&quot;,
-  alerts: [
-    {
-      status: &quot;firing&quot;,
-      labels: {
-        alertname: &quot;demo2&quot;,
-        component: &quot;bar&quot;,
-        severity: &quot;info&quot;,
-      },
-      annotations: {},
-      startsAt: &quot;2024-05-13T06:11:03.188793747Z&quot;,
-      endsAt: &quot;0001-01-01T00:00:00Z&quot;,
-      generatorURL: &quot;&quot;,
-      fingerprint: &quot;c8002adfd87cf31c&quot;,
-    },
-    {
-      status: &quot;firing&quot;,
-      labels: {
-        alertname: &quot;demo2&quot;,
-        component: &quot;foo&quot;,
-        severity: &quot;info&quot;,
-      },
-      annotations: {},
-      startsAt: &quot;2024-05-13T06:11:03.177669584Z&quot;,
-      endsAt: &quot;0001-01-01T00:00:00Z&quot;,
-      generatorURL: &quot;&quot;,
-      fingerprint: &quot;d31cdf353f33ac5b&quot;,
-    },
-  ],
-  groupLabels: { alertname: &quot;demo2&quot;, severity: &quot;info&quot; },
-  commonLabels: { alertname: &quot;demo2&quot;, severity: &quot;info&quot; },
-  commonAnnotations: {},
-  externalURL: &quot;http://eb024ed65dcf:9093&quot;,
-  version: &quot;4&quot;,
-  groupKey: '{}:{alertname=&quot;demo2&quot;, severity=&quot;info&quot;}',
-  truncatedAlerts: 0,
-};
-
-const email =
-  body?.groupLabels?.annotation_owner ||
-  body?.commonLabels?.annotation_owner ||
-  body?.groupLabels?.owner ||
-  body?.commonLabels?.owner ||
-  body?.groupLabels?.tag_owner ||
-  body?.commonLabels?.tag_owner ||
-  body?.alerts?.[0]?.labels?.annotation_owner ||
-  body?.alerts?.[0]?.labels?.owner ||
-  body?.alerts?.[0]?.labels?.tag_owner ||
-  &quot;alexandrm@rabota.ua&quot;; // ''
-
-const payload = {
-  type: &quot;message&quot;,
-  attachments: [
-    {
-      contentType: &quot;application/vnd.microsoft.card.adaptive&quot;,
-      content: {
-        $schema: &quot;http://adaptivecards.io/schemas/adaptive-card.json&quot;,
-        version: &quot;1.0&quot;,
-        type: &quot;AdaptiveCard&quot;,
-        body: [
-          {
-            type: &quot;TextBlock&quot;,
-            weight: &quot;default&quot;,
-            text: `&lt;at&gt;${email}&lt;/at&gt;`,
-          },
-        ],
-        msteams: {
-          entities: [
-            {
-              type: &quot;mention&quot;,
-              text: `&lt;at&gt;${email}&lt;/at&gt;`,
-              mentioned: {
-                id: email,
-                name: email,
-              },
-            },
-          ],
-        },
-      },
-    },
-  ],
-};
-
-for (const alert of body.alerts) {
-  const table = {
-    type: &quot;Table&quot;,
-    columns: [{ width: 1 }, { width: 1 }],
-    rows: [],
-  };
-  for (const [key, val] of Object.entries(alert.labels)) {
-    table.rows.push({
-      type: &quot;TableRow&quot;,
-      cells: [
-        {
-          type: &quot;TableCell&quot;,
-          items: [
-            {
-              type: &quot;TextBlock&quot;,
-              text: key,
-              wrap: true,
-              weight: &quot;default&quot;,
-            },
-          ],
-        },
-        {
-          type: &quot;TableCell&quot;,
-          items: [
-            {
-              type: &quot;TextBlock&quot;,
-              text: val,
-              wrap: true,
-              weight: key === &quot;alertname&quot; ? &quot;bolder&quot; : &quot;default&quot;, // 'bolder'
-              color: &quot;default&quot;, // 'attention', 'good', 'warning' depending on key and val, aka status=firing - attention, severity=warning - warning
-            },
-          ],
-        },
-      ],
-    });
-  }
-  payload.attachments[0].content.body.push(table);
-  const actions = {
-    type: &quot;ActionSet&quot;,
-    actions: [],
-  };
-  if (alert.generatorURL) {
-    actions.actions.push({
-      type: &quot;Action.OpenUrl&quot;,
-      title: &quot;prometheus&quot;,
-      url: alert.generatorURL,
-    });
-  }
-  if (body.externalURL) {
-    actions.actions.push({
-      type: &quot;Action.OpenUrl&quot;,
-      title: &quot;alertmanager&quot;,
-      url: body.externalURL,
-    });
-    actions.actions.push({
-      type: &quot;Action.OpenUrl&quot;,
-      title: &quot;silence&quot;,
-      url: body.externalURL, // TODO: build silence link
-    });
-  }
-  actions.actions.push({
-    type: &quot;Action.OpenUrl&quot;,
-    title: &quot;readme&quot;,
-    url: `https://rabota.atlassian.net/wiki/search?spaces=OPS&amp;text=${alert.labels.alertname}`,
-  });
-  payload.attachments[0].content.body.push(actions);
+  }]
 }
-
-console.log(JSON.stringify(payload, null, 4));
-
-const res = await fetch(
-  &quot;https://ruaup.webhook.office.com/webhookb2/1893ca41-23b0-4307-b1e7-2f74c899e5fb@695e64b5-2d13-4ea8-bb11-a6fda2d60c41/IncomingWebhook/177657ef132b424cbb6bae18416f8361/57434352-42b0-4090-9d36-9561ae89c607&quot;,
-  {
-    method: &quot;POST&quot;,
-    headers: {
-      &quot;Content-Type&quot;: &quot;application/json&quot;,
-    },
-    body: JSON.stringify(payload),
-  }
-);
-
-console.log(res.status); // 200
-console.log(res.statusText); // 'OK'
-console.log(await res.text()); // '1'
-
-// {{ define &quot;__alert_silence_link&quot; -}}
-//     {{ .ExternalURL }}/#/silences/new?filter=%7B
-//     {{- range .CommonLabels.SortedPairs -}}
-//         {{- if ne .Name &quot;alertname&quot; -}}
-//             {{- .Name }}%3D&quot;{{- .Value -}}&quot;%2C%20
-//         {{- end -}}
-//     {{- end -}}
-//     alertname%3D&quot;{{- .CommonLabels.alertname -}}&quot;%7D
-// {{- end }}
-
-// {{/*
-// https://hodovi.cc/blog/creating-awesome-alertmanager-templates-for-slack/
-// */}}
 </code></pre>
+<p>I also tried the older MessageCard format. It has a different schema. Start with the smallest card the receiver accepts and check desktop and mobile rendering in the target host. A mention needs a matching <code>&lt;at&gt;Name&lt;/at&gt;</code> in the text and a mention entity under <code>msteams.entities</code> with a supported identity. Plain email text alone did not implement a mention.</p>
+<h2 id="mapping-an-alertmanager-group">Mapping an Alertmanager group</h2>
+<p>The adapter looked for <code>annotation_owner</code> in group labels, common labels and the individual alerts, then tried <code>owner</code> and <code>tag_owner</code>. Map these through a trusted directory. If owners differ, split the group or omit the mention. Using the first alert’s owner for every alert can page the wrong person.</p>
+<p>For each alert show firing or resolved status, severity and an approved subset of labels. Link to the runbook or dashboard with <code>Action.OpenUrl</code>. My first payload mixed a version 1.0 card with a Table element introduced in 1.5. Use a supported schema version or a FactSet. Verify receiver delivery and rendering separately.</p>
+<p><a href="https://adaptivecards.io/designer/">Adaptive Card designer</a> · <a href="https://adaptivecards.io/samples/">Samples</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

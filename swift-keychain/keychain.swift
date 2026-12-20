@@ -102,7 +102,7 @@ struct ContentView: View {
                 }
                 
             }
-            Text("Secrets saved to iCloud Keychain, try fill form, then save, get, update, delete").foregroundStyle(.secondary).padding()
+            Text("Try saving, reading, updating and deleting a local Keychain item").foregroundStyle(.secondary).padding()
         }
     }
 }

@@ -3,466 +3,65 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Passwordless Journey · Notes</title>
+  <title>Follow an AKS workload identity from a pod to Azure Blob Storage · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/passwordless-journey/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="passwordless-journey">Passwordless Journey</h1>
-<p>В документе будут записаны всякие демки и примеры как мы пытались понять сможем ли мы сделать эдакий passwordless общение между своими сервисами</p>
-<p>На выходе получиться что то типа такого</p>
-<p><img src="image-20230327-114409.png" alt="screenshot" /></p>
-<p>Но перед тем как запрыгивать во всю эту историю нужно понять как работает более простой сетап</p>
-<h2 id="s3">История 1: S3</h2>
-<p>Сценарий такой - мы хотим S3 только ажурный</p>
-<p>Для этого создаем в azure storage account</p>
-<p>Выбираем любую из подписок, создаем свою ресурсную группу, название и дальше все настройки можно оставить по умолчанию</p>
-<p><img src="image-20230327-114827.png" alt="screenshot" /></p>
-<blockquote>
-<p>Примечание: здесь и далее желательно себе выписывать что создается и меняется, что бы затем можно было почистить за собой, так же очень удобно, везде где можно использовать одну и ту же ресурсную группу - можно будет из одного места все грохнуть</p>
-</blockquote>
-<p>Так, создал я сам storage account, но теперь внутри него нужно создать так называемый container</p>
-<p><img src="image-20230327-115047.png" alt="screenshot" /></p>
-<p>Опять таки все по умолчанию, нам особо не интересует что там приватное, что публичное и вот это все</p>
-<p>Ну и следом туда руками закинуть какой то файлик</p>
-<p>Далее идем в раздел Access keys и забираем свои ключи доступа</p>
-<p><img src="image-20230327-115229.png" alt="screenshot" /></p>
-<p>Гуглим как это дело правильно готовить со стороны dotnet и попадаем на вот эту <a href="https://learn.microsoft.com/en-us/azure/storage/blobs/storage-quickstart-blobs-dotnet?tabs=net-cli%2Cconnection-string%2Croles-azure-portal%2Csign-in-azure-cli%2Cidentity-visual-studio">статью</a></p>
-<p>У меня получилось что то типа такого:</p>
-<pre><code class="language-csharp">using Azure.Storage.Blobs;
-
-// dotnet add package Azure.Storage.Blobs
-var client = new BlobServiceClient(&quot;DefaultEndpointsProtocol=https;AccountName=mactemp;AccountKey=xxxxxxxxxxxxx;EndpointSuffix=core.windows.net&quot;);
-var container = client.GetBlobContainerClient(&quot;demo&quot;);
-foreach(var blob in container.GetBlobs()) {
-    Console.WriteLine(blob.Name);
-}
-</code></pre>
-<p><img src="image-20230327-115608.png" alt="screenshot" /></p>
-<p>Короче не ракето-строение и на деле такое же простое как S3</p>
-<p>Дальше начинается самое интересное и по сути наше первое знакомство с passwordless подходами</p>
-<p>Всем этим делом будет заправлять пакет Azure.Identity вот пример кода</p>
-<pre><code class="language-bash">using Azure.Identity;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="follow-an-aks-workload-identity-from-a-pod-to-azure-blob-storage">Follow an AKS workload identity from a pod to Azure Blob Storage</h1>
+<p>I started with a storage account connection string and wanted the same .NET code to work from my laptop and an AKS job without distributing a storage account key. The “S3” in my original sketch was Azure Blob Storage. The test was to list blobs in a container named <code>demo</code>.</p>
+<pre><code class="language-csharp">using Azure.Identity;
 using Azure.Storage.Blobs;
 
-// dotnet add package Azure.Storage.Blobs
-// dotnet add package Azure.Identity
-var client = new BlobServiceClient(new Uri(&quot;https://mactemp.blob.core.windows.net&quot;), new DefaultAzureCredential());
-var container = client.GetBlobContainerClient(&quot;demo&quot;);
-foreach(var blob in container.GetBlobs()) {
+var client = new BlobServiceClient(
+    new Uri(&quot;https://example.blob.core.windows.net&quot;),
+    new DefaultAzureCredential());
+await foreach (var blob in client.GetBlobContainerClient(&quot;demo&quot;).GetBlobsAsync())
     Console.WriteLine(blob.Name);
-}
 </code></pre>
-<p>Вот эта штука <code>DefaultAzureCredential</code> под капотом перебирает все возможные сценарии и пытается разобраться как подключиться к ажуру</p>
-<p>Один из сценариев это <a href="https://learn.microsoft.com/en-us/cli/azure/install-azure-cli">az cli</a>, который уже у всех стоит и в котором есть смысл выполнить <code>az login</code>, что бы освежить его токен</p>
-<p>Но, есть еще один момент, в ключами доступа у нас уже были все все права на S3, а тут то мы логинимся как некий <a href="mailto:alexandrm@rabota.ua">alexandrm@rabota.ua</a>, соотв вопрос - а у него должны быть доступы вообще к этому делу или нет 🤔</p>
-<p>Идем в наш S3 и в настройках IAM выдаем права</p>
-<p><img src="image-20230327-120621.png" alt="screenshot" />
-<img src="image-20230327-120638.png" alt="screenshot" />
-<img src="image-20230327-120707.png" alt="screenshot" /></p>
-<p>После чего наша приложенька радостно заработала</p>
-<p><img src="image-20230327-120743.png" alt="screenshot" /></p>
-<blockquote>
-<p>Примечание: что важно, у нас уже нет никаких паролей которые нужно было бы куда то в appsettings.json прописывать, затем в octopus deploy, затем их подменять на разных окружениях, как то прятать и ротировать</p>
-</blockquote>
-<p>Как эта штука работает - под капотом там перебрались все возможные варианты и оно увидело что мы залогинены в az cli и за не имением ничего лучшего с этим пользователем и попробовало пойти в s3, а по скольку пользователю мы только что выдали права - все сработало</p>
-<p><img src="image-20230327-120938.png" alt="screenshot" /></p>
-<p>На деле ж там все работает через эти access token'ы которые jwt</p>
-<p>К сожалению примеры с curl для storage - проще застрелиться, потому привожу два других примера что бы было нагляднее понятно что там под капотом делается</p>
-<p>Например если мы хотим сходить в azure api</p>
-<pre><code class="language-bash">az account get-access-token --query accessToken -o tsv
-</code></pre>
-<p>Мы можем посмотреть что токен выписан для management.core.windows.net, и для меня</p>
-<p><img src="image-20230327-122050.png" alt="screenshot" /></p>
-<p>А значит, я с этим токеном могу ломиться в это api</p>
-<pre><code class="language-bash">curl -s -H &quot;Authorization: Bearer $(az account get-access-token --query accessToken -o tsv)&quot; 'https://management.azure.com/subscriptions?api-version=2022-09-01' | jq &quot;.value&quot;
-</code></pre>
-<p><img src="image-20230327-122223.png" alt="screenshot" /></p>
-<p>Ок, с локальной разработкой разобрались, все четко и красиво, но как быть с кубером 🤔</p>
-<p>Дальше начинает интересная многоходовочка, мы создадим сервисныю учетку и в ажуре и в кубере и как бы свяжем их между собой, тем самым сделаем так что бы наше приложение бежало из под этой сервисной учетки, выдадим ей такие же права как выдавали себе, и если все сделано правильно оно один в один так же само заработает в кубере, без необходимости что либо менять в коде, appsettings, octopus, переменных окружения и прочем - просто из коробки все будет работать</p>
-<p>Для этого идем в раздел managed identity в портале и создаем свою первую сервисную учетку.</p>
-<p>Потрібно врахувати що є обмеження в назві. Вона валідується на стороні Кубера\октопуса.</p>
-<p>Для валідного імені облікового запису служби дозволено використовувати лише символи нижнього регістру, цифри, '-' або '.', причому ім'я повинно починатися і закінчуватися буквою або цифрою. Наприклад, допустимі імена: <code>my-service-account</code>, <code>user-service-account-1</code>.</p>
-<p><img src="image-20230327-123748.png" alt="screenshot" /></p>
-<p>Как не сложно догадаться, подписка, ресурсная группа и регион те же самые, ну и дальше next, next, finish</p>
-<p><img src="image-20230327-123857.png" alt="screenshot" /></p>
-<p>Вуаля, готово</p>
-<p>Далее нам понадобяться client id с этого экрана, в моем случае это</p>
-<pre><code>client_id: 5063dd9c-e304-4544-9e0a-d2c6651da05f
-</code></pre>
-<p>И tenant id, с ним проще, он один общий, одинаковый на все все все (условно это id нашей орг)</p>
-<pre><code>tenant_id: 695e64b5-2d13-4ea8-bb11-a6fda2d60c41
-</code></pre>
-<p>Теперь нам нужно создать сервисную учетку в кубере, можно делать yaml, а можно вот так:</p>
-<pre><code class="language-bash">kubectl -n dev create serviceaccount mactemp
-kubectl -n dev label serviceaccount mactemp &quot;azure.workload.identity/use=true&quot;
-kubectl -n dev annotate --overwrite serviceaccount mactemp &quot;azure.workload.identity/client-id=5063dd9c-e304-4544-9e0a-d2c6651da05f&quot; &quot;azure.workload.identity/tenant-id=695e64b5-2d13-4ea8-bb11-a6fda2d60c41&quot;
-</code></pre>
-<p>ну или для yaml</p>
+<p>Install Azure.Identity and Azure.Storage.Blobs. Replace the account name. Locally the credential chain can use an Azure CLI login. In AKS I wanted the pod identity to be unambiguous. Check which credential the chain actually selects, or use <code>WorkloadIdentityCredential</code> explicitly in the deployed job.</p>
+<h2 id="bind-the-identities">Bind the identities</h2>
+<ol>
+<li>Enable the AKS OIDC issuer and workload identity integration. Create a user-assigned managed identity and grant its principal <strong>Storage Blob Data Reader</strong> scoped to the test container. Subscription visibility does not imply permission to read blobs.</li>
+<li>Define a federated identity credential with the exact AKS issuer, subject <code>system:serviceaccount:dev:reader</code> and audience <code>api://AzureADTokenExchange</code>. A different namespace changes the subject.</li>
+<li>Annotate the ServiceAccount and opt the pod into mutation. A Job needs the label on its pod template.</li>
+</ol>
 <pre><code class="language-yaml">apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: mactemp
+  name: reader
   namespace: dev
   annotations:
-    azure.workload.identity/client-id: 5063dd9c-e304-4544-9e0a-d2c6651da05f
-    azure.workload.identity/tenant-id: 695e64b5-2d13-4ea8-bb11-a6fda2d60c41
-  labels:
-    azure.workload.identity/use: &quot;true&quot;
-imagePullSecrets:
-  - name: gcr.io
+    azure.workload.identity/client-id: &quot;&lt;managed-identity-client-id&gt;&quot;
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: list-blobs
+  namespace: dev
+spec:
+  template:
+    metadata:
+      labels:
+        azure.workload.identity/use: &quot;true&quot;
+    spec:
+      serviceAccountName: reader
+      restartPolicy: Never
+      containers:
+        - name: reader
+          image: registry.example.org/list-blobs:1
 </code></pre>
-<p>Примечания:</p>
-<ul>
-<li>если все ок, то <code>kubectl get serviceaccount mactemp</code> его покажет</li>
-<li>оба tenant_id и client_id - не секреты, а id'ки организации и сервисной учетки в ажуре соотв.</li>
-<li>лейбочка <code>azure.workload.identity/use: &quot;true&quot;</code> нужна для тулы которая уже установлена в кластере и которая будет делать магию</li>
-</ul>
-<p>Многоходовка на этом еще не заканчивается, теперь идем назад в azure в свою сервисную учетку в раздел federated credentials и добавляем новые с такими параметрами</p>
-<p><img src="image-20230327-124800.png" alt="screenshot" /></p>
-<pre><code>cluster issuer url: https://northeurope.oic.prod-aks.azure.com/695e64b5-2d13-4ea8-bb11-a6fda2d60c41/839148b7-1a9a-4c39-9bbb-01d35db879f4/
-</code></pre>
-<p>Теперь самое время собрать и опубликовать образ нашего приложения и попробовать запустить его в кубере</p>
-<p>Но перед этим нужно внести две правки:</p>
-<p><code>spect.template.metadata.labels</code> добавить <code>azure.workload.identity/use: &quot;true&quot;</code></p>
-<p><code>spect.template.spec.serviceAccountName</code> указать <code>mactemp</code></p>
-<p>Полный yaml не привожу, т.к. там ничего интересного не будет, но можно запуститься даже без него командой по типу такой (тут наглядно видно что нужно поменять в yaml):</p>
-<pre><code class="language-bash">kubectl run -it --rm mactemp --image=TODO_IMAGE_URL_HERE --overrides='{&quot;spec&quot;: { &quot;serviceAccountName&quot;: &quot;mactemp&quot;, &quot;nodeSelector&quot;: {&quot;kubernetes.io/os&quot;: &quot;linux&quot;}}, &quot;metadata&quot;:{&quot;labels&quot;:{&quot;azure.workload.identity/use&quot;:&quot;true&quot;},&quot;annotations&quot;:{&quot;kubeforce&quot;:&quot;skip&quot;}}}'
-</code></pre>
-<p>И оно не сработает - потому что?</p>
-<p>Мы не выдали права, откуда ажуру знать, что некой сервисной учетке mactemp можно ходить в s3? Соотв по аналогии с тем как мы выдавали права сами себе, нужно сделать то же самое, только за вместо пользователей выбрать managed identities и нашу учетку - и вот уже после этого оно заработает</p>
-<blockquote>
-<p>Примечание: после всех экспериментов не забыть удалить свой образ из container registry, бо там и так дофига всего и потом, спустя время будем ломать себе голову, а нужно оно или нет и можно ли удалить</p>
-</blockquote>
-<p>Чертова магия в действии, у нас вобще нет никаких секретов вообще нигде, а как следствие нечего прятать\ротировать\отзывать и при этом все работает</p>
-<p>Если локально мы уже разобрались что под капотом оно использует аккаунт пользователя с которым мы залогинились в az cli, то в кубере происходит следующее:</p>
-<ol>
-<li>В отдельном нейспейсе бежит спец деплоймент, который следит за кубером и как только видит что будет запускаться под с лейбочками <code>&quot;azure.workload.identity/use&quot;:&quot;true&quot;</code> делает две вещи:
-<ol>
-<li>генерит jwt токен</li>
-<li>подсовывает этот токен в под в папку /var/run/secrets/azure</li>
-<li>подсовывает в под переменные окружения о котороых знает DefaultAzureCredentials</li>
-</ol>
-</li>
-<li>При запуске приложения наш DefaultAzureCredentials видит эти переменные и файлик с токеном, берет все это дело и идет в Azure что бы обменять их на access token к нашему S3</li>
-<li>Azure в свою очередь видит что к нему ломиться нечто, выдающее себя за <code>client_id: XXX</code> (наша сервисная учетка) и утверждающее что это действительно оно прикрепив токен</li>
-<li>Azure видит что действительно есть такая сервисная учетка, у нее есть федеративные креды, <code>[sub]ject</code> совпадают, <code>[iss]uer</code> совпадают</li>
-<li>Далее Azure верифицирует токен у issuer'а (кубера) и если все ок, генерит и отдает в ответ access token</li>
-<li>Profit</li>
-</ol>
-<p>Примечания:</p>
-<ul>
-<li>токен внутри кубера в /var/run/secrets/azure сгенерен самим кубером, с этим токеном не выйдет сходить в s3, или другие сервисы, в нем явно указана <code>[aud]ience</code> - api://AzureTokenExchange, этот токен можно использовать в azure api для обмена его на access token к целевому ресурсу</li>
-<li>токен внутри кубере подписан секретом кубера, о котором azure ничего не знает (условно у нас кубер вообще может где то на нашем сервере работать) именно потому ажур верифицирует его</li>
-<li>хоть наш кубер и внутри ажура, был бы логичным вопрос - почему бы сразу не выписать access token - ответ прост - access token куда? в s3, или sql или что то еще - на перед же система не знает, плюс не стоит забывать что access token это короткоживущий токен, так что было бы странно если бы нам его подсунули, а условно через час он уже протух</li>
-<li>вся прелесть этого подхода с обменом токенов в том что он не завязан на ажур и может работать в любых комбинациях, условно у нас может быть свой oidc сервер, и мы бы в федеративные креды добавили бы его, а не кубер и тем самым могли бы авторизироваться под своими учетками, та же история с aws, github, и многими другими</li>
-<li>вторая прелесть - это то что у каждой системы есть свои секреты, которыми подписываются токены, но при этом никто о них не знает</li>
-<li>ну и последнее и самое важное - в нашем приложении вообще никаких секретов нет, хоть в публичный докер хаб можно отправлять, но самое главное - больше никакой истории о том что секреты нужно ротировать и вот это все что безопасники любят</li>
-<li>что бы можно было нормально провалиться в приложение - есть смысл из него сделать web api что бы оно не сразу же закрывалось, затем провалиться внутрь через kubectl exec, очень рекомендую посмотреть в <a href="http://jwt.io">jwt.io</a> что там за токен и его aud, iss и вот это все</li>
-<li>подробнее о том какие есть опции обмена токанами описано <a href="https://learn.microsoft.com/en-us/azure/active-directory/develop/v2-oauth2-client-creds-grant-flow#third-case-access-token-request-with-a-federated-credential">тут</a></li>
-</ul>
-<h2 id="app-registrations">App Registrations</h2>
-<p>По мимо сервисных учеток в Azure, есть так называемые App Registrations, можно найти в разделе Active Directory</p>
-<p>Примечания:</p>
-<ul>
-<li>tenant_id - который одинаковый для всего на свете - это по сути id нашей орг, и по сути id нашей active directory, и одниаковый во всех подписках и окружениях</li>
-<li>app registration - глобально регистрируемое во всем мире приложение имеющее свой уникальный client_id</li>
-<li>enterprise applications - это установленное конретно в нашей active directory экземпляр этого приложения - по сути это и есть его сервисная учетка, в отличии от app registrations, если какая то другая компания поставит у себя наше приложение, то в их active directory в разделе enterprise applications - появиться наша апка - то есть тем самым они как бы содают сервисную учетку от имени нашего приложения в своем active directory. В процессе создания app registration, enterprise application создается автоматом и тут ничего делать не нужно</li>
-<li>Так же само как и с сервисными учетками, у приложений, в разрезе секретов есть раздел federated credentials которые один в один можно настроить точно так же</li>
-</ul>
-<h2 id="use-case-api-to-api">Use Case: API to API</h2>
-<p>For this to work we gonna need an app registration, nothing fancy here, just create one with default settings, no need to change anything</p>
-<p>Copy your client id and tenant id, we will need them later</p>
-<p>Click “Add an Application ID URI”</p>
-<p><img src="image-20230328-071116.png" alt="screenshot" /></p>
-<p>At the very top click &quot;Set&quot;</p>
-<p><img src="image-20230328-071137.png" alt="screenshot" /></p>
-<p>Accept default</p>
-<p><img src="image-20230328-071152.png" alt="screenshot" /></p>
-<p>One more prerequisite</p>
-<p>If you leave everything as is, client will fail with error</p>
-<pre><code>Unhandled exception.
-
-Azure.Identity.AuthenticationFailedException:
-
-Azure CLI authentication failed due to an unknown error.
-See the troubleshooting guide for more information.
-https://aka.ms/azsdk/net/identity/azclicredential/troubleshoot
-
-ERROR: AADSTS65001:
-
-The user or administrator has not consented to use the application with ID '04b07795-8ddb-461a-bbee-02f9e1bf7b46' named 'Microsoft Azure CLI'.
-Send an interactive authorization request for this user and resource.
-</code></pre>
-<p>To fix this issue go to exposed api, add some scope and add client with ID mentioned in error</p>
-<p><img src="image-20230328-072208.png" alt="screenshot" /></p>
-<p>Now create an API</p>
-<pre><code class="language-bash">mkdir myapi
-cd myapi
-dotnet new web --exclude-launch-settings --no-https
-dotnet add package Microsoft.Identity.Web
-</code></pre>
-<p>And our <code>Program.cs</code></p>
-<pre><code class="language-csharp">using System.Security.Claims;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.Identity.Web;
-
-var builder = WebApplication.CreateBuilder(args);
-
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =&gt; {
-        options.Authority = &quot;https://sts.windows.net/695e64b5-2d13-4ea8-bb11-a6fda2d60c41&quot;;
-        options.Audience = &quot;api://fa220c3a-cd6d-416a-ac4f-25a3e14ba38f&quot;;
-    });
-
-var app = builder.Build();
-
-app.UseAuthentication();
-app.UseAuthorization();
-
-app.MapGet(&quot;/&quot;, (ClaimsPrincipal user) =&gt; user.Claims.Select(c =&gt; new KeyValuePair&lt;string, string&gt;(c.Type, c.Value)).ToList());
-
-app.Run();
-</code></pre>
-<p>Now we need client, to simplify things I will create console client</p>
-<pre><code class="language-bash">mkdir client
-cd client
-dotnet new console
-dotnet add package Azure.Identity
-</code></pre>
-<p>And here is the code</p>
-<pre><code class="language-csharp">using System.Net.Http.Headers;
-using Azure.Core;
-using Azure.Identity;
-
-var credentials = new DefaultAzureCredential();
-var tokenResult = await credentials.GetTokenAsync(new TokenRequestContext(new[] { &quot;api://fa220c3a-cd6d-416a-ac4f-25a3e14ba38f/.default&quot; }), CancellationToken.None);
-Console.WriteLine(tokenResult.Token);
-
-var client = new HttpClient();
-client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(&quot;Bearer&quot;, tokenResult.Token);
-var claims = await client.GetStringAsync(&quot;http://localhost:5000/&quot;);
-Console.WriteLine(claims);
-</code></pre>
-<p>If everything were done correctly you should receive your access token, which then will be used to authenticate against our API</p>
-<p>The next step is to check how can we receive such token for managed identity, let’s pretend we already have one configured</p>
-<p>At moment it does not work, I was able to acquire access token for managed identity, it is much smaller but from the logs of API it seems to be valid, but at the very end API marks user as not logged in</p>
-<hr />
-<p>The easiest way to get an access token created from kubernetes will be:</p>
-<pre><code class="language-bash"># note: we are using preexisting &quot;ats&quot; service account, so no need to deal with it
-kubectl run -it --rm mactemp --image=ubuntu --overrides='{&quot;spec&quot;: { &quot;serviceAccountName&quot;: &quot;ats&quot;, &quot;nodeSelector&quot;: {&quot;kubernetes.io/os&quot;: &quot;linux&quot;}}, &quot;metadata&quot;:{&quot;labels&quot;:{&quot;azure.workload.identity/use&quot;:&quot;true&quot;},&quot;annotations&quot;:{&quot;kubeforce&quot;:&quot;skip&quot;}}}'
-
-apt -qq update &amp;&amp; apt install -y curl jq
-
-# check that you have token
-env | grep AZURE
-
-# exchange tokens (make sure to replace &quot;fa220c3a-cd6d-416a-ac4f-25a3e14ba38f&quot; with your application registration client id)
-curl -s -X POST -H &quot;Content-Type: application/x-www-form-urlencoded&quot; -d &quot;scope=api%3A%2F%2Ffa220c3a-cd6d-416a-ac4f-25a3e14ba38f%2F.default&amp;client_id=$AZURE_CLIENT_ID&amp;client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer&amp;client_assertion=$(cat $AZURE_FEDERATED_TOKEN_FILE)&amp;grant_type=client_credentials&quot; &quot;https://login.microsoftonline.com/$AZURE_TENANT_ID/oauth2/v2.0/token&quot;
-</code></pre>
-<p>Then copy received token an locally call your api like so:</p>
-<pre><code>curl -H &quot;Authorization: Bearer XXXXX&quot; http://localhost:5000/
-</code></pre>
-<hr />
-<h2 id="myapi">myapi</h2>
-<p>I have created <a href="https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationMenuBlade/%7E/Overview/quickStartType%7E/null/sourceType/Microsoft_AAD_IAM/appId/328df3d8-186c-4e8c-b51e-bb60790599e9/objectId/235acd47-f11f-4032-b4ce-44c8c1a1db59/isMSAApp%7E/false/defaultBlade/Overview/appSignInAudience/AzureADMyOrg/servicePrincipalCreated%7E/true">mactemp_myapi</a></p>
-<p>In its expose api section I have set default <code>api://328df3d8-186c-4e8c-b51e-bb60790599e9</code> app uri, added “Hello” scope, and added <code>04b07795-8ddb-461a-bbee-02f9e1bf7b46</code> Azure CLI as allowed client</p>
-<p>In properties of <a href="https://portal.azure.com/#view/Microsoft_AAD_IAM/ManagedAppMenuBlade/%7E/Properties/objectId/5e50f74d-e91f-4fd2-88a9-e2c3cfabad0d/appId/328df3d8-186c-4e8c-b51e-bb60790599e9">enterprise app</a> i have enabled assigment required feature, and added my self to users</p>
-<p>Did tried to remove my self at 12:55, still can receive an token, will try later to see how much time is needed for change to propagate. In 14:16 i can not receive a token anymore</p>
-<h2 id="console">console</h2>
-<p>Created <a href="https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationMenuBlade/%7E/Overview/quickStartType%7E/null/sourceType/Microsoft_AAD_IAM/appId/1543f1b8-1840-4574-aa44-2e383cdd2652/objectId/79500276-90d6-4d70-9f5c-18858dfecaad/isMSAApp%7E/false/defaultBlade/Overview/appSignInAudience/AzureADMyOrg/servicePrincipalCreated%7E/true">mactemp_console</a></p>
-<p>For easier experiments between user token and console token, have created an client credentials secret</p>
-<h2 id="section">Как дебажить джобу</h2>
-<p>Сценарий: у нас есть некая крон джоба которая по какой то не ведомой причине перестала работать</p>
-<p>Мы хотить перепроверить что происходит с токенами и валидны ли они</p>
-<p>В нашем случае речь о доступе к azure storage но сам подход применим ко всему</p>
-<p>Запускаем наш контейнер</p>
-<pre><code class="language-bash">kubectl run -it --rm mactemp --image=ubuntu --overrides='{&quot;spec&quot;: { &quot;serviceAccountName&quot;: &quot;ats&quot;, &quot;nodeSelector&quot;: {&quot;kubernetes.io/os&quot;: &quot;linux&quot;}}, &quot;metadata&quot;:{&quot;labels&quot;:{&quot;azure.workload.identity/use&quot;:&quot;true&quot;},&quot;annotations&quot;:{&quot;kubeforce&quot;:&quot;skip&quot;}}}' bash
-</code></pre>
-<p>Примечания:</p>
-<ul>
-<li>нужно поменять <code>--image=ubuntu</code> на образ своей джобы</li>
-<li>нужно поменять <code>serviceAccountName</code> на тот для которого проводим тест</li>
-<li><code>bash</code> в самом конце добавляем что бы запустилась не наша джоба, а терминал</li>
-</ul>
-<p>Если нужно доставляем софт</p>
-<pre><code class="language-bash">apt update
-apt install -y curl jq
-</code></pre>
-<p>Теперь начинаем сами проверки</p>
-<p>Смотрим наличие переменных окружения</p>
-<pre><code class="language-bash">env | grep AZURE
-</code></pre>
-<p>В моем случае все ок, вывело</p>
-<pre><code class="language-bash">AZURE_TENANT_ID=695e64b5-2d13-4ea8-bb11-a6fda2d60c41
-AZURE_FEDERATED_TOKEN_FILE=/var/run/secrets/azure/tokens/azure-identity-token
-AZURE_AUTHORITY_HOST=https://login.microsoftonline.com/
-AZURE_CLIENT_ID=92b87306-6e31-4fa0-bf0c-fa84e64072f2
-</code></pre>
-<p>Это значит что все сработало как надо и нашему поду подсунули токен</p>
-<p>Дальше нам остаеться только проверить валидный ли это токен</p>
-<pre><code class="language-bash">cat $AZURE_FEDERATED_TOKEN_FILE
-</code></pre>
-<p>Для начала смотрим его в <a href="http://jwt.io">jwt.io</a></p>
-<p><img src="image-20230628-111654.png" alt="screenshot" /></p>
-<p>Должно быть что то типа такого, в частности <code>aud</code> должен быть проставлен в <code>AzureADTokenExchange</code>, а <code>sub</code> в нашу сервисную учетку</p>
-<p>Естественно с таким токеном ходить куда либо не получиться</p>
-<pre><code class="language-bash">curl -s -H &quot;Authorization: Bearer $(cat $AZURE_FEDERATED_TOKEN_FILE)&quot; 'https://management.azure.com/subscriptions?api-version=2022-09-01' | jq
-</code></pre>
-<p>Выдаст</p>
-<pre><code class="language-json">{
-  &quot;error&quot;: {
-    &quot;code&quot;: &quot;AuthenticationFailed&quot;,
-    &quot;message&quot;: &quot;Authentication failed.&quot;
-  }
-}
-</code></pre>
-<p>Для того что бы работало, нам нужно провернуть “магию” то что происходит под капотом и обменять токен</p>
-<p>Делается следующим образом</p>
-<pre><code class="language-bash">curl -s -X POST -H &quot;Content-Type: application/x-www-form-urlencoded&quot; -d &quot;scope=https%3A%2F%2Fatsrobsad.blob.core.windows.net%2F.default&amp;client_id=$AZURE_CLIENT_ID&amp;client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer&amp;client_assertion=$(cat $AZURE_FEDERATED_TOKEN_FILE)&amp;grant_type=client_credentials&quot; &quot;https://login.microsoftonline.com/$AZURE_TENANT_ID/oauth2/v2.0/token&quot; | jq -r &quot;.access_token&quot;
-</code></pre>
-<p>Примечания:</p>
-<ul>
-<li>в этом запросе самое главное это <code>scope</code> - ресурс к которому мы собираемся стучаться, в моем примере это <code>https://atsrobsad.blob.core.windows.net/.default</code></li>
-<li>токен выписывается вот прямо на конретный storage account, а не на все на свете</li>
-<li>слеши меняем на <code>%2F</code>, двоеточие на <code>%3A</code></li>
-<li>если стучимся к своему API то scope будет по типу такого: <code>api://111111-222222-33333-44444</code>, где вот эта простыня это id нашего приложения</li>
-</ul>
-<p>Теперь если сходим с полученным токеном в <a href="http://jwt.io">jwt.io</a> должны будем там увидеть в <code>aud</code> наш Azure Storage</p>
-<p><img src="image-20230628-112820.png" alt="screenshot" /></p>
-<p>A <code>sub</code> теперь равен client id сервисной учетке из под которой мы запустили наш контейнер</p>
-<p><img src="image-20230628-113000.png" alt="screenshot" /></p>
-<blockquote>
-<p>Примечание: в кубере называется <code>ats</code> для удобства, на деле <code>kubectl describe serviceaccount ats</code> и там будет аннотация <code>azure.workload.identity/client-id</code> с этим id</p>
-</blockquote>
-<p>Так ну и теперь финальный запрос к искому сервису</p>
-<pre><code class="language-bash">access_token=$(curl -s -X POST -H &quot;Content-Type: application/x-www-form-urlencoded&quot; -d &quot;scope=https%3A%2F%2Fatsrobsad.blob.core.windows.net%2F.default&amp;client_id=$AZURE_CLIENT_ID&amp;client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer&amp;client_assertion=$(cat $AZURE_FEDERATED_TOKEN_FILE)&amp;grant_type=client_credentials&quot; &quot;https://login.microsoftonline.com/$AZURE_TENANT_ID/oauth2/v2.0/token&quot; | jq -r &quot;.access_token&quot;)
-
-curl -H &quot;x-ms-version: 2021-08-06&quot; -H 'accept: application/json' -H &quot;Authorization: Bearer $access_token&quot; 'https://atsrobsad.blob.core.windows.net/?comp=list'
-</code></pre>
-<p>Выведет список контейнеров (папок), что то типа:</p>
-<pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
-&lt;EnumerationResults ServiceEndpoint=&quot;https://atsrobsad.blob.core.windows.net/&quot;&gt;
-    &lt;Containers&gt;
-        &lt;Container&gt;
-            &lt;Name&gt;olx-resume-files&lt;/Name&gt;
-            &lt;Properties&gt;
-                &lt;Last-Modified&gt;Mon, 26 Jun 2023 12:14:35 GMT&lt;/Last-Modified&gt;
-                &lt;Etag&gt;&quot;0x8DB763EE7D2E9BF&quot;&lt;/Etag&gt;
-                &lt;LeaseStatus&gt;unlocked&lt;/LeaseStatus&gt;
-                &lt;LeaseState&gt;available&lt;/LeaseState&gt;
-                &lt;PublicAccess&gt;blob&lt;/PublicAccess&gt;
-                &lt;DefaultEncryptionScope&gt;$account-encryption-key&lt;/DefaultEncryptionScope&gt;
-                &lt;DenyEncryptionScopeOverride&gt;false&lt;/DenyEncryptionScopeOverride&gt;
-                &lt;HasImmutabilityPolicy&gt;false&lt;/HasImmutabilityPolicy&gt;
-                &lt;HasLegalHold&gt;false&lt;/HasLegalHold&gt;
-                &lt;ImmutableStorageWithVersioningEnabled&gt;false&lt;/ImmutableStorageWithVersioningEnabled&gt;
-            &lt;/Properties&gt;
-        &lt;/Container&gt;
-        &lt;Container&gt;
-            &lt;Name&gt;work-resume-files&lt;/Name&gt;
-            &lt;Properties&gt;
-                &lt;Last-Modified&gt;Thu, 23 Mar 2023 10:35:41 GMT&lt;/Last-Modified&gt;
-                &lt;Etag&gt;&quot;0x8DB2B8A59E410DB&quot;&lt;/Etag&gt;
-                &lt;LeaseStatus&gt;unlocked&lt;/LeaseStatus&gt;
-                &lt;LeaseState&gt;available&lt;/LeaseState&gt;
-                &lt;PublicAccess&gt;blob&lt;/PublicAccess&gt;
-                &lt;DefaultEncryptionScope&gt;$account-encryption-key&lt;/DefaultEncryptionScope&gt;
-                &lt;DenyEncryptionScopeOverride&gt;false&lt;/DenyEncryptionScopeOverride&gt;
-                &lt;HasImmutabilityPolicy&gt;false&lt;/HasImmutabilityPolicy&gt;
-                &lt;HasLegalHold&gt;false&lt;/HasLegalHold&gt;
-                &lt;ImmutableStorageWithVersioningEnabled&gt;false&lt;/ImmutableStorageWithVersioningEnabled&gt;
-            &lt;/Properties&gt;
-        &lt;/Container&gt;
-        &lt;Container&gt;
-            &lt;Name&gt;work-resume-photos&lt;/Name&gt;
-            &lt;Properties&gt;
-                &lt;Last-Modified&gt;Thu, 23 Mar 2023 10:35:41 GMT&lt;/Last-Modified&gt;
-                &lt;Etag&gt;&quot;0x8DB2B8A59DAC363&quot;&lt;/Etag&gt;
-                &lt;LeaseStatus&gt;unlocked&lt;/LeaseStatus&gt;
-                &lt;LeaseState&gt;available&lt;/LeaseState&gt;
-                &lt;PublicAccess&gt;blob&lt;/PublicAccess&gt;
-                &lt;DefaultEncryptionScope&gt;$account-encryption-key&lt;/DefaultEncryptionScope&gt;
-                &lt;DenyEncryptionScopeOverride&gt;false&lt;/DenyEncryptionScopeOverride&gt;
-                &lt;HasImmutabilityPolicy&gt;false&lt;/HasImmutabilityPolicy&gt;
-                &lt;HasLegalHold&gt;false&lt;/HasLegalHold&gt;
-                &lt;ImmutableStorageWithVersioningEnabled&gt;false&lt;/ImmutableStorageWithVersioningEnabled&gt;
-            &lt;/Properties&gt;
-        &lt;/Container&gt;
-    &lt;/Containers&gt;
-    &lt;NextMarker /&gt;
-&lt;/EnumerationResults&gt;
-</code></pre>
-<p>Таким образом мы можем проверить полный цикл и убедиться что все работает</p>
-<p>Под капотом AzureDefaultCredentials видит переменные окружения и делает такой вот обмен токена</p>
-<p>Альтернативный вариант, если нет какого то конретного сервиса или не понятно как к нему достучаться - это сходить в апи самого ажура</p>
-<pre><code class="language-bash">access_token=$(curl -s -X POST -H &quot;Content-Type: application/x-www-form-urlencoded&quot; -d &quot;scope=https%3A%2F%2Fmanagement.azure.com%2F.default&amp;client_id=$AZURE_CLIENT_ID&amp;client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer&amp;client_assertion=$(cat $AZURE_FEDERATED_TOKEN_FILE)&amp;grant_type=client_credentials&quot; &quot;https://login.microsoftonline.com/$AZURE_TENANT_ID/oauth2/v2.0/token&quot; | jq -r &quot;.access_token&quot;)
-
-curl -s -H &quot;Authorization: Bearer $access_token&quot; 'https://management.azure.com/subscriptions?api-version=2022-09-01' | jq &quot;.value&quot;
-</code></pre>
-<p>Тут мы запрашиваем список подписок, в ответ придет что то типа такого:</p>
-<pre><code class="language-json">[
-  {
-    &quot;id&quot;: &quot;/subscriptions/9e9a4757-68f9-4e55-a5c7-1e6666f9539d&quot;,
-    &quot;authorizationSource&quot;: &quot;RoleBased&quot;,
-    &quot;managedByTenants&quot;: [],
-    &quot;tags&quot;: {
-      &quot;organization&quot;: &quot;robota&quot;,
-      &quot;environment&quot;: &quot;dev&quot;
-    },
-    &quot;subscriptionId&quot;: &quot;9e9a4757-68f9-4e55-a5c7-1e6666f9539d&quot;,
-    &quot;tenantId&quot;: &quot;695e64b5-2d13-4ea8-bb11-a6fda2d60c41&quot;,
-    &quot;displayName&quot;: &quot;ROBOTA - Dev2&quot;,
-    &quot;state&quot;: &quot;Enabled&quot;,
-    &quot;subscriptionPolicies&quot;: {
-      &quot;locationPlacementId&quot;: &quot;Public_2014-09-01&quot;,
-      &quot;quotaId&quot;: &quot;CSP_2015-05-01&quot;,
-      &quot;spendingLimit&quot;: &quot;Off&quot;
-    }
-  }
-]
-</code></pre>
-<p>В нашел сулчае все оказалось до боли смешно и нелепо, а ответ был у нас все это время перед глазами</p>
-<p>Что бы вся эта штука работала нужно собслюсти 2 момента:</p>
-<ul>
-<li>пода должна бежать из под service account'а созданного на манер описания в самом верху этого документа</li>
-<li>пода должна иметь лейбочку <code>azure.workload.identity/use=true</code></li>
-</ul>
-<p>И действительно, если так подумать - с какого перепугу поду должны подсовываться токены, если он бежит из под сервисной учетки, у нас и так куча разных деплойментов, которые бегут из под своих учеток и слухом не слыхивали об ажуре и токенах и оно им не нужно, или к примеру, а если у нас под будет ходить в амазон, именно наличие аннотации запускает всю эту историю</p>
-<p>Хоть мы и выяснили что с токенами все ок, приложение все так же не фурыкало, пока суть да дело пробуем все то же самое сделать только из donet, скидываю что бы была заготовка для копипасты</p>
-<pre><code class="language-csharp">using System.Net.Http.Headers;
-using Azure.Core;
-using Azure.Identity;
-
-// dotnet add package Azure.Identity
-
-var credentials = new DefaultAzureCredential();
-var tokenResult = await credentials.GetTokenAsync(new TokenRequestContext(new[] { &quot;https://atsrobsad.blob.core.windows.net/.default&quot; }), CancellationToken.None);
-Console.WriteLine(tokenResult.Token);
-
-var client = new HttpClient();
-client.DefaultRequestHeaders.Add(&quot;x-ms-version&quot;, &quot;2021-08-06&quot;);
-client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(&quot;Bearer&quot;, tokenResult.Token);
-var claims = await client.GetStringAsync(&quot;https://atsrobsad.blob.core.windows.net/?comp=list&quot;);
-Console.WriteLine(claims);
-</code></pre>
-<p>Для быстрой проверки гипотез и таких кусков код можно сделать следующий финт ушами</p>
-<pre><code class="language-bash">kubectl run -it --rm mactemp --image=mcr.microsoft.com/dotnet/sdk:7.0 --overrides='{&quot;spec&quot;: { &quot;serviceAccountName&quot;: &quot;ats&quot;, &quot;nodeSelector&quot;: {&quot;kubernetes.io/os&quot;: &quot;linux&quot;}}, &quot;metadata&quot;:{&quot;labels&quot;:{&quot;azure.workload.identity/use&quot;:&quot;true&quot;},&quot;annotations&quot;:{&quot;kubeforce&quot;:&quot;skip&quot;}}}' bash
-</code></pre>
-<p>Затем внутри</p>
-<pre><code class="language-bash">cd ~
-mkdir foo
-cd foo
-dotnet new console
-dotnet add package Azure.Identity
-
-apt update
-apt install -y vim
-vim Program.cs
-</code></pre>
-<p>И дальше уже как обычно <code>dotnet run</code></p>
+<h2 id="why-two-tokens-appear">Why two tokens appear</h2>
+<p>The webhook projects a Kubernetes token and sets <code>AZURE_FEDERATED_TOKEN_FILE</code>, <code>AZURE_CLIENT_ID</code> and <code>AZURE_TENANT_ID</code>. The SDK presents that signed assertion to Microsoft Entra. Entra checks the issuer’s published keys and federation rules, then issues an access token for Storage. Storage applies its own data-plane permissions. The Kubernetes assertion itself has the exchange audience, so sending it directly to Storage fails.</p>
+<p>My manual REST check used an account-specific scope and <code>x-ms-version: 2021-08-06</code>. The standard Storage resource scope is <code>https://storage.azure.com/.default</code>. Check the token audience supported by the target. The resource audience and the role assignment scope solve different problems.</p>
+<h2 id="calling-another-application">Calling another application</h2>
+<p>The tenant ID identifies the directory. An app registration defines the application and its client ID. The enterprise application is its local service principal. Use the principal’s <strong>object ID</strong> when assigning permissions. An application registration can also trust a federated credential.</p>
+<p>The next test exposed a <code>Hello</code> delegated scope on <code>myapi</code> and used a separate console client. For an unattended application define an application role instead and assign it to the calling principal. Request <code>api://&lt;api-client-id&gt;/.default</code>, validate the resulting audience and issuer at the API, then enforce the role. A delegated permission applies to a signed-in user.</p>
+<h2 id="debug-a-short-lived-job">Debug a short-lived job</h2>
+<p>Run a diagnostic pod with the same namespace, image, service account and workload label but a harmless command. Check the projected file exists without printing it. Missing injection points to the pod template. A failed exchange suggests the issuer, audience or subject. If the exchange succeeds but listing fails, check the resource URL, firewall, storage role assignment and propagation delay.</p>
+<p><a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">AKS workload identity</a> · <a href="/kubernetes-oidc-between-services/">Projected service account tokens</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

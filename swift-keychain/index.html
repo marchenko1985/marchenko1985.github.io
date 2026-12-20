@@ -3,18 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Swift Keychain · Notes</title>
+  <title>Save and update a generic password in Swift Keychain · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/swift-keychain/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="swift-keychain">Swift Keychain</h1>
-<p>Small example of how to work with Keychin from Swift</p>
-<p><img src="screenshot.png" alt="screenshot" /></p>
-<p><a href="keychain.swift">Full example <code>keychain.swift</code></a></p>
-<p>Notes: strange thing here, somehow Swift complains that <code>SecItemAdd</code> is an operation that may block main thread and should be done in background to not block UI, but at the same time <code>SecItemUpdate</code> does not</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="save-and-update-a-generic-password-in-swift-keychain">Save and update a generic password in Swift Keychain</h1>
+<p>In the <a href="keychain.swift">SwiftUI demo</a>, <code>kSecAttrService</code> and <code>kSecAttrAccount</code> identify a generic password. The service is a string. <code>https://github.com</code> and <code>https://github.com/</code> can therefore identify different items.</p>
+<p><code>save</code> tries <code>SecItemUpdate</code> first and calls <code>SecItemAdd</code> only for <code>errSecItemNotFound</code>. Check the OSStatus before decoding the data returned by <code>SecItemCopyMatching</code>. Deleting uses the same identifying attributes. Test with a disposable value and verify that the final read reports a missing item.</p>
+<p>Xcode warned me that <code>SecItemAdd</code> could block the UI, while I saw no equivalent warning for <code>SecItemUpdate</code>. Either can block. Move synchronous Keychain work off the main actor and return to it for UI updates. Declaring an async wrapper alone does not guarantee background execution.</p>
+<p>The demo does not request <code>kSecAttrSynchronizable</code>, so it does not demonstrate iCloud synchronization.</p>
 </article>
   </main>
 </body>
