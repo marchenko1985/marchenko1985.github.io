@@ -3,162 +3,44 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>How to: Prometheus PromQL joins, group_left, group_right · Notes</title>
+  <title>Join Prometheus metrics with group_left and alert on slower releases · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/prometheus-promql-joins-group-left-group-right/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="how-to-prometheus-promql-joins-group_left-group_right">How to: Prometheus PromQL joins, group_left, group_right</h1>
-<p>Заметка по горячим следам, т.к. оно нужно раз в пяти летку и каждый раз вызывает сложности что бы вспомнить с какого боку подойти</p>
-<p>Плюс бонусом - навороченный use case</p>
-<blockquote>
-<p>читать все это имеет смысл только после базового ознаномления с прометеем, в сети навалом материалов, есть <a href="https://www.youtube.com/watch?v=C6PBpajInvI">запись видосика</a> где это делали мы</p>
-</blockquote>
-<h2 id="join-left">join left</h2>
-<p>наиболее часто пользуемый на практике пример - добавить лейбочку овнера к метрике</p>
-<p><strong>TLDR:</strong></p>
-<pre><code>метрика_которую_мы_крутим
-* on(пересекающиеся лейбочки...) group_left(лейбочка_которую_хотим_добавить) max(меткрика-мета-данных) by(пересекающиеся лейбочки...)
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="join-prometheus-metrics-with-group_left-and-alert-on-slower-releases">Join Prometheus metrics with group_left and alert on slower releases</h1>
+<p>I wanted each container’s memory series to carry its pod owner. A container has a namespace and pod label, while the owner lives in <code>kube_pod_annotations</code>. There can be many containers for one pod.</p>
+<pre><code class="language-promql">container_memory_usage_bytes
+  * on(namespace, pod) group_left(annotation_owner)
+    max by(namespace, pod, annotation_owner) (
+      kube_pod_annotations{annotation_owner!=&quot;&quot;}
+    )
 </code></pre>
-<pre><code>container_memory_usage_bytes
-* on(namespace, pod) group_left(annotation_owner) max(kube_pod_annotations) by (namespace, pod, annotation_owner)
+<p>The metadata series has value 1. Multiplication keeps the memory value and copies <code>annotation_owner</code> from the right. Enable that annotation in kube-state-metrics first. In a multi-cluster query include the cluster label in the grouping and matching keys.</p>
+<h2 id="diagnose-a-many-to-many-error">Diagnose a many-to-many error</h2>
+<p><code>on(namespace, pod)</code> defines equality. <code>group_left</code> means the left side can have more than one series for a matching key. Use <code>group_right</code> for the mirror image. The one side must still be unique. Grouping by owner removes duplicate scrapes but cannot resolve two distinct owners. Find those cases first.</p>
+<pre><code class="language-promql">count by(namespace, pod) (
+  max by(namespace, pod, annotation_owner) (
+    kube_pod_annotations{annotation_owner!=&quot;&quot;}
+  )
+) &gt; 1
 </code></pre>
-<p>Посколку прометей работает с временными рядами и тут всегда все пляшек вокруг значения той или иной метрики, джойнов как таковых нет в принципе</p>
-<p>Но, при этом, фигачить в каждую метрику 100500 лейбочек нецелесообразно, т.к. раздует и замедлит базу</p>
-<p>Поэтому в прометее принято иметь эдакие метрики-мета-данные, у которых значение всегда равно единичке и на борту все искомые лейбочки</p>
-<p>На примере метрики потребления памяти контейнером имеем следующее:</p>
-<p><img src="image-20230811-090304.png" alt="screenshot" /></p>
-<p>У нас есть метрика, показывающая сколько памяти ест контейнер, у нее есть ряд лейбочек, среди которых есть лейбочка pod</p>
-<p>Вокруг подов есть целый ряд метрик <code>kube_pod_*</code>, среди которых есть вот такая:</p>
-<p><img src="image-20230811-092022.png" alt="screenshot" /></p>
-<p>В чем идея (или как это работает):</p>
-<blockquote>
-<p>Поскольку значение метрики равно единичке, мы должны мочь перемножить <code>container_memory_usage_bytes</code> на <code>kube_pod_annotations</code>, значение потребления памяти останется неизменным, но при этом добавятся лейбочки</p>
-</blockquote>
-<p>Реалии: так не работает</p>
-<p><img src="image-20230811-092107.png" alt="screenshot" /></p>
-<p>Не работает потому что прометей по умолчанию перемножает метрики у которых все все лейбочки совпали, а в нашем случае это не возможно, так как у метрик бонально разные наборы этих самых лейбочек</p>
-<p>Для этого у операции умножения, как в прочем и вообще всех остальных операций, есть воможность уточнить по какому набору лейбочек подбирать метрики</p>
-<p>Со стороны прометея это выглядит вот так:</p>
-<p>container_memory_usage_bytes * on(namespace, pod) kube_pod_annotations</p>
-<p>Думать про это есть смысл как о таком SQL запросе:</p>
-<pre><code class="language-sql">SELECT
-  CMUB.*,
-  CMUB.value * KPA.value
-FROM container_memory_usage_bytes AS CMUB
-LEFT JOIN kube_pod_annotations AS KPA ON CMUB.namespace = KPA.namespace AND CMUB.pod = KPA.pod
+<p>Unlike a SQL left outer join, arithmetic drops unmatched series. Use <code>and on(...)</code> for an intersection, <code>unless on(...)</code> for missing matches and <code>or on(...)</code> to retain unmatched values. For example, combine the enriched vector with <code>or on(namespace, pod) container_memory_usage_bytes</code> to retain pods without annotations.</p>
+<h2 id="alert-after-a-rollout">Alert after a rollout</h2>
+<p>A fixed latency threshold was too noisy in our cluster. All requests went through ingress, so the alternative was to compare each service with itself a day earlier and restrict the alert to recently created pods.</p>
+<ol>
+<li>Compute a latency series per namespace and service. For a mean, divide the sum of duration rates by the sum of request rates over the same interval. Apply <code>offset 1d</code> to <strong>both</strong> underlying range selectors for the baseline.</li>
+<li>Map pod metadata to the same service label and take <code>max(kube_pod_created)</code> per namespace and service. This is the most recent creation time in Unix seconds. Check that the mapping is unambiguous. A team owner can own multiple services.</li>
+<li>With those inputs recorded as the three example series below, keep only services over 1.5 times yesterday’s latency with a pod younger than one hour.</li>
+</ol>
+<pre><code class="language-promql">(service:latency_now &gt; 1.5 * service:latency_yesterday)
+and on(namespace, service)
+(time() - service:newest_pod_created &lt; 3600)
 </code></pre>
-<p>Реалии:</p>
-<p><img src="image-20230811-092304.png" alt="screenshot" /></p>
-<p>Запрос не отрабатывает потому что в одном из подмножеств (не важно левом или правом) нашлось больше одной записи с одинаковыми значениями для лейбочек namespace, pod</p>
-<p>Соотв нам нужно или больше лейбочек добавить что бы было четкое соотв, НО, это не всегда возможно</p>
-<p>Для подобного сценария, в разрезе метрик-метаданных, делается следующий трюк:</p>
-<pre><code>max(kube_pod_annotations) by (namespace, pod, label_app)
-</code></pre>
-<blockquote>
-<p>Значение метрики то у нас всегда 1, мы по сути просто убираем все лишнее, группируем, схлопываем</p>
-</blockquote>
-<p>Реалии:</p>
-<p><img src="image-20230811-092406.png" alt="screenshot" /></p>
-<p>Оно все так же не работает, но нам никто не запрещает сделать что то похожее с левой стороной, условно:</p>
-<p><img src="image-20230811-092440.png" alt="screenshot" /></p>
-<p>И наконец то запрос отработал, вот только толку от этого мало, так как лейбочки то не добавились</p>
-<p>Вот тут в игру и вступает <code>group_left</code>, просто добавляем его следом за on, причем уже не обязательно группировать левую часть</p>
-<pre><code>container_memory_usage_bytes * on(namespace, pod) group_left(annotation_owner) max(kube_pod_annotations) by (namespace, pod, annotation_owner)
-</code></pre>
-<p><img src="image-20230811-092605.png" alt="screenshot" /></p>
-<p>Механика такова:</p>
-<pre><code>метрика_которую_мы_крутим
-* on(пересекающиеся лейбочки...) group_left(лейбочка_которую_хотим_добавить) max(меткрика-мета-данных) by(пересекающиеся лейбочки...)
-</code></pre>
-<p>Примечание: если не делать группировки, запрос может отваливаться с ошибками о дубликатах записей с левой или правой стороны, собенно в момент релиза, когда метрики могут задваиваться, это особенно часто вылазит когда мы меряем rate за период в Х минут, и может так получиться что в промежутке этих Х минут еще была старая метрика и уже появилась новая</p>
-<h2 id="intersections-aka-leftright-outerinner-joins">Intersections - aka left/right outer/inner joins</h2>
-<p>Просто замечательная статья еще и с картинками - must have к осознанию</p>
-<p><a href="https://iximiuz.com/en/posts/prometheus-vector-matching/">https://iximiuz.com/en/posts/prometheus-vector-matching/</a></p>
-<p>Прометей все так же не имеет такого понятия кака join, НО, при этом очень даже хорошо работает с множествами</p>
-<p>Ключевые слова: <code>and</code>, <code>or</code>, <code>unless</code>, при этом у них все так же можно добавить <code>on</code>, как мы делали при умножении</p>
-<p><img src="image-20230811-093359.png" alt="screenshot" /></p>
-<p>Примечание: ключевое отличие от привычного нам SQL - прометей возвращает левое подмножество которое подпадает под условия пересечения (то есть это не о том что бы добавлять лейбочки или перемножать значения, а о том что бы фильтровать (WHERE) результат)</p>
-<p>Что бы было совсем понятнее вот пример запроса который возвращает 274 метрики подов у которых в названии есть слово <code>vacancy</code></p>
-<p><img src="image-20230811-094509.png" alt="screenshot" /></p>
-<p>И вот такой запрос к метаданным, для подов у которых овнером числиться Вадим или Аня</p>
-<p><img src="image-20230811-094641.png" alt="screenshot" /></p>
-<p>Ну и собственно говоря их пересечение: запрос показывает потребление памяти подами у которых в названии есть искомое слово и овнер</p>
-<p><img src="image-20230811-094901.png" alt="screenshot" /></p>
-<blockquote>
-<p>Примечание: тут, забегая на перед, я добавил on(namespace, pod) и группировку правой части - по сути тут все один в один то же самое что и в пред примере с джойном лейбочек</p>
-</blockquote>
-<p>В SQL это было бы что то типа:</p>
-<pre><code class="language-sql">SELECT CMUB.*
-FROM container_memory_usage_bytes AS CMUB
-LEFT JOIN kube_pod_annotations AS KPA ON CMUB.namespace = KPA.namespace AND CMUB.pod = KPA.pod
-WHERE CMUB.pod LIKE '%vacanc%' AND KPA.annotation_owner IN ('annae@rabota.ua', 'VadimK@rabota.ua')
-</code></pre>
-<p>Точно таким же образом работают <code>or</code> и <code>unless</code></p>
-<blockquote>
-<p>Примечание: на первый взгляд кажеться дичью и мол типа привычнее в SQL, НО, это только на первый взгляд и если рассмотреть более заковыристые примеры как дальше, уже нифига не очевидно будет как написать такой SQL запрос в принципе, а в PromQL оно плюс минус остается удобоваримым</p>
-</blockquote>
-<h2 id="section">Практический пример: следим за временем ответа сервиса после релиза</h2>
-<p><strong>Вводные:</strong></p>
-<ul>
-<li>у нас есть метрики ингресса позволяющие ответить на вопрос какое время ответа у конретно взятого сервиса</li>
-<li>абсолютно все запросы идут через ингрес - потому метрика есть для всего</li>
-<li>мы технически можем и даже имели алерты с какими то порогами - типа если сервис начал тупить - булькает</li>
-<li>в тот момент времени для нас это было сильно рано, потому эти алерты выключили</li>
-</ul>
-<p><strong>Идея:</strong> что если бы алерт был “умным” и триггерился бы после релиза, если сервис начал тупить</p>
-<p><strong>Механика:</strong></p>
-<ul>
-<li>релиз</li>
-<li>пересоздаются поды</li>
-<li>как следствие их метрика kube_pod_created будет показывать свежую цифру</li>
-<li>смотрим поды у которых kube_pod_created меньше часа</li>
-<li>для этих подов смотрим время ответа ингресс</li>
-<li>если оно в полтора раза больше чем вчера в это же время</li>
-<li>если все это продолжается десять минут</li>
-<li>алерт</li>
-</ul>
-<p>Теперь вопрос как это все в кучу собрать</p>
-<p>Время ответа сервиса мы считам так (тут ничего особенного самый обычный запрос которые мы уже разобрали в доль и поперек <a href="https://www.youtube.com/watch?v=C6PBpajInvI">тут</a>)</p>
-<p><img src="image-20230811-100734.png" alt="screenshot" /></p>
-<p>Для красоты чиним NaN добавляя условие <code>&gt; 0</code> в правую часть</p>
-<p><img src="image-20230811-100817.png" alt="screenshot" /></p>
-<p>Пользуясь заметками о джойнах добавляем овнера</p>
-<p><img src="image-20230811-100918.png" alt="screenshot" /></p>
-<p>Дальше все точно то же самое только за вчера (добавляем <code>offset 1d</code> в левую и правую часть)</p>
-<p><img src="image-20230811-101002.png" alt="screenshot" /></p>
-<p>Просим прометей вернуть нам только те метрики где значение за сегодня больше чем вчера</p>
-<p><img src="image-20230811-101117.png" alt="screenshot" /></p>
-<p>Дальше прелесть прометея - то же самое что и в предыдущем запросе, только просим вернуть только те результаты где значение в полтора раза больше</p>
-<p><img src="image-20230811-101211.png" alt="screenshot" /></p>
-<blockquote>
-<p>примечание: на всех скринах, справа сверху, под синей кнопкой execute есть поле result series по которому видно как срезается результат</p>
-</blockquote>
-<p>На этом первая часть запроса готова</p>
-<p>Касаемо второй части, нам нужны свеже запущенные поды</p>
-<p><img src="image-20230811-101432.png" alt="screenshot" /></p>
-<blockquote>
-<p>Я тут сразу приджойнил лейбочку овнера, по ней мы будем все в купу собирать</p>
-</blockquote>
-<p>Дальше нам надо бы как то это дело схлопнуть, ведь ингресс то у нас один, а подов много, по сути это то с чего начинается заметка про джойны</p>
-<p><img src="image-20230811-101605.png" alt="screenshot" /></p>
-<p>Значение метрики - кол-во секунд с unix эпохи, в фронте это было бы <code>new Date(1691748000 * 1000)</code></p>
-<p><img src="image-20230811-101722.png" alt="screenshot" /></p>
-<p>Соотв если мы хотим забрать только “свежие” поды, делаем вот так:</p>
-<p><img src="image-20230811-101827.png" alt="screenshot" /></p>
-<p>Все, на этом готова правая часть запроса</p>
-<p>Теперь нам нужно их пересекти, дальше мноструозный запрос, но если подумать он делает:</p>
-<pre><code>текущее_время_ответа
-&gt;
-время_ответа_вчера * 1.5
-and
-врем_жизни_пода &lt; 1ч
-</code></pre>
-<p><img src="image-20230811-102107.png" alt="screenshot" /></p>
-<p>оно уже даже в экран не влазит, наверняка его можно написать грамотнее, компактнее и красивше, но сам факт - запрос махина, вот только что бы его проверить - нужно выкатить что то поломанное-медленное 🤷‍♂️</p>
-<p>но для заметки сгодиться, бо такую штуку с наскоку фиг напишешь</p>
+<p>Set the alert rule to <code>for: 10m</code>. Use filtering comparisons here. A <code>bool</code> comparison would leave zero-valued series present for the set intersection. Check traffic volume and missing baselines before relying on the result. A recent pod can also mean a restart or scale-out, so the alert indicates correlation.</p>
+<p><img src="image-20230811-102107.png" alt="Original Prometheus query joining latency and pod age" /></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

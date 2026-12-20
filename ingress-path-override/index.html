@@ -3,137 +3,54 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kubernetes Ingress Path Override · Notes</title>
+  <title>Move one page to a new Kubernetes backend with an Exact Ingress path · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ingress-path-override/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="kubernetes-ingress-path-override">Kubernetes Ingress Path Override</h1>
-<p>Suppose we have an old website and page by page rewriting it to something new</p>
-<ul>
-<li>We have some project <code>demo.marchenko1985.github.io</code></li>
-<li>It has few endpoints:
-<ul>
-<li><code>/</code></li>
-<li><code>/about/</code></li>
-<li><code>/about/company/</code></li>
-<li><code>/contacts/</code></li>
-</ul>
-</li>
-</ul>
-<p>Lets deploy <code>old.yml</code> (simple deployment, nothing special)</p>
-<p><a href="old.yml">Full example <code>old.yml</code></a></p>
-<p>And check it inside our cluster</p>
-<pre><code class="language-bash">kubectl apply -f old.yml
-
-kubectl get po -l app=old
-
-curl --resolve demo.marchenko1985.github.io:80:20.13.179.68 http://demo.marchenko1985.github.io/
-# HOME OLD
-
-curl --resolve demo.marchenko1985.github.io:80:20.13.179.68 http://demo.marchenko1985.github.io/about/
-# ABOUT OLD
-
-curl --resolve demo.marchenko1985.github.io:80:20.13.179.68 http://demo.marchenko1985.github.io/about/company/
-# ABOUT COMPANY OLD
-
-curl --resolve demo.marchenko1985.github.io:80:20.13.179.68 http://demo.marchenko1985.github.io/contacts/
-# CONTACTS OLD
-</code></pre>
-<p>Ingress allows us to override upstream services by url prefix</p>
-<p>Lets imagine that our new version of web site has only &quot;about&quot; page ready</p>
-<p>Deploy <code>new.yml</code> (once again nothing fancy, usual deployment, BUT, it has the same domain as in <code>old.yml</code>, and path is changed from <code>/</code> to <code>/about</code>)</p>
-<p><a href="new.yml">Full example <code>new.yml</code></a></p>
-<pre><code class="language-bash">kubectl apply -f new.yml
-
-kubectl get po -l app=new
-
-kubectl get ing | grep -E &quot;old|new&quot;
-
-curl --resolve demo.marchenko1985.github.io:80:20.13.179.68 http://demo.marchenko1985.github.io/
-# HOME OLD &lt;- still served by old service
-
-curl --resolve demo.marchenko1985.github.io:80:20.13.179.68 http://demo.marchenko1985.github.io/about/
-# ABOUT NEW &lt;- served by new service
-
-curl --resolve demo.marchenko1985.github.io:80:20.13.179.68 http://demo.marchenko1985.github.io/about/company/
-# ABOUT COMPANY NEW &lt;- served by new service
-
-curl --resolve demo.marchenko1985.github.io:80:20.13.179.68 http://demo.marchenko1985.github.io/contacts/
-# CONTACTS OLD &lt;- still served by old service
-</code></pre>
-<p>If we do not want to serve all about sub routes, but only about page, for that we may change path type to exact, more details about this setting can be found here <a href="https://kubernetes.io/docs/concepts/services-networking/ingress/#path-types">https://kubernetes.io/docs/concepts/services-networking/ingress/#path-types</a></p>
-<p>Lets deploy next variation <code>new2.yml</code></p>
-<p><a href="new2.yml">Full example <code>new2.yml</code></a></p>
-<pre><code class="language-bash">kubectl apply -f new.yml
-
-curl --resolve demo.marchenko1985.github.io:80:20.13.179.68 http://demo.marchenko1985.github.io/
-# HOME OLD &lt;- still served by old service, ok
-
-curl --resolve demo.marchenko1985.github.io:80:20.13.179.68 http://demo.marchenko1985.github.io/about/
-# ABOUT NEW &lt;- served by new service, what we want
-
-curl --resolve demo.marchenko1985.github.io:80:20.13.179.68 http://demo.marchenko1985.github.io/about/company/
-# ABOUT COMPANY OLD &lt;- what we wanted, only concrete endpoint is served by new service
-
-curl --resolve demo.marchenko1985.github.io:80:20.13.179.68 http://demo.marchenko1985.github.io/contacts/
-# CONTACTS OLD &lt;- still served by old service
-</code></pre>
-<p>Note that if we delete this new ingress, requests will still work and will be served by old implementation</p>
-<pre><code class="language-bash">kubectl delete ing,svc,deployment new
-
-curl --resolve demo.marchenko1985.github.io:80:20.13.179.68 http://demo.marchenko1985.github.io/about/
-# ABOUT OLD &lt;- expected, we have removed new.yml which did override that
-</code></pre>
-<p>To cleanup everything</p>
-<pre><code class="language-bash">kubectl delete ing,svc,deployment old
-</code></pre>
-<h2 id="ingress-to-aws-s3">Ingress to AWS S3</h2>
-<p>Here is how we can create something similar to AWS S3 static site with help of Ingress, but even more, we are going to serve single file on main domain</p>
-<p><code>s3.yml</code></p>
-<pre><code class="language-yaml"># Note: our service points to another domain instead of pods
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: s3
-spec:
-  type: ExternalName
-  externalName: s3.eu-central-1.amazonaws.com
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: s3
-  annotations:
-    # POI: rewrite target, can use regex, simplified for demo
-    nginx.ingress.kubernetes.io/rewrite-target: /static.marchenko1985.github.io/sitemap.xml
-    # POI: optional, because of host S3 works we override host as well
-    nginx.ingress.kubernetes.io/upstream-vhost: s3.eu-central-1.amazonaws.com
-spec:
-  ingressClassName: external
-  rules:
-    # POI: main website
-    - host: marchenko1985.github.io
-      http:
-        paths:
-          - backend:
-              service:
-                name: s3
-                port:
-                  number: 80
-            # POI: we want to serve only this path
-            path: /sitemap.xml
-            pathType: ImplementationSpecific
-</code></pre>
-<h2 id="ingress-to-external-service">Ingress to external service</h2>
-<p>Also we may configure everything in a such a way so it does not matter if for example our old site is running outside Kubernetes</p>
-<p><a href="https://marchenko1985.github.io/ingress-external-ip">ingress external ip</a></p>
-<p>With all such approaches Ingress may become single entry point for everything which has its benefits, especially after tuning its <a href="https://marchenko1985.github.io/http-compression">compression</a></p>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="move-one-page-to-a-new-kubernetes-backend-with-an-exact-ingress-path">Move one page to a new Kubernetes backend with an Exact Ingress path</h1>
+<p>The old site served four pages. I wanted to replace only <code>/about/</code> while keeping <code>/about/company/</code> on the original service. The first override moved both.</p>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th><a href="old.yml">Baseline</a></th>
+<th><a href="new.yml">First override</a></th>
+<th><a href="new2.yml">Exact override</a></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/</code></td>
+<td>Old</td>
+<td>Old</td>
+<td>Old</td>
+</tr>
+<tr>
+<td><code>/about/</code></td>
+<td>Old</td>
+<td>New</td>
+<td>New</td>
+</tr>
+<tr>
+<td><code>/about/company/</code></td>
+<td>Old</td>
+<td>New</td>
+<td>Old</td>
+</tr>
+<tr>
+<td><code>/contacts/</code></td>
+<td>Old</td>
+<td>Old</td>
+<td>Old</td>
+</tr>
+</tbody>
+</table>
+<p>The original controller treated <code>ImplementationSpecific</code> as a prefix here. I replaced that override with <code>path: /about/</code> and <code>pathType: Exact</code> and tested the same four paths. Check <code>/about</code> separately because the trailing slash matters. Removing the override let the old Ingress handle the page again.</p>
+<p>The manifests assume a controller that combines routes from separate Ingresses on one host. Check other rewrite and regex annotations before relying on exact matching. In a second test I routed a sitemap to S3 through an ExternalName Service, set <code>upstream-vhost</code> to the regional S3 host and rewrote the path to include the bucket and object. See <a href="/ingress-external-ip/">external backends</a>.</p>
+</article>
   </main>
 </body>
 </html>

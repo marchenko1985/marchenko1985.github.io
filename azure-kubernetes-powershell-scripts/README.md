@@ -1,119 +1,41 @@
-# Azure Kubernetes Powershell Scripts
+# Preview Kubernetes memory increases and node affinity changes with PowerShell
 
-## Mass resources change
+I used two reports before changing workloads. For memory I added 10% and rounded up to a multiple of 10 MiB. I reviewed the largest applications individually before widening the rollout. This version accepts only whole Mi quantities, since stripping Gi or treating it as 1,000 Mi gives a wrong result.
 
-Необходимо добавить 10% по памяти всем всем всем деплойментам
-
-```ps1
-$deployments = kubectl get deployments -o json | ConvertFrom-Json | Select-Object -ExpandProperty items
-
-foreach($deployment in $deployments) {
-    # $deployment = $deployments |? { $_.metadata.name -eq 'users-api' }
-    foreach($container in $deployment.spec.template.spec.containers) {
-        # $container = $deployment.spec.template.spec.containers[0]
-        if (-not $container.resources.requests.memory) {
-            Write-Host "$($($deployment.metadata.name)) has no memory requests - skipping" -ForegroundColor Cyan
-            continue
+```powershell
+$deployments = (kubectl get deployments -o json | ConvertFrom-Json).items
+foreach ($deployment in $deployments) {
+    foreach ($container in $deployment.spec.template.spec.containers) {
+        $request = $container.resources.requests.memory
+        $limit = $container.resources.limits.memory
+        if ($request -notmatch '^\d+Mi$' -or $limit -notmatch '^\d+Mi$') { continue }
+        [pscustomobject]@{
+            Deployment = $deployment.metadata.name
+            Container = $container.name
+            RequestMi = [math]::Ceiling([decimal]($request -replace 'Mi$', '') * 11 / 100) * 10
+            LimitMi = [math]::Ceiling([decimal]($limit -replace 'Mi$', '') * 11 / 100) * 10
         }
-        if (-not $container.resources.limits.memory) {
-            Write-Host "$($($deployment.metadata.name)) has no memory limits - skipping" -ForegroundColor Cyan
-            continue
-        }
-        if ($container.resources.requests.memory.Contains('Gi') -or $container.resources.limits.memory.Contains('Gi')) {
-            Write-Host "$($($deployment.metadata.name)) has big memory requests of $($($container.resources.requests.memory)) - skipping" -ForegroundColor Cyan
-            continue
-        }
-
-        $requestsCurrent = [int]$container.resources.requests.memory.Replace('Gi', '000').Replace('Mi', '')
-        $requestsDesired = [math]::Ceiling( $requestsCurrent * 1.1 / 10 ) * 10
-
-        $limitsCurrent = [int]$container.resources.limits.memory.Replace('Mi', '')
-        $limitsDesired = [math]::Ceiling( $limitsCurrent * 1.1 / 10 ) * 10
-
-        # Write-Host "$($deployment.metadata.name) requests $requestsCurrent > $requestsDesired limits $limitsCurrent > $limitsDesired"
-
-        $patch = @{
-            spec = @{
-                template = @{
-                    spec = @{
-                        containers = @(
-                            @{
-                                name = $container.name
-                                resources = @{
-                                    requests = @{
-                                        memory = "$($requestsDesired)Mi"
-                                    }
-                                    limits = @{
-                                        memory = "$($limitsDesired)Mi"
-                                        cpu = $null
-                                    }
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-        } | ConvertTo-Json -Compress -Depth 100
-        Write-Host "kubectl patch deployment $($deployment.metadata.name) -p '$patch'"
     }
 }
 ```
 
-Примечание: это скрипт который на деле ничего не меняет и просто генерит команды для каждого деплоймента, далее руками для самых больших и важных по ощущениям выполняем, глядим что бы применилось и что приложешька заработала, как набрались уверенности уже массово все применяем
+## Move background workloads from app to svc
 
-## Kubernetes Mass Node Affinity Change
+The second pass examined required node affinity. Deployments store the pod spec at `spec.template.spec` and CronJobs at `spec.jobTemplate.spec.template.spec`. The old script changed the first value in the first expression of the first term. That could silently overwrite an unrelated constraint.
 
-This script was used to mass change of node affinity from "app" to "svc" while separating foreground and background workloads
-
-```ps1
-kubectx test
-kubens test2
-
-$deployments = kubectl get deployments -o json | ConvertFrom-Json | Select-Object -ExpandProperty items
-
-foreach($deployment in $deployments) {
-    if ($deployment.metadata.name -in $('alliance-jobmob', 'chat-api-job-redis', 'employer-events-api', 'mailhog')) { continue }
-    if ($deployment.metadata.name.ToLower() -notmatch 'mail|consumer|event|job') { continue }
-    $affinity = $deployment.spec.template.spec.affinity
-    if (-not $affinity) { continue }
-    if ($affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0] -eq 'svc') { continue }
-    $affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0] = 'svc'
-    $patch = ConvertTo-Json -Compress -Depth 100 -InputObject @{
-        spec = @{
-            template = @{
-                spec = @{
-                    affinity = $affinity
-                }
+```powershell
+$workloads = (kubectl get deployments,cronjobs -o json | ConvertFrom-Json).items
+foreach ($w in $workloads) {
+    $spec = if ($w.kind -eq 'CronJob') { $w.spec.jobTemplate.spec } else { $w.spec }
+    $node = $spec.template.spec.affinity.nodeAffinity
+    foreach ($term in $node.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms) {
+        foreach ($expr in $term.matchExpressions) {
+            if ($expr.operator -eq 'In' -and $expr.values -contains 'app') {
+                [pscustomobject]@{ Name = $w.metadata.name; Kind = $w.kind; Key = $expr.key; Values = $expr.values -join ',' }
             }
         }
     }
-
-
-    Write-Host "kubectl patch deployment $($deployment.metadata.name) -p '$patch'"
-    Write-Host "kubectl rollout status deployment/$($deployment.metadata.name) --timeout=1m"
-    Write-Host ""
-}
-
-$cronjobs = kubectl get cronjobs -o json | ConvertFrom-Json | Select-Object -ExpandProperty items
-foreach($cronjob in $cronjobs) {
-    $affinity = $cronjob.spec.jobTemplate.spec.template.spec.affinity
-    if (-not $affinity) { continue }
-    if ($affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0] -eq 'svc') { continue }
-    $affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0] = 'svc'
-    $patch = ConvertTo-Json -Compress -Depth 100 -InputObject @{
-        spec = @{
-            jobTemplate = @{
-                spec = @{
-                    template = @{
-                        spec = @{
-                            affinity = $affinity
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    Write-Host "kubectl patch cronjob $($cronjob.metadata.name) -p '$patch'"
 }
 ```
+
+Both reports read the current namespace. Verify the label key, alternative terms and available `svc` capacity before editing workload definitions. Changing a CronJob template only affects future Jobs.

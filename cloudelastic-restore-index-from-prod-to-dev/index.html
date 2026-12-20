@@ -3,108 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Restore a CloudElastic index from production to development · Notes</title>
+  <title>Restore one Elastic Cloud snapshot index under a development name · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/cloudelastic-restore-index-from-prod-to-dev/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="restore-a-cloudelastic-index-from-production-to-development">Restore a CloudElastic index from production to development</h1>
-<h2 id="production-deployment">Production Deployment</h2>
-<p>Get snapshot storage details</p>
-<pre><code>GET /_snapshot/found-snapshots
-{
-  &quot;found-snapshots&quot;: {
-    &quot;type&quot;: &quot;gcs&quot;,
-    &quot;uuid&quot;: &quot;tVWAY9PxRiGvVueoQPJw5Q&quot;,
-    &quot;settings&quot;: {
-      &quot;bucket&quot;: &quot;bucketname&quot;,
-      &quot;aws_account&quot;: &quot;operations-1-europe-west3&quot;,
-      &quot;use_for_peer_recovery&quot;: &quot;true&quot;,
-      &quot;client&quot;: &quot;elastic-internal-7547ec&quot;,
-      &quot;base_path&quot;: &quot;snapshots/7547ec6fc9394d3582bd1611ee7e953c&quot;,
-      &quot;region&quot;: &quot;europe-west3&quot;,
-      &quot;email&quot;: &quot;bucketname@cloud-production-storage.iam.gserviceaccount.com&quot;
-    }
-  }
-}
-</code></pre>
-<h2 id="development-deployment">Development Deployment</h2>
-<p>Attach production storage</p>
-<pre><code>PUT /_snapshot/production
-{
-  &quot;type&quot;: &quot;gcs&quot;,
-  uuid&quot; : &quot;tVWAY9PxRiGvVueoQPJw5Q&quot;,
-  &quot;settings&quot;: {
-    &quot;bucket&quot;: &quot;bucketname&quot;,
-    &quot;aws_account&quot;: &quot;operations-1-europe-west3&quot;,
-    &quot;use_for_peer_recovery&quot;: &quot;true&quot;,
-    &quot;client&quot;: &quot;elastic-internal-cb03d5&quot;,
-    &quot;base_path&quot;: &quot;snapshots/7547ec....&quot;,
-    &quot;region&quot;: &quot;europe-west3&quot;,
-    &quot;email&quot;: &quot;u358@cloud-production-storage.iam.gserviceaccount.com&quot;
-  }
-}
-</code></pre>
-<p>Notes:</p>
-<ul>
-<li>it should fail with error “Unknown client name [elastic-internal-7547ec]. Existing client configs: elastic-internal-167eab,default“ just replace client from <code>elastic-internal-cb03d5</code> to <code>elastic-internal-167eab</code>.</li>
-<li>just in case add <code>&quot;readonly&quot;: true</code> to settings, even if forgotten just rerun command with this addition</li>
-</ul>
-<p>Now you should see available production snapshots</p>
-<pre><code>GET /_snapshot/production
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="restore-one-elastic-cloud-snapshot-index-under-a-development-name">Restore one Elastic Cloud snapshot index under a development name</h1>
+<p>The destination needed access to the same snapshot storage. The repository settings contained a client name local to the production deployment. Copying them verbatim produced <code>Unknown client name</code>. Use the destination’s configured client and register the shared repository as read-only so only the source writes to it.</p>
+<pre><code class="language-http">GET /_snapshot/found-snapshots
 
-GET /_snapshot/production/_all
+GET /_cat/snapshots/production?v
 
-GET /_cat/snapshots/production
-</code></pre>
-<h2 id="restore-index">Restore index</h2>
-<p>Details and docs can be found here: <a href="https://www.elastic.co/guide/en/elasticsearch/reference/7.17/snapshots-restore-snapshot.html">https://www.elastic.co/guide/en/elasticsearch/reference/7.17/snapshots-restore-snapshot.html</a></p>
-<p>In general there are two cases: restoring of existing and non existing index, second one requires additional steps.</p>
-<h2 id="restore-non-existing-index">Restore non existing index</h2>
-<pre><code>POST _snapshot/production/cloud-snapshot-2023.08.22-59zqlj4fshogwahszpa5jg/_restore
+POST /_snapshot/production/snapshot-name/_restore
 {
-  &quot;indices&quot;: &quot;user_data_viewed_vacancy_09082023&quot;
-}
-</code></pre>
-<h2 id="restore-existing-index">restore existing index</h2>
-<pre><code>GET /user_data_viewed_vacancy_03032022/_search
-
-
-POST _snapshot/production/cloud-snapshot-2023.08.22-59zqlj4fshogwahszpa5jg/_restore
-{
-  &quot;indices&quot;: &quot;user_data_viewed_vacancy_03032022&quot;,
-  &quot;rename_pattern&quot;: &quot;(.+)&quot;,
-  &quot;rename_replacement&quot;: &quot;restored_$1&quot;
+  &quot;indices&quot;: &quot;example&quot;,
+  &quot;include_global_state&quot;: false,
+  &quot;include_aliases&quot;: false,
+  &quot;rename_pattern&quot;: &quot;^example$&quot;,
+  &quot;rename_replacement&quot;: &quot;restored-example&quot;,
+  &quot;index_settings&quot;: { &quot;index.number_of_replicas&quot;: 0 }
 }
 
-GET /user_data_viewed_vacancy_03032022/_search
-GET /restored_user_data_viewed_vacancy_03032022/_search
-
-DELETE /user_data_viewed_vacancy_03032022
-
-POST _reindex
-{
-  &quot;source&quot;: {
-    &quot;index&quot;: &quot;restored_user_data_viewed_vacancy_03032022&quot;
-  },
-  &quot;dest&quot;: {
-    &quot;index&quot;: &quot;user_data_viewed_vacancy_03032022&quot;,
-    &quot;op_type&quot;: &quot;create&quot;
-  }
-}
-
-GET /user_data_viewed_vacancy_03032022/_search
-GET /restored_user_data_viewed_vacancy_03032022/_search
-DELETE /restored_user_data_viewed_vacancy_03032022
+GET /restored-example/_recovery?active_only=true
+GET /restored-example/_count
 </code></pre>
-<p>Notes:</p>
-<ul>
-<li>while restoring we can <a href="https://www.elastic.co/guide/en/elasticsearch/reference/current/snapshots-restore-snapshot.html#restore-different-cluster">decrease number of replicas</a></li>
-<li>we can <a href="https://www.elastic.co/guide/en/elasticsearch/reference/current/snapshots-restore-snapshot.html#monitor-restore">monitor restore</a></li>
-</ul>
-</article>
+<p>Run the first request on the source and the others on the destination after registering <code>production</code>. Check version compatibility and use an authorized sanitized snapshot. The zero-replica setting was for a single-node development cluster.</p>
+<p>A new name avoids overwriting a live index. Restoring in place requires a closed destination with the same primary shard count. Compare counts, mappings and representative searches before switching aliases. Check the <a href="https://www.elastic.co/guide/en/elasticsearch/reference/7.17/snapshots-restore-snapshot.html">restore documentation</a> for the original version.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

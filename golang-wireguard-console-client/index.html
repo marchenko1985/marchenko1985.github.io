@@ -3,45 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Golang WireGuard Console Client from scratch · Notes</title>
+  <title>Prototype a WireGuard console client with short-lived peer registration · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/golang-wireguard-console-client/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="golang-wireguard-console-client-from-scratch">Golang WireGuard Console Client from scratch</h1>
-<blockquote>
-<p>Have ended up with <a href="https://github.com/mac2000/wireguard">following</a></p>
-</blockquote>
-<p>In previous <a href="https://marchenko1985.github.io/kubernetes-wireguard">note</a> I had real fun with building custom web UI for WireGuard being deployed to Kubernetes with help of FastCGI and plain shell scripts</p>
-<p>The idea was to protect access to UI with help of OAuth2 proxy configured against GitHub</p>
-<p>But the problem overall is that created keys will be valid forever and need to managed somehow</p>
-<p>Instead of dealing with that we are going to do everything in reverse, so keys will be ephemeral</p>
-<p>Imagine that whenever our WireGuard server starts it does generate its own pair of keys, there is no peers yet and alongside there is an small API which we will talk about later</p>
-<p>On a client side we will have really small console application which will act as an VPN client</p>
-<p>The flow will be following:</p>
-<ul>
-<li>whenever console app starts - we are going to authenticate user with help of openid connect device flow (here we will have fancy 2FA if needed and may use any provider we want like Google, Microsoft, ...)</li>
-<li>after successfull registration we are going to create our own key pair</li>
-<li>ther we are going to send access key whih we received after registration and our public key to the server</li>
-<li>server will check access token against user info endpoint to check if it is walid</li>
-<li>then server may check if user should have access and if so add its public key as peer so user may proceed and connect</li>
-<li>after successfull communication with our api console app will create tunnel and configure it</li>
-<li>if everything succeed we will configure interface ip address, routing table and dns</li>
-</ul>
-<p><a href="https://moiaune.dev/2021/10/22/azure-device-flow-authentication-in-go/">Azure Device Flow Authentication in Go</a> - really awesome article with details and sample of how can it be done</p>
-<p>Also <a href="https://marchenko1985.github.io/microsoft-graph-aad-users">here</a> at bottom you may found curl examples for device flow which is pretty straight forward</p>
-<p>For the console app itself here is an starting point example:</p>
-<p><a href="main.go">Full example <code>main.go</code></a></p>
-<p>Notes:</p>
-<ul>
-<li>ofcourse it is not completed client but it is an starting point, it is possible to build anything with it</li>
-<li>for windows to work i needed to download <a href="https://www.wintun.net/">wintun.dll</a> and put it somewhere where it will be accessible (for example to system32) after that it did worked out as well</li>
-<li>because of how everything configured keys are ephemeral and will be created each time</li>
-<li>to cleanup old keys, on server side, by schedule we will just remove keys that has big last handshake time</li>
-<li>we do not care about revoking keys anymore</li>
-</ul>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="prototype-a-wireguard-console-client-with-short-lived-peer-registration">Prototype a WireGuard console client with short-lived peer registration</h1>
+<p>The <a href="/kubernetes-wireguard/">first experiment</a> had a web UI for creating peer configurations. Signing out of that UI left working peers behind. I wanted the server to authorize a fresh peer for each console session.</p>
+<h2 id="proposed-flow">Proposed flow</h2>
+<ol>
+<li>The console uses device authorization with an identity provider. It generates the WireGuard key pair locally and sends only the public key to the registration API.</li>
+<li>The API verifies an access token intended for that API, checks the user’s authorization and assigns a tunnel address with a short lease. UserInfo by itself does not establish permission.</li>
+<li>The client configures a tunnel and the minimum routes and DNS settings it needs. The server removes the peer at logout or lease expiry. A recent handshake shows activity, not continued authorization.</li>
+</ol>
+<h2 id="what-the-prototype-actually-did">What the prototype actually did</h2>
+<p>The archived Go client used a TUN interface and the userspace WireGuard device. On macOS it searched for a free <code>utun</code> name, assigned the interface address and changed routes, Wi-Fi DNS and search domains. The Windows test needed <a href="https://www.wintun.net/">Wintun</a>. The identity and lease steps were design ideas. The starter code used fixed peer settings.</p>
+<p>The old cleanup reset DNS to empty. That loses previous custom settings. Capture the initial state, restore it on error and shutdown, and account for stale configuration after a crash. Avoid sending an entire private address range into the tunnel if only one subnet is required.</p>
+<p><a href="https://github.com/mac2000/wireguard">Later project</a></p>
 </article>
   </main>
 </body>

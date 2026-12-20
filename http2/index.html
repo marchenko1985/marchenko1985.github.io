@@ -3,362 +3,45 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HTTP2 · Notes</title>
+  <title>Count TCP connections for concurrent HTTP/1.1 and HTTP/2 requests · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/http2/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="http2">HTTP2</h1>
-<p>Серия заметок наглядно показывающих в чем весь сыр бор вокруг HTTP2</p>
-<h2 id="https">HTTPS</h2>
-<p>Для работы HTTP2 нам нужен будет HTTPS, а как следствие сертификаты</p>
-<p>Благо наткнулся на крайне полезную полезняху - <a href="https://get.localhost.direct/">https://get.localhost.direct/</a> - домен резолвит себя и все поддомены на локалхост и при этом есть валидные сертификаты, что невероятно упростит эксперименты</p>
-<hr />
-<p>Хоть эксперименты мы и будем в основном делать с nginx и go, нужно подчеркнуть что для современного dotnet прикручивание сервитификатов as easy as добавление в appsettings.json вот такого:</p>
-<pre><code class="language-json">{
-  &quot;Kestrel&quot;: {
-    &quot;Endpoints&quot;: {
-      &quot;Http&quot;: {
-        &quot;Url&quot;: &quot;http://dotnet.localhost.direct&quot;
-      },
-      &quot;Https&quot;: {
-        &quot;Url&quot;: &quot;https://dotnet.localhost.direct&quot;,
-        &quot;Certificate&quot;: {
-          &quot;Path&quot;: &quot;localhost.direct.crt&quot;,
-          &quot;KeyPath&quot;: &quot;localhost.direct.key&quot;
-        }
-      }
-    }
-  }
-}
-</code></pre>
-<p>примечания:</p>
-<ul>
-<li>вовсе не обязательно добавлять и HTTP и HTTPS, можно только последний</li>
-<li>все еще можно пользовать порты, аля <code>&quot;Url&quot;: &quot;https://localhost.direct:5001&quot;,</code></li>
-<li>за вместо домена, по старинке можно указать четыре нолика</li>
-<li>http2 в dotnet включен по умолчанию то ли с 3.1 то ли с 5.0 и не требует вообще никаких дополнительных телодвижений</li>
-</ul>
-<p>В случае с express за вместо привычного <code>app.listen(3000)</code> делаем вот так:</p>
-<pre><code class="language-js">// app.listen(3000) // instead of this do following:
-const httpServer = http.createServer(app);
-const httpsServer = https.createServer(
-  {
-    key: fs.readFileSync(&quot;localhost.direct.key&quot;, &quot;utf8&quot;),
-    cert: fs.readFileSync(&quot;localhost.direct.crt&quot;, &quot;utf8&quot;),
-  },
-  app
-);
-
-httpServer.listen(80);
-httpsServer.listen(443);
-</code></pre>
-<hr />
-<h2 id="http2-header-compression">HTTP2 Header Compression</h2>
-<p>Первая плюшка HTTP2 заключается в том что из коробки он сжимает заголовки запросов и ответов, а в некоторых сценариях они могут оказаться даже больше чем само тело ответа или запроса</p>
-<p>Для примера нам не нужно создавать никаких приложений, возьмем обычный nginx и подправим конфиг таким образом что бы для главной он возращал “Hello World” и 100500 байтиков в кастомных заголовках.</p>
-<p><strong>default.conf</strong></p>
-<pre><code class="language-conf">server {
-    listen              80;
-    listen              443 ssl;
-    server_name         localhost.direct;
-    ssl_certificate     localhost.direct.crt;
-    ssl_certificate_key localhost.direct.key;
-
-    location / {
-        add_header Content-Type text/plain;
-        add_header X-Hundred-Bytes-0 12345678090123456780901234567809012345678090123456780901234567809012345678090123456780901234567809012345678090;
-        add_header X-Hundred-Bytes-1 12345678090123456780901234567809012345678090123456780901234567809012345678090123456780901234567809012345678090;
-        add_header X-Hundred-Bytes-2 12345678090123456780901234567809012345678090123456780901234567809012345678090123456780901234567809012345678090;
-        add_header X-Hundred-Bytes-3 12345678090123456780901234567809012345678090123456780901234567809012345678090123456780901234567809012345678090;
-        add_header X-Hundred-Bytes-4 12345678090123456780901234567809012345678090123456780901234567809012345678090123456780901234567809012345678090;
-        add_header X-Hundred-Bytes-5 12345678090123456780901234567809012345678090123456780901234567809012345678090123456780901234567809012345678090;
-        add_header X-Hundred-Bytes-6 12345678090123456780901234567809012345678090123456780901234567809012345678090123456780901234567809012345678090;
-        add_header X-Hundred-Bytes-7 12345678090123456780901234567809012345678090123456780901234567809012345678090123456780901234567809012345678090;
-        add_header X-Hundred-Bytes-8 12345678090123456780901234567809012345678090123456780901234567809012345678090123456780901234567809012345678090;
-        add_header X-Hundred-Bytes-9 12345678090123456780901234567809012345678090123456780901234567809012345678090123456780901234567809012345678090;
-        return 200 'Hello World\n';
-        # # instead of serving html files are returning hardcoded &quot;Hello World&quot; with bunch of headers
-        # root   /usr/share/nginx/html;
-        # index  index.html index.htm;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="count-tcp-connections-for-concurrent-http1.1-and-http2-requests">Count TCP connections for concurrent HTTP/1.1 and HTTP/2 requests</h1>
+<p>I counted TCP connections at the Go server while a browser loaded a page and fetched several <code>/echo/</code> URLs in parallel. Logging inside a request handler would count requests instead. The useful event is <code>http.StateNew</code>.</p>
+<pre><code class="language-go">server.ConnState = func(conn net.Conn, state http.ConnState) {
+    if state == http.StateNew {
+        log.Println(&quot;GOT NEW TCP CONNECTION&quot;, conn.RemoteAddr())
     }
 }
 </code></pre>
-<p>Запускаем все это дело</p>
-<pre><code class="language-bash">docker run -it --rm -p 80:80 -p 443:443 -v $PWD/localhost.direct.crt:/etc/nginx/localhost.direct.crt -v $PWD/localhost.direct.key:/etc/nginx/localhost.direct.key -v $PWD/http.conf:/etc/nginx/conf.d/default.conf -v $PWD/nginx.conf:/etc/nginx/nginx.conf nginx
-</code></pre>
-<p>И открываем в браузере</p>
-<p><img src="image-20230201-111423.png" alt="screenshot" /></p>
-<p>Как видим ответ был по <code>HTTP 1.1</code>, а размер <code>1.5 kB</code></p>
-<blockquote>
-<p>Думаю очевидно что строка “Hello World” столько не весит</p>
-</blockquote>
-<p>Далее правим конфиг и меняем <code>listen 443 ssl;</code> на <code>listen 443 ssl http2;</code> снова запускаем контейнер и проверяем в браузере и видим:</p>
-<p><img src="image-20230201-111628.png" alt="screenshot" /></p>
-<p>Протокол - искомый <code>HTTP2</code>, а Size уже <code>1.0 kB</code></p>
-<p>При этом если в обоих вариантах погонять curl:</p>
-<pre><code class="language-bash">curl -s -o /dev/null \
-  -H 'X-Bytes-1: 12345678901234567890123456789012345678901234567890123456789012345678901234567890' \
-  -H 'X-Bytes-2: 12345678901234567890123456789012345678901234567890123456789012345678901234567890' \
-  -H 'X-Bytes-3: 12345678901234567890123456789012345678901234567890123456789012345678901234567890' \
-  -H 'X-Bytes-4: 12345678901234567890123456789012345678901234567890123456789012345678901234567890' \
-  -H 'X-Bytes-5: 12345678901234567890123456789012345678901234567890123456789012345678901234567890' \
-  -H 'X-Bytes-6: 12345678901234567890123456789012345678901234567890123456789012345678901234567890' \
-  -H 'X-Bytes-7: 12345678901234567890123456789012345678901234567890123456789012345678901234567890' \
-  -H 'X-Bytes-8: 12345678901234567890123456789012345678901234567890123456789012345678901234567890' \
-  -H 'X-Bytes-9: 12345678901234567890123456789012345678901234567890123456789012345678901234567890' \
-  -H 'X-Bytes-0: 12345678901234567890123456789012345678901234567890123456789012345678901234567890' \
-  https://localhost.direct/ -w 'version: %{http_version}\nbody: %{size_download}\nheaders: %{size_header}\n'
-</code></pre>
-<p>Мы будем видеть для HTTP 1.1:</p>
-<pre><code>version: 1.1
-body: 12
-headers: 1498
-</code></pre>
-<p>А для HTTP2:</p>
-<pre><code>version: 2
-body: 12
-headers: 1470
-</code></pre>
-<p>Примечания:</p>
-<ul>
-<li>похоже у curl в логировании размер уже расжатых заголовков</li>
-<li>важно - http2 не делает ничего с телом запроса и ответа и в обоих случаях это 12 байт, для этого смотри историю про <a href="/compress-me/">сжатие</a></li>
-<li>подправив логи со стороны nginx вижу вот такое <code>request &quot;GET / HTTP/1.1&quot;, 1010 bytes received, 1510 bytes sent</code> и <code>request &quot;GET / HTTP/2.0&quot;, 506 bytes received, 1048 bytes sent</code> что уже больше похоже на правду</li>
-<li>для сжатия заголовков не нужно никаких дополнительных телодвижений ни со стороны клиента ни со стороны сервера</li>
-</ul>
-<h2 id="http2-socket-connections">HTTP2 Socket Connections</h2>
-<p>Второй ништяк HTTP2 это более отимальная утилизация соединений</p>
-<p>В следующем примере уже не получиться открутиться nginx и нужно какое то приложение, в качестве примера взят go, только из-за того что с наскоку получилось найти пример как трекать низкоуровневые подключения</p>
-<p>Само приложение возвращает простенький index.html внутри которого мы подключаем еще десять скриптов, каждый из которых просто печает привествие на страничку</p>
-<p>На выходе на страничке будет:</p>
-<pre><code>demo
-hello /echo/say1
-hello /echo/say2
-hello /echo/say3
-hello /echo/say4
-hello /echo/say5
-hello /echo/say6
-hello /echo/say7
-hello /echo/say8
-hello /echo/say9
-hello /echo/say0
-</code></pre>
-<p>Так ну и само приложение (я себе так думаю даже тем кто впервые в жизни видит go будет плюс минус понятно что там происходит)</p>
-<pre><code class="language-go">package main
-
-import (
-	&quot;fmt&quot;
-	&quot;net&quot;
-	&quot;net/http&quot;
-	&quot;os&quot;
-)
-
-func main() {
-	router := http.NewServeMux()
-
-	router.HandleFunc(&quot;/&quot;, func(w http.ResponseWriter, r *http.Request) {
-		fmt.Printf(&quot;%s %s\n&quot;, r.Proto, r.URL.Path)
-		w.Header().Set(&quot;content-type&quot;, &quot;text/html&quot;)
-		w.Write([]byte(`
-          &lt;!DOCTYPE html&gt;
-          &lt;html&gt;
-          &lt;head&gt;
-              &lt;title&gt;demo&lt;/title&gt;
-          &lt;/head&gt;
-          &lt;body&gt;
-              &lt;h1&gt;demo&lt;/h1&gt;
-              &lt;script src=&quot;/echo/say1&quot;&gt;&lt;/script&gt;
-              &lt;script src=&quot;/echo/say2&quot;&gt;&lt;/script&gt;
-              &lt;script src=&quot;/echo/say3&quot;&gt;&lt;/script&gt;
-              &lt;script src=&quot;/echo/say4&quot;&gt;&lt;/script&gt;
-              &lt;script src=&quot;/echo/say5&quot;&gt;&lt;/script&gt;
-              &lt;script src=&quot;/echo/say6&quot;&gt;&lt;/script&gt;
-              &lt;script src=&quot;/echo/say7&quot;&gt;&lt;/script&gt;
-              &lt;script src=&quot;/echo/say8&quot;&gt;&lt;/script&gt;
-              &lt;script src=&quot;/echo/say9&quot;&gt;&lt;/script&gt;
-              &lt;script src=&quot;/echo/say0&quot;&gt;&lt;/script&gt;
-          &lt;/body&gt;
-          &lt;/html&gt;
-    `))
-	})
-
-	router.HandleFunc(&quot;/echo/&quot;, func(w http.ResponseWriter, r *http.Request) {
-		fmt.Printf(&quot;%s %s\n&quot;, r.Proto, r.URL.Path)
-		w.Header().Set(&quot;content-type&quot;, &quot;application/javascript&quot;)
-		w.Write([]byte(fmt.Sprintf(&quot;document.write('hello %s&lt;br&gt;')&quot;, r.URL.Path)))
-	})
-
-	s := &amp;http.Server{
-		ConnState: func(c net.Conn, cs http.ConnState) {
-			if cs == http.StateNew {
-				fmt.Println(&quot;GOT NEW TCP CONNECTION&quot;) // https://stackoverflow.com/questions/51317122/how-to-get-number-of-idle-and-active-connections-in-go
-			}
-		},
-		Handler: router,
-	}
-
-	if os.Args[1] == &quot;http&quot; {
-		listener, _ := net.Listen(&quot;tcp&quot;, &quot;:80&quot;)
-		fmt.Println(&quot;open http://localhost/&quot;)
-		s.Serve(listener)
-	}
-
-	if os.Args[1] == &quot;http2&quot; {
-		listener, _ := net.Listen(&quot;tcp&quot;, &quot;:443&quot;)
-		fmt.Println(&quot;open https://localhost.direct/&quot;)
-		s.ServeTLS(listener, &quot;localhost.direct.crt&quot;, &quot;localhost.direct.key&quot;)
-	}
-}
-</code></pre>
-<p>Пробуем запустить его в HTTP режиме:</p>
-<pre><code class="language-bash">docker run -it --rm -p 80:80 -v ${PWD}/main.go:/code/main.go -w /code golang go run main.go http
-</code></pre>
-<p>Открываем локалхости и наблюдаем за логами сервиса, видим следующее:</p>
-<pre><code>GOT NEW TCP CONNECTION
-GOT NEW TCP CONNECTION
-GOT NEW TCP CONNECTION
-GOT NEW TCP CONNECTION
-GOT NEW TCP CONNECTION
-GOT NEW TCP CONNECTION
-</code></pre>
-<p>Примечание: уже на этом этапе видно как сам браузер пытается лимитировать кол-во подключений, в нашем случае до шести и уже через них гонять запросы</p>
-<p>Теперь запускаемся в HTTP2 режиме:</p>
-<pre><code class="language-bash">docker run -it --rm -p 443:443 -v ${PWD}/main.go:/code/main.go -v ${PWD}/localhost.direct.crt:/code/localhost.direct.crt -v ${PWD}/localhost.direct.key:/code/localhost.direct.key -w /code golang go run main.go http2
-</code></pre>
-<p>Все так же открываем страничку, но на этот раз в логах будет только:</p>
-<pre><code>GOT NEW TCP CONNECTION
-</code></pre>
-<p>Тем самым было созданно всего одно соединение и через него передалось все добро, попутно компресируя заголовки из пред примера</p>
-<h2 id="http2-server-push">HTTP2 Server Push</h2>
-<p>Еще одна приколюха и она же первая ложка дегтя</p>
-<p>HTTP2 позволяет “пушнуть” клиенту данные, еще до того как он сообразил что они ему нужны</p>
-<p>В следующем примере наша приложенька выдает index.html, который подключает styles.css в которых подключается катринка для фона. При этом стили и картинка отдаются с задержкой в 2 секунды, а как следствие браузер в начале потратит 2 секунды на получение стилей, только потом сообразит что ему нужна картинка, будет ждать ее и общее время загрузки странички займет около 4 секунд</p>
-<p>Код приложения</p>
-<pre><code class="language-go">package main
-
-import (
-	&quot;fmt&quot;
-	&quot;net&quot;
-	&quot;net/http&quot;
-	&quot;os&quot;
-	&quot;time&quot;
-)
-
-func main() {
-	router := http.NewServeMux()
-
-	router.HandleFunc(&quot;/style.css&quot;, func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(2 * time.Second)
-		b, _ := os.ReadFile(&quot;style.css&quot;)
-		w.Header().Set(&quot;content-type&quot;, &quot;text/css&quot;)
-		w.Write(b)
-	})
-
-	router.HandleFunc(&quot;/sc2.jpeg&quot;, func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(2 * time.Second)
-		b, _ := os.ReadFile(&quot;sc2.jpeg&quot;)
-		w.Header().Set(&quot;content-type&quot;, &quot;image/jpeg&quot;)
-		w.Write(b)
-	})
-
-	router.HandleFunc(&quot;/&quot;, func(w http.ResponseWriter, r *http.Request) {
-
-		pusher, ok := w.(http.Pusher)
-		if ok {
-			err := pusher.Push(&quot;/style.css&quot;, nil)
-			if err != nil {
-				fmt.Println(err)
-			}
-			err = pusher.Push(&quot;/sc2.jpeg&quot;, nil)
-			if err != nil {
-				fmt.Println(err)
-			}
-		} else {
-			fmt.Println(&quot;http2 push is not supported&quot;)
-		}
-
-		b, _ := os.ReadFile(&quot;index.html&quot;)
-		w.Header().Set(&quot;content-type&quot;, &quot;text/html&quot;)
-		w.Write(b)
-	})
-
-	s := &amp;http.Server{
-		Handler: router,
-	}
-
-	if os.Args[1] == &quot;http&quot; {
-		listener, _ := net.Listen(&quot;tcp&quot;, &quot;:80&quot;)
-		fmt.Println(&quot;open http://localhost/&quot;)
-		s.Serve(listener)
-	}
-
-	if os.Args[1] == &quot;http2&quot; {
-		listener, _ := net.Listen(&quot;tcp&quot;, &quot;:443&quot;)
-		fmt.Println(&quot;open https://localhost.direct/&quot;)
-		s.ServeTLS(listener, &quot;localhost.direct.crt&quot;, &quot;localhost.direct.key&quot;)
-	}
-}
-</code></pre>
-<p>Опять же, никакого ракетостроения, самое интересное будет дальше</p>
-<p>Так ну и пробуем его запустить в режиме http и http2, по аналогии с тем как делали это в предыдущих экспериментах</p>
-<p><img src="image-20230201-114626.png" alt="screenshot" /></p>
-<p>В HTTP1 мы видим ту самую лесенку в network и ожидаемое время ответа в 4 секунды</p>
-<p>А вот для HTTP2</p>
-<p><img src="image-20230201-114832.png" alt="screenshot" /></p>
-<p>Картинка другая:</p>
-<ol>
-<li>Время загрузки странички около предпологаемых 2 секунд</li>
-<li>На деле мы не делали запросов за стилями и картинками</li>
-<li>На деле запросы за ними были пушнуты нам, причем в праалель</li>
-</ol>
-<p>Дальше самое веселое:</p>
-<ol>
-<li>Скришоты в сафари не с проста</li>
-<li>Пример на go тоже</li>
-<li>Пытаясь понять как это сделать на dotnet наткнулся на такой вот <a href="https://github.com/dotnet/aspnetcore/issues/4249#issuecomment-728363386">коммент</a>, который ставит крест на этой фиче и поясняет происходящее</li>
-</ol>
-<h2 id="http2-behind-reverse-proxy">HTTP2 behind Reverse Proxy</h2>
-<p>Но это только начало, дальше больше, нужно еще понять как оно ведет себя за проксей</p>
-<p>Идея такая - берем приложение из истории про соединения и запускаем его за проксирующим nginx настроенным на http2, по сути то это будет то же самое что быть за cloudflare (который сделан поверх nginx) и\или за ingress в кубернетесах или еще веслее как у нас когда мы за cloudflare, а затем ingress</p>
-<p>Конфиг получился вот такой:</p>
-<pre><code class="language-conf">server {
-    listen              80;
-    listen              443 ssl http2;
-    server_name         localhost.direct;
-    ssl_certificate     localhost.direct.crt;
-    ssl_certificate_key localhost.direct.key;
-
-    # location / {
-    #     proxy_pass https://http.localhost.direct;
-    # }
-
-    # With such config, even so from client side we see HTTP2, on proxied service logs we see that requests are HTTP1.1
-    location / {
-        proxy_pass https://http2.localhost.direct:443;
-    }
-}
-</code></pre>
-<p>Запускал вот так:</p>
-<pre><code class="language-bash">docker run -it --rm -p 443:443 --link=http2 --add-host=http2.localhost.direct:172.17.0.2 -v $PWD/localhost.direct.crt:/etc/nginx/localhost.direct.crt -v $PWD/localhost.direct.key:/etc/nginx/localhost.direct.key -v $PWD/proxy.conf:/etc/nginx/conf.d/default.conf -v $PWD/nginx.conf:/etc/nginx/nginx.conf nginx
-</code></pre>
-<p>Примечания:</p>
-<ul>
-<li>какого то фига не работает опция docker run с принудительным выставлением адреса, но при это адрес выдавался всегда один и тот же, потому мы просто его захардкодили</li>
-</ul>
-<p>И тут начинается самое интересное - не важно с каким бубном мы вокруг этой штуки ходим, коммуникация между клиентом и nginx идет по http2 как и ожидается, а вот между nginx и нашим приложением уже обычный http</p>
-<p>По концовке интернеты вывели на вот этот <a href="https://serverfault.com/a/875471/255456">комментарий</a> который еще раз многое ставит на свои места</p>
-<h2 id="section">Заключение</h2>
-<ul>
-<li>HTTP2 может ускорить работу сервисов торчащих наружу за счет сжатия и более грамотной утилизации сокетов</li>
-<li>Будучи за проксей по типу того же nginx, оптимизация все еще будет, т.к. хотя бы по наружке будет бегать все сжатым, а в нутри уже не так страшно т.к. там nginx химичит с keepalive и тем самым не плодит подключений, ну а сам трафик бесплатный</li>
-<li>А вот будучи за cloudflare, а затем за ingress уже вопрос интересный 🤔</li>
-</ul>
-<blockquote>
-<p>Любопытная отсылка к попытке вкрутить gRPC, который, в идеале, работает поверх HTTP2 раскрывается в новых крассках, благо у Cloudflare есть галочка по этому делу, но с оговорками по типу “At the moment, connection multiplexing is not supported by our implementation but will soon be available.“</p>
-</blockquote>
+<p>Configure this before starting the server. Use one origin, disable the browser cache and start each test with a fresh connection pool. In the first run I used plain HTTP and in the second I served HTTPS with HTTP/2 negotiated through ALPN. Check the protocol column in the network panel.</p>
+<table>
+<thead>
+<tr>
+<th>Browser run</th>
+<th style="text-align: right;">New TCP connections</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HTTP/1.1</td>
+<td style="text-align: right;">6</td>
+</tr>
+<tr>
+<td>HTTP/2</td>
+<td style="text-align: right;">1</td>
+</tr>
+</tbody>
+</table>
+<p>HTTP/1.1 can reuse persistent connections, but the browser opened several for concurrent requests. HTTP/2 multiplexed streams over one connection. Six was the observed browser limit in this test. Server stream limits, additional origins and existing connections can change the counts.</p>
+<p><img src="image-20230201-114626.png" alt="Browser request waterfall for HTTP/1.1" /></p>
+<p><img src="image-20230201-114832.png" alt="Browser request waterfall for HTTP/2" /></p>
+<p>I used localhost.direct in the original lab. Today I would use a locally trusted development certificate. Browser HTTP/2 generally needs TLS. The protocol also defines cleartext operation. The separate experiment pushing a stylesheet and image with Go’s <code>http.Pusher</code> is historical. Browser support for server push has declined.</p>
+<p>See <a href="/http2-compression-sockets-proxy/">header compression and reverse proxies</a> for why a browser connection count cannot tell us what happened upstream.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

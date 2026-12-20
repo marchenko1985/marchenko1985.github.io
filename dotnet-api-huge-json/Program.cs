@@ -80,8 +80,7 @@ curl -s -X POST localhost:5000/ndjson -H 'Content-Type: application/x-ndjson' -d
 app.MapPost("/ndjson", async (HttpRequest request, HttpResponse response, CancellationToken token) =>
 {
     response.StatusCode = StatusCodes.Status200OK;
-    response.Headers.ContentType = "text/event-stream"; // Chrome likes that more than "application/x-ndjson" and display results as they appear
-    // response.Headers.TransferEncoding = "chunked"; // dotnet do not like that, response will be empty
+    response.ContentType = "application/x-ndjson";
 
     await response.StartAsync(token);
 
@@ -90,14 +89,14 @@ app.MapPost("/ndjson", async (HttpRequest request, HttpResponse response, Cancel
     {
         try
         {
-            var movie = JsonSerializer.Deserialize<Movie>(line);
+            var movie = JsonSerializer.Deserialize<Movie>(line) ?? throw new JsonException();
+            if (movie.Id <= 0 || string.IsNullOrWhiteSpace(movie.Title)) throw new JsonException();
             Console.WriteLine($"Received movie: {movie?.Id} - {movie?.Title} {movie?.Year}");
             await response.WriteAsync($"{JsonSerializer.Serialize(new { id = movie?.Id, message = "OK" })}\r\n", token);
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
-            Console.WriteLine("InvalidOperationException: " + ex.Message + ", Line: " + line);
-            await response.WriteAsync($"{JsonSerializer.Serialize(new { id = 0, message = ex.Message, line })}\r\n", token);
+            await response.WriteAsync($"{JsonSerializer.Serialize(new { id = 0, message = "Invalid movie" })}\r\n", token);
         }
     }
     await response.CompleteAsync();

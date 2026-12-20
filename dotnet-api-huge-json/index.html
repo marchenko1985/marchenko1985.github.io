@@ -3,120 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dotnet api dealing with huge json · Notes</title>
+  <title>Return per-record results for a large JSON upload in ASP.NET Core · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dotnet-api-huge-json/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dotnet-api-dealing-with-huge-json">dotnet api dealing with huge json</h1>
-<p>Imagine that you need to parse huge file - solution will be easy - read and process it line by line.</p>
-<p>What about HTTP calls?</p>
-<p>Lets pretend we have single endpoint that accepts some JSON, what will happen if request size is 1Tb? (pretending it won't timeout and no network issues will appear)</p>
-<p>The simplest possible way here is to do the same approach as with files - grab request body stream and just &quot;read it line by line&quot;</p>
-<p>But here is the catch - if in case of text files it is easy, then how it can be done with JSON?</p>
-<pre><code class="language-csharp">app.MapPost(&quot;/demo&quot;, async (HttpRequest request, HttpResponse response) =&gt; {
-    using var reader = new StreamReader(request.Body);
-    using var json = JsonDocument.Parse(await reader.ReadToEndAsync());
-
-    if (json.RootElement.ValueKind != JsonValueKind.Array)
-    {
-        response.StatusCode = StatusCodes.Status400BadRequest;
-        return;
-    }
-
-    foreach (var element in json.RootElement.EnumerateArray())
-    {
-        try
-        {
-            var id = element.GetProperty(&quot;id&quot;).GetInt32();
-            var movie = JsonSerializer.Deserialize&lt;Movie&gt;(element.GetRawText());
-            Console.WriteLine($&quot;Received movie: {id} - {movie?.Title} {movie?.Year}&quot;);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine(ex.Message + &quot;, line: &quot; + element.GetRawText());
-        }
-    }
-
-    response.StatusCode = StatusCodes.Status200OK;
-});
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="return-per-record-results-for-a-large-json-upload-in-asp.net-core">Return per-record results for a large JSON upload in ASP.NET Core</h1>
+<p>The first two handlers in <a href="Program.cs">Program.cs</a> read the entire request with <code>ReadToEndAsync</code> before constructing a JsonDocument. Even processing one array element at a time after that still requires the full payload in memory.</p>
+<p>For <code>/ndjson</code> I sent one movie per line. The server can report a malformed record and continue parsing the next one. This example assumes the application is listening on port 5000.</p>
+<pre><code class="language-bash">curl -N -H 'Content-Type: application/x-ndjson' --data-binary @- http://localhost:5000/ndjson &lt;&lt;'EOF'
+{&quot;id&quot;:1,&quot;title&quot;:&quot;One&quot;,&quot;year&quot;:2020}
+{&quot;id&quot;:&quot;bad&quot;,&quot;title&quot;:&quot;Two&quot;,&quot;year&quot;:2021}
+{&quot;id&quot;:3,&quot;title&quot;:&quot;Three&quot;,&quot;year&quot;:2022}
+EOF
 </code></pre>
-<p>So with this approach we can do something like:</p>
-<pre><code class="language-bash">curl -s -X POST localhost:5000/demo -H 'Content-Type: application/json' -d @movies.json
-</code></pre>
-<pre><code class="language-json">[
-{ &quot;id&quot;: 1, &quot;title&quot;: &quot;The Shawshank Redemption&quot;, &quot;year&quot;: 1994 },
-    {
-        &quot;id&quot;: 2,
-        &quot;title&quot;: &quot;The Godfather&quot;,
-        &quot;year&quot;: 1972
-    },
-    { &quot;title&quot;: &quot;Hello World&quot;, &quot;body&quot;: &quot;mac was here&quot; },
-    { &quot;id&quot;: 3, &quot;title&quot; : &quot;The Dark Knight&quot;, &quot;year&quot;: 2008 },
-    { &quot;id&quot;: &quot;ISBN1&quot;, &quot;title&quot;: &quot;The Lord of the Rings&quot;, &quot;year&quot;: 1954 },
-    {
-        &quot;id&quot;: 4,
-        &quot;title&quot;: &quot;The Godfather: Part II&quot;,
-        &quot;year&quot;: 1974}
-]
-</code></pre>
-<p>The beauty of this approach is that we are technically working with usual json, just reading it piece by piece</p>
-<h2 id="new-line-delimited-json">new line delimited json</h2>
-<p>Another possible approach will be to use ndjson as an input, here is example of how it may look like</p>
-<pre><code class="language-csharp">app.MapPost(&quot;/ndjson&quot;, async (HttpRequest request, HttpResponse response, CancellationToken token) =&gt;
-{
-    response.StatusCode = StatusCodes.Status200OK;
-    response.Headers.ContentType = &quot;text/event-stream&quot;; // Chrome likes that more than &quot;application/x-ndjson&quot; and display results as they appear
-    // response.Headers.TransferEncoding = &quot;chunked&quot;; // dotnet do not like that, response will be empty
-
-    await response.StartAsync(token);
-
-    using var reader = new StreamReader(request.BodyReader.AsStream());
-    while (await reader.ReadLineAsync(token) is { } line)
-    {
-        try
-        {
-            var movie = JsonSerializer.Deserialize&lt;Movie&gt;(line);
-            Console.WriteLine($&quot;Received movie: {movie?.Id} - {movie?.Title} {movie?.Year}&quot;);
-            await response.WriteAsync($&quot;{JsonSerializer.Serialize(new { id = movie?.Id, message = &quot;OK&quot; })}\r\n&quot;, token);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine(&quot;InvalidOperationException: &quot; + ex.Message + &quot;, Line: &quot; + line);
-            await response.WriteAsync($&quot;{JsonSerializer.Serialize(new { id = 0, message = ex.Message, line })}\r\n&quot;, token);
-        }
-    }
-    await response.CompleteAsync();
-});
-</code></pre>
-<p>Notes:</p>
-<ul>
-<li>Chrome do like <code>text/event-stream</code> content type more than <code>application/x-ndjson</code> and will display results as they appear</li>
-<li>If you will try to pass <code>chunked</code> transfer endcoding - everything will broke and your responses will be empty - dotnet specific deep inside</li>
-</ul>
-<p>And now we can test it</p>
-<pre><code class="language-bash">curl -s -X POST localhost:5000/ndjson -H 'Content-Type: application/x-ndjson' -d '{ &quot;id&quot;: 1, &quot;title&quot;: &quot;The Shawshank Redemption&quot;, &quot;year&quot;: 1994 }
-{&quot;id&quot;: 2, &quot;title&quot;: &quot;The Godfather&quot;, &quot;year&quot;: 1972}
-{ &quot;title&quot;: &quot;Hello World&quot;, &quot;body&quot;: &quot;mac was here&quot; }
-{ &quot;id&quot;: 3, &quot;title&quot; : &quot;The Dark Knight&quot;, &quot;year&quot;: 2008 }
-{ &quot;id&quot;: &quot;ISBN1&quot;, &quot;title&quot;: &quot;The Lord of the Rings&quot;, &quot;year&quot;: 1954 }
-{&quot;id&quot;: 4, &quot;title&quot;: &quot;The Godfather: Part II&quot;, &quot;year&quot;: 1974}
-'
-</code></pre>
-<p>and our response will be something like:</p>
-<pre><code class="language-log">{&quot;id&quot;:1,&quot;message&quot;:&quot;OK&quot;}
-{&quot;id&quot;:2,&quot;message&quot;:&quot;OK&quot;}
-{&quot;id&quot;:0,&quot;message&quot;:&quot;OK&quot;}
-{&quot;id&quot;:3,&quot;message&quot;:&quot;OK&quot;}
-{&quot;id&quot;:0,&quot;message&quot;:&quot;The JSON value could not be converted to System.Int32. Path: $.id | LineNumber: 0 | BytePositionInLine: 15.&quot;,&quot;line&quot;:&quot;{ \u0022id\u0022: \u0022ISBN1\u0022, \u0022title\u0022: \u0022The Lord of the Rings\u0022, \u0022year\u0022: 1954 }&quot;}
-{&quot;id&quot;:4,&quot;message&quot;:&quot;OK&quot;}
-</code></pre>
-<p>to see the beauty of this, just put some sleep delays in while loop</p>
-<p>Here is full example of what I have ended up with</p>
-<p><a href="Program.cs">Full example <code>Program.cs</code></a></p>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p>Expect OK for 1, an error for the middle line, then OK for 3. The original log also had an unexpected success with <code>id: 0</code>. Missing integer properties deserialize to zero. The revised handler requires positive IDs and nonblank titles. It avoids echoing bad input in the response.</p>
+<p>The HTTP status is already sent when streaming starts. Handle errors per record and detect incomplete uploads separately. Set limits on line and request sizes, respect cancellation and test buffering through the real proxy. Let Kestrel handle framing. NDJSON and server-sent events have different wire formats.</p>
+<p><a href="dependencies.txt">Original dependencies</a> · <a href="/chunked-ndjson/">Reading NDJSON in a browser</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

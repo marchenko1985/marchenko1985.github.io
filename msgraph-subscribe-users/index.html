@@ -3,140 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Subscribe to Azure Active Directory changes · Notes</title>
+  <title>React to Microsoft Entra user changes with a Graph subscription · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/msgraph-subscribe-users/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="subscribe-to-azure-active-directory-changes">Subscribe to Azure Active Directory changes</h1>
-<p>Use case: in our case GitHub has Teams plan, not enterprise one, which means we need manage users on our own, especially when someone leaves, so far we are requiring users to have corporate public email and checkinf if this account is enabled or not, and if not kick it off from github, but how can we react to Active Directory changes instead of having scheduled job</p>
-<p>There is an concept of subscriptions in msgraph</p>
-<p><a href="https://learn.microsoft.com/en-us/graph/api/subscription-post-subscriptions?view=graph-rest-1.0&amp;tabs=http">https://learn.microsoft.com/en-us/graph/api/subscription-post-subscriptions?view=graph-rest-1.0&amp;tabs=http</a></p>
-<p>Prerequisites: we need an access token</p>
-<pre><code class="language-bash">token=$(az account get-access-token --query=accessToken --output=tsv --resource-type ms-graph)
-</code></pre>
-<p>Creating an subscription</p>
-<pre><code class="language-bash">curl -s -X POST &quot;https://graph.microsoft.com/v1.0/subscriptions&quot; -H &quot;Authorization: Bearer $token&quot; -H &quot;Content-Type: application/json&quot; -d '{
-    &quot;changeType&quot;: &quot;created,updated,deleted&quot;,
-    &quot;notificationUrl&quot;: &quot;https://40c8-178-150-44-191.ngrok-free.app&quot;,
-    &quot;resource&quot;: &quot;/users&quot;,
-    &quot;expirationDateTime&quot;:&quot;2023-08-20T17:37:51.0000000Z&quot;,
-    &quot;clientState&quot;: &quot;optional, mac was here&quot;
-}' | jq
-</code></pre>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="react-to-microsoft-entra-user-changes-with-a-graph-subscription">React to Microsoft Entra user changes with a Graph subscription</h1>
+<p>We reconciled GitHub membership against our directory when someone left. Checking a public email on a schedule delayed discovery and could misidentify people. I wanted an event to trigger a fresh user lookup. The lab saw notifications after roughly a minute.</p>
+<p>Create a subscription with an authorized <code>POST https://graph.microsoft.com/v1.0/subscriptions</code> request. Fill in the callback, a permitted future expiration and a random per-subscription secret before sending this template.</p>
 <pre><code class="language-json">{
-  &quot;@odata.context&quot;: &quot;https://graph.microsoft.com/v1.0/$metadata#subscriptions/$entity&quot;,
-  &quot;id&quot;: &quot;6b8d8da9-a1d7-4f1b-a333-6563521acc00&quot;,
-  &quot;resource&quot;: &quot;/users&quot;,
-  &quot;applicationId&quot;: &quot;04b07795-8ddb-461a-bbee-02f9e1bf7b46&quot;,
   &quot;changeType&quot;: &quot;created,updated,deleted&quot;,
-  &quot;clientState&quot;: null,
-  &quot;notificationUrl&quot;: &quot;https://40c8-178-150-44-191.ngrok-free.app&quot;,
-  &quot;notificationQueryOptions&quot;: null,
-  &quot;lifecycleNotificationUrl&quot;: null,
-  &quot;expirationDateTime&quot;: &quot;2023-08-20T17:37:51Z&quot;,
-  &quot;creatorId&quot;: &quot;57434352-42b0-4090-9d36-9561ae89c607&quot;,
-  &quot;includeResourceData&quot;: null,
-  &quot;latestSupportedTlsVersion&quot;: &quot;v1_2&quot;,
-  &quot;encryptionCertificate&quot;: null,
-  &quot;encryptionCertificateId&quot;: null,
-  &quot;notificationUrlAppId&quot;: null
+  &quot;resource&quot;: &quot;/users&quot;,
+  &quot;notificationUrl&quot;: &quot;https://example.org/graph/events&quot;,
+  &quot;expirationDateTime&quot;: &quot;&lt;UTC_EXPIRATION&gt;&quot;,
+  &quot;clientState&quot;: &quot;&lt;RANDOM_SECRET&gt;&quot;
 }
 </code></pre>
-<p>Notes:</p>
-<ul>
-<li><code>clientState</code> is an optional string, the good thing is that it will be passed everywhere, so can be used to identify subscription</li>
-<li><code>expirationDateTime</code> is not only required but has limitations, so do not expect it to be valid for years</li>
-<li>to create subscription your listerener should be able to answer to initial request (see below)</li>
-<li>notifications are arriving in ~1min, not immediatelly</li>
-</ul>
-<p>List subscirptions:</p>
-<pre><code class="language-bash">curl -s &quot;https://graph.microsoft.com/v1.0/subscriptions&quot; -H &quot;Authorization: Bearer $token&quot; | jq &quot;.value&quot;
-</code></pre>
-<p>Delete subscription:</p>
-<pre><code class="language-bash">curl -s -X DELETE &quot;https://graph.microsoft.com/v1.0/subscriptions/6b8d8da9-a1d7-4f1b-a333-6563521acc00&quot; -H &quot;Authorization: Bearer $token&quot;
-</code></pre>
-<p>Here is an simples possible listener:</p>
-<pre><code class="language-js">const express = require(&quot;express&quot;);
-
-const app = express();
-
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-
-app.all(&quot;/&quot;, (req, res) =&gt; {
-  if (req.query.validationToken) {
-    // required for subscription creation
-    res.send(req.query.validationToken);
-  } else {
-    console.dir(req.body, { depth: null, colors: true });
-    res.send(&quot;OK&quot;);
-  }
-});
-
-app.listen(3000);
-</code></pre>
-<p>From what I have checked notifications are received with some delay, not immediatelly, also the payload is always the same with only change type changing between created, updated and deleted</p>
-<p>Also you should note that deleting user from portal - will trigger update notification, and if you go to deleted users in portal and permanently delete it from there - only then you will receive deleted notification</p>
-<p>Here is an example of payload</p>
-<pre><code class="language-json">{
-  &quot;value&quot;: [
-    {
-      &quot;changeType&quot;: &quot;updated&quot;,
-      &quot;clientState&quot;: &quot;optional, mac was here&quot;,
-      &quot;resource&quot;: &quot;Users/e6421e53...&quot;,
-      &quot;resourceData&quot;: {
-        &quot;@odata.type&quot;: &quot;#Microsoft.Graph.User&quot;,
-        &quot;@odata.id&quot;: &quot;Users/e6421e53...&quot;,
-        &quot;id&quot;: &quot;e6421e53...&quot;,
-        &quot;organizationId&quot;: &quot;695e64b5...&quot;
-      },
-      &quot;subscriptionExpirationDateTime&quot;: &quot;2023-08-20T10:37:51-07:00&quot;,
-      &quot;subscriptionId&quot;: &quot;7b573f64-f3d7-4daf-9dd3-f35aa06d186e&quot;,
-      &quot;tenantId&quot;: &quot;695e64b5...&quot;
-    }
-  ]
-}
-</code></pre>
-<p>Whenever we receive an notification we may want to receive user details, we can do it like so</p>
-<pre><code class="language-bash">curl -s -X GET &quot;https://graph.microsoft.com/v1.0/users/e6421e53...&quot; -H &quot;Authorization: Bearer $token&quot;
-</code></pre>
-<pre><code class="language-json">{
-  &quot;@odata.context&quot;: &quot;https://graph.microsoft.com/v1.0/$metadata#users/$entity&quot;,
-  &quot;businessPhones&quot;: [],
-  &quot;displayName&quot;: &quot;mactemp&quot;,
-  &quot;givenName&quot;: &quot;mac&quot;,
-  &quot;jobTitle&quot;: null,
-  &quot;mail&quot;: null,
-  &quot;mobilePhone&quot;: null,
-  &quot;officeLocation&quot;: null,
-  &quot;preferredLanguage&quot;: null,
-  &quot;surname&quot;: &quot;temp&quot;,
-  &quot;userPrincipalName&quot;: &quot;mactemp@marchenko1985.github.io&quot;,
-  &quot;id&quot;: &quot;e6421e53...&quot;
-}
-</code></pre>
-<p>And to see what other fields we have you may want to look at <a href="https://graph.microsoft.com/v1.0/$metadata#users/$entity">@odata.context</a></p>
-<p>Here is and example:</p>
-<pre><code class="language-bash">curl -s -X GET &quot;https://graph.microsoft.com/v1.0/users/57434352?\$select=displayName,mail,lastPasswordChangeDateTime,accountEnabled,signInActivity,usageLocation&quot; -H &quot;Authorization: Bearer $token&quot; | jq
-</code></pre>
-<pre><code class="language-json">{
-  &quot;@odata.context&quot;: &quot;https://graph.microsoft.com/v1.0/$metadata#users(displayName,mail,lastPasswordChangeDateTime,accountEnabled,signInActivity,usageLocation)/$entity&quot;,
-  &quot;displayName&quot;: &quot;Alexandr Marchenko&quot;,
-  &quot;mail&quot;: &quot;AlexandrM@marchenko1985.github.io&quot;,
-  &quot;lastPasswordChangeDateTime&quot;: &quot;2023-05-25T13:05:25Z&quot;,
-  &quot;accountEnabled&quot;: true,
-  &quot;usageLocation&quot;: &quot;UA&quot;,
-  &quot;id&quot;: &quot;57434352&quot;,
-  &quot;signInActivity&quot;: {
-    &quot;lastSignInDateTime&quot;: &quot;2023-08-19T16:09:19Z&quot;,
-    &quot;lastNonInteractiveSignInDateTime&quot;: &quot;2023-08-20T02:33:04Z&quot;
-  }
-}
-</code></pre>
-<p>As you can guess this data may be used for many other things, also do not forget that you can store additional data for user, that also may be used</p>
+<p>The initial POST to the callback has a <code>validationToken</code> query parameter. Return its URL-decoded value as plain text with status 200 within ten seconds. Quoting it as JSON breaks validation. Later deliveries can contain several notifications in <code>value</code>. Check the subscription ID, tenant and <code>clientState</code> for each, enqueue the event and acknowledge promptly.</p>
+<p>An update alone does not mean the account was disabled. Look up the user by directory ID and request <code>accountEnabled</code> explicitly. Dedupe notifications, handle deletion separately and review the account mapping before removing access. Schedule renewal before the returned expiration and keep periodic reconciliation for missed events.</p>
+<p><a href="/microsoft-graph-aad-users/">Read directory users</a> · <a href="https://learn.microsoft.com/en-us/graph/change-notifications-delivery-webhooks">Graph webhook delivery</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

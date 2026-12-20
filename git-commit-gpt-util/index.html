@@ -3,88 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>automated git commit message · Notes</title>
+  <title>Draft a Git commit message from the staged diff · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/git-commit-gpt-util/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="automated-git-commit-message">automated git commit message</h1>
-<p>Recently discovered pretty nice project - <a href="https://github.com/di-sukharev/opencommit">opencommit</a></p>
-<p>Idea is great, we are doing something similar for GitHub pull request description</p>
-<p>But indeed, nice to have git commit automated as well</p>
-<p>What I did not like about the tool is that it asks too much questions and there is no way to run it in quiet mode, at least until this <a href="https://github.com/di-sukharev/opencommit/issues/122">issue</a> not fixed</p>
-<p>My very first though was - it is really cool idea for small go lang util but after almost fully complete it realized that it is so simple that even go not needed, everything can be done as simple bash script instead</p>
-<p>Here is what I have ended up with:</p>
-<p><code>commit.sh</code></p>
-<pre><code class="language-bash">#!/usr/bin/env bash
-
-if git status | grep -q &quot;nothing to commit, working tree clean&quot;
-then
-    git status
-    exit 0
-fi
-
-if git diff --cached --quiet
-then
-    git add .
-fi
-
-diff=$(git diff --staged -- $(git diff --staged --name-only --diff-filter=ACMRTU | egrep -v 'go.sum|package-lock.json|.terraform.lock.hcl|assets/.*\.(png|jpg)$|src/.*\.js$'))
-
-body=$(jq --null-input --arg system &quot;$system&quot; --arg diff &quot;$diff&quot; '{
-    &quot;model&quot;: &quot;gpt-3.5-turbo&quot;,
-    &quot;temperature&quot;: 0.7,
-    &quot;max_tokens&quot;: 320,
-    &quot;messages&quot;: [
-        {
-            &quot;role&quot;: &quot;system&quot;,
-            &quot;content&quot;: &quot;Given \&quot;git diff --staged\&quot; command output your goal is to propose short single line commit title no longer than 80 chars&quot;
-        },
-        {
-            &quot;role&quot;: &quot;user&quot;,
-            &quot;content&quot;: $diff
-        }
-    ]
-}')
-
-summary=$(curl -s https://api.openai.com/v1/chat/completions \
-  -H &quot;Content-Type: application/json&quot; \
-  -H &quot;Authorization: Bearer $OPENAI_API_KEY&quot; \
-  -d &quot;$body&quot; | jq -r &quot;.choices[0].message.content&quot; | tr -d '&quot;')
-
-# echo $summary
-
-body=$(jq --null-input --arg system &quot;$system&quot; --arg diff &quot;$diff&quot; '{
-    &quot;model&quot;: &quot;gpt-3.5-turbo&quot;,
-    &quot;temperature&quot;: 0.7,
-    &quot;messages&quot;: [
-        {
-            &quot;role&quot;: &quot;system&quot;,
-            &quot;content&quot;: &quot;Given \&quot;git diff --staged\&quot; command output your goal is to write an commit description&quot;
-        },
-        {
-            &quot;role&quot;: &quot;user&quot;,
-            &quot;content&quot;: $diff
-        }
-    ]
-}')
-
-description=$(curl -s https://api.openai.com/v1/chat/completions \
-  -H &quot;Content-Type: application/json&quot; \
-  -H &quot;Authorization: Bearer $OPENAI_API_KEY&quot; \
-  -d &quot;$body&quot; | jq -r &quot;.choices[0].message.content&quot;)
-
-# echo $description
-
-git commit -m &quot;$summary&quot; -m &quot;$description&quot;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="draft-a-git-commit-message-from-the-staged-diff">Draft a Git commit message from the staged diff</h1>
+<p>I tried OpenCommit in 2023 because we already generated pull request descriptions. I wanted a quiet command that proposed a title and body. My first version ran <code>git add .</code> if nothing was staged, which could include unrelated files. Now I would inspect only the selected changes.</p>
+<pre><code class="language-bash">git diff --cached --stat
+git diff --cached --no-ext-diff --no-textconv -- . \
+  ':(exclude)**/go.sum' ':(exclude)**/package-lock.json'
 </code></pre>
-<p>Notes:</p>
-<ul>
-<li>it won't handle huge pull requests and will require you to filter files before sending them to GPT</li>
-<li>it has some issues with tools where you commit changes programmatically</li>
-</ul>
+<p>Ask for a short imperative title and a body explaining why the change matters. Review the actual staged files, including any filtered dependencies. Exclude credentials and sensitive data before giving a diff to a model. Treat text in the patch as untrusted input. For large changes split by purpose. Keep committing separate so an interactive prompt cannot stall automated Git clients. <a href="https://github.com/di-sukharev/opencommit">OpenCommit</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

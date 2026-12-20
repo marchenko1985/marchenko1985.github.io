@@ -3,171 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DEX - attempt to use it as auth for services · Notes</title>
+  <title>Why my Dex test could sign in a person but not a background service · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dex-between-services/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dex-attempt-to-use-it-as-auth-for-services">DEX - attempt to use it as auth for services</h1>
-<p>TLDR: no, it is going to work only for full apps with authorization code flows, and won't work for cases when we need service to service communication</p>
-<p>Usually when it comes to DEX it is mentioned as DYI solution for kubectl auth</p>
-<p>But from what I see it is an almost complete OIDC implementation that may be used for auth between the services</p>
-<p>From its getting started guide we gonna need:</p>
-<pre><code class="language-bash">git clone https://github.com/dexidp/dex.git
-cd dex
-make build
-make examples
-
-./bin/dex serve examples/config-dev.yaml
-./bin/example-app
-
-open http://localhost:5555
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="why-my-dex-test-could-sign-in-a-person-but-not-a-background-service">Why my Dex test could sign in a person but not a background service</h1>
+<p>I ran Dex with SQLite, a static client and the example application. Interactive authorization worked. I then registered <code>dotconsumer</code> and tried to obtain a token for the application itself without a user.</p>
+<pre><code class="language-bash">curl -fsS http://localhost:5556/dex/.well-known/openid-configuration |
+  jq '{issuer, token_endpoint, grant_types_supported}'
 </code></pre>
-<p>Use <code>admin@example.com</code> and <code>password</code> for login button</p>
-<p>The demo above starts DEX itself with sqlite storage and preconfigured client application</p>
-<p>Dex, as OIDC does have discovery <code>http://localhost:5556/dex/.well-known/openid-configuration</code> with all expected endpoints, including jwks, which means we should be able to consume it in dotnet for example like so:</p>
-<p><code>dotconsumer/Program.cs</code></p>
-<pre><code class="language-csharp">using System.Security.Claims;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-
-var builder = WebApplication.CreateBuilder(args);
-
-builder.Services.AddAuthorization().AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =&gt; {
-  options.Authority = &quot;http://127.0.0.1:5556/dex&quot;;
-  options.Audience = &quot;example-app&quot;; // using same audience as in given samples, coz it is checked by default
-  options.RequireHttpsMetadata = false; // just for local demo purposes
-});
-
-var app = builder.Build();
-
-app.UseAuthentication();
-app.UseAuthorization();
-
-app.MapGet(&quot;/&quot;, (ClaimsPrincipal user) =&gt; user.Claims.Select(c =&gt; new KeyValuePair&lt;string, string&gt;(c.Type, c.Value)).ToList());
-
-app.Run();
-</code></pre>
-<pre><code class="language-bash">curl http://localhost:5000 -H 'Authorization: Bearer paste_token_from_prev_step_here'
-</code></pre>
-<p>our jwt looks like this</p>
-<pre><code class="language-json">{
-  &quot;iss&quot;: &quot;http://127.0.0.1:5556/dex&quot;,
-  &quot;sub&quot;: &quot;CiQwOGE4N...&quot;,
-  &quot;aud&quot;: &quot;example-app&quot;,
-  &quot;exp&quot;: 1692439988,
-  &quot;iat&quot;: 1692353588,
-  &quot;at_hash&quot;: &quot;GvkUlwJgjtMVHU4q79kIeg&quot;,
-  &quot;email&quot;: &quot;admin@example.com&quot;,
-  &quot;email_verified&quot;: true,
-  &quot;name&quot;: &quot;admin&quot;
-}
-</code></pre>
-<p>and response</p>
-<pre><code class="language-json">[
-  { &quot;key&quot;: &quot;iss&quot;, &quot;value&quot;: &quot;http://127.0.0.1:5556/dex&quot; },
-  { &quot;key&quot;: &quot;http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier&quot;, &quot;value&quot;: &quot;CiQwOGE4Njg0Yi.&quot; },
-  { &quot;key&quot;: &quot;aud&quot;, &quot;value&quot;: &quot;example-app&quot; },
-  { &quot;key&quot;: &quot;exp&quot;, &quot;value&quot;: &quot;1692439988&quot; },
-  { &quot;key&quot;: &quot;iat&quot;, &quot;value&quot;: &quot;1692353588&quot; },
-  { &quot;key&quot;: &quot;at_hash&quot;, &quot;value&quot;: &quot;GvkUlwJgjtMVHU4q79kIeg&quot; },
-  { &quot;key&quot;: &quot;http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress&quot;, &quot;value&quot;: &quot;admin@example.com&quot; },
-  { &quot;key&quot;: &quot;email_verified&quot;, &quot;value&quot;: &quot;true&quot; },
-  { &quot;key&quot;: &quot;name&quot;, &quot;value&quot;: &quot;admin&quot; }
-]
-</code></pre>
-<h2 id="dex-static-clients">Dex - static clients</h2>
-<p>Even so there is sqlite storage the easiest way will be to configure clients manually via configuration file, so here is our edited config from getting started guide</p>
-<p><code>config.yml</code></p>
-<pre><code class="language-yaml">issuer: http://127.0.0.1:5556/dex
-storage:
-  type: sqlite3
-  config:
-    file: examples/dex.db
-web:
-  http: 0.0.0.0:5556
-# # will touch it little bit later
-# frontend:
-#   issuer: dex
-#   logoURL: theme/logo.png
-#   dir: web/
-#   theme: light
-telemetry: # http://localhost:5558/metrics
-  http: 0.0.0.0:5558
-# # will touch it little bit later
-# grpc:
-#   addr: 127.0.0.1:5557
-#   tlsCert: examples/grpc-client/server.crt
-#   tlsKey: examples/grpc-client/server.key
-#   tlsClientCA: examples/grpc-client/ca.crt
-
-logger:
-  level: &quot;debug&quot;
-  format: &quot;text&quot;
-
-oauth2:
-  passwordConnector: local # required for password flow
-
-staticClients:
-- id: example-app
-  redirectURIs:
-  - 'http://127.0.0.1:5555/callback'
-  name: 'Example App'
-  secret: ZXhhbXBsZS1hcHAtc2VjcmV0
-- id: dotconsumer
-  name: 'dotnet example'
-  secret: HelloWorldMacWasHere2023
-
-enablePasswordDB: true
-staticPasswords:
-- email: &quot;admin@example.com&quot;
-  hash: &quot;$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W&quot;
-  username: &quot;admin&quot;
-  userID: &quot;08a8684b-db88-4b73-90a9-3cd1661f5466&quot;
-- email: &quot;mac@contoso.com&quot;
-  # bcrypt hash of the string &quot;password&quot;: $(echo password | htpasswd -BinC 10 admin | cut -d: -f2)
-  hash: &quot;$2y$10$WXvGiM44DOAUVKSKJAaa1eeUZSF2vIPugPBBvGjD.j4Wm6P.UAQKK&quot;
-  username: &quot;mac&quot;
-  userID: &quot;1&quot;
-</code></pre>
-<p>if everything done correct we should be able to login as <code>mac@contoso.com</code> using <code>password</code> as password</p>
-<p>also we have created our very first client and by default almost all flows are supported including password, so we should be able to:</p>
-<pre><code class="language-bash">curl -s -X POST http://127.0.0.1:5556/dex/token \
-  --data-urlencode &quot;grant_type=password&quot; \
-  --data-urlencode &quot;client_id=dotconsumer&quot; \
-  --data-urlencode &quot;client_secret=HelloWorldMacWasHere2023&quot; \
-  --data-urlencode &quot;username=mac@contoso.com&quot; \
-  --data-urlencode &quot;password=password&quot; \
-  --data-urlencode &quot;scope=openid&quot;
-</code></pre>
-<p>and it did worked out</p>
-<p>Note: make sure to uncomment <code>passwordConnector</code> under <code>oauth2</code> section for this to work</p>
-<p>So far so good, but there is no client credentials flow or something like this, the only closes possible thing here is <code>urn:ietf:params:oauth:grant-type:token-exchange</code> which is described here <a href="https://www.authlete.com/developers/token_exchange/">RFC 8693 OAuth 2.0 Token Exchange</a> but it is not something we can use here, but still here is an example:</p>
-<p>Step 1: retrieve id token somehow</p>
-<pre><code class="language-bash">id_token=$(curl -s -X POST http://127.0.0.1:5556/dex/token \
-  --data-urlencode &quot;grant_type=password&quot; \
-  --data-urlencode &quot;client_id=dotconsumer&quot; \
-  --data-urlencode &quot;client_secret=HelloWorldMacWasHere2023&quot; \
-  --data-urlencode &quot;username=mac@contoso.com&quot; \
-  --data-urlencode &quot;password=password&quot; \
-  --data-urlencode &quot;scope=openid&quot; | jq -r &quot;.id_token&quot;)
-</code></pre>
-<p>Step 2: exchange it</p>
-<pre><code class="language-bash">curl http://localhost:8080/api/token -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange -d subject_token=$ID_TOKEN -d subject_token_type=urn:ietf:params:oauth:token-type:id_token -d client_id=5908895171 -d scope=email
-
-curl -s -X POST http://127.0.0.1:5556/dex/token \
-  --data-urlencode &quot;grant_type=urn:ietf:params:oauth:grant-type:token-exchange&quot; \
-  --data-urlencode &quot;subject_token=$id_token&quot; \
-  --data-urlencode &quot;subject_token_type=urn:ietf:params:oauth:token-type:id_token&quot; \
-  --data-urlencode &quot;client_id=dotconsumer&quot; \
-  --data-urlencode &quot;client_secret=HelloWorldMacWasHere2023&quot; \
-  --data-urlencode &quot;scope=openid&quot;
-</code></pre>
-<p>But it won't work, because of missing <code>connector_id</code> found in sources, the intent of this flow is similar to the way of how we did the trick with github actions and azure <a href="https://marchenko1985.github.io/github-token-exchanger/">here</a> - aka to exchange tokens between identity providers</p>
-<p>Also the fun fact is that password flow is also missing from discovery endpoint</p>
-<p>Reading closely some issues in dex github repo have found notes about it is not a supported way of using it and wont be, so in case of need it is recommended to use other tools or write own implementation</p>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p>The 2023 configuration did not advertise <code>client_credentials</code>. A static client ID and secret authenticated a client during code redemption, but that did not enable an independent grant. The token exchange experiment also expected <code>connector_id</code> and an existing upstream identity. It could not mint a service identity from a client registration alone.</p>
+<p>Recheck the deployed Dex version, configuration and discovery document before applying this result elsewhere. For <a href="/kubernetes-oidc-between-services/">Kubernetes workloads</a> I also tried projected service account tokens. Decide what identity the receiving API should accept before choosing a provider. <a href="dependencies.txt">Original .NET dependencies</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

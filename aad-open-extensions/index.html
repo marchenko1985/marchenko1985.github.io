@@ -3,86 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Adding custom data to Azure Active Directory users · Notes</title>
+  <title>Attach application metadata to a Microsoft Entra user with a Graph open extension · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/aad-open-extensions/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="adding-custom-data-to-azure-active-directory-users">Adding custom data to Azure Active Directory users</h1>
-<p>Let's pretend we want to build some really custom app, like custom <a href="https://marchenko1985.github.io/kubernetes-wireguard/">wireguar</a>, we already can <a href="https://marchenko1985.github.io/msgraph-subscribe-users/">watch for changes in active directory</a> so the only missing part left is storage - where can we store key pairs - why not store them directly in active directory user</p>
-<p>Exactly for such cases there is an <a href="https://learn.microsoft.com/en-us/graph/api/resources/opentypeextension?view=graph-rest-1.0">open extensions</a> available</p>
-<p>We gonna need access token</p>
-<pre><code class="language-bash">access_token=$(az account get-access-token --resource-type ms-graph --query=accessToken -o tsv)
-</code></pre>
-<p>Create</p>
-<pre><code class="language-bash">curl -s -i -X POST &quot;https://graph.microsoft.com/v1.0/users/57434352-42b0-4090-9d36-9561ae89c607/extensions&quot; -H &quot;Authorization: Bearer $access_token&quot; -H &quot;Content-Type: application/json&quot; -d '{
-    &quot;@odata.type&quot;: &quot;#microsoft.graph.openTypeExtension&quot;,
-    &quot;extensionName&quot;: &quot;ua.robota.mactemp&quot;,
-    &quot;github&quot;: &quot;mac2000&quot;,
-    &quot;id&quot;: &quot;ua.robota.mactemp&quot;
-}'
-</code></pre>
-<p>Update</p>
-<pre><code class="language-bash">curl -s -i -X PATCH &quot;https://graph.microsoft.com/v1.0/users/57434352-42b0-4090-9d36-9561ae89c607/extensions/ua.robota.mactemp&quot; -H &quot;Authorization: Bearer $access_token&quot; -H &quot;Content-Type: application/json&quot; -d '{
-    &quot;github&quot;: &quot;mac2001&quot;,
-}'
-</code></pre>
-<p>Retrieve</p>
-<pre><code class="language-bash">curl -s -X GET &quot;https://graph.microsoft.com/v1.0/users/57434352-42b0-4090-9d36-9561ae89c607/extensions/ua.robota.mactemp&quot; -H &quot;Authorization: Bearer $access_token&quot; | jq
-</code></pre>
-<p>Set for different user</p>
-<pre><code class="language-bash">curl -s -i -X POST &quot;https://graph.microsoft.com/v1.0/users/6c291093-7739-4f89-ad4d-c25072030e3d/extensions&quot; -H &quot;Authorization: Bearer $access_token&quot; -H &quot;Content-Type: application/json&quot; -d '{
-    &quot;@odata.type&quot;: &quot;#microsoft.graph.openTypeExtension&quot;,
-    &quot;extensionName&quot;: &quot;ua.robota.mactemp&quot;,
-    &quot;github&quot;: &quot;bk&quot;,
-    &quot;id&quot;: &quot;ua.robota.mactemp&quot;
-}'
-</code></pre>
-<p>Delete</p>
-<pre><code class="language-bash">curl -s -i -X DELETE &quot;https://graph.microsoft.com/v1.0/users/6c291093-7739-4f89-ad4d-c25072030e3d/extensions/ua.robota.mactemp&quot; -H &quot;Authorization: Bearer $access_token&quot;
-</code></pre>
-<p>To help find users here are few examples</p>
-<pre><code class="language-bash">tenant_id='695e64b5...'
-access_token=$(az account get-access-token --resource-type ms-graph --query=accessToken -o tsv)
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="attach-application-metadata-to-a-microsoft-entra-user-with-a-graph-open-extension">Attach application metadata to a Microsoft Entra user with a Graph open extension</h1>
+<p>For the <a href="/kubernetes-wireguard/">WireGuard experiment</a> I wanted each user associated with a peer. Microsoft Graph open extensions let an application store a small piece of metadata on the user. I would store a reference to the peer and keep private keys out of the directory.</p>
+<pre><code class="language-http">POST https://graph.microsoft.com/v1.0/users/{user-id}/extensions
+Content-Type: application/json
 
-# List all users
-curl -X GET \
-  -H &quot;Authorization: Bearer $access_token&quot; \
-  -H &quot;Content-Type: application/json&quot; \
-  &quot;https://graph.microsoft.com/v1.0/users&quot; | jq &quot;.value&quot;
-
-# List only enabled users
-curl -X GET \
-  -H &quot;Authorization: Bearer $access_token&quot; \
-  -H &quot;Content-Type: application/json&quot; \
-  &quot;https://graph.microsoft.com/v1.0/users?\$top=999&amp;\$filter=accountEnabled%20eq%20true&quot; | jq &quot;.value[] | {id: .id, mail: .mail}&quot; | pbcopy
-
-# List users from group
-curl -s -X GET \
-  -H &quot;Authorization: Bearer $access_token&quot; \
-  -H &quot;Content-Type: application/json&quot; \
-  &quot;https://graph.microsoft.com/v1.0/groups/82281f89.../members?\$top=999&quot; | jq &quot;.value[] | {id: .id, mail: (.mail | ascii_downcase)}&quot;
-
-
-# List groups, filtered by name, select id and mail only
-curl -s -X GET \
-  -H &quot;Authorization: Bearer $access_token&quot; \
-  -H &quot;Content-Type: application/json&quot; \
-  &quot;https://graph.microsoft.com/v1.0/groups?\$filter=displayName%20eq%20'Hello%20World'&amp;\$select=id,mail&quot; | jq &quot;.value[0]&quot;
-
-# Find group id by name
-gid=$(curl -s -X GET -H &quot;Authorization: Bearer $access_token&quot; -H &quot;Content-Type: application/json&quot; &quot;https://graph.microsoft.com/v1.0/groups?\$filter=displayName%20eq%20'Hello%20World'&amp;\$select=id&quot; | jq -r &quot;.value[0].id&quot;)
-
-# List users from group
-curl -s -X GET \
-  -H &quot;Authorization: Bearer $access_token&quot; \
-  -H &quot;Content-Type: application/json&quot; \
-  &quot;https://graph.microsoft.com/v1.0/groups/$gid/members?\$top=999&amp;\$select=id,mail&quot; | jq &quot;.value[] | {id: .id, mail: (.mail | ascii_downcase)}&quot;
+{
+  &quot;@odata.type&quot;: &quot;microsoft.graph.openTypeExtension&quot;,
+  &quot;extensionName&quot;: &quot;org.example.vpn&quot;,
+  &quot;peerReference&quot;: &quot;peer-42&quot;
+}
 </code></pre>
-<p>This approach may be used to wireup different services, aka thinking about having slack username, github username in active directory as well as other things that may be usefull</p>
+<p>Send an authorized Graph request and retain the returned extension ID. Use <code>GET /users/{user-id}/extensions/{extension-id}</code> to read it and <code>PATCH</code> on the same path to change it. Include the existing properties you want to keep. Use a stable namespace to avoid collisions with other applications.</p>
+<p>Use the directory object ID for matching. Filtering users by <code>accountEnabled</code> and reading group members are separate queries. Follow <code>@odata.nextLink</code> for each. A <a href="/msgraph-subscribe-users/">change notification</a> can trigger a fresh lookup. Reconcile periodically because a webhook may be missed.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

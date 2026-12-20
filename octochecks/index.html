@@ -3,171 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>octochecks · Notes</title>
+  <title>Check Octopus deployment policies with a required first step · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/octochecks/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="octochecks">octochecks</h1>
-<p>In our case we do allow engineers to create and edit projects in Octopus Deploy</p>
-<p>But as a result it is hard to maintain some wanted policies (like ensure each project has owner variable or that Kubernetes deployments have resources and so on)</p>
-<p><a href="https://help.octopus.com/t/custom-validation-for-projects/29017/8">Asked</a> community but it seems that at moment there is no built in way to achieve that</p>
-<p>But there is an &quot;workaround&quot; which not fully solve the issue but will allow move forward</p>
-<h2 id="what">What</h2>
-<p>Here is an idea:</p>
-<ul>
-<li>we will have script template with powershell script that will make sure all checks are green</li>
-<li>external script that will add this script as very first and required step in every project</li>
-<li>subscription pointing to service that will listen for deployments and check if step was disabled, if so - reenable it and post an message to slack</li>
-</ul>
-<p>Notes:</p>
-<ul>
-<li>yes, engineers can still mark step as not required and deploy, but immediatelly it will be marked as required back and sooner or later everyone will be tired of this and will just fix issues</li>
-<li>for external script we may use github action with scheduled workflow or cronjob in Kubernetes</li>
-</ul>
-<h2 id="checks">Checks</h2>
-<p>Lets start simple with checks script, to make things clear I am going to use example that will check that project has owner variable being set, but technically it can do way more checks</p>
-<p>Also for script to work we need Octopus API Key variable</p>
-<p><img src="parameter.png" alt="octopus api key parameter" /></p>
-<p>Everything else configured with defaults</p>
-<p>Here is starting point:</p>
-<pre><code class="language-ps1">if ($OctopusParameters) {
-  $headers = @{&quot;X-Octopus-ApiKey&quot; = $OCTOPUS_APIKEY}
-  $projectId = $OctopusParameters[&quot;Octopus.Project.Id&quot;]
-} else {
-  $headers = @{&quot;X-Octopus-ApiKey&quot; = $env:OCTOPUS_APIKEY}
-  $projectId = &quot;Projects-1&quot;
-}
-
-$project = Invoke-RestMethod &quot;https://robota.octopus.app/api/projects/$projectId&quot; -Headers $headers
-
-Write-Host $project.Name
-</code></pre>
-<p>As you can see at very top we have condition, so we can run and test it locally, and here is more complex example</p>
-<p><a href="checks.ps1">Full example <code>checks.ps1</code></a></p>
-<h2 id="install">Install</h2>
-<p>Now we need an script that will add this script to all projects</p>
-<p>Here is what I have ended up with:</p>
-<p><code>install.ps1</code></p>
-<pre><code class="language-powershell">$headers = @{&quot;X-Octopus-ApiKey&quot; = $env:OCTOPUS_APIKEY}
-
-$templates = Invoke-RestMethod &quot;https://example.octopus.app/api/actiontemplates/all&quot; -Headers $headers
-$template  = $templates | Where-Object Name -EQ 'octochecks'
-
-$step = @{
-  Name    = $template.Name
-  Actions = @(@{
-    Name               = $template.Name
-    ActionType         = $template.ActionType
-    IsRequired         = $true
-    WorkerPoolVariable = 'octoworker' # NOTE: if using default workers remove me
-    Properties = @{
-      &quot;Octopus.Action.Script.ScriptSource&quot; = $template.Properties.'Octopus.Action.Script.ScriptSource'
-      &quot;Octopus.Action.Script.Syntax&quot;       = $template.Properties.'Octopus.Action.Script.Syntax'
-      &quot;Octopus.Action.Template.Version&quot;    = $template.Version
-      &quot;Octopus.Action.Script.ScriptBody&quot;   = $template.Properties.'Octopus.Action.Script.ScriptBody'
-      &quot;Octopus.Action.RunOnServer&quot;         = $true
-      &quot;Octopus.Action.Template.Id&quot;         = $template.Id
-    }
-  })
-}
-
-$projects = Invoke-RestMethod &quot;https://example.octopus.app/api/projects/all&quot; -Headers $headers
-
-foreach($project in $projects) {
-  # $project = $projects | Where-Object Name -EQ 'Prometheus'
-  $process = Invoke-RestMethod &quot;https://example.octopus.app$($project.Links.DeploymentProcess)&quot; -Headers $headers
-  if ($process.Steps.Count -eq 0) { continue } # project without any step
-
-  $steps = @()
-  $found = $process.Steps | Where-Object { $_.Actions[0].Properties.'Octopus.Action.Template.Id' -eq $template.Id }
-  if ($found) {
-    $steps += $found
-  } else {
-    $steps += $step
-  }
-  foreach($item in $process.Steps) {
-    if ($item.Actions[0].Properties.'Octopus.Action.Template.Id' -ne $template.Id) {
-      $steps += $item
-    }
-  }
-
-  $changed = $false
-  if ($steps[0].Actions[0].IsDisabled) {
-    $steps[0].Actions[0].IsDisabled = $false
-    $changed = $true
-  }
-  if (-not $steps[0].Actions[0].IsRequired) {
-    $steps[0].Actions[0].IsRequired = $true
-    $changed = $true
-  }
-  if ((ConvertTo-Json -Depth 100 -InputObject $steps) -ne (ConvertTo-Json -Depth 100 -InputObject $process.Steps)) {
-    $changed = $true
-  }
-
-  if ($changed) {
-    try {
-      $process.Steps = $steps
-      Invoke-RestMethod -Method Put &quot;https://example.octopus.app$($project.Links.DeploymentProcess)&quot; -Headers $headers -Body (ConvertTo-Json -Depth 100 -Compress -InputObject $process) | Out-Null
-      Write-Host $project.Name -ForegroundColor Green
-    } catch {
-      Write-Host $project.Name -ForegroundColor Red
-    }
-  } else {
-    Write-Host $project.Name -ForegroundColor Cyan
-  }
-}
-</code></pre>
-<p>Notes:</p>
-<ul>
-<li>Be sure to manually add step to some project and get its data to make corresponding changes, for example in my case I am using worker pools which may be not needed in your setup</li>
-<li>Be extremely careful when performing the change - you may delete settings</li>
-</ul>
-<h2 id="subscription">Subscription</h2>
-<p>Ok, so from now on we have our custom checks added to all projects</p>
-<p>We can run installation script every day, week or month to make sure all new projects have it as well</p>
-<p>But there is an better way, we are going to subscribe to deployments events, so whenever something is deployed our webhook will be called</p>
-<p>It's job is to ensure that checks script in place, if not make - fix it and notify via Slack</p>
-<p>From Octopus subscriptions there is nothing interesting just select &quot;Deployment queued&quot; from &quot;Select event categories&quot; menu, give it some name and webhook URL</p>
-<p>For webhook itself we are going to cheat little bit and also will use powershell like in <a href="https://marchenko1985.github.io/nginx-powershell/">previous note</a></p>
-<p>So here are files</p>
-<p><strong>default.conf</strong></p>
-<p><code>default.conf</code></p>
-<pre><code class="language-nginx">server {
-  listen 80;
-  root   /usr/share/nginx/html;
-
-  location /octopus {
-    fastcgi_pass unix:/var/run/fcgiwrap.socket;
-    fastcgi_param REQUEST_BODY $request_body;
-    fastcgi_param SCRIPT_FILENAME /usr/share/nginx/html/webhook.ps1;
-  }
-}
-</code></pre>
-<p><strong>entrypoint.sh</strong></p>
-<p><code>entrypoint.sh</code></p>
-<pre><code class="language-bash">#!/bin/sh
-
-apk add -q fcgiwrap spawn-fcgi powershell
-
-/usr/bin/spawn-fcgi -s /var/run/fcgiwrap.socket -M 766 /usr/bin/fcgiwrap
-</code></pre>
-<p><strong>webhook.ps1</strong></p>
-<p><a href="webhook.ps1">Full example <code>webhook.ps1</code></a></p>
-<p>With this scripts in place we may run our docker like so:</p>
-<pre><code class="language-bash">docker run -it --rm -p 8080:80 -e OCTOPUS_APIKEY=$OCTOPUS_APIKEY -v $PWD/entrypoint.sh:/docker-entrypoint.d/00-init.sh -v $PWD/default.conf:/etc/nginx/conf.d/default.conf -v $PWD/webhook.ps1:/usr/share/nginx/html/webhook.ps1 nginx:alpine
-</code></pre>
-<p>And optionally (if have nowhere to deploy) expose it:</p>
-<pre><code class="language-bash">ngrok http 8080 --region=eu
-</code></pre>
-<p>Once again, it does not solves initial goal, but at least better than nothing, plus slack notifications wont allow engineers to skip it often and sooner or later checks will be fixed</p>
-<p>Hopefully in future there will be something similar to Kubernetes admission webhooks</p>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/nginx.min.js" integrity="sha384-CppArOy5YFkx1rJ0ZUWNnkF+CAV5OO9pHj3Fk7Kox4p/9H581UDmEck1buzehnjF" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="check-octopus-deployment-policies-with-a-required-first-step">Check Octopus deployment policies with a required first step</h1>
+<p>Teams could edit their own Octopus processes. We wanted a visible failure before deployment if a project lacked an owner, repository, package rules or Kubernetes resources. The <a href="checks.ps1">PowerShell checks</a> inspect enabled actions and require CPU and memory requests and limits for container deployments.</p>
+<p>I tested the step template on one project and inspected the resulting process JSON. The installer was meant to put that template first and mark it required. Before a bulk rollout, compare the new process with the original, preserve existing parameters and use a scoped sensitive variable for Octopus access.</p>
+<p>The weak point was enforcement. An editor who could change the process could also disable its checks. A scheduled reconciliation or <a href="/nginx-powershell/">deployment subscription</a> could detect drift after the fact. It could not stop the deployment that triggered the event. Use a separate permission boundary for mandatory controls. For this experiment the useful outcome was early feedback and a report of exceptions.</p>
+</article>
   </main>
 </body>
 </html>
