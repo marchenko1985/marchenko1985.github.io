@@ -3,19 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>.net gData analytics · Notes</title>
+  <title>Reading Blogger, Calendar and Analytics feeds with Google Data APIs · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/net-gdata-analytics/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="net-gdata-analytics">.net gData analytics</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="reading-blogger-calendar-and-analytics-feeds-with-google-data-apis">Reading Blogger, Calendar and Analytics feeds with Google Data APIs</h1>
+<p>These 2010 examples used the retired GData clients and authentication flows. The services exposed different data through a common feed model. The Blogger example reads blog titles, Calendar returns event entries, and Analytics returns a table with named dimensions and metrics. The login calls are historical placeholders.</p>
+<h2 id="client-libraries">Client libraries</h2>
 <p><a href="http://code.google.com/p/gdata-python-client/">Python</a></p>
 <p><a href="http://code.google.com/p/gdata-javascript-client/">JavaScript</a></p>
 <p><a href="http://framework.zend.com/download/gdata">PHP</a></p>
 <p><a href="http://code.google.com/p/google-gdata/">.NET</a></p>
-<h2 id="javascript-example">Javascript example</h2>
+<h2 id="blogger-in-javascript">Blogger in JavaScript</h2>
 <pre><code class="language-html">&lt;script type=&quot;text/javascript&quot; src=&quot;http://www.google.com/jsapi&quot;&gt;&lt;/script&gt;
 &lt;script type=&quot;text/javascript&quot;&gt;
   google.load('gdata', '2.x', { packages: ['blogger'] })
@@ -56,13 +58,13 @@
   }
 &lt;/script&gt;
 </code></pre>
-<h2 id="net-example">.NET example</h2>
-<p>Add reference to needed dlls from folder: <code>c:\Program Files (x86)\Google\Google Data API SDK\Redist</code></p>
+<h2 id="calendar-in-c">Calendar in C#</h2>
+<p>The Windows SDK installed the assemblies under: <code>c:\Program Files (x86)\Google\Google Data API SDK\Redist</code></p>
 <pre><code class="language-csharp">FeedQuery query = new FeedQuery();
 Service service = new Service(&quot;cl&quot;, &quot;mac_test_1&quot;);
-service.setUserCredentials(&quot;login@gmail.com&quot;, &quot;pwd&quot;);
+service.setUserCredentials(&quot;&lt;LOGIN&gt;&quot;, &quot;&lt;PASSWORD&gt;&quot;);
 
-query.Uri = new Uri(&quot;http://www.google.com/calendar/feeds/marchenko.alexandr@gmail.com/private/full&quot;);
+query.Uri = new Uri(&quot;http://www.google.com/calendar/feeds/default/private/full&quot;);
 
 AtomFeed calFeed = service.Query(query);
 
@@ -72,19 +74,19 @@ foreach (AtomEntry item in calFeed.Entries) {
 
 Console.ReadKey();
 </code></pre>
-<p>more <a href="https://docs.google.com/document/d/1SBx8Fdei_Wljx4mNtpiDZLfipYbO76hdL5lDEvH8lgg/edit?hl=ru">.net</a> examples:</p>
+<p>More <a href="https://docs.google.com/document/d/1SBx8Fdei_Wljx4mNtpiDZLfipYbO76hdL5lDEvH8lgg/edit?hl=ru">.NET</a> examples:</p>
 <p><a href="http://code.google.com/intl/ru/apis/gdata/client-cs.html">C# client</a></p>
 <p><a href="http://google-gdata.googlecode.com/svn/docs/folder1/GettingStarted.html">Getting Started</a></p>
 <h2 id="allowed-dimensions-and-metrics">Allowed Dimensions and Metrics</h2>
-<p><a href="http://code.google.com/intl/ru/apis/analytics/docs/gdata/gdataReferenceDimensionsMetrics.html">gData Reference Dimensions and Metrincs</a></p>
+<p><a href="http://code.google.com/intl/ru/apis/analytics/docs/gdata/gdataReferenceDimensionsMetrics.html">gData Reference Dimensions and Metrics</a></p>
 <h2 id="net-page-views-example">.NET page views example</h2>
-<p>Reference to dlls <code>Client</code>, <code>Analytics</code>, <code>Extension</code></p>
+<p>Reference <code>Google.GData.Client</code>, <code>Google.GData.Analytics</code> and <code>Google.GData.Extensions</code>. This query asks for the ten title and path pairs with the most page views on August 18, 2010. The order of <code>Dimensions</code> follows the query, so reversing the two fields would swap the output labels.</p>
 <pre><code class="language-csharp">using Google.GData.Client;
 using Google.GData.Analytics;
 
-string login = &quot;LOGIN@gmail.com&quot;;
-string password = &quot;PASSWORD&quot;;
-string siteId = &quot;ga:11797571&quot;;
+string login = &quot;&lt;LOGIN&gt;&quot;;
+string password = &quot;&lt;PASSWORD&gt;&quot;;
+string siteId = &quot;ga:&lt;PROFILE_ID&gt;&quot;;
 
 AnalyticsService service = new AnalyticsService(&quot;mac_test_2&quot;);
 service.setUserCredentials(login, password);

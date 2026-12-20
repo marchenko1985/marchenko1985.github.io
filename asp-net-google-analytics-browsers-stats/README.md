@@ -1,12 +1,12 @@
-# Asp.net Google Analytics Browsers stats
+# Chart monthly browser and version shares in ASP.NET Web Forms
 
-Нужна была толковая аналитика по браузерам, analytics такой инфы не дает, пришлось набросать свое.
+I wanted a single chart where I could compare whole browsers and drill into major versions. I couldn’t get that view from the Analytics interface in 2010. I queried the GData feed, followed `NextChunk` and pivoted the results into a `DataTable` for Google Charts.
 
-Стандартный asp.net сайт.
+Both series use the same monthly total for the four selected browsers. If Firefox has 40 of 100 page views and Firefox 3 has 30, the chart shows 40% and 30%. Adding those series would count the same visits twice.
 
-Для работы необходимо подключить: `Google.GData.Analytics`, `Google.GData.Client`, `Google.GData.Extensions`.
+This historical Web Forms project used `Google.GData.Analytics`, `Google.GData.Client` and `Google.GData.Extensions`. The feed and login mechanism have since retired. The original code dropped versions above 20 and used `BinaryFormatter` for a disk cache. This revision removes that cutoff and keeps only a monthly in-memory cache. The query covers twelve complete months so no month number occurs in two years. The original sort by month number still displays January through December, even when the interval starts midyear.
 
-http://code.google.com/intl/ru-RU/apis/gdata/articles/dotnet_client_lib.html
+See also [the six-month calculation](../c-gdata-analytics/README.md).
 
 **Default.aspx**
 
@@ -96,47 +96,26 @@ using System.Globalization;
 using System.Data;
 using System.Text;
 using System.IO;
-using System.Runtime.Serialization.Formatters.Binary;
 
 namespace browserstats
 {
     public partial class _Default : System.Web.UI.Page
     {
-        public static string LOGIN = "LOGIN@gmail.com";
-        public static string PASSWORD = "PASSWORD";
-        public static string SITE_ID = "ga:2266524";
+        public static string LOGIN = "<LOGIN>";
+        public static string PASSWORD = "<PASSWORD>";
+        public static string SITE_ID = "ga:<PROFILE_ID>";
         public static int MIN_PERCENTS = 0;
         public static string CACHE_KEY = "rabota_ua_browser_stats";
-        public static string DATATABLE_OBJ_PATH = HttpContext.Current.Server.MapPath("~/DataTable.obj");
-
-        protected DataTable Get_DataTable(bool flushCache)
-        {
-            DataTable dt;
-            if (flushCache || DateTime.Now.Month != (new FileInfo(DATATABLE_OBJ_PATH)).LastWriteTime.Month)
-            {
-                dt = Read_Data_From_Analytics();
-                Stream stream = File.Open(DATATABLE_OBJ_PATH, FileMode.Create);
-                BinaryFormatter bFormatter = new BinaryFormatter();
-                bFormatter.Serialize(stream, dt);
-                stream.Close();
-            }
-            else
-            {
-                Stream stream = File.Open(DATATABLE_OBJ_PATH, FileMode.Open);
-                BinaryFormatter bFormatter = new BinaryFormatter();
-                dt = (DataTable)bFormatter.Deserialize(stream);
-                stream.Close();
-            }
-            return dt;
-        }
 
         protected DataTable Read_Data_From_Analytics()
         {
             AnalyticsService service = new AnalyticsService("rabota_ua_browser_stats");
             service.setUserCredentials(LOGIN, PASSWORD);
 
-            string start_date = new DateTime(DateTime.Now.AddYears(-1).Year, DateTime.Now.Month, 1).ToString("yyyy-MM-dd");
-            string end_date = new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1).ToString("yyyy-MM-dd");
+            DateTime today = DateTime.Today;
+            DateTime thisMonth = new DateTime(today.Year, today.Month, 1);
+            string start_date = thisMonth.AddYears(-1).ToString("yyyy-MM-dd");
+            string end_date = thisMonth.AddDays(-1).ToString("yyyy-MM-dd");
             List<DataFeed> feeds = new List<DataFeed>();
             string queryUri = "https://www.google.com/analytics/feeds/data" +
                                 "?start-date=" + start_date +
@@ -165,11 +144,10 @@ namespace browserstats
                     string browserVersion = ((DataEntry)item).Dimensions[2].Value;
                     string pageViews = ((DataEntry)item).Metrics[0].Value;
 
-                    browserVersion = Regex.Replace(browserVersion, @"(\d+).*", "$1", RegexOptions.IgnoreCase);
+                    int bv;
+                    if (!int.TryParse(browserVersion.Split('.')[0], out bv)) continue;
 
-                    int bv = int.Parse(browserVersion);
-
-                    if (bv == 0 || bv > 20) continue;
+                    if (bv <= 0) continue;
 
                     double pv = double.Parse(pageViews);
 
@@ -276,15 +254,12 @@ namespace browserstats
 
         protected void Page_Load(object sender, EventArgs e)
         {
-            DataTable dt;
-            if (HttpContext.Current.Cache[CACHE_KEY] == null)
+            string key = CACHE_KEY + DateTime.Today.ToString("yyyyMM");
+            DataTable dt = HttpContext.Current.Cache[key] as DataTable;
+            if (dt == null)
             {
-                dt = Get_DataTable(false); //TODO: add ability to flush cache
-                HttpContext.Current.Cache[CACHE_KEY] = dt;
-            }
-            else
-            {
-                dt = (DataTable)HttpContext.Current.Cache[CACHE_KEY];
+                dt = Read_Data_From_Analytics();
+                HttpContext.Current.Cache[key] = dt;
             }
 
             List<string> browsers = Build_Browsers_List(dt);
@@ -341,6 +316,6 @@ namespace browserstats
 }
 ```
 
-Собственно вот как это все выглядит:
+## Original demo
 
-[![video](http://img.youtube.com/vi/blqlUJ-KYY4/0.jpg)](http://www.youtube.com/watch?v=blqlUJ-KYY4)
+[![Browser statistics dashboard](https://img.youtube.com/vi/blqlUJ-KYY4/0.jpg)](https://www.youtube.com/watch?v=blqlUJ-KYY4)

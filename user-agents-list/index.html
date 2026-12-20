@@ -3,14 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>User agents list · Notes</title>
+  <title>Collect historical Windows user-agent strings with PHP · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/user-agents-list/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="user-agents-list">User agents list</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="collect-historical-windows-user-agent-strings-with-php">Collect historical Windows user-agent strings with PHP</h1>
+<p>I used the link text on UserAgentString.com to build <code>uas.txt</code>, one sample per line. The filters target IE 6–9, Firefox 3, Opera 10–11 and Chrome 8–10 on older Windows releases. These are examples for parser tests, not browser usage statistics.</p>
+<p>The page layout and URLs are historical. The digit check after the version prevents Chrome 100 from matching Chrome 10.</p>
 <pre><code class="language-php">&lt;?php
 
 //$uas = get_uas();
@@ -52,7 +54,7 @@ function get_uas() {
         $html = file_get_contents($params['url']);
         preg_match_all(&quot;/&lt;a[^&gt;]+&gt;(.*?)&lt;\/a&gt;/six&quot;, $html, $matches);
         foreach($matches[1] as $ua) {
-            $is_browser = preg_match('/'.sprintf($regexes[$browser], implode('|', $params['versions'])).'/i', $ua);
+            $is_browser = preg_match('/'.sprintf($regexes[$browser], implode('|', $params['versions'])).'(?![0-9])/i', $ua);
             $is_os = preg_match('/WINDOWS (XP|NT 5|NT 6)/i', $ua);
             if($is_browser &amp;&amp; $is_os) {
                 $uas[] = $ua;

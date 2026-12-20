@@ -3,18 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Asp.net Google Analytics Browsers stats · Notes</title>
+  <title>Chart monthly browser and version shares in ASP.NET Web Forms · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/asp-net-google-analytics-browsers-stats/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="asp.net-google-analytics-browsers-stats">Asp.net Google Analytics Browsers stats</h1>
-<p>Нужна была толковая аналитика по браузерам, analytics такой инфы не дает, пришлось набросать свое.</p>
-<p>Стандартный asp.net сайт.</p>
-<p>Для работы необходимо подключить: <code>Google.GData.Analytics</code>, <code>Google.GData.Client</code>, <code>Google.GData.Extensions</code>.</p>
-<p><a href="http://code.google.com/intl/ru-RU/apis/gdata/articles/dotnet_client_lib.html">http://code.google.com/intl/ru-RU/apis/gdata/articles/dotnet_client_lib.html</a></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="chart-monthly-browser-and-version-shares-in-asp.net-web-forms">Chart monthly browser and version shares in ASP.NET Web Forms</h1>
+<p>I wanted a single chart where I could compare whole browsers and drill into major versions. I couldn’t get that view from the Analytics interface in 2010. I queried the GData feed, followed <code>NextChunk</code> and pivoted the results into a <code>DataTable</code> for Google Charts.</p>
+<p>Both series use the same monthly total for the four selected browsers. If Firefox has 40 of 100 page views and Firefox 3 has 30, the chart shows 40% and 30%. Adding those series would count the same visits twice.</p>
+<p>This historical Web Forms project used <code>Google.GData.Analytics</code>, <code>Google.GData.Client</code> and <code>Google.GData.Extensions</code>. The feed and login mechanism have since retired. The original code dropped versions above 20 and used <code>BinaryFormatter</code> for a disk cache. This revision removes that cutoff and keeps only a monthly in-memory cache. The query covers twelve complete months so no month number occurs in two years. The original sort by month number still displays January through December, even when the interval starts midyear.</p>
+<p>See also <a href="/c-gdata-analytics/">the six-month calculation</a>.</p>
 <p><strong>Default.aspx</strong></p>
 <pre><code class="language-csharp">&lt;%@ Page Language=&quot;C#&quot; AutoEventWireup=&quot;true&quot; CodeBehind=&quot;Default.aspx.cs&quot; Inherits=&quot;browserstats._Default&quot; %&gt;
 
@@ -98,47 +98,26 @@ using System.Globalization;
 using System.Data;
 using System.Text;
 using System.IO;
-using System.Runtime.Serialization.Formatters.Binary;
 
 namespace browserstats
 {
     public partial class _Default : System.Web.UI.Page
     {
-        public static string LOGIN = &quot;LOGIN@gmail.com&quot;;
-        public static string PASSWORD = &quot;PASSWORD&quot;;
-        public static string SITE_ID = &quot;ga:2266524&quot;;
+        public static string LOGIN = &quot;&lt;LOGIN&gt;&quot;;
+        public static string PASSWORD = &quot;&lt;PASSWORD&gt;&quot;;
+        public static string SITE_ID = &quot;ga:&lt;PROFILE_ID&gt;&quot;;
         public static int MIN_PERCENTS = 0;
         public static string CACHE_KEY = &quot;rabota_ua_browser_stats&quot;;
-        public static string DATATABLE_OBJ_PATH = HttpContext.Current.Server.MapPath(&quot;~/DataTable.obj&quot;);
-
-        protected DataTable Get_DataTable(bool flushCache)
-        {
-            DataTable dt;
-            if (flushCache || DateTime.Now.Month != (new FileInfo(DATATABLE_OBJ_PATH)).LastWriteTime.Month)
-            {
-                dt = Read_Data_From_Analytics();
-                Stream stream = File.Open(DATATABLE_OBJ_PATH, FileMode.Create);
-                BinaryFormatter bFormatter = new BinaryFormatter();
-                bFormatter.Serialize(stream, dt);
-                stream.Close();
-            }
-            else
-            {
-                Stream stream = File.Open(DATATABLE_OBJ_PATH, FileMode.Open);
-                BinaryFormatter bFormatter = new BinaryFormatter();
-                dt = (DataTable)bFormatter.Deserialize(stream);
-                stream.Close();
-            }
-            return dt;
-        }
 
         protected DataTable Read_Data_From_Analytics()
         {
             AnalyticsService service = new AnalyticsService(&quot;rabota_ua_browser_stats&quot;);
             service.setUserCredentials(LOGIN, PASSWORD);
 
-            string start_date = new DateTime(DateTime.Now.AddYears(-1).Year, DateTime.Now.Month, 1).ToString(&quot;yyyy-MM-dd&quot;);
-            string end_date = new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1).ToString(&quot;yyyy-MM-dd&quot;);
+            DateTime today = DateTime.Today;
+            DateTime thisMonth = new DateTime(today.Year, today.Month, 1);
+            string start_date = thisMonth.AddYears(-1).ToString(&quot;yyyy-MM-dd&quot;);
+            string end_date = thisMonth.AddDays(-1).ToString(&quot;yyyy-MM-dd&quot;);
             List&lt;DataFeed&gt; feeds = new List&lt;DataFeed&gt;();
             string queryUri = &quot;https://www.google.com/analytics/feeds/data&quot; +
                                 &quot;?start-date=&quot; + start_date +
@@ -167,11 +146,10 @@ namespace browserstats
                     string browserVersion = ((DataEntry)item).Dimensions[2].Value;
                     string pageViews = ((DataEntry)item).Metrics[0].Value;
 
-                    browserVersion = Regex.Replace(browserVersion, @&quot;(\d+).*&quot;, &quot;$1&quot;, RegexOptions.IgnoreCase);
+                    int bv;
+                    if (!int.TryParse(browserVersion.Split('.')[0], out bv)) continue;
 
-                    int bv = int.Parse(browserVersion);
-
-                    if (bv == 0 || bv &gt; 20) continue;
+                    if (bv &lt;= 0) continue;
 
                     double pv = double.Parse(pageViews);
 
@@ -278,15 +256,12 @@ namespace browserstats
 
         protected void Page_Load(object sender, EventArgs e)
         {
-            DataTable dt;
-            if (HttpContext.Current.Cache[CACHE_KEY] == null)
+            string key = CACHE_KEY + DateTime.Today.ToString(&quot;yyyyMM&quot;);
+            DataTable dt = HttpContext.Current.Cache[key] as DataTable;
+            if (dt == null)
             {
-                dt = Get_DataTable(false); //TODO: add ability to flush cache
-                HttpContext.Current.Cache[CACHE_KEY] = dt;
-            }
-            else
-            {
-                dt = (DataTable)HttpContext.Current.Cache[CACHE_KEY];
+                dt = Read_Data_From_Analytics();
+                HttpContext.Current.Cache[key] = dt;
             }
 
             List&lt;string&gt; browsers = Build_Browsers_List(dt);
@@ -342,8 +317,8 @@ namespace browserstats
     }
 }
 </code></pre>
-<p>Собственно вот как это все выглядит:</p>
-<p><a href="http://www.youtube.com/watch?v=blqlUJ-KYY4"><img src="http://img.youtube.com/vi/blqlUJ-KYY4/0.jpg" alt="video" /></a></p>
+<h2 id="original-demo">Original demo</h2>
+<p><a href="https://www.youtube.com/watch?v=blqlUJ-KYY4"><img src="https://img.youtube.com/vi/blqlUJ-KYY4/0.jpg" alt="Browser statistics dashboard" /></a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

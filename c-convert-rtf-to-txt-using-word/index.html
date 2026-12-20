@@ -3,120 +3,57 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>C# convert rtf to txt using word · Notes</title>
+  <title>Batch-convert RTF files to plain text with Word Interop · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/c-convert-rtf-to-txt-using-word/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="c-convert-rtf-to-txt-using-word">C# convert rtf to txt using word</h1>
-<p>Необходимо было сконвертировать порядка 20 тыс. файлов.</p>
-<p>Либы конвертеры - дают плохой результат.</p>
-<p>Единственным нормальным решением оказалось: програмно открывать в Word'е документ и сохранять его как текстовый файл.</p>
-<p>Далее вырезки кода:</p>
-<pre><code class="language-csharp">public List&lt;string&gt; file_pathes = new List&lt;string&gt;();
-public int total_files = 0;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="batch-convert-rtf-files-to-plain-text-with-word-interop">Batch-convert RTF files to plain text with Word Interop</h1>
+<p>I had about 20,000 RTF files. The conversion libraries I tried produced poor text on this collection. Opening each document in Word and saving it as <code>wdFormatText</code> gave me usable results.</p>
+<p>On a Windows desktop with Word installed, reference <code>Microsoft.Office.Core</code> and <code>Microsoft.Office.Interop.Word</code>. This shorter version of the WinForms loop reuses one Word instance and skips nonempty output files so an interrupted run can resume.</p>
+<pre><code class="language-csharp">using System;
+using System.IO;
+using Word = Microsoft.Office.Interop.Word;
 
-public void r(string path)
+// Inside the form
+void ConvertFiles(string root)
 {
-    string[] pathes = Directory.GetFiles(path);
-    foreach (string p in pathes)
+    var word = new Word.Application { Visible = false };
+    try
     {
-        file_pathes.Add(p);
-    }
-
-    pathes = Directory.GetDirectories(path);
-    foreach (string p in pathes)
-    {
-        r(p);
-    }
-}
-
-private void button1_Click(object sender, EventArgs e)
-{
-    r(@&quot;C:\Users\mac\Desktop\2convert&quot;);
-
-    total_files = file_pathes.Count;
-
-    //OBJECT OF MISSING &quot;NULL VALUE&quot;
-    Object oMissing = System.Reflection.Missing.Value;
-
-    //OBJECTS OF FALSE AND TRUE
-    Object oTrue = true;
-    Object oFalse = false;
-
-    //CREATING OBJECTS OF WORD AND DOCUMENT
-    Microsoft.Office.Interop.Word.Application oWord = new Microsoft.Office.Interop.Word.Application();
-    Microsoft.Office.Interop.Word.Document oWordDoc = new Microsoft.Office.Interop.Word.Document();
-
-    //SETTING THE VISIBILITY TO TRUE
-    oWord.Visible = false;
-
-    int c = 1;
-    DateTime dts = DateTime.Now;
-    foreach (string f in file_pathes)
-    {
-        string dir = Path.GetDirectoryName(f);
-        string n = Path.GetFileNameWithoutExtension(f);
-        string ext = Path.GetExtension(f);
-        string np = Path.Combine(dir, n + &quot;.txt&quot;);
-
-        if (n == &quot;Business Growth Hypothesis&quot;) continue;
-
-        if (ext != &quot;txt&quot;)
+        foreach (string file in Directory.GetFiles(root, &quot;*.rtf&quot;, SearchOption.AllDirectories))
         {
-            long size = 0;
-            if (File.Exists(np))
-            {
-                FileInfo fInfo = new FileInfo(np);
-                size = fInfo.Length;
-            }
+            string output = Path.ChangeExtension(file, &quot;.txt&quot;);
+            if (File.Exists(output) &amp;&amp; new FileInfo(output).Length &gt; 0) continue;
 
-            if (!File.Exists(np) || size == 0)
+            try
             {
+                var doc = word.Documents.Open(file, ReadOnly: true, AddToRecentFiles: false);
                 try
                 {
-                    Microsoft.Office.Interop.Word.Document oDoc = oWord.Documents.Open(f, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing);
-                    oDoc.SaveAs2(np, Microsoft.Office.Interop.Word.WdSaveFormat.wdFormatText, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing);
-                    oDoc.Close(oMissing, oMissing, oMissing);
+                    doc.SaveAs2(output, Word.WdSaveFormat.wdFormatText);
                 }
-                catch (Exception ex)
+                finally
                 {
-                    textBox2.Text += f + Environment.NewLine;
-                    //MessageBox.Show(f, &quot;ERROR&quot;);
+                    doc.Close(Word.WdSaveOptions.wdDoNotSaveChanges);
                 }
             }
+            catch (Exception ex)
+            {
+                textBox2.AppendText(file + &quot; &quot; + ex.Message + Environment.NewLine);
+            }
         }
-
-        c++;
-        DateTime dtc = DateTime.Now;
-        int p = c / (total_files / 100);
-
-        TimeSpan dtts = dtc.Subtract(dts);
-        double s = dtts.Seconds;
-        if (s == 0) s = 1;
-        double sr = (total_files - c) * (c / s);
-
-        TimeSpan ddd = DateTime.Now.AddSeconds(sr).Subtract(DateTime.Now);
-
-        string m = string.Format(&quot;{1}/{0} ({2}%)&quot;, total_files, c, p);
-        m += Environment.NewLine;
-        m += string.Format(&quot;time elapsed: {0}&quot;, dtts);
-        m += Environment.NewLine;
-        m += string.Format(&quot;time remaining: {0}&quot;, ddd);
-        m += Environment.NewLine;
-        m += f;
-
-        textBox1.Text = m;
     }
-
-    //Microsoft.Office.Interop.Word.Document oDoc = oWord.Documents.Open(@&quot;C:\Users\mac\Desktop\2convert\12000termpapers\Educational Studies (224)\acid rain.rtf&quot;, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing);
-    //oDoc.SaveAs2(@&quot;C:\Users\mac\Desktop\xxx.txt&quot;, Microsoft.Office.Interop.Word.WdSaveFormat.wdFormatText, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing, oMissing);
-    //oDoc.Close();
+    finally
+    {
+        word.Quit(Word.WdSaveOptions.wdDoNotSaveChanges);
+    }
 }
 </code></pre>
-<p>Для работы необходимо добавить референсы на: <code>Microsoft.Office.Core</code> и <code>Microsoft.Office.Interop.Word</code></p>
+<p>The original loop explicitly skipped <code>Business Growth Hypothesis</code>. I didn't record why. Check the failure log and spot-check the encoding before trusting a batch. A nonempty file can still be incomplete.</p>
+<p>For progress, after processing <code>n &gt; 0</code> of <code>total</code> inputs, estimate seconds remaining as <code>elapsed.TotalSeconds / n * (total - n)</code>. The old calculation used the seconds component of the interval and inverted the rate.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -1,4 +1,8 @@
-# .net gData analytics
+# Reading Blogger, Calendar and Analytics feeds with Google Data APIs
+
+These 2010 examples used the retired GData clients and authentication flows. The services exposed different data through a common feed model. The Blogger example reads blog titles, Calendar returns event entries, and Analytics returns a table with named dimensions and metrics. The login calls are historical placeholders.
+
+## Client libraries
 
 [Python](http://code.google.com/p/gdata-python-client/)
 
@@ -8,7 +12,7 @@
 
 [.NET](http://code.google.com/p/google-gdata/)
 
-## Javascript example
+## Blogger in JavaScript
 
 ```html
 <script type="text/javascript" src="http://www.google.com/jsapi"></script>
@@ -52,16 +56,16 @@
 </script>
 ```
 
-## .NET example
+## Calendar in C#
 
-Add reference to needed dlls from folder: `c:\Program Files (x86)\Google\Google Data API SDK\Redist`
+The Windows SDK installed the assemblies under: `c:\Program Files (x86)\Google\Google Data API SDK\Redist`
 
 ```csharp
 FeedQuery query = new FeedQuery();
 Service service = new Service("cl", "mac_test_1");
-service.setUserCredentials("login@gmail.com", "pwd");
+service.setUserCredentials("<LOGIN>", "<PASSWORD>");
 
-query.Uri = new Uri("http://www.google.com/calendar/feeds/marchenko.alexandr@gmail.com/private/full");
+query.Uri = new Uri("http://www.google.com/calendar/feeds/default/private/full");
 
 AtomFeed calFeed = service.Query(query);
 
@@ -72,7 +76,7 @@ foreach (AtomEntry item in calFeed.Entries) {
 Console.ReadKey();
 ```
 
-more [.net](https://docs.google.com/document/d/1SBx8Fdei_Wljx4mNtpiDZLfipYbO76hdL5lDEvH8lgg/edit?hl=ru) examples:
+More [.NET](https://docs.google.com/document/d/1SBx8Fdei_Wljx4mNtpiDZLfipYbO76hdL5lDEvH8lgg/edit?hl=ru) examples:
 
 [C# client](http://code.google.com/intl/ru/apis/gdata/client-cs.html)
 
@@ -80,19 +84,19 @@ more [.net](https://docs.google.com/document/d/1SBx8Fdei_Wljx4mNtpiDZLfipYbO76hd
 
 ## Allowed Dimensions and Metrics
 
-[gData Reference Dimensions and Metrincs](http://code.google.com/intl/ru/apis/analytics/docs/gdata/gdataReferenceDimensionsMetrics.html)
+[gData Reference Dimensions and Metrics](http://code.google.com/intl/ru/apis/analytics/docs/gdata/gdataReferenceDimensionsMetrics.html)
 
 ## .NET page views example
 
-Reference to dlls `Client`, `Analytics`, `Extension`
+Reference `Google.GData.Client`, `Google.GData.Analytics` and `Google.GData.Extensions`. This query asks for the ten title and path pairs with the most page views on August 18, 2010. The order of `Dimensions` follows the query, so reversing the two fields would swap the output labels.
 
 ```csharp
 using Google.GData.Client;
 using Google.GData.Analytics;
 
-string login = "LOGIN@gmail.com";
-string password = "PASSWORD";
-string siteId = "ga:11797571";
+string login = "<LOGIN>";
+string password = "<PASSWORD>";
+string siteId = "ga:<PROFILE_ID>";
 
 AnalyticsService service = new AnalyticsService("mac_test_2");
 service.setUserCredentials(login, password);

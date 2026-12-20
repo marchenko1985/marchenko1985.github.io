@@ -1,60 +1,19 @@
-# WinForms WebBrowser DocumentCompleted
+# Ignore frame completions in a WinForms WebBrowser
 
-WebBrowser can give you fake `DocumentCompleted` event, it do not count iframes, counters etc. Here is how to fix it:
+I wanted to read the last page number from an employers list. `DocumentCompleted` also fired for frames, so the handler sometimes tried to read the pager too early.
 
 ```csharp
-using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
-using System.Drawing;
-using System.Text;
-using System.Windows.Forms;
-using System.Security.Permissions;
-using mshtml;
-using System.IO;
-
-namespace HeadHunterNewCompanies
+private void webBrowser1_DocumentCompleted(object sender,
+    WebBrowserDocumentCompletedEventArgs e)
 {
-    [PermissionSet(SecurityAction.Demand, Name = "FullTrust")]
-    [System.Runtime.InteropServices.ComVisibleAttribute(true)]
-    public partial class Form1 : Form
-    {
-        public Form1()
-        {
-            InitializeComponent();
+    var browser = (WebBrowser)sender;
+    if (e.Url != browser.Url || browser.ReadyState != WebBrowserReadyState.Complete)
+        return;
 
-            webBrowser1.AllowWebBrowserDrop = false;
-            webBrowser1.IsWebBrowserContextMenuEnabled = false;
-            webBrowser1.WebBrowserShortcutsEnabled = false;
-            webBrowser1.ObjectForScripting = this;
-            // Uncomment the following line when you are finished debugging.
-            webBrowser1.ScriptErrorsSuppressed = true;
-        }
-
-        private void Form1_Load(object sender, EventArgs e)
-        {
-            webBrowser1.Navigate("http://hh.ua/employersList.do");
-        }
-
-        private void webBrowser1_DocumentCompleted(object sender, WebBrowserDocumentCompletedEventArgs e)
-        {
-            if (e.Url.AbsolutePath != (sender as WebBrowser).Url.AbsolutePath)
-                return;
-
-            HtmlElement head = webBrowser1.Document.GetElementsByTagName("head")[0];
-            HtmlElement scriptEl = webBrowser1.Document.CreateElement("script");
-            IHTMLScriptElement element = (IHTMLScriptElement)scriptEl.DomElement;
-            element.text = File.ReadAllText("jquery-1.4.2.min.js");
-            head.AppendChild(scriptEl);
-
-            scriptEl = webBrowser1.Document.CreateElement("script");
-            element = (IHTMLScriptElement)scriptEl.DomElement;
-            element.text = "function myfunc() { var lastPageNumber = $('.b-pager-lite a:last').text(); alert(lastPageNumber); }";
-            head.AppendChild(scriptEl);
-            webBrowser1.Document.InvokeScript("myfunc");
-            //
-        }
-    }
+    // Read the top-level document here.
 }
 ```
+
+The original handler compared only `AbsolutePath`. Two URLs can share a path while pointing to different hosts or queries. Comparing the full URI rules out those matches. A frame with the same URL can still pass, so make repeated calls harmless.
+
+The original page used `$('.b-pager-lite a:last').text()` with jQuery 1.4.2. If a script inserts the pager after load, check for the element separately. Document completion says nothing about later AJAX requests.

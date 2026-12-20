@@ -1,4 +1,8 @@
-# User agents list
+# Collect historical Windows user-agent strings with PHP
+
+I used the link text on UserAgentString.com to build `uas.txt`, one sample per line. The filters target IE 6–9, Firefox 3, Opera 10–11 and Chrome 8–10 on older Windows releases. These are examples for parser tests, not browser usage statistics.
+
+The page layout and URLs are historical. The digit check after the version prevents Chrome 100 from matching Chrome 10.
 
 ```php
 <?php
@@ -42,7 +46,7 @@ function get_uas() {
         $html = file_get_contents($params['url']);
         preg_match_all("/<a[^>]+>(.*?)<\/a>/six", $html, $matches);
         foreach($matches[1] as $ua) {
-            $is_browser = preg_match('/'.sprintf($regexes[$browser], implode('|', $params['versions'])).'/i', $ua);
+            $is_browser = preg_match('/'.sprintf($regexes[$browser], implode('|', $params['versions'])).'(?![0-9])/i', $ua);
             $is_os = preg_match('/WINDOWS (XP|NT 5|NT 6)/i', $ua);
             if($is_browser && $is_os) {
                 $uas[] = $ua;

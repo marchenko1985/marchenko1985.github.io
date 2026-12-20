@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>C# LogParser · Notes</title>
+  <title>Read IIS Log Parser results into a C# DataSet · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/c-logparser/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="c-logparser">C# LogParser</h1>
-<p>Add reference <code>LogParser.dll</code></p>
-<p>Add <code>using MSUtil;</code></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="read-iis-log-parser-results-into-a-c-dataset">Read IIS Log Parser results into a C# DataSet</h1>
+<p>Reference <code>LogParser.dll</code> and import <code>MSUtil</code>, <code>System</code> and <code>System.Data</code>. Pass the SQL string from an <a href="/iis-log-parser/">IISW3C query</a> without the command-line switches.</p>
+<p>Copy the column types before reading the first record. This keeps the schema even for an empty result and avoids converting numeric values to strings and back through the current locale.</p>
 <pre><code class="language-csharp">DataSet ds = parseLog(@&quot;SELECT TOP 10 c-ip AS IP, COUNT(*) AS RequestsCount FROM C:\Users\mac\Desktop\ex100811\ex100811.log GROUP BY c-ip ORDER BY RequestsCount DESC&quot;);
 
 private DataSet parseLog(string query) {
@@ -24,46 +24,52 @@ private DataSet parseLog(string query) {
 
     rsLP = logParser.Execute(query, iisLog);
 
-    DataTable tab = new DataTable(&quot;Results&quot;);
-
-    // copy schema
-    for (int i = 0; i &lt; rsLP.getColumnCount(); i++)
+    try
     {
-        DataColumn col = new DataColumn();
-        col.ColumnName = rsLP.getColumnName(i);
-        switch (rsLP.getColumnType(i)) {
-            case 1:
-                col.DataType = Type.GetType(&quot;System.Int32&quot;);
-                break;
-            case 2:
-                col.DataType = Type.GetType(&quot;System.Double&quot;);
-                break;
-            case 4:
-                col.DataType = Type.GetType(&quot;System.DateTime&quot;);
-                break;
-            default:
-                col.DataType = Type.GetType(&quot;System.String&quot;);
-                break;
-        }
-        tab.Columns.Add(col);
-    }
+        DataTable tab = new DataTable(&quot;Results&quot;);
 
-    // copy data
-    while (!rsLP.atEnd()) {
+        // copy schema
+        for (int i = 0; i &lt; rsLP.getColumnCount(); i++)
+        {
+            DataColumn col = new DataColumn();
+            col.ColumnName = rsLP.getColumnName(i);
+            switch (rsLP.getColumnType(i)) {
+                case 1:
+                    col.DataType = Type.GetType(&quot;System.Int32&quot;);
+                    break;
+                case 2:
+                    col.DataType = Type.GetType(&quot;System.Double&quot;);
+                    break;
+                case 4:
+                    col.DataType = Type.GetType(&quot;System.DateTime&quot;);
+                    break;
+                default:
+                    col.DataType = Type.GetType(&quot;System.String&quot;);
+                    break;
+            }
+            tab.Columns.Add(col);
+        }
+
+        // Preserve numbers, timestamps and missing fields.
+        while (!rsLP.atEnd())
+        {
             rowLP = rsLP.getRecord();
             DataRow row = tab.NewRow();
-
             for (int i = 0; i &lt; rsLP.getColumnCount(); i++)
-            row[i] = Convert.ToString(rowLP.getValue(i));
+                row[i] = rowLP.getValue(i) ?? DBNull.Value;
 
             tab.Rows.Add(row);
             rsLP.moveNext();
+        }
+
+        DataSet ds = new DataSet();
+        ds.Tables.Add(tab);
+        return ds;
     }
-
-    DataSet ds = new DataSet();
-    ds.Tables.Add(tab);
-
-    return ds;
+    finally
+    {
+        rsLP.close();
+    }
 }
 </code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>

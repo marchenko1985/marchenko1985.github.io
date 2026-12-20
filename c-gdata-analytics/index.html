@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>c# gdata analytics · Notes</title>
+  <title>Calculate six months of browser version shares in C# · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/c-gdata-analytics/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="c-gdata-analytics">c# gdata analytics</h1>
-<p>В примере ниже, выдираем инфу за последние 6 месяцев, статистика по браузерам</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="calculate-six-months-of-browser-version-shares-in-c">Calculate six months of browser version shares in C#</h1>
+<p>I used the retired Google Analytics GData feed to compare major versions of Firefox, Opera, Chrome and Internet Explorer. For each complete month, sum page views by browser and major version, then keep shares strictly above 3% before rounding. The denominator includes only those four browsers with usable versions. The resulting <code>slice.pageViews</code> holds a rounded percentage.</p>
+<p>This revision follows all result pages and moves the whole date across year boundaries. The feed included both endpoints, so January ends on January 31. The original exclusion of versions beginning with <code>99</code> would also discard legitimate releases.</p>
 <pre><code class="language-csharp">public class slice {
     public slice(string Browser, int BrowserVersion, double PageViews) {
         browser = Browser;
@@ -27,17 +28,20 @@ public List&lt;List&lt;slice&gt;&gt; getAnalyticsData()
 {
     List&lt;List&lt;slice&gt;&gt; slices = new List&lt;List&lt;slice&gt;&gt;();
 
-    string login = &quot;LOGIN@gmail.com&quot;;
-    string password = &quot;PASSWORD&quot;;
-    string siteId = &quot;ga:2266524&quot;;
+    string login = &quot;&lt;LOGIN&gt;&quot;;
+    string password = &quot;&lt;PASSWORD&gt;&quot;;
+    string siteId = &quot;ga:&lt;PROFILE_ID&gt;&quot;;
 
     AnalyticsService service = new AnalyticsService(&quot;mac_test_3&quot;);
     service.setUserCredentials(login, password);
 
+    DateTime today = DateTime.Today;
+    DateTime thisMonth = new DateTime(today.Year, today.Month, 1);
     for (int i = 0; i &lt; 6; i++)
     {
-        string start_date = new DateTime(DateTime.Now.Year, DateTime.Now.AddMonths(-6 + i).Month, 1).ToString(&quot;yyyy-MM-dd&quot;);
-        string end_date = new DateTime(DateTime.Now.Year, DateTime.Now.AddMonths(-5 + i).Month, 1).ToString(&quot;yyyy-MM-dd&quot;);
+        DateTime start = thisMonth.AddMonths(i - 6);
+        string start_date = start.ToString(&quot;yyyy-MM-dd&quot;);
+        string end_date = start.AddMonths(1).AddDays(-1).ToString(&quot;yyyy-MM-dd&quot;);
 
         string queryUri = &quot;https://www.google.com/analytics/feeds/data&quot; +
                         &quot;?start-date=&quot; + start_date +
@@ -46,27 +50,27 @@ public List&lt;List&lt;slice&gt;&gt; getAnalyticsData()
                         &quot;&amp;metrics=ga:pageviews&quot; +
                         &quot;&amp;sort=-ga:pageviews&quot; +
             //&quot;&amp;max-results=20&quot; +
-                        &quot;&amp;filters=ga:browser%3D%3DFirefox,ga:browser%3D%3DOpera,ga:browser%3D%3DChrome,ga:browser%3D%3DInternet Explorer&quot; +
+                        &quot;&amp;filters=ga:browser%3D%3DFirefox,ga:browser%3D%3DOpera,ga:browser%3D%3DChrome,ga:browser%3D%3DInternet%20Explorer&quot; +
                         &quot;&amp;ids=&quot; + siteId;
-
-        DataFeed dataFeed = service.Query(new DataQuery(queryUri));
 
         List&lt;slice&gt; list = new List&lt;slice&gt;();
 
-        foreach (AtomEntry item in dataFeed.Entries)
+        while (queryUri != null)
         {
-            string browser = ((DataEntry)item).Dimensions[0].Value;
-            string browserVersion = ((DataEntry)item).Dimensions[1].Value;
-            string pageViews = ((DataEntry)item).Metrics[0].Value;
+            DataFeed dataFeed = service.Query(new DataQuery(queryUri));
+            queryUri = dataFeed.NextChunk;
+            foreach (AtomEntry item in dataFeed.Entries)
+            {
+                string browser = ((DataEntry)item).Dimensions[0].Value;
+                string browserVersion = ((DataEntry)item).Dimensions[1].Value;
+                string pageViews = ((DataEntry)item).Metrics[0].Value;
 
-            if (browserVersion.Contains(&quot;(not set)&quot;) || browserVersion.StartsWith(&quot;999&quot;) || browserVersion.StartsWith(&quot;0&quot;) || browserVersion.StartsWith(&quot;99&quot;)) continue;
+                int bv;
+                if (!int.TryParse(browserVersion.Split('.')[0], out bv) || bv &lt;= 0) continue;
+                double pv = double.Parse(pageViews);
 
-            browserVersion = Regex.Replace(browserVersion, @&quot;(\d+).*&quot;, &quot;$1&quot;, RegexOptions.IgnoreCase);
-
-            int bv = int.Parse(browserVersion);
-            double pv = double.Parse(pageViews);
-
-            list.Add(new slice(browser, bv, pv));
+                list.Add(new slice(browser, bv, pv));
+            }
         }
 
         //group results by browser and browserVersion and sum pageViews
@@ -74,12 +78,12 @@ public List&lt;List&lt;slice&gt;&gt; getAnalyticsData()
                 group x by new { x.browser, x.browserVersion } into g
                 select new slice(g.Key.browser, g.Key.browserVersion, g.Sum(s =&gt; s.pageViews));
 
-        double totalPageVies = q.Sum(x =&gt; x.pageViews);
+        double totalPageViews = q.Sum(x =&gt; x.pageViews);
 
         //convert pageViews to percents and filter results for min value
         var q2 = from x in q
-                    where x.pageViews / (totalPageVies / 100) &gt; 3
-                    select new slice(x.browser, x.browserVersion, Math.Round(x.pageViews / (totalPageVies / 100)));
+                    where totalPageViews &gt; 0 &amp;&amp; x.pageViews / (totalPageViews / 100) &gt; 3
+                    select new slice(x.browser, x.browserVersion, Math.Round(x.pageViews / (totalPageViews / 100)));
 
         slices.Add(q2.ToList());
     }
