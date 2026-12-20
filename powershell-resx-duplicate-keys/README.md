@@ -1,38 +1,22 @@
-# Use Powershell to detect RESX duplicate keys
+# Find case-insensitive duplicate keys in ASP.NET RESX files
 
-What is wrong with localization in ASP.NET? - Everything.
-
-If you project stop compiling and you get some strange errors like "Unknown server control" there is probably errors in your resx files.
-
-Visual Studio from time to time can show you duplicate keys but not always, especialy if they are in different cases. Also while editing resx in visual editor visual studio not showing duplicates at all.
-
-To prevent this from happening you should check your resx files for duplicate keys almost manualy, so here is little nice way to automate this:
+A Web Forms build reported `Unknown server control` after localization changes. Visual Studio did not always flag keys that differed only in case. Group names within each file so a key shared across languages is not reported as a duplicate.
 
 ```powershell
-$items = @()
-Get-ChildItem -Path C:\Rabota.UA\trunk\Version\Rabota2.WebUI -File -Include *.resx -Recurse -ErrorAction SilentlyContinue | %{
-    $duplicates = ([xml]$xml = Get-Content $_.FullName).root.data | select @{n='NameLowerCased';e={ $_.Name.ToLower() }} | group-object NameLowerCased | select Name, Count | Where-Object Count -gt 1
-
-    if($duplicates.Count -gt 0) {
-
-        $item = New-Object psobject
-
-        $item | Add-Member NoteProperty FullName $_.FullName
-        $item | Add-Member NoteProperty Count $duplicates.Count
-        $item | Add-Member NoteProperty Duplicates ([String]::Join(', ', ($duplicates | select -ExpandProperty Name)))
-
-        $items += $item
-    }
+Get-ChildItem -Path . -Filter *.resx -File -Recurse | ForEach-Object {
+    $file = $_.FullName
+    $xml = [xml](Get-Content -LiteralPath $file -Raw -Encoding UTF8)
+    $xml.SelectNodes('/root/data') |
+        Group-Object { $_.GetAttribute('name') } |
+        Where-Object Count -gt 1 |
+        ForEach-Object {
+            [pscustomobject]@{
+                File = $file
+                Count = $_.Count
+                Keys = ($_.Group | ForEach-Object { $_.GetAttribute('name') }) -join ', '
+            }
+        }
 }
-$items | ft -AutoSize
 ```
 
-Which will output womething like:
-
-```
-FullName                                                                                          Count Duplicates
---------                                                                                          ----- ----------
-C:\Rabota.UA\trunk\Version\Rabota2.WebUI\Controls\Vacancy\App_LocalResources\AfterApply.ascx.resx     2 tip5.text, ltback
-```
-
-Again and again thank you MS for giving us such powerfull tool like Powershell :)
+`Group-Object` is case-insensitive by default. Test with `Title` and `title` in one file, then put them in separate language files. See also [checking HTML in resource values](../../04/check-html-markup-in-resx-files/README.md).

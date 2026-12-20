@@ -3,199 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Security Auditing · Notes</title>
+  <title>Identify Windows file writers with Security event 4663 · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/security-auditing/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="security-auditing">Security Auditing</h1>
-<p>Did you know that you can monitor file changes without installing any additional software?</p>
-<h2 id="watching-for-changes-inside-folder-with-security-audition">Watching for changes inside folder with Security Audition</h2>
-<p>Most sync software relaying on watching filesystem for changes to do the work.</p>
-<p>In C# there is <code>FileSystemWatcher</code> for this kind of applications, which has <code>IncludeSubdirectories</code> property that will automatically catch changes from underlying folders.</p>
-<p>But there is a way to monitor changes <strong>without</strong> any additional software written/installed on your machine.</p>
-<p><img src="SecurityAuditing.png" alt="Security Auditing" /></p>
-<p>So what we are going to do is to enable Security Auditing for changes made to any of children inside our object.</p>
-<p>You can enable auditing any events you want, in our example we are looking just for file changes.</p>
-<p>Here is powershell snippet to enable auditing changes:</p>
-<pre><code class="language-powershell">$Path = 'C:\Projects'
-$AuditChangesRules = New-Object System.Security.AccessControl.FileSystemAuditRule('Everyone', 'Delete,DeleteSubdirectoriesAndFiles,CreateFiles,AppendData', 'none', 'none', 'Success')
-$Acl = Get-Acl -Path $Path
-$Acl.AddAuditRule($AuditChangesRules)
-Set-Acl -Path $Path -AclObject $Acl
-</code></pre>
-<p>Aaron Giuoco has written good article describing this process in more details: <a href="http://giuoco.org/security/configure-file-and-registry-auditing-with-powershell/">http://giuoco.org/security/configure-file-and-registry-auditing-with-powershell/</a></p>
-<h2 id="manage-audit-policies">Manage Audit Policies</h2>
-<p>Ok, so now when we have enabled auditing where can we see logged changes?</p>
-<p>The answer is - in Event logs, but there is one more thing you should do before you will see your logs.</p>
-<p>By default - logging of security auditing is turned off, you can enable it with <code>secpol.msc</code></p>
-<p><img src="secpol.png" alt="Audit Object Access" /></p>
-<p>But here is what you should be aware of - if you are on Windows 8.1 (not Pro) you have no secpol snapin available :(</p>
-<p>But there is still way to accomplish this, and it is even better: <code>AuditPol.exe</code></p>
-<p>Try run: <code>AuditPol /get /category:&quot;Object Access&quot;</code></p>
-<p>And you will see:</p>
-<pre><code>System audit policy
-Category/Subcategory                      Setting
-Object Access
-    File System                             No Auditing
-    Registry                                No Auditing
-    Kernel Object                           No Auditing
-    SAM                                     No Auditing
-    Certification Services                  No Auditing
-    Application Generated                   No Auditing
-    Handle Manipulation                     No Auditing
-    File Share                              No Auditing
-    Filtering Platform Packet Drop          No Auditing
-    Filtering Platform Connection           No Auditing
-    Other Object Access Events              No Auditing
-    Detailed File Share                     No Auditing
-    Removable Storage                       No Auditing
-    Central Policy Staging                  No Auditing
-</code></pre>
-<p>You can enable only desired auditing rather than all with command like this:</p>
-<pre><code class="language-powershell">AuditPol /set /Subcategory:&quot;File System&quot; /success:enable
-</code></pre>
-<p>From now on, you will see your security audit logs in event logs viewer.</p>
-<h2 id="security-log">Security log</h2>
-<p>Desired events will have <strong>4663</strong> EventID</p>
-<p>Each event describes which object (file, folder) was modified in <code>ObjectName</code> and what operation was performed in <code>AccessMask</code></p>
-<p>To see template for event you can use following powershell snippet:</p>
-<pre><code class="language-powershell">(Get-WinEvent -ListProvider Microsoft-Windows-Security-Auditing).Events | where id -eq 4663
-</code></pre>
-<p>Which will show you what data passed to event and what is importang which index of event data is associated with which event detail</p>
-<pre><code>Id          : 4663
-Version     : 1
-LogLink     : System.Diagnostics.Eventing.Reader.EventLogLink
-Level       : System.Diagnostics.Eventing.Reader.EventLevel
-Opcode      : System.Diagnostics.Eventing.Reader.EventOpcode
-Task        : System.Diagnostics.Eventing.Reader.EventTask
-Keywords    : {}
-Template    : &lt;template xmlns=&quot;http://schemas.microsoft.com/win/2004/08/events&quot;&gt;
-                &lt;data name=&quot;SubjectUserSid&quot; inType=&quot;win:SID&quot; outType=&quot;xs:string&quot;/&gt;
-                &lt;data name=&quot;SubjectUserName&quot; inType=&quot;win:UnicodeString&quot; outType=&quot;xs:string&quot;/&gt;
-                &lt;data name=&quot;SubjectDomainName&quot; inType=&quot;win:UnicodeString&quot; outType=&quot;xs:string&quot;/&gt;
-                &lt;data name=&quot;SubjectLogonId&quot; inType=&quot;win:HexInt64&quot; outType=&quot;win:HexInt64&quot;/&gt;
-                &lt;data name=&quot;ObjectServer&quot; inType=&quot;win:UnicodeString&quot; outType=&quot;xs:string&quot;/&gt;
-                &lt;data name=&quot;ObjectType&quot; inType=&quot;win:UnicodeString&quot; outType=&quot;xs:string&quot;/&gt;
-                &lt;data name=&quot;ObjectName&quot; inType=&quot;win:UnicodeString&quot; outType=&quot;xs:string&quot;/&gt;
-                &lt;data name=&quot;HandleId&quot; inType=&quot;win:Pointer&quot; outType=&quot;win:HexInt64&quot;/&gt;
-                &lt;data name=&quot;AccessList&quot; inType=&quot;win:UnicodeString&quot; outType=&quot;xs:string&quot;/&gt;
-                &lt;data name=&quot;AccessMask&quot; inType=&quot;win:HexInt32&quot; outType=&quot;win:HexInt32&quot;/&gt;
-                &lt;data name=&quot;ProcessId&quot; inType=&quot;win:Pointer&quot; outType=&quot;win:HexInt64&quot;/&gt;
-                &lt;data name=&quot;ProcessName&quot; inType=&quot;win:UnicodeString&quot; outType=&quot;xs:string&quot;/&gt;
-                &lt;data name=&quot;ResourceAttributes&quot; inType=&quot;win:UnicodeString&quot; outType=&quot;xs:string&quot;/&gt;
-                &lt;/template&gt;
-
-Description : An attempt was made to access an object.
-
-                Subject:
-                    Security ID:        %1
-                    Account Name:        %2
-                    Account Domain:        %3
-                    Logon ID:        %4
-
-                Object:
-                    Object Server:        %5
-                    Object Type:        %6
-                    Object Name:        %7
-                    Handle ID:        %8
-                    Resource Attributes:    %13
-
-                Process Information:
-                    Process ID:        %11
-                    Process Name:        %12
-
-                Access Request Information:
-                    Accesses:        %9
-                    Access Mask:        %10
-</code></pre>
-<p>Ashley McGlone has written goot article describing this things in more details: <a href="http://blogs.technet.com/b/ashleymcglone/archive/2013/08/28/powershell-get-winevent-xml-madness-getting-details-from-event-logs.aspx">http://blogs.technet.com/b/ashleymcglone/archive/2013/08/28/powershell-get-winevent-xml-madness-getting-details-from-event-logs.aspx</a></p>
-<p>So, now we can query our log to see what happens like this:</p>
-<pre><code class="language-powershell">$Target = 'C:\Projects'
-
-$EVENT_DATA_OBJECT_NAME_INDEX = 6
-$EVENT_DATA_ACCESS_MASK_INDEX = 9
-$EVENT_DATA_PROCESS_NAME_INDEX = 11
-
-$ObjectNameExpression = @{
-    Name = 'ObjectName'
-    Expression = {
-        $_.ReplacementStrings[$EVENT_DATA_OBJECT_NAME_INDEX]
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="identify-windows-file-writers-with-security-event-4663">Identify Windows file writers with Security event 4663</h1>
+<p>I wanted to see which process changed files without keeping a <code>FileSystemWatcher</code> running. Windows can record access in the Security log. Two settings have to agree. Enable successful <strong>File System</strong> auditing in policy and configure an auditing entry on the selected directory that applies to the intended files and children.</p>
+<p><img src="SecurityAuditing.png" alt="Object and policy auditing, step 1" /></p>
+<p><img src="secpol.png" alt="Object and policy auditing, step 2" /></p>
+<p>Check <code>auditpol /get /subcategory:&quot;File System&quot;</code> on English Windows. A broad policy can fill the log quickly. Start with a small test folder. You need rights to read the Security log.</p>
+<h2 id="read-named-event-fields">Read named event fields</h2>
+<p>My first query used indexes in <code>ReplacementStrings</code>. The event XML exposes field names, so we can avoid hardcoded positions.</p>
+<pre><code class="language-powershell">$filter = @{ LogName = 'Security'; Id = 4663; StartTime = (Get-Date).AddHours(-1) }
+Get-WinEvent -FilterHashtable $filter | ForEach-Object {
+    $fields = @{}
+    foreach ($item in ([xml]$_.ToXml()).Event.EventData.Data) {
+        $fields[$item.Name] = $item.InnerText
+    }
+    [pscustomobject]@{
+        Time = $_.TimeCreated
+        Path = $fields.ObjectName
+        Mask = $fields.AccessMask
+        Process = $fields.ProcessName
     }
 }
-
-$AccessMaskExpression = @{
-    Name = 'AccessMask'
-    Expression = {
-        $_.ReplacementStrings[$EVENT_DATA_ACCESS_MASK_INDEX]
-    }
-}
-
-$ActionExpression = @{
-    Name = 'Action'
-    Expression = {
-        $AccessMask = $_.ReplacementStrings[$EVENT_DATA_ACCESS_MASK_INDEX]
-
-        if($AccessMask -eq '0x10000') { return 'DELETE' }
-        elseif($AccessMask -eq '0x2') { return 'WRITE' }
-        elseif($AccessMask -eq '0x4') { return 'APPEND' }
-        elseif($AccessMask -eq '0x6') { return 'WRITE|APPEND' }
-        else { return 'Unknown ' + $AccessMask }
-    }
-}
-
-$ProcessNameExpression = @{
-    Name = 'ProcessName'
-    Expression = {
-        $_.ReplacementStrings[$EVENT_DATA_PROCESS_NAME_INDEX]
-    }
-}
-
-#Get-EventLog -LogName Security -InstanceId 4663 -After (Get-Date).AddHours(-2) | select TimeWritten, $ObjectNameExpression, $AccessMaskExpression, $ProcessNameExpression | where ObjectName -Like ($Target + '*') | where AccessMask -in '0x10000', '0x2', '0x4', '0x6' | ft -AutoSize
-
-$PastHourFileSystemSecurityLogEvents = Get-EventLog -LogName Security -InstanceId 4663 -After (Get-Date).AddHours(-3)
-$Projection = $PastHourFileSystemSecurityLogEvents | select TimeWritten, $ObjectNameExpression, $AccessMaskExpression, $ActionExpression, $ProcessNameExpression
-$FilterDesiredObject = $Projection | where ObjectName -Like ($Target + '*')
-$FilterDesiredActions = $FilterDesiredObject | where AccessMask -in '0x10000', '0x2', '0x4', '0x6'
-$FilterDesiredActions | ft -AutoSize
 </code></pre>
-<p>Which will give you:</p>
-<pre><code>TimeWritten         ObjectName                        AccessMask Action ProcessName
------------         ----------                        ---------- ------ -----------
-09.05.2015 13:32:39 C:\Projects                       0x2        WRITE  C:\Windows\explorer.exe
-09.05.2015 13:32:39 C:\Projects\foo.txt               0x10000    DELETE C:\Windows\explorer.exe
-09.05.2015 12:43:23 C:\Projects                       0x2        WRITE  C:\Windows\explorer.exe
-09.05.2015 12:43:23 C:\Projects\New Text Document.txt 0x10000    DELETE C:\Windows\explorer.exe
-</code></pre>
-<p>Take a note here, all this can be written in one line, it is just a note for me to remember how this is done.</p>
-<p>As about event viewer you can use something like:</p>
-<pre><code class="language-powershell">$xml = @&quot;
-&lt;QueryList&gt;
-&lt;Query Id=&quot;0&quot; Path=&quot;Security&quot;&gt;
-&lt;Select Path=&quot;Security&quot;&gt;
-*[EventData[Data[@Name='ObjectServer'] and (Data='Security')]]
-and
-*[EventData[Data[@Name='ObjectType'] and (Data='File')]]
-and
-*[EventData[Data[@Name='AccessMask'] and (Data='0x10000' or Data='0x2' or Data='0x4' or Data='0x6')]]
-and
-*[System[(EventID=4663)]]
-&lt;/Select&gt;
-&lt;/Query&gt;
-&lt;/QueryList&gt;
-&quot;@
-Get-WinEvent -FilterXml $xml
-</code></pre>
-<p>But unfortunatelly <code>starts-with</code> is not supported, so you can only see all security events.</p>
-<h2 id="what-next">What next?</h2>
-<p>Imagine you have two machines: <em>MachineA</em>, <em>MachineB</em> each of them have <em>Projects</em> folder which you want to sync.</p>
-<p>You can not use <em>Dropbox</em>, <em>OneDrive</em> etc just because they <strong>do not allow</strong> to ignore specific folders.</p>
-<p>You do not want use <em>BitTorrent Sync</em> just because you do not like it.</p>
-<p>You can: Configure watching for changes in desired folders on each machine.</p>
-<p>Then by event or schedule check which machine has latest changes and run <em>robocopy</em> to sync them. With robocopy you will be able to exclude folders like <em>node_modules</em> from being synced - profit.</p>
-<p>Note: To not get into infinite loop - while checking last changes you should filter changes made by robocopy itself, this is why we are looking at <code>ProcessName</code> in logs.</p>
+<p>For files, <code>0x2</code> means write data, <code>0x4</code> append data and <code>0x10000</code> delete access. A mask can combine rights. <code>0x6</code> includes both write and append. A directory uses different meanings for some bits.</p>
+<p>My proposed sync job would ignore changes by Robocopy itself to avoid a feedback loop and exclude <code>node_modules</code>. Event 4663 records use of a right. It does not resolve conflicting edits or prove a file’s final contents.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

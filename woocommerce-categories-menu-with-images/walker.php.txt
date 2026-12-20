@@ -1,0 +1,37 @@
+<?php
+if (!defined('ABSPATH')) {
+    exit; // Exit if accessed directly
+}
+
+require_once(ABSPATH . '/wp-content/plugins/woocommerce/includes/walkers/class-product-cat-list-walker.php');
+
+class Trofi_Product_Cat_Menu_Walker extends WC_Product_Cat_List_Walker
+{
+    public function start_el(&$output, $cat, $depth = 0, $args = array(), $current_object_id = 0)
+    {
+        $output .= '<li class="cat-item cat-item-' . $cat->term_id;
+
+        if ($args['current_category'] == $cat->term_id) {
+            $output .= ' current-cat';
+        }
+
+        if ($args['has_children'] && $args['hierarchical']) {
+            $output .= ' cat-parent';
+        }
+
+        if ($args['current_category_ancestors'] && $args['current_category'] && in_array($cat->term_id, $args['current_category_ancestors'])) {
+            $output .= ' current-cat-parent';
+        }
+
+        //$output .=  '"><a href="' . get_term_link( (int) $cat->term_id, 'product_cat' ) . '">' . __($cat->name, 'woocommerce') . '</a>';
+        $output .= '"><a href="' . get_term_link((int)$cat->term_id, 'product_cat') . '">';
+        if ($depth === 0) {
+            $category_thumbnail = get_woocommerce_term_meta($cat->term_id, 'thumbnail_id', true);
+            $image = wp_get_attachment_url($category_thumbnail);
+            $image = $image ? $image : get_theme_mod('trofi_category_default_image');
+            $image = $image ? $image : 'http://placehold.it/100x100&text=No+photo';
+            $output .= '<span class="category-image" style="background-image:url(' . esc_attr($image) . ')"></span>';
+        }
+        $output .= __($cat->name, 'woocommerce') . '</a>';
+    }
+}

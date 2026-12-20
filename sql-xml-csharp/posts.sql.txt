@@ -1,0 +1,66 @@
+-- Cleanup
+IF OBJECT_ID('dbo.PostCategories', 'U') IS NOT NULL DROP TABLE dbo.PostCategories
+GO
+
+IF OBJECT_ID('dbo.Posts', 'U') IS NOT NULL DROP TABLE dbo.Posts
+GO
+
+IF OBJECT_ID('dbo.Authors', 'U') IS NOT NULL DROP TABLE dbo.Authors
+GO
+
+IF OBJECT_ID('dbo.Categories', 'U') IS NOT NULL DROP TABLE dbo.Categories
+GO
+
+-- Schema
+CREATE TABLE dbo.Authors (
+    AuthorId INT IDENTITY(1, 1) PRIMARY KEY,
+    FullName NVARCHAR(100) NOT NULL,
+    BirthDate DATE
+)
+GO
+
+CREATE TABLE dbo.Posts (
+    PostId INT IDENTITY(1, 1) PRIMARY KEY,
+    Title NVARCHAR(100) NOT NULL,
+    AuthorId INT NOT NULL,
+    CONSTRAINT FK_Posts_Authors FOREIGN KEY (AuthorId) REFERENCES dbo.Authors (AuthorId) ON DELETE CASCADE ON UPDATE CASCADE
+)
+GO
+
+CREATE TABLE dbo.Categories (
+    CategoryId INT IDENTITY(1, 1) PRIMARY KEY,
+    Name NVARCHAR(100) NOT NULL
+)
+GO
+
+CREATE TABLE dbo.PostCategories (
+    PostId INT NOT NULL,
+    CategoryId INT NOT NULL,
+    CONSTRAINT FK_PostCategory_Posts FOREIGN KEY (PostId) REFERENCES dbo.Posts (PostId) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT FK_PostCategory_Categories FOREIGN KEY (CategoryId) REFERENCES dbo.Categories (CategoryId) ON DELETE CASCADE ON UPDATE CASCADE
+)
+GO
+
+--Data
+SET IDENTITY_INSERT dbo.Authors ON
+INSERT INTO Authors (AuthorId, FullName, BirthDate) VALUES
+    (1, 'Alexandr Marchenko', '1990-01-01'),
+    (2, 'Maria Marchenko', '1988-06-11')
+SET IDENTITY_INSERT dbo.Authors OFF
+GO
+
+SET IDENTITY_INSERT dbo.Categories ON
+INSERT INTO Categories (CategoryId, Name) VALUES (1, 'IT'), (2, 'Management')
+SET IDENTITY_INSERT dbo.Categories OFF
+GO
+
+SET IDENTITY_INSERT dbo.Posts ON
+INSERT INTO Posts (PostId, Title, AuthorId) VALUES
+    (1, 'Composer tutorial', 1),
+    (2, 'Going agile', 2),
+    (3, 'XSL your XML', 1)
+SET IDENTITY_INSERT dbo.Posts OFF
+GO
+
+INSERT INTO PostCategories (PostId, CategoryId) VALUES (1, 1), (2, 1), (2, 2), (3, 1)
+GO

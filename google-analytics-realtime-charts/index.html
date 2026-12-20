@@ -3,76 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Google Analytics RealTime Charts · Notes</title>
+  <title>Capture Universal Analytics real-time charts for alert emails · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/google-analytics-realtime-charts/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="google-analytics-realtime-charts">Google Analytics RealTime Charts</h1>
-<p>Here is way you can retrieve Google Analytics Realtime report charts:</p>
-<pre><code class="language-js">var casper = require('casper').create({
-  viewportSize: {
-    width: 1440,
-    height: 800
-  }
-})
-
-casper.start('http://google.com.ua/analytics')
-
-// Click on Sig In button
-casper.then(function () {
-  this.click('a.secondary-button')
-})
-
-// Fill &amp; submit login form
-casper.thenEvaluate(function () {
-  document.querySelector('input[name=&quot;Email&quot;]').setAttribute('value', 'YOUR_USER_NAME_HERE@gmail.com')
-  document.querySelector('input[name=&quot;Passwd&quot;]').setAttribute('value', '****************')
-  document.querySelector('form').submit()
-})
-
-// Got second screen with question to confirm second email
-//casper.thenEvaluate(function() {
-//    if(document.querySelector('input[name=&quot;emailAnswer&quot;]')) {
-//        document.querySelector('input[name=&quot;emailAnswer&quot;]').setAttribute('value', 'SECOND_EMAIL@gmail.com');
-//        document.querySelector('form').submit();
-//    }
-//});
-
-// Navigate to Realtime report
-casper.thenOpen('https://www.google.com/analytics/web/?hl=ru&amp;pli=1#realtime/rt-overview/YOUR_ID_HERE/')
-
-// Wait for data &amp; save screenshots
-casper.waitFor(
-  function check() {
-    return this.evaluate(function () {
-      return (
-        document.querySelectorAll('#ID-overviewPanelRequestUriTable tr').length &gt; 3 &amp;&amp;
-        document.querySelectorAll('#ID-overviewPanelTrafficSourceValueOrganicTable tr').length &gt; 3
-      )
-    })
-  },
-  function then() {
-    this.wait(1000, function () {
-      this.captureSelector('C:/inetpub/img1/anal/minute.png', '#ID-minuteChart')
-      this.captureSelector('C:/inetpub/img1/anal/second.png', '#ID-secondChart')
-    })
-  },
-  function timeout() {
-    this.echo('Something wrong').exit()
-  }
-)
-
-casper.run()
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="capture-universal-analytics-real-time-charts-for-alert-emails">Capture Universal Analytics real-time charts for alert emails</h1>
+<p>Our alert job needed a picture of the minutes and seconds leading up to a problem. Once a minute a scheduled CasperJS script opened the Real-Time Overview in PhantomJS, waited for chart data and captured two elements.</p>
+<pre><code class="language-js">this.captureSelector('minute.png', '#ID-minuteChart')
+this.captureSelector('second.png', '#ID-secondChart')
 </code></pre>
-<p>Script uses headless webkit to navigate to relatime report and takes screenshots from charts, and saves them to given location</p>
-<p>Required software: <a href="http://phantomjs.org/">phantomjs</a>, <a href="http://casperjs.org/">casperjs</a></p>
-<p>Both are portables so you do not need to install anything.</p>
-<p>In our case we are running this script each minute to save fresh chart images, which then used in alert mails if something is wrong to determine is alert false or not.</p>
-<p>Here is how it looks:</p>
-<p><img src="anal.png" alt="Example" /></p>
+<p><img src="anal.png" alt="Minute and second charts used in the alert" /></p>
+<p>The mailer reused the latest images. A failed browser session could leave stale files, so include the capture timestamp when attaching them. The selectors and headless WebKit login flow belonged to the retired Universal Analytics interface. I omitted the login script. For just the number, see <a href="/google-analytics-realtime-data/">the active visitor query</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

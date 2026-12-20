@@ -3,30 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PowerShell ConvertTo-Markdown · Notes</title>
+  <title>Align PowerShell object properties as a Markdown table · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-convertto-markdown/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-convertto-markdown">PowerShell ConvertTo-Markdown</h1>
-<p><a href="https://gist.github.com/GuruAnt/4c837213d0f313715a93">Found</a> good idea of how to produce markdown tables right from powershell.</p>
-<p>Just need some more nice output with aligned columns like this:</p>
-<pre><code>Region        | Category   | Count
-------------- | ---------- | -----
-UK            | java       | 35
-UK            | javascript | 34
-CA            | javascript | 27
-CA            | java       | 27
-NY            | java       | 23
-allows remote | javascript | 22
-Deutschland   | java       | 21
-UK            | c#         | 21
-CA            | python     | 21
-UK            | php        | 20
-</code></pre>
-<p>Here is what I have:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="align-powershell-object-properties-as-a-markdown-table">Align PowerShell object properties as a Markdown table</h1>
+<p>I wanted the plain-text source to line up as well as the rendered table. The function buffers rows to measure the widest value per column. The revised version preserves property order, handles null values and reserves at least three dashes per delimiter.</p>
 <pre><code class="language-powershell">&lt;#
 .Synopsis
     Converts a PowerShell object to a Markdown table.
@@ -49,7 +34,7 @@ Function ConvertTo-Markdown {
 
     Begin {
         $items = @()
-        $columns = @{}
+        $columns = [ordered]@{}
     }
 
     Process {
@@ -57,8 +42,8 @@ Function ConvertTo-Markdown {
             $items += $item
 
             $item.PSObject.Properties | %{
-                if(-not $columns.ContainsKey($_.Name) -or $columns[$_.Name] -lt $_.Value.ToString().Length) {
-                    $columns[$_.Name] = $_.Value.ToString().Length
+                if(-not $columns.Contains($_.Name) -or $columns[$_.Name] -lt ([string]$_.Value).Length) {
+                    $columns[$_.Name] = ([string]$_.Value).Length
                 }
             }
         }
@@ -66,7 +51,7 @@ Function ConvertTo-Markdown {
 
     End {
         ForEach($key in $($columns.Keys)) {
-            $columns[$key] = [Math]::Max($columns[$key], $key.Length)
+            $columns[$key] = [Math]::Max(3, [Math]::Max([int]$columns[$key], $key.Length))
         }
 
         $header = @()
@@ -91,10 +76,21 @@ Function ConvertTo-Markdown {
     }
 }
 </code></pre>
-<p>As usual save this to <code>%USERPROFILE%\Documents\WindowsPowerShell\Modules\ConvertTo-Markdown\ConvertTo-Markdown.psm1</code></p>
-<p>Note that folder containing psm1 file should have same name otherwise module will not be autoloaded</p>
-<p>Note to get modules autoload you should run PowerShell as Administrator</p>
-<p>Otherwise you must load module manually by typing <code>Import-Module $Home\Documents\WindowsPowerShell\Modules\ConvertTo-Markdown\ConvertTo-Markdown.psm1</code></p>
+<p>Run <code>$data | ConvertTo-Markdown</code>. This example assumes single-line values without pipe characters. Escape cell content first if it contains Markdown delimiters.</p>
+<pre><code class="language-text">Region        | Category   | Count
+------------- | ---------- | -----
+UK            | java       | 35
+UK            | javascript | 34
+CA            | javascript | 27
+CA            | java       | 27
+NY            | java       | 23
+allows remote | javascript | 22
+Deutschland   | java       | 21
+UK            | c#         | 21
+CA            | python     | 21
+UK            | php        | 20
+</code></pre>
+<p>For autoloading, place <code>ConvertTo-Markdown.psm1</code> in a folder named <code>ConvertTo-Markdown</code> under a directory listed in <code>$env:PSModulePath</code>. A current-user module does not require administrator privileges. <a href="https://gist.github.com/GuruAnt/4c837213d0f313715a93">Original inspiration</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

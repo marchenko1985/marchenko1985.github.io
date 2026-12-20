@@ -3,27 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Using T4 for JSON fakes · Notes</title>
+  <title>Generate strongly named JSON test fixtures with a T4 template · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/t4-json-fakes/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="using-t4-for-json-fakes">Using T4 for JSON fakes</h1>
-<p>Imagine that you are writing unit tests that heavily depends on json fakes.</p>
-<p>Usually what you will do is save json files in your solution and read them as needed.</p>
-<p>So everywhere in your tests you will have something like:</p>
-<pre><code class="language-csharp">[TestMethod]
-public void TestResponseMappingStarterKit()
-{
-    var fakeResponse = File.ReadAllText(&quot;../../Fakes/Json/FakeResponse.json&quot;);
-    //...
-}
-</code></pre>
-<p>What I do not like about this is: Whenever you rename and or move your file things will brake, and there is no way you may fix/refactor tests except dummy find and replace which may brake other things.</p>
-<p>There is alternative way - T4.</p>
-<p><strong>Json.tt</strong></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="generate-strongly-named-json-test-fixtures-with-a-t4-template">Generate strongly named JSON test fixtures with a T4 template</h1>
+<p>I wanted a missing fixture to break compilation instead of failing a test at runtime. My host-specific <code>Json.tt</code> enumerated JSON files below the template directory and generated one static string property per file.</p>
 <pre><code class="language-csharp">&lt;#@ template debug=&quot;false&quot; hostspecific=&quot;true&quot; language=&quot;C#&quot; #&gt;
 &lt;#@ assembly name=&quot;System.Core&quot; #&gt;
 &lt;#@ import namespace=&quot;System.Linq&quot; #&gt;
@@ -50,7 +38,7 @@ namespace Tests.Fakes
     }
 }
 </code></pre>
-<p>So from now on you will have your static <code>Json</code> class which contains all fakes, it will look something like this:</p>
+<p>The template doubles quotation marks for a verbatim C# string. This is what it generates for one file.</p>
 <pre><code class="language-csharp">namespace Tests.Fakes
 {
     public static class Json
@@ -68,7 +56,6 @@ namespace Tests.Fakes
     }
 }
 </code></pre>
-<p>and your tests will look like this:</p>
 <pre><code class="language-csharp">[TestMethod]
 public void TestResponseMappingStarterKit()
 {
@@ -76,8 +63,7 @@ public void TestResponseMappingStarterKit()
     //...
 }
 </code></pre>
-<p>Now imagine how much confident you fill be after renaming your fake files. Your tests just wont compile, and you will be able to fix things with build in refactor tools.</p>
-<p>BTW there is few more ways achieving this. One of them is to add files as resources. But I personally do not like it, just because I do need add files manually, after removing/renaming them I must reproduce same steps in resources - it does not worth it.</p>
+<p>Regenerate after adding, renaming or removing files. Otherwise the old embedded values can survive. Each basename must be a valid, unique C# identifier even across subdirectories. This approach embeds the full fixture in the test assembly, so use small synthetic examples.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

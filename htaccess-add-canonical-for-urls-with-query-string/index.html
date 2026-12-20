@@ -3,30 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Automatically add canonical header for urls with non empty query strings · Notes</title>
+  <title>Send an HTTP canonical link for tracking URLs in Apache · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/htaccess-add-canonical-for-urls-with-query-string/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="automatically-add-canonical-header-for-urls-with-non-empty-query-strings">Automatically add canonical header for urls with non empty query strings</h1>
-<p>Suppose we have simple html site and we still wish to use canonicals for our pages so Google can index them correct.</p>
-<p>But here is tricky part - how could we automate adding canonicals for pages?</p>
-<p>Seems that google undestands special <code>Link</code> header for canonicals - <a href="https://support.google.com/webmasters/answer/139066?hl=en#6">https://support.google.com/webmasters/answer/139066?hl=en#6</a></p>
-<p>Here is what I end up with:</p>
-<pre><code># If non empty query string add Canonical header
-RewriteCond %{QUERY_STRING} ^.+$ [NC]
-SetEnvIf Host (.*) HOSTNAME=$1
-SetEnvIf Request_URI (.*) URI=$1
-RewriteRule .* - [E=SET_CANONICAL_HEADER:1]
-Header set Link &quot;&lt;http://%{HOSTNAME}e%{URI}e&gt;; rel=\&quot;canonical\&quot;&quot; env=SET_CANONICAL_HEADER
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="send-an-http-canonical-link-for-tracking-urls-in-apache">Send an HTTP canonical link for tracking URLs in Apache</h1>
+<p>I wanted <code>/article/?utm_source=mail</code> to point search engines to <code>/article/</code> on a static site. An HTTP <code>Link</code> header works without editing the HTML. My original rule removed all parameters and used the request’s Host header. This example fixes the public origin and limits the rule to a single tracking parameter.</p>
+<pre><code class="language-apache">SetEnvIf Request_URI &quot;^(/.*)$&quot; CANONICAL_PATH=$1
+RewriteEngine On
+RewriteCond %{QUERY_STRING} ^utm_source=[^&amp;]+$
+RewriteRule ^ - [E=TRACKING_URL:1]
+Header add Link &quot;&lt;https://example.com%{CANONICAL_PATH}e&gt;; rel=\&quot;canonical\&quot;&quot; env=TRACKING_URL
 </code></pre>
-<p>So we have non empty query string rewrite condition in first line.</p>
-<p>Two next lines with <code>SetEnvIf</code> is needed just to duplicate apache variables into environment variables.</p>
-<p>Our rewrite rule do nothing except setting <code>SET_CANONICAL_HEADER</code> into <code>1</code> only if rewrite condition met.</p>
-<p>And if so we are setting header to exactly same url but without query string.</p>
-</article>
+<p>This assumes an Apache site-root configuration with mod_setenvif, mod_rewrite and mod_headers. Test both the tracked and clean URLs with <code>curl -I</code>. Keep content-changing parameters such as pagination, and avoid conflicting HTML canonicals.</p>
+<p><a href="https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls">Google’s canonicalization documentation</a>.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

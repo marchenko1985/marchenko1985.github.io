@@ -3,113 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Docker on Windows Hyper-V · Notes</title>
+  <title>Control Docker in an Ubuntu Hyper-V guest from Windows · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/docker-hyperv/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="docker-on-windows-hyper-v">Docker on Windows Hyper-V</h1>
-<p><a href="https://www.youtube.com/watch?v=eQ40Tx0F8Yc">Watch the Docker on Hyper-V walkthrough on YouTube</a></p>
-<h2 id="provision-of-docker-host">Provision of docker host</h2>
-<p>I'm gonna use Ubuntu 15.04, at moment there is troubles with <code>DOCKER_OPTS</code> hope will be fixed later on.</p>
-<p>On a fresh install all you need to do:</p>
-<p>###Install docker itself</p>
-<pre><code class="language-bash">wget -qO- https://get.docker.com/ | sh
-sudo usermod -aG docker $USER # relogin required
-docker run hello-world
-</code></pre>
-<p>###Certificates</p>
-<p><a href="https://docs.docker.com/articles/https/">https://docs.docker.com/articles/https/</a></p>
-<p>How it works: Both client and server have its own cert and key files, they all are signed with same CA. While connecting both client and server verify each other certificates agains CA file they have. If all OK communication begins.</p>
-<p><strong>First of all we need our CA</strong></p>
-<pre><code class="language-bash">openssl genrsa -aes256 -out ca-key.pem 4096
-openssl req -new -x509 -days 365 -key ca-key.pem -sha256 -subj &quot;/CN=*&quot; -out ca.pem
-</code></pre>
-<p><strong>Server certificates</strong></p>
-<pre><code class="language-bash">openssl genrsa -out server-key.pem 4096
-openssl req -subj &quot;/CN=*&quot; -sha256 -new -key server-key.pem -out server.csr
-echo subjectAltName = IP:192.168.5.123,IP:127.0.0.1 &gt; extfile.cnf
-openssl x509 -req -days 365 -sha256 -in server.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -out server-cert.pem -extfile extfile.cnf
-rm server.csr extfile.cnf ca.srl
-</code></pre>
-<p>Here is tricky part, you need to provide your server IP here to be able to connect to it by IP address rather than by DNS.</p>
-<p>But in my case its my local lab so I prefer doing it without IP addresses like so:</p>
-<pre><code class="language-bash">openssl genrsa -out server-key.pem 4096
-openssl req -subj &quot;/CN=*&quot; -sha256 -new -key server-key.pem -out server.csr
-openssl x509 -req -days 365 -sha256 -in server.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -out server-cert.pem
-rm server.csr ca.srl
-</code></pre>
-<p>Not that in this variant I am no longer defining IP addresses so connections will be available only by host names which in our case everywhere set to start - so connection will be available from everywhere, but from now on you must deal with hosts file on your client system or configure DNS.</p>
-<p><strong>Client certificates</strong></p>
-<pre><code class="language-bash">openssl genrsa -out key.pem 4096
-openssl req -subj '/CN=client' -new -key key.pem -out client.csr
-echo extendedKeyUsage = clientAuth &gt; extfile.cnf
-openssl x509 -req -days 365 -sha256 -in client.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -out cert.pem -extfile extfile.cnf
-rm client.csr extfile.cnf ca.srl
-</code></pre>
-<p><strong>Privileges</strong></p>
-<pre><code class="language-bash">chmod -v 0400 ca-key.pem key.pem server-key.pem
-chmod -v 0444 ca.pem server-cert.pem cert.pem
-</code></pre>
-<p>What do we have now is:</p>
-<ul>
-<li><code>server-key.pem</code>, <code>server-cert.pem</code> and <code>ca.pem</code> - will be used by docker server</li>
-<li><code>key.pem</code>, <code>cert.pem</code> and <code>ca.pem</code> - will be used by client</li>
-</ul>
-<p>Notice that both client and server do need to have same <code>ca.pem</code> to be able to verify certificates.</p>
-<p>###DOCKER_OPTS</p>
-<p>By default docker listens to socket, what wee need is to modify docker startup parameters so it will start listening network.</p>
-<pre><code class="language-bash">sudo sed -i &quot;s|#DOCKER_OPTS=\&quot;--dns 8.8.8.8 --dns 8.8.4.4\&quot;|DOCKER_OPTS=\&quot;--tlsverify --tlscacert=$PWD/ca.pem --tlscert=$PWD/server-cert.pem --tlskey=$PWD/server-key.pem -H=0.0.0.0:2376\&quot;|&quot; /etc/default/docker
-</code></pre>
-<p>Be sure to set appropriate file names and paths, do not forget to remove <code>-i</code> parameter to check what will happen.</p>
-<p>Unfortunatelly at this moment things will not happen, because of moving to systemd file we were edit is not used at all, hope it will be fixed soon, but for now we need do few more things.</p>
-<pre><code class="language-bash">sudo mkdir -p /etc/systemd/system/docker.service.d
-
-cat &lt;&lt; EOF | sudo tee -a /etc/systemd/system/docker.service.d/ubuntu.conf
-[Service]
-EnvironmentFile=/etc/default/docker
-ExecStart=
-ExecStart=/usr/bin/docker -d -H fd:// \$DOCKER_OPTS
-EOF
-
-sudo systemctl daemon-reload
-sudo systemctl restart docker
-sudo systemctl status docker
-netstat -ntulp | grep 2376
-</code></pre>
-<h2 id="windows-client">Windows client</h2>
-<p>Windows client may be downloaded here: <a href="https://get.docker.com/builds/Windows/x86_64/docker-latest.exe">https://get.docker.com/builds/Windows/x86_64/docker-latest.exe</a></p>
-<p>To copy certificate files use something like this:</p>
-<pre><code class="language-bash">scp alexandr@192.168.5.123:&quot;/home/alexandr/ca.pem /home/alexandr/cert.pem /home/alexandr/key.pem&quot; .
-</code></pre>
-<p>To verify things are working:</p>
-<pre><code class="language-bash">docker --tlsverify --tlscacert=ca.pem --tlscert=cert.pem --tlskey=key.pem -H=hvd:2376 version
-</code></pre>
-<p>Note that we are connection to <code>hvd</code> machine rather that its IP.</p>
-<p>To make things easier you may set environment variables:</p>
-<pre><code class="language-bash">set DOCKER_TLS_VERIFY=1
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="control-docker-in-an-ubuntu-hyper-v-guest-from-windows">Control Docker in an Ubuntu Hyper-V guest from Windows</h1>
+<p>In my <a href="https://www.youtube.com/watch?v=eQ40Tx0F8Yc">2015 walkthrough</a> the Windows executable was the client. The daemon ran inside an Ubuntu 15.04 guest named <code>hvd</code>. That distinction explained why <code>docker info</code> reported Linux.</p>
+<p>I gave the server and client separate certificates signed by the same CA. The daemon used <code>server-cert.pem</code>, <code>server-key.pem</code> and <code>ca.pem</code>. The Windows client directory contained <code>cert.pem</code>, <code>key.pem</code> and <code>ca.pem</code>. The server certificate must cover the hostname the client actually uses. Keep the CA signing key separate.</p>
+<pre><code class="language-bat">set DOCKER_TLS_VERIFY=1
 set DOCKER_HOST=tcp://hvd:2376
-set DOCKER_CERT_PATH=C:\Users\Alexandr\Desktop
+set DOCKER_CERT_PATH=%USERPROFILE%\.docker\hvd
+docker info | findstr &quot;Operating System&quot;
 </code></pre>
-<p>And now you should be able to run docker commands from your windows client against ubuntu vm in your hyper-v like so:</p>
-<pre><code class="language-bash">docker info | findstr &quot;Operating System&quot;
-Operating System: Ubuntu 15.04
+<pre><code class="language-text">Operating System: Ubuntu 15.04
 </code></pre>
-<h2 id="docker-machine">Docker Machine</h2>
-<p>Please take a note that there is <a href="https://github.com/docker/machine/releases">docker-machine</a> available for Windows which supports hyper-v out of the box. All what have beed done here may be done in few commands like:</p>
-<pre><code class="language-bash">docker-machine create -d hyper-v dev
-docker-machine env dev
-
-set DOCKER_TLS_VERIFY=1
-set DOCKER_HOST=tcp://192.168.5.156:2376
-set DOCKER_CERT_PATH=C:\Users\Alexandr\.docker\machine\machines\dev
-set DOCKER_MACHINE_NAME=dev
-
-docker run busybox echo hello world
-</code></pre>
-<p>Docker machine will create docker host vm in hyper-v, will deal with certificates and so on. Even more, when you will be ready you can use docker machine to provision docker host in cloud providers without doing anything by hand.</p>
+<p>At the time, setting <code>DOCKER_OPTS</code> in that guest did not reliably change the daemon startup command. Check the effective service configuration before diagnosing a client problem. Keep remote daemon access restricted and mutually authenticated.</p>
+<p>I later used <code>docker-machine create -d hyper-v dev</code> and <code>docker-machine env dev</code> to automate VM creation and certificate setup. Docker Machine is retired. See also <a href="/docker-provision/">the earlier certificate name mismatch</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

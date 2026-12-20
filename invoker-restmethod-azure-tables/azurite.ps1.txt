@@ -1,0 +1,116 @@
+<#
+docker run -it --rm --name=azurite -p 127.0.0.1:10002:10002 mcr.microsoft.com/azure-storage/azurite
+#>
+
+$accountName = 'devstoreaccount1'
+$accountKey = $env:AZURITE_ACCOUNT_KEY
+$tableName = 'mactemp'
+# $endpoint = "https://$accountName.table.core.windows.net"
+$endpoint = "http://127.0.0.1:10002/devstoreaccount1"
+
+function repeated_signature_stuff_extracted_for_readability($uri) {
+  $date = [datetime]::UtcNow.ToString('R', [System.Globalization.CultureInfo]::InvariantCulture)
+  $resource = [uri] $uri | Select-Object -ExpandProperty AbsolutePath # Path without query string
+  $stringToSign = $date + "`n/" + $accountName + $resource
+
+  $hasher = New-Object System.Security.Cryptography.HMACSHA256
+  $hasher.Key = [Convert]::FromBase64String($accountKey)
+  $signedSignature = [Convert]::ToBase64String($hasher.ComputeHash([Text.Encoding]::UTF8.GetBytes($stringToSign)))
+  $authorizationHeader = "SharedKeyLite " + $accountName + ":" + $signedSignature
+
+  return @{
+    Authorization  = $authorizationHeader
+    Date           = $date
+    'x-ms-version' = '2019-02-02'
+    'Content-Type' = 'application/json'
+    'Accept'       = 'application/json;odata=nometadata'
+  }
+}
+
+# each example below, has repeating signature block, it is the same each time
+
+
+# CREATE TABLE
+$uri = "$endpoint/Tables"
+$headers = repeated_signature_stuff_extracted_for_readability($uri)
+Invoke-WebRequest -Method Post -Uri $uri -Headers $headers -Body (ConvertTo-Json -InputObject @{ TableName = $tableName })
+
+# INSERT RECORD
+$uri = "$endpoint/$tableName"
+$headers = repeated_signature_stuff_extracted_for_readability($uri)
+Invoke-WebRequest -Method Post -Uri $uri -Headers $headers -Body (ConvertTo-Json -InputObject @{
+    PartitionKey = "pk1"
+    RowKey       = "rk1"
+    Foo          = "bar"
+    Acme         = 42
+  })
+
+
+# RETRIEVE RECORD
+$uri = "$endpoint/$tableName(PartitionKey='pk1',RowKey='rk1')"
+$headers = repeated_signature_stuff_extracted_for_readability($uri)
+$response = Invoke-WebRequest -Method Get -Uri $uri -Headers $headers
+# $response.Headers # Etag, Date
+$response.Content | ConvertFrom-Json | Out-Host
+
+# UPDATE RECORD
+$uri = "$endpoint/$tableName(PartitionKey='pk1',RowKey='rk1')"
+$headers = repeated_signature_stuff_extracted_for_readability($uri)
+Invoke-WebRequest -Method Merge -Uri $uri -Headers $headers -Body (ConvertTo-Json -InputObject @{
+    PartitionKey = "pk1"
+    RowKey       = "rk1"
+    Foo          = "BAZ"
+    Acme         = 100500
+  })
+
+# RETRIEVE RECORD - check if it was updated
+$uri = "$endpoint/$tableName(PartitionKey='pk1',RowKey='rk1')"
+$headers = repeated_signature_stuff_extracted_for_readability($uri)
+$response = Invoke-WebRequest -Method Get -Uri $uri -Headers $headers
+$response.Content | ConvertFrom-Json | Out-Host
+
+
+# --------------------------------------------
+
+# DEMO RACE CONDITIONS
+
+# lets pretend we have two clients, each trying to update the same record at the same time
+# we are going to avoid race conditions by utilizing ETag and If-Match headers
+# both clients will first read the record, then update it
+# pseudo code will be:
+# 1. client1 get record - ok
+# 2. client2 get record - ok
+# 3. client2 update record - ok
+# 4. client1 update record - should fail - race condition
+
+
+# 1. client1 get record - ok
+$uri = "$endpoint/$tableName(PartitionKey='pk1',RowKey='rk1')"
+$headers = repeated_signature_stuff_extracted_for_readability($uri)
+$response1 = Invoke-WebRequest -Method Get -Uri $uri -Headers $headers
+$record1 = $response1.Content | ConvertFrom-Json
+$record1 | Out-Host
+$response1.Headers.ETag | Out-Host
+
+# 2. client2 get record - ok
+$uri = "$endpoint/$tableName(PartitionKey='pk1',RowKey='rk1')"
+$headers = repeated_signature_stuff_extracted_for_readability($uri)
+$response2 = Invoke-WebRequest -Method Get -Uri $uri -Headers $headers
+$record2 = $response2.Content | ConvertFrom-Json
+$record2 | Out-Host
+$response2.Headers.ETag | Out-Host
+
+# 3. client2 update record - ok
+$record2.Foo = "UPDATED BY CLIENT 2"
+$uri = "$endpoint/$tableName(PartitionKey='pk1',RowKey='rk1')"
+$headers = repeated_signature_stuff_extracted_for_readability($uri)
+$headers['If-Match'] = [string]$response2.Headers.ETag[0]
+Invoke-WebRequest -Method Merge -Uri $uri -Headers $headers -Body (ConvertTo-Json -InputObject $record2)
+
+# 4. client1 update record - should fail - race condition
+$record1.Foo = "UPDATED BY CLIENT 1"
+$uri = "$endpoint/$tableName(PartitionKey='pk1',RowKey='rk1')"
+$headers = repeated_signature_stuff_extracted_for_readability($uri)
+$headers['If-Match'] = [string]$response1.Headers.ETag[0]
+Invoke-WebRequest -Method Merge -Uri $uri -Headers $headers -Body (ConvertTo-Json -InputObject $record1)
+# will fail with 412 Precondition Failed error saing that UpdateConditionNotSatisfied

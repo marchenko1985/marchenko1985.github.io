@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>XSLT Remove Namespace and Move Attributes to Elements · Notes</title>
+  <title>Strip XML namespaces and turn attributes into child elements with XSLT 1.0 · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/xslt-remove-namespace/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="xslt-remove-namespace-and-move-attributes-to-elements">XSLT Remove Namespace and Move Attributes to Elements</h1>
-<p>Transforms XML by removing all node and attrbitue prefixes</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="strip-xml-namespaces-and-turn-attributes-into-child-elements-with-xslt-1.0">Strip XML namespaces and turn attributes into child elements with XSLT 1.0</h1>
+<p>I wanted to reshape an iTunes podcast feed before deserializing it. The first transform rebuilds elements and attributes with <code>local-name()</code>. This discards namespace identity. If two attributes differ only by namespace, one value can be lost.</p>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot;?&gt;
 &lt;xsl:stylesheet version=&quot;1.0&quot; xmlns:xsl=&quot;http://www.w3.org/1999/XSL/Transform&quot;&gt;
     &lt;xsl:output indent=&quot;yes&quot; method=&quot;xml&quot; encoding=&quot;utf-8&quot;/&gt;
@@ -43,75 +43,8 @@
 
 &lt;/xsl:stylesheet&gt;
 </code></pre>
-<p>Here sample of iTunes Bodcast feed:</p>
-<pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
-&lt;rss xmlns:itunes=&quot;http://www.itunes.com/dtds/podcast-1.0.dtd&quot; version=&quot;2.0&quot;&gt;
-    &lt;channel&gt;
-        &lt;title&gt;All About Everything&lt;/title&gt;
-        &lt;link&gt;http://www.example.com/podcasts/everything/index.html&lt;/link&gt;
-        &lt;language&gt;en-us&lt;/language&gt;
-        &lt;copyright&gt;&amp;#x2117; &amp;amp; &amp;#xA9; 2014 John Doe &amp;amp; Family&lt;/copyright&gt;
-        &lt;itunes:subtitle&gt;A show about everything&lt;/itunes:subtitle&gt;
-        &lt;itunes:author&gt;John Doe&lt;/itunes:author&gt;
-        &lt;itunes:summary&gt;All About Everything is a show about everything. Each week we dive into any subject known to man and talk about it as much as we can. Look for our podcast in the Podcasts app or in the iTunes Store&lt;/itunes:summary&gt;
-        &lt;description&gt;All About Everything is a show about everything. Each week we dive into any subject known to man and talk about it as much as we can. Look for our podcast in the Podcasts app or in the iTunes Store&lt;/description&gt;
-        &lt;itunes:owner&gt;
-            &lt;itunes:name&gt;John Doe&lt;/itunes:name&gt;
-            &lt;itunes:email&gt;john.doe@example.com&lt;/itunes:email&gt;
-        &lt;/itunes:owner&gt;
-        &lt;itunes:image href=&quot;http://example.com/podcasts/everything/AllAboutEverything.jpg&quot;/&gt;
-        &lt;itunes:category text=&quot;Technology&quot;&gt;
-            &lt;itunes:category text=&quot;Gadgets&quot;/&gt;
-        &lt;/itunes:category&gt;
-        &lt;itunes:category text=&quot;TV &amp;amp; Film&quot;/&gt;
-        &lt;item&gt;
-            &lt;title&gt;Shake Shake Shake Your Spices&lt;/title&gt;
-            &lt;itunes:author&gt;John Doe&lt;/itunes:author&gt;
-            &lt;itunes:subtitle&gt;A short primer on table spices&lt;/itunes:subtitle&gt;
-            &lt;itunes:image href=&quot;http://example.com/podcasts/everything/AllAboutEverything/Episode1.jpg&quot;/&gt;
-            &lt;enclosure url=&quot;http://example.com/podcasts/everything/AllAboutEverythingEpisode3.m4a&quot; length=&quot;8727310&quot; type=&quot;audio/x-m4a&quot;/&gt;
-            &lt;guid&gt;http://example.com/podcasts/archive/aae20140615.m4a&lt;/guid&gt;
-            &lt;pubDate&gt;Wed, 15 Jun 2014 19:00:00 GMT&lt;/pubDate&gt;
-            &lt;itunes:duration&gt;7:04&lt;/itunes:duration&gt;
-        &lt;/item&gt;
-    &lt;/channel&gt;
-&lt;/rss&gt;
-</code></pre>
-<p>And processed version of it:</p>
-<pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;windows-1251&quot;?&gt;
-&lt;rss version=&quot;2.0&quot;&gt;
-    &lt;channel&gt;
-        &lt;title&gt;All About Everything&lt;/title&gt;
-        &lt;link&gt;http://www.example.com/podcasts/everything/index.html&lt;/link&gt;
-        &lt;language&gt;en-us&lt;/language&gt;
-        &lt;copyright&gt;&amp;#8471; &amp;amp; © 2014 John Doe &amp;amp; Family&lt;/copyright&gt;
-        &lt;subtitle&gt;A show about everything&lt;/subtitle&gt;
-        &lt;author&gt;John Doe&lt;/author&gt;
-        &lt;summary&gt;All About Everything is a show about everything. Each week we dive into any subject known to man and talk about it as much as we can. Look for our podcast in the Podcasts app or in the iTunes Store&lt;/summary&gt;
-        &lt;description&gt;All About Everything is a show about everything. Each week we dive into any subject known to man and talk about it as much as we can. Look for our podcast in the Podcasts app or in the iTunes Store&lt;/description&gt;
-        &lt;owner&gt;
-            &lt;name&gt;John Doe&lt;/name&gt;
-            &lt;email&gt;john.doe@example.com&lt;/email&gt;
-        &lt;/owner&gt;
-        &lt;image href=&quot;http://example.com/podcasts/everything/AllAboutEverything.jpg&quot;/&gt;
-        &lt;category text=&quot;Technology&quot;&gt;
-            &lt;category text=&quot;Gadgets&quot;/&gt;
-        &lt;/category&gt;
-        &lt;category text=&quot;TV &amp;amp; Film&quot;/&gt;
-        &lt;item&gt;
-            &lt;title&gt;Shake Shake Shake Your Spices&lt;/title&gt;
-            &lt;author&gt;John Doe&lt;/author&gt;
-            &lt;subtitle&gt;A short primer on table spices&lt;/subtitle&gt;
-            &lt;image href=&quot;http://example.com/podcasts/everything/AllAboutEverything/Episode1.jpg&quot;/&gt;
-            &lt;enclosure url=&quot;http://example.com/podcasts/everything/AllAboutEverythingEpisode3.m4a&quot; length=&quot;8727310&quot; type=&quot;audio/x-m4a&quot;/&gt;
-            &lt;guid&gt;http://example.com/podcasts/archive/aae20140615.m4a&lt;/guid&gt;
-            &lt;pubDate&gt;Wed, 15 Jun 2014 19:00:00 GMT&lt;/pubDate&gt;
-            &lt;duration&gt;7:04&lt;/duration&gt;
-        &lt;/item&gt;
-    &lt;/channel&gt;
-&lt;/rss&gt;
-</code></pre>
-<h2 id="attributes-to-elements">Attributes to Elements</h2>
+<h2 id="move-attributes-to-elements">Move attributes to elements</h2>
+<p>Run this on unqualified input. An existing child with the same name as an attribute will become ambiguous. Both stylesheets strip whitespace-only text nodes, which can change mixed content.</p>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
 &lt;xsl:stylesheet version=&quot;1.0&quot; xmlns:xsl=&quot;http://www.w3.org/1999/XSL/Transform&quot;&gt;
     &lt;xsl:output indent=&quot;yes&quot; method=&quot;xml&quot; encoding=&quot;utf-8&quot;/&gt;
@@ -131,7 +64,7 @@
 
 &lt;/xsl:stylesheet&gt;
 </code></pre>
-<p>such xslt will transform xml like this one:</p>
+<p>Input</p>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
 &lt;users&gt;
     &lt;user id=&quot;1&quot; blog-url=&quot;http://marchenko1985.github.io&quot;&gt;
@@ -140,7 +73,7 @@
     &lt;/user&gt;
 &lt;/users&gt;
 </code></pre>
-<p>to:</p>
+<p>Output</p>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
 &lt;users&gt;
     &lt;user&gt;
@@ -151,7 +84,7 @@
     &lt;/user&gt;
 &lt;/users&gt;
 </code></pre>
-<p>Both styleshets may be used with something like <a href="https://packagist.org/packages/jms/serializer">jms/serializer</a> to deserialize almost any kind of xml with almost without effort.</p>
+<p>When the target serializer can map namespaces and attributes directly, keep the original names. The transforms intentionally discard distinctions.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

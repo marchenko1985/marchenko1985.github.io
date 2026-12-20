@@ -1,25 +1,6 @@
-# PowerShell ConvertTo-Markdown
+# Align PowerShell object properties as a Markdown table
 
-[Found](https://gist.github.com/GuruAnt/4c837213d0f313715a93) good idea of how to produce markdown tables right from powershell.
-
-Just need some more nice output with aligned columns like this:
-
-```
-Region        | Category   | Count
-------------- | ---------- | -----
-UK            | java       | 35
-UK            | javascript | 34
-CA            | javascript | 27
-CA            | java       | 27
-NY            | java       | 23
-allows remote | javascript | 22
-Deutschland   | java       | 21
-UK            | c#         | 21
-CA            | python     | 21
-UK            | php        | 20
-```
-
-Here is what I have:
+I wanted the plain-text source to line up as well as the rendered table. The function buffers rows to measure the widest value per column. The revised version preserves property order, handles null values and reserves at least three dashes per delimiter.
 
 ```powershell
 <#
@@ -44,7 +25,7 @@ Function ConvertTo-Markdown {
 
     Begin {
         $items = @()
-        $columns = @{}
+        $columns = [ordered]@{}
     }
 
     Process {
@@ -52,8 +33,8 @@ Function ConvertTo-Markdown {
             $items += $item
 
             $item.PSObject.Properties | %{
-                if(-not $columns.ContainsKey($_.Name) -or $columns[$_.Name] -lt $_.Value.ToString().Length) {
-                    $columns[$_.Name] = $_.Value.ToString().Length
+                if(-not $columns.Contains($_.Name) -or $columns[$_.Name] -lt ([string]$_.Value).Length) {
+                    $columns[$_.Name] = ([string]$_.Value).Length
                 }
             }
         }
@@ -61,7 +42,7 @@ Function ConvertTo-Markdown {
 
     End {
         ForEach($key in $($columns.Keys)) {
-            $columns[$key] = [Math]::Max($columns[$key], $key.Length)
+            $columns[$key] = [Math]::Max(3, [Math]::Max([int]$columns[$key], $key.Length))
         }
 
         $header = @()
@@ -87,10 +68,21 @@ Function ConvertTo-Markdown {
 }
 ```
 
-As usual save this to `%USERPROFILE%\Documents\WindowsPowerShell\Modules\ConvertTo-Markdown\ConvertTo-Markdown.psm1`
+Run `$data | ConvertTo-Markdown`. This example assumes single-line values without pipe characters. Escape cell content first if it contains Markdown delimiters.
 
-Note that folder containing psm1 file should have same name otherwise module will not be autoloaded
+```text
+Region        | Category   | Count
+------------- | ---------- | -----
+UK            | java       | 35
+UK            | javascript | 34
+CA            | javascript | 27
+CA            | java       | 27
+NY            | java       | 23
+allows remote | javascript | 22
+Deutschland   | java       | 21
+UK            | c#         | 21
+CA            | python     | 21
+UK            | php        | 20
+```
 
-Note to get modules autoload you should run PowerShell as Administrator
-
-Otherwise you must load module manually by typing `Import-Module $Home\Documents\WindowsPowerShell\Modules\ConvertTo-Markdown\ConvertTo-Markdown.psm1`
+For autoloading, place `ConvertTo-Markdown.psm1` in a folder named `ConvertTo-Markdown` under a directory listed in `$env:PSModulePath`. A current-user module does not require administrator privileges. [Original inspiration](https://gist.github.com/GuruAnt/4c837213d0f313715a93).

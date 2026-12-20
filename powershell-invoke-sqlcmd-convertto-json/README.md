@@ -1,9 +1,11 @@
-# PowerShell Invoke-SqlCmd ConvertTo-Json
+# Export Invoke-Sqlcmd rows as a JSON array without DataRow metadata
 
-Here is simple one liner for dumping SQL queries into json
+Serializing a raw `DataRow` included `Table`, `ItemArray` and state information. Project the columns before serialization. Capturing the pipeline in `@(...)` and passing the array with `-InputObject` preserves the array shape for zero or one row.
 
 ```powershell
-Invoke-Sqlcmd -InputFile .\VacanciesExport.sql -ServerInstance 'TESTSRV13' -Database 'Beta' -Username 'sa' -Password $env:TESTSRV13_SQL_PASSWORD | Select-Object * -ExcludeProperty ItemArray, Table, RowError, RowState, HasErrors | ConvertTo-Json | Out-File .\vacancies.json
+$rows = @(Invoke-Sqlcmd -InputFile .\VacanciesExport.sql -ServerInstance 'localhost' -Database 'Example' -ErrorAction Stop |
+    Select-Object * -ExcludeProperty ItemArray, Table, RowError, RowState, HasErrors)
+ConvertTo-Json -InputObject $rows -Depth 5 | Set-Content .\vacancies.json -Encoding UTF8
 ```
 
-If you will try `ConvertTo-Json` results of `Invoke-SqlCmd` as is you will get bunch of unwanted data like `ItemArray`, `Table` etc. To reduce it we are using: `Select-Object * -ExcludeProperty ItemArray, Table, RowError, RowState, HasErrors`
+This assumes the SqlServer module and a trusted connection. If a real column is named `Table` or `RowState`, explicitly select the required fields instead.

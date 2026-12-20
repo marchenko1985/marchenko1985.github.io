@@ -3,62 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TortoiseSVN Force UTF-8 · Notes</title>
+  <title>Reject malformed UTF-8 in selected text files with a TortoiseSVN hook · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/svn-force-utf8/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="tortoisesvn-force-utf-8">TortoiseSVN Force UTF-8</h1>
-<p>To prevent commits with not valid UTF-8 files in it you may create <code>pre_commit_hook</code> in your TortoiseSVN and from now on do not worry about encodings.</p>
-<p>The trick is to check is file is valid utf8 one. In linux there is <a href="https://github.com/madx/moreutils/blob/master/isutf8.c">isutf8</a> utility which checks file in pretty nice way - it compares raw bytes in file with bytes its retrieve while reading file as utf8 one - if they are same - then file is valid.</p>
-<h2 id="setup-pre-commit-hook">Setup pre commit hook</h2>
-<p>Right click on your repository, navigate to TortoiseSVN \ Settings \ Hook Scripts and press Add...</p>
-<p><img src="force_utf8_tortoisesvn_settings.png" alt="TortoiseSVN Settings" /></p>
-<p>Hook Type: <strong>Pre-Commit Hook</strong></p>
-<p>Working Copy Path: Path to your repository, e.g.: <code>C:\Users\Alexandr\Desktop\Sample</code></p>
-<p>Command Line To Execute: <code>powershell -executionpolicy bypass -file C:\Users\Alexandr\Desktop\ForceUTF8.ps1</code></p>
-<p>Check <em>Wait for the script to finish</em> and <em>Hide the script while running</em> checkboxes</p>
-<p><img src="force_utf8_tortoisesvn_add_hook.png" alt="TortoiseSVN Adding Pre Commit Hook" /></p>
-<h2 id="force-utf8">Force UTF8</h2>
-<p>Here is <code>ForceUTF8.ps1</code>:</p>
-<pre><code class="language-powershell">$errors = 0
-
-Get-Content -Path $args[0] | %{
-	if(Test-Path $_) {
-		$bytes1 = Get-Content -Path $_ -Encoding Byte -Raw
-		$bytes2 = [System.Text.Encoding]::UTF8.GetBytes((Get-Content -Path $_ -Encoding UTF8 -Raw))
-
-		if(Compare-Object $bytes1 $bytes2) {
-			Write-Error $_
-			$errors += 1
-		}
-	}
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="reject-malformed-utf-8-in-selected-text-files-with-a-tortoisesvn-hook">Reject malformed UTF-8 in selected text files with a TortoiseSVN hook</h1>
+<p>My first script decoded and re-encoded files and compared bytes. That confused the optional UTF-8 byte order mark with invalid data. A strict decoder throws on malformed sequences and accepts valid UTF-8 with or without a BOM.</p>
+<p>In <strong>TortoiseSVN → Settings → Hook Scripts</strong>, add a pre-commit hook scoped to the working copy. Run <code>powershell.exe -NoProfile -File &quot;C:\Tools\ForceUTF8.ps1&quot;</code> and select <strong>Wait for the script to finish</strong>. The first argument is a temporary file listing paths, one per line.</p>
+<p><img src="force_utf8_tortoisesvn_settings.png" alt="TortoiseSVN pre-commit validation, step 1" /></p>
+<p><img src="force_utf8_tortoisesvn_add_hook.png" alt="TortoiseSVN pre-commit validation, step 2" /></p>
+<p><img src="force_utf8_tortoisesvn_error.png" alt="TortoiseSVN pre-commit validation, step 3" /></p>
+<h2 id="forceutf8.ps1">ForceUTF8.ps1</h2>
+<pre><code class="language-powershell">param([string]$PathList)
+$ErrorActionPreference = 'Stop'
+$utf8 = [System.Text.UTF8Encoding]::new($false, $true)
+$failed = $false
+foreach ($path in [IO.File]::ReadAllLines($PathList)) {
+    if (!(Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+    if ([IO.Path]::GetExtension($path) -notin '.cs','.js','.xml','.md','.txt') { continue }
+    try {
+        $null = $utf8.GetString([IO.File]::ReadAllBytes($path))
+    } catch {
+        [Console]::Error.WriteLine(&quot;Cannot read as UTF-8: $path&quot;)
+        $failed = $true
+    }
 }
-
-exit $errors
+if ($failed) { exit 1 }
 </code></pre>
-<p>As first argument <code>$args[0]</code> to our script we retrieve path to temporary file that contains file paths that are going to be commited.</p>
-<p>We are checking each file to be valid UTF-8, and if its not, we are writing then to stderr and returning non zero exit code.</p>
-<p>From now one if you will try to commit non utf8 files you will get something like this:</p>
-<p><img src="force_utf8_tortoisesvn_error.png" alt="TortoiseSVN Pre Commit Hook Error Message" /></p>
-<h2 id="powershell-check-is-there-non-utf-8-files">Powershell check is there non UTF-8 files</h2>
-<pre><code class="language-powershell">Get-ChildItem -Path C:\Rabota.UA\trunk\Proj1, C:\Rabota.UA\trunk\Proj2 -Recurse -Include *.master, *.ascx, *.aspx, *.cs, *.ashx -ErrorAction SilentlyContinue | %{
-	$Bytes1 = Get-Content -Path $_.FullName -Encoding Byte -Raw
-	$Bytes2 = [System.Text.Encoding]::UTF8.GetBytes((Get-Content -Path $_.FullName -Encoding UTF8 -Raw))
-
-	# UTF-8 with BOM
-	if($Bytes1[0] -eq 239 -and $Bytes1[1] -eq 187 -and $Bytes1[2] -eq 191) {
-		$Bytes1 = $Bytes1 | select -Skip 3
-	}
-
-	# No valid UTF-8
-	if(Compare-Object $Bytes1 $Bytes2) {
-		Write-Host $Path
-	}
-}
-</code></pre>
+<p>Adjust the extension list for the project. Deleted files and directories are skipped. This local hook checks byte validity. It cannot identify the intended encoding when the bytes happen to be valid in multiple encodings.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

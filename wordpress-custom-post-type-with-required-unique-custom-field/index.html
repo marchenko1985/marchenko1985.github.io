@@ -3,179 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Wordpress Custom Post Type with Required Unique Custom Field · Notes</title>
+  <title>Keep a WordPress video post in draft when its URL is missing or duplicated · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/wordpress-custom-post-type-with-required-unique-custom-field/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="wordpress-custom-post-type-with-required-unique-custom-field">Wordpress Custom Post Type with Required Unique Custom Field</h1>
-<p>We are going to add custom video post type to wordpress with required and unique video url custom field.</p>
-<p>So user will be able to add new video posts only if he enters video url and it is unique (meaning that there is no other posts with same video url) otherwise we will notify user about stufs that are went wrong and save post as draft so user can fix things and publish post.</p>
-<p>Short note: There is nothing special in code, and even more it is not good and should not be used in production as is it is just proof of concept.</p>
-<p>So all code is placed in <code>wp-content/plugins/custom_post_type_with_required_custom_field.php</code></p>
-<p>With pretty standard header:</p>
-<pre><code>/*
-Plugin Name: Custom Post Type With Required Custom Field
-Plugin URI: http://marchenko1985.github.io/
-Description: Sample plugin demonstrating how to add required unique custom field to custom post type
-Author: Marchenko Alexandr
-Version: 1.0
-Author URI: http://marchenko1985.github.io/
-*/
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="keep-a-wordpress-video-post-in-draft-when-its-url-is-missing-or-duplicated">Keep a WordPress video post in draft when its URL is missing or duplicated</h1>
+<p>I wanted editors to keep their work if validation failed. The <code>wp_insert_post_data</code> filter changed <code>post_status</code> to <code>draft</code> before WordPress wrote the post. A redirect flag let <code>admin_notices</code> explain the failure after the editor reloaded.</p>
+<h2 id="required-url">Required URL</h2>
+<p>Check the submitted video URL before publication. A missing value keeps the draft and shows the required-field notice. Do not confuse an autosave or partial update that omitted the field with a request to clear it.</p>
+<p><img src="required.png" alt="Missing URL notice" /></p>
+<h2 id="duplicate-url">Duplicate URL</h2>
+<p>Exclude the post being edited. Otherwise saving an unchanged URL finds its own metadata.</p>
+<pre><code class="language-php">$duplicate = $wpdb-&gt;get_var($wpdb-&gt;prepare(
+    &quot;SELECT post_id FROM $wpdb-&gt;postmeta
+     WHERE meta_key = %s AND meta_value = %s AND post_id &lt;&gt; %d LIMIT 1&quot;,
+    CPTWRCF_META_KEY, $url, $post_id
+));
 </code></pre>
-<p>We have some constants that we are using later in code, just for not being messing up with strings</p>
-<pre><code class="language-php">define('CPTWRCF_POST_TYPE', 'video');
-define('CPTWRCF_META_KEY', '_video');
-define('CPTWRCF_META_LABEL', 'Video URL');
-
-define('CPTWRCF_NONCE_ACTION', 'cptwrcf_nonce_action');
-define('CPTWRCF_NONCE_NAME', 'cptwrcfn_nonce_name');
-
-define('CPTWRCF_NOT_VALID_QUERY_STRING_KEY', 'cptwrcfn_not_valid');
-define('CPTWRCF_NOT_UNIQUE_QUERY_STRING_KEY', 'cptwrcfn_not_unique');
-
-define('CPTWRCF_SQL', &quot;SELECT * FROM $wpdb-&gt;postmeta WHERE meta_key = %s AND meta_value = %s AND post_id &lt;&gt; %d&quot;);
-</code></pre>
-<p>First things first we are going to create custom post type</p>
-<pre><code class="language-php">add_action('init', function() {
-    register_post_type(CPTWRCF_POST_TYPE, [
-        'label' =&gt; 'Video',
-        'public' =&gt; true,
-        'supports' =&gt; ['title', 'editor', 'thumbnail', 'excerpt', 'comments'],
-        'show_in_menu' =&gt; 'edit.php',
-        'menu_icon' =&gt; 'dashicons-video-alt3',
-        //'taxonomies' =&gt; [''],
-        'has_archive' =&gt; true,
-    ]);
-});
-</code></pre>
-<p>And add custom meta box for its Video URL custom field</p>
-<pre><code class="language-php">add_action('add_meta_boxes', function() {
-    add_meta_box(CPTWRCF_META_KEY, CPTWRCF_META_LABEL, function(WP_Post $post) {
-        wp_nonce_field(CPTWRCF_NONCE_ACTION, CPTWRCF_NONCE_NAME);
-
-        $attributes = [
-            'id' =&gt; CPTWRCF_META_KEY,
-            'name' =&gt; CPTWRCF_META_KEY,
-            'value' =&gt; get_post_meta($post-&gt;ID, CPTWRCF_META_KEY, true),
-            'class' =&gt; 'widefat',
-            'type' =&gt; 'text',
-            //'type' =&gt; 'url',
-            //'required' =&gt; 'required'
-        ];
-
-        $attributes = implode(' ', array_map(function($key) use($attributes) {
-            return sprintf('%s=&quot;%s&quot;', $key, esc_attr($attributes[$key]));
-        }, array_keys($attributes)));
-
-        echo '&lt;input ' . $attributes . ' /&gt;';
-    }, CPTWRCF_POST_TYPE, 'side', 'core');
-});
-</code></pre>
-<p>Handle post save event and save Video URL custom field as post meta</p>
-<pre><code class="language-php">add_action('save_post', function($post_id) {
-    if (!isset($_POST[CPTWRCF_NONCE_NAME])) return;
-    if (!wp_verify_nonce($_POST[CPTWRCF_NONCE_NAME], CPTWRCF_NONCE_ACTION)) return;
-    if (defined('DOING_AUTOSAVE') &amp;&amp; DOING_AUTOSAVE) return;
-    if (!isset($_POST[CPTWRCF_META_KEY])) return;
-    if (!current_user_can('edit_post', $post_id)) return;
-
-    update_post_meta($post_id, CPTWRCF_META_KEY, sanitize_text_field($_POST[CPTWRCF_META_KEY]));
-});
-</code></pre>
-<p>All that was pretty standard stuff with nothing special</p>
-<p>Now we are going to add two additional capabilities: Make Video URL custom field - required and ensure that it is unique across all posts</p>
-<h2 id="required-custom-field">Required Custom Field</h2>
-<p><img src="required.png" alt="Required custom field notice" /></p>
-<pre><code class="language-php">add_filter('wp_insert_post_data', function (array $data) {
-    if (defined('DOING_AUTOSAVE') &amp;&amp; DOING_AUTOSAVE) return $data;
-    if(!empty($_GET['action']) &amp;&amp; $_GET['action'] === 'trash') return $data; // Make sure to do nothing for posts that are going to be deleted
-
-    // If there is not Video URL or it is not valid URL - mark post as draft and notify user
-    if(empty($_POST[CPTWRCF_META_KEY]) || !filter_var($_POST[CPTWRCF_META_KEY], FILTER_VALIDATE_URL)) {
-        $data['post_status'] = 'draft';
-        add_filter('redirect_post_location', function($location) {
-            $location = remove_query_arg('message', $location);
-            $location = add_query_arg('message', 10, $location); // 10 is for &quot;Post draft updated&quot; message
-            return add_query_arg(CPTWRCF_NOT_VALID_QUERY_STRING_KEY, 1, $location);
-        });
-    } else {
-        add_filter('redirect_post_location', function($location) {
-            return remove_query_arg(CPTWRCF_NOT_VALID_QUERY_STRING_KEY, $location);
-        });
-    }
-
-    return $data;
-});
-
-add_action('admin_notices', function () {
-    if (isset($_GET[CPTWRCF_NOT_VALID_QUERY_STRING_KEY])) {
-        $link = sprintf('&lt;b&gt;&lt;a href=&quot;#%s&quot;&gt;%s&lt;/a&gt;&lt;/b&gt;', CPTWRCF_META_KEY, CPTWRCF_META_LABEL);
-        $message = sprintf(__('Your post was saved as draft because there is no required %s or it is invalid!'), $link);
-        echo sprintf('&lt;div class=&quot;error&quot;&gt;&lt;p&gt;%s&lt;/p&gt;&lt;/div&gt;', $message);
-    }
-});
-</code></pre>
-<h2 id="unique-custom-field">Unique Custom Field</h2>
-<p><img src="unique.png" alt="Unique custom field notice" /></p>
-<pre><code class="language-php">add_filter('wp_insert_post_data', function (array $data, array $raw) {
-    if (defined('DOING_AUTOSAVE') &amp;&amp; DOING_AUTOSAVE) return $data;
-    if(!empty($_GET['action']) &amp;&amp; $_GET['action'] === 'trash') return $data; // Make sure to do nothing for posts that are going to be deleted
-
-    $post_id = (empty($data['ID']) ? $raw['ID'] : $data['ID']) ?: 0;
-
-    /** @var wpdb $wpdb */
-    global $wpdb;
-    $query = $wpdb-&gt;prepare(CPTWRCF_SQL, CPTWRCF_META_KEY, @$_POST[CPTWRCF_META_KEY], $post_id);
-    $found = $wpdb-&gt;get_results($query, ARRAY_A);
-
-    // If we found posts with save Video URL - notify user and save post as a draft
-    if($found) {
-        $data['post_status'] = 'draft';
-        add_filter('redirect_post_location', function ($location){
-            $location = remove_query_arg('message', $location);
-            $location = add_query_arg('message', 10, $location); // 10 is for &quot;Post draft updated&quot; message from `edit-form-advanced.php`
-            return add_query_arg(CPTWRCF_NOT_UNIQUE_QUERY_STRING_KEY, 1, $location);
-        });
-    } else {
-        add_filter('redirect_post_location', function ($location){
-            return remove_query_arg(CPTWRCF_NOT_UNIQUE_QUERY_STRING_KEY, $location);
-        });
-    }
-
-    return $data;
-}, 10, 2); // Notice last arg: 2 - is for getting raw data which is used to determine post id
-
-add_action('admin_notices', function () {
-    if (isset($_GET[CPTWRCF_NOT_UNIQUE_QUERY_STRING_KEY])) {
-        /** @var wpdb $wpdb */
-        global $wpdb;
-
-        /** @var WP_Post $post */
-        global $post;
-
-        // &lt;editor-fold desc=&quot;Optional: Get post links that has same Video URL&quot;&gt;
-        $meta_value = get_post_meta($post-&gt;ID, CPTWRCF_META_KEY, true);
-        $query = $wpdb-&gt;prepare(CPTWRCF_SQL, CPTWRCF_META_KEY, $meta_value, $post-&gt;ID);
-        $items = $wpdb-&gt;get_results($query, ARRAY_A);
-        $items = array_map(function ($item) {
-            return sprintf('&lt;a target=&quot;_blank&quot; href=&quot;%s&quot;&gt;%s&lt;/a&gt;', get_permalink($item['post_id']), get_the_title($item['post_id']));
-        }, $items);
-        $items = implode(', ', $items);
-        $used_by = sprintf('by %s', $items);
-        // &lt;/editor-fold&gt;
-
-        $link = sprintf('&lt;b&gt;&lt;a href=&quot;#%s&quot;&gt;%s&lt;/a&gt;&lt;/b&gt;', CPTWRCF_META_KEY, CPTWRCF_META_LABEL);
-        $message = sprintf(__('Your post was saved as draft because %s is already used %s'), $link, $used_by);
-        echo sprintf('&lt;div class=&quot;error&quot;&gt;&lt;p&gt;%s&lt;/p&gt;&lt;/div&gt;', $message);
-    }
-});
-</code></pre>
-<p>The first thing you will ask - why the heck <code>wp_insert_post_data</code> and <code>admin_notices</code> and you will be totally right :)</p>
-<p>If you need required <strong>and</strong> unique custom field you should combine them, but if you need only required field just use first part, as I sad it is just proof of concept and not production code (probably it all should be rewriten in some cleaner OOP way but seems to be too heavy for small note)</p>
-<p>Full code can be found here: <a href="https://gist.github.com/mac2000/68721ed47567c469fc83">https://gist.github.com/mac2000/68721ed47567c469fc83</a></p>
+<p><img src="unique.png" alt="Duplicate URL notice" /></p>
+<p>The <a href="https://gist.github.com/mac2000/68721ed47567c469fc83">original plugin</a> showed separate checks. Apply both rules to the same validated value. The query matches every post with that key, including drafts. Decide which statuses count and verify capabilities and nonces when saving metadata. A read followed by a write cannot enforce uniqueness across concurrent requests.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

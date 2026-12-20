@@ -3,18 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>StoreFront Child Theme · Notes</title>
+  <title>Load a Storefront child stylesheet after WooCommerce styles · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/storefront-child-theme/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="storefront-child-theme">StoreFront Child Theme</h1>
-<p><strong>wp-content/themes/storefront-child/styles.css</strong></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="load-a-storefront-child-stylesheet-after-woocommerce-styles">Load a Storefront child stylesheet after WooCommerce styles</h1>
+<p>In my 2015 Storefront installation I got either the child stylesheet alone or duplicate styles. I deregistered the parent handle, registered it against the template directory and made the child depend on both parent and WooCommerce styles.</p>
+<h2 id="wp-contentthemesstorefront-childstyle.css">wp-content/themes/storefront-child/style.css</h2>
 <pre><code class="language-css">/*
     Theme Name:   My
-    Theme URI:    http://example.com/twenty-fifteen-child/
+    Theme URI:    https://example.com/storefront-child/
     Description:  Extending StoreFront
     Author:       Marchenko Alexandr
     Author URI:   http://marchenko1985.github.io
@@ -23,7 +24,7 @@
     License:      MIT
 */
 </code></pre>
-<p><strong>wp-content/themes/storefront-child/functions.php</strong></p>
+<h2 id="wp-contentthemesstorefront-childfunctions.php">wp-content/themes/storefront-child/functions.php</h2>
 <pre><code class="language-php">add_filter('storefront_credit_link', '__return_false');
 
 function theme_enqueue_styles() {
@@ -33,8 +34,7 @@ function theme_enqueue_styles() {
 }
 add_action('wp_enqueue_scripts', 'theme_enqueue_styles');
 </code></pre>
-<p>Unfortunatelly I did not found a way to not to use deregister storefron style, otherwise you will get or only your child theme style or your styles will load twice.</p>
-<p>Also notice that our style is depended on <code>storefront-woocommerce-style</code> so our style loads after <code>woocommerce.css</code> which is pretty handy for overriding woocommerce styles.</p>
+<p>The filename is <code>style.css</code>, singular. Check that <code>storefront-woocommerce-style</code> is registered before relying on it. WordPress can skip a stylesheet whose dependency is missing. Inspect the actual handles in the installed theme before replacing them.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

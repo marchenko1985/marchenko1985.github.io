@@ -1,10 +1,8 @@
-# Apt-cacher-ng provision
+# Cache APT downloads when provisioning several Vagrant guests
 
-apt-cacher-ng speeds up provision of 3 lamp nodes from 12 to 4 minutes.
+Provisioning three LAMP nodes took 12 minutes in my lab. With apt-cacher-ng it took four. The two-VM example below isolates the cache and one client. The savings depend on how many packages the guests have in common.
 
-here is simple example how to get it up and running:
-
-**Vagrantfile**
+## Vagrantfile
 
 ```ruby
 Vagrant.configure(2) do |config|
@@ -30,7 +28,7 @@ Vagrant.configure(2) do |config|
 end
 ```
 
-**Server.sh**
+## Server.sh
 
 ```bash
 #!/usr/bin/env bash
@@ -39,14 +37,12 @@ sudo apt-get update
 sudo apt-get install -y apt-cacher-ng
 ```
 
-**Client.sh**
+## Client.sh
 
 ```bash
 #!/usr/bin/env bash
 
-echo 'Acquire::http { Proxy "http://apt.mac.rabota.ua:3142"; };' | sudo tee /etc/apt/apt.conf.d/02proxy
+echo 'Acquire::http { Proxy "http://192.168.33.11:3142"; };' | sudo tee /etc/apt/apt.conf.d/02proxy
 ```
 
-**Proxy stats**
-
-http://apt.mac.rabota.ua:3142/acng-report.html?doCount=Count+Data
+Start the server before provisioning clients. I replaced my lab DNS name with the private IP in the Vagrantfile. Check `http://192.168.33.11:3142/acng-report.html` for hits on the second provisioning run. The setting covers HTTP repositories. The Trusty box is historical.

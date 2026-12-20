@@ -1,70 +1,33 @@
-# TortoiseSVN Force UTF-8
+# Reject malformed UTF-8 in selected text files with a TortoiseSVN hook
 
-To prevent commits with not valid UTF-8 files in it you may create `pre_commit_hook` in your TortoiseSVN and from now on do not worry about encodings.
+My first script decoded and re-encoded files and compared bytes. That confused the optional UTF-8 byte order mark with invalid data. A strict decoder throws on malformed sequences and accepts valid UTF-8 with or without a BOM.
 
-The trick is to check is file is valid utf8 one. In linux there is [isutf8](https://github.com/madx/moreutils/blob/master/isutf8.c) utility which checks file in pretty nice way - it compares raw bytes in file with bytes its retrieve while reading file as utf8 one - if they are same - then file is valid.
+In **TortoiseSVN → Settings → Hook Scripts**, add a pre-commit hook scoped to the working copy. Run `powershell.exe -NoProfile -File "C:\Tools\ForceUTF8.ps1"` and select **Wait for the script to finish**. The first argument is a temporary file listing paths, one per line.
 
-## Setup pre commit hook
+![TortoiseSVN pre-commit validation, step 1](force_utf8_tortoisesvn_settings.png)
 
-Right click on your repository, navigate to TortoiseSVN \ Settings \ Hook Scripts and press Add...
+![TortoiseSVN pre-commit validation, step 2](force_utf8_tortoisesvn_add_hook.png)
 
-![TortoiseSVN Settings](force_utf8_tortoisesvn_settings.png)
+![TortoiseSVN pre-commit validation, step 3](force_utf8_tortoisesvn_error.png)
 
-Hook Type: **Pre-Commit Hook**
-
-Working Copy Path: Path to your repository, e.g.: `C:\Users\Alexandr\Desktop\Sample`
-
-Command Line To Execute: `powershell -executionpolicy bypass -file C:\Users\Alexandr\Desktop\ForceUTF8.ps1`
-
-Check _Wait for the script to finish_ and _Hide the script while running_ checkboxes
-
-![TortoiseSVN Adding Pre Commit Hook](force_utf8_tortoisesvn_add_hook.png)
-
-## Force UTF8
-
-Here is `ForceUTF8.ps1`:
+## ForceUTF8.ps1
 
 ```powershell
-$errors = 0
-
-Get-Content -Path $args[0] | %{
-	if(Test-Path $_) {
-		$bytes1 = Get-Content -Path $_ -Encoding Byte -Raw
-		$bytes2 = [System.Text.Encoding]::UTF8.GetBytes((Get-Content -Path $_ -Encoding UTF8 -Raw))
-
-		if(Compare-Object $bytes1 $bytes2) {
-			Write-Error $_
-			$errors += 1
-		}
-	}
+param([string]$PathList)
+$ErrorActionPreference = 'Stop'
+$utf8 = [System.Text.UTF8Encoding]::new($false, $true)
+$failed = $false
+foreach ($path in [IO.File]::ReadAllLines($PathList)) {
+    if (!(Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+    if ([IO.Path]::GetExtension($path) -notin '.cs','.js','.xml','.md','.txt') { continue }
+    try {
+        $null = $utf8.GetString([IO.File]::ReadAllBytes($path))
+    } catch {
+        [Console]::Error.WriteLine("Cannot read as UTF-8: $path")
+        $failed = $true
+    }
 }
-
-exit $errors
+if ($failed) { exit 1 }
 ```
 
-As first argument `$args[0]` to our script we retrieve path to temporary file that contains file paths that are going to be commited.
-
-We are checking each file to be valid UTF-8, and if its not, we are writing then to stderr and returning non zero exit code.
-
-From now one if you will try to commit non utf8 files you will get something like this:
-
-![TortoiseSVN Pre Commit Hook Error Message](force_utf8_tortoisesvn_error.png)
-
-## Powershell check is there non UTF-8 files
-
-```powershell
-Get-ChildItem -Path C:\Rabota.UA\trunk\Proj1, C:\Rabota.UA\trunk\Proj2 -Recurse -Include *.master, *.ascx, *.aspx, *.cs, *.ashx -ErrorAction SilentlyContinue | %{
-	$Bytes1 = Get-Content -Path $_.FullName -Encoding Byte -Raw
-	$Bytes2 = [System.Text.Encoding]::UTF8.GetBytes((Get-Content -Path $_.FullName -Encoding UTF8 -Raw))
-
-	# UTF-8 with BOM
-	if($Bytes1[0] -eq 239 -and $Bytes1[1] -eq 187 -and $Bytes1[2] -eq 191) {
-		$Bytes1 = $Bytes1 | select -Skip 3
-	}
-
-	# No valid UTF-8
-	if(Compare-Object $Bytes1 $Bytes2) {
-		Write-Host $Path
-	}
-}
-```
+Adjust the extension list for the project. Deleted files and directories are skipped. This local hook checks byte validity. It cannot identify the intended encoding when the bytes happen to be valid in multiple encodings.

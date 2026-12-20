@@ -1,0 +1,42 @@
+public static class StoredProcedure<T>
+{
+    private static string Serialize(T input)
+    {
+        var xmlSerializer = new XmlSerializer(typeof(T));
+        var stringBuilder = new StringBuilder();
+        using (var xmlWriter = XmlWriter.Create(stringBuilder, new XmlWriterSettings { Indent = true }))
+        {
+            xmlSerializer.Serialize(xmlWriter, input);
+        }
+
+        return stringBuilder.ToString();
+    }
+
+    public static DataSet Exec(T input, [CallerMemberName] string storedProcedure = null, string storedProcedurePrefix = "sp")
+    {
+        DataSet dataSet = new DataSet();
+        using (var connection = new SqlConnection((new SqlConnectionStringBuilder { InitialCatalog = "Play", IntegratedSecurity = true }).ConnectionString))
+        {
+            using (var command = new SqlCommand(storedProcedurePrefix + storedProcedure, connection) { CommandType = CommandType.StoredProcedure })
+            {
+                command.Parameters.Add(new SqlParameter("@" + typeof(T).Name, Serialize(input)));
+                SqlDataAdapter dataAdapter = new SqlDataAdapter(command);
+                dataAdapter.Fill(dataSet);
+            }
+        }
+        return dataSet;
+    }
+}
+
+public static class StoredProcedure
+{
+    public static DataSet XmlSampleSimple(Order order)
+    {
+        return StoredProcedure<Order>.Exec(order);
+    }
+
+    public static DataSet XmlSampleComplex(Order order)
+    {
+        return StoredProcedure<Order>.Exec(order);
+    }
+}

@@ -1,18 +1,10 @@
-# Pygmentize on Windows with custom colorscheme
+# Highlight JSON in a Windows terminal with a custom Pygments palette
 
-While working on project demo I was searching for a way to demonstrate rest api via console with predefined batch files.
+For a REST API demo I piped JSON into a Python script. I wanted bright values, subdued keys and barely visible punctuation. My Windows console needed ANSICON for color at the time. A terminal with ANSI support can display the escape sequences directly.
 
-Rest service responses are json, and it will be nice to highlight them right inside console.
+![Default terminal colors](before.png)
 
-There is nice utility [pygmentize](http://pygments.org/) which allows you do exactly that.
-
-Notice: For colors to work you must install [ansicon](http://adoxa.altervista.org/ansicon/)
-
-The only thing I do not like about it is default colors:
-
-![Pygmentize default colorscheme](before.png)
-
-So here is a way to customize them:
+Save the following as `color.py` with [Pygments](https://pygments.org/) installed.
 
 ```python
 import sys
@@ -57,17 +49,13 @@ cs = {
 #data = '{"foo": "bar", "ing": 2, "bool": false}'
 data = ''.join(sys.stdin.readlines())
 
-print highlight(data, JsonLexer(), TerminalFormatter(colorscheme=cs))
+print(highlight(data, JsonLexer(), TerminalFormatter(colorscheme=cs)))
 ```
 
-and here is how it looks like:
-
-![Pygmentize default colorscheme](after.png)
-
-now values are bright, keys are grayed and tokens are almost not visible, I bed you can do it event more readable ;)
-
-In my case usage was something like this:
-
-```bash
-ps.cmd -method get -uri /_cat/indices |
+```powershell
+Get-Content -Raw response.json | python color.py
 ```
+
+![Custom terminal colors](after.png)
+
+The formatter changes display only. Keep the original JSON for downstream commands.

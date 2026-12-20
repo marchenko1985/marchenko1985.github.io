@@ -1,0 +1,163 @@
+IF OBJECT_ID('spXmlSampleComplex','P') IS NOT NULL DROP PROCEDURE spXmlSampleComplex
+GO
+
+IF EXISTS (SELECT * FROM sys.xml_schema_collections WHERE name = 'OrderSchema') DROP XML SCHEMA COLLECTION OrderSchema
+GO
+
+CREATE XML SCHEMA COLLECTION OrderSchema AS '<?xml version="1.0" encoding="utf-8"?>
+<xs:schema attributeFormDefault="unqualified" elementFormDefault="qualified" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+    <xs:element name="Order">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="OrderID" minOccurs="1" maxOccurs="1"  type="xs:positiveInteger" />
+
+                <xs:element name="Manager" minOccurs="1" maxOccurs="1">
+                    <xs:complexType>
+                        <xs:all>
+                            <xs:element name="ManagerID" minOccurs="1" maxOccurs="1"  type="xs:positiveInteger" />
+                            <xs:element name="Email" type="EmailAddress" minOccurs="1" maxOccurs="1"/>
+                        </xs:all>
+                    </xs:complexType>
+                </xs:element>
+
+                <xs:element name="Customer" minOccurs="1" maxOccurs="1">
+                    <xs:complexType>
+                        <xs:all>
+                            <xs:element name="Phones" minOccurs="1" maxOccurs="1">
+                                <xs:complexType>
+                                    <xs:sequence>
+                                        <xs:element name="Phone" type="PhoneString" minOccurs="1" maxOccurs="unbounded"/>
+                                    </xs:sequence>
+                                </xs:complexType>
+                            </xs:element>
+                        </xs:all>
+                    </xs:complexType>
+                </xs:element>
+
+                <xs:element name="Items" minOccurs="1" maxOccurs="1">
+                    <xs:complexType>
+                        <xs:sequence>
+                            <xs:element name="Item" minOccurs="1" maxOccurs="unbounded">
+                                <xs:complexType>
+                                    <xs:all>
+                                        <xs:element name="ItemID" minOccurs="1" maxOccurs="1"  type="xs:positiveInteger" />
+                                        <xs:element name="Quantity" minOccurs="1" maxOccurs="1"  type="xs:positiveInteger" />
+                                    </xs:all>
+                                </xs:complexType>
+                            </xs:element>
+                        </xs:sequence>
+                    </xs:complexType>
+                </xs:element>
+
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:simpleType name="positiveDecimal">
+        <xs:restriction base="xs:decimal">
+            <xs:minExclusive value="0"/>
+            <xs:fractionDigits value="2"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="NonEmptyString">
+        <!-- we can describe our types separately to reuse them later -->
+        <xs:restriction base="xs:string">
+            <xs:minLength value="1" />
+            <xs:pattern value=".*[^\s].*" />
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="EmailAddress">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[^@]+@[^\.]+\..+"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="PhoneString">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[0-9]{10}"/>
+        </xs:restriction>
+    </xs:simpleType>
+</xs:schema>'
+GO
+
+
+DECLARE @xml XML(OrderSchema)
+
+SELECT @xml = '<?xml version="1.0" encoding="utf-8"?>
+<Order>
+    <OrderID>123</OrderID>
+    <Manager>
+        <ManagerID>1</ManagerID>
+        <Email>user@example.com</Email>
+    </Manager>
+    <Customer>
+        <Phones>
+            <Phone>1234567890</Phone>
+            <Phone>1234567890</Phone>
+        </Phones>
+    </Customer>
+    <Items>
+        <Item>
+            <ItemID>2</ItemID>
+            <Quantity>1</Quantity>
+        </Item>
+        <Item>
+            <ItemID>3</ItemID>
+            <Quantity>2</Quantity>
+        </Item>
+    </Items>
+</Order>
+'
+
+
+SELECT @xml.value('/Order[1]/Items[1]/Item[1]/ItemID[1]', 'INT');
+GO
+
+
+CREATE PROCEDURE spXmlSampleComplex(@Order XML(OrderSchema))
+AS
+
+-- Retrive single values
+DECLARE @OrderID INT;
+DECLARE @ManagerID INT;
+SET @OrderID = @Order.value('/Order[1]/OrderID[1]', 'INT');
+SET @ManagerID = @Order.value('/Order[1]/Manager[1]/ManagerID[1]', 'INT');
+SELECT @OrderID AS OrderID, @ManagerID AS ManagerID;
+
+-- Arrays
+SELECT Phones.Phone.value('.','NVARCHAR(20)') AS CustomerPhones FROM @Order.nodes('//Phone') as Phones(Phone);
+
+-- Arrays into table
+DECLARE @Phones TABLE (Phones NVARCHAR(20))
+INSERT INTO @Phones(Phones) SELECT Phones.Phone.value('.','NVARCHAR(20)') FROM @Order.nodes('//Phone') as Phones(Phone);
+SELECT * FROM @Phones;
+
+-- Aggregations
+DECLARE @ItemsCount INT;
+SET @ItemsCount = @Order.value('count(/Order/Items/Item)', 'INT');
+SELECT @ItemsCount AS ItemsCount;
+GO
+
+EXEC spXmlSampleComplex @Order = '
+<Order>
+    <OrderID>123</OrderID>
+    <Manager>
+        <ManagerID>1</ManagerID>
+        <Email>user@example.com</Email>
+    </Manager>
+    <Customer>
+        <Phones>
+            <Phone>1234567890</Phone>
+            <Phone>1234567890</Phone>
+        </Phones>
+    </Customer>
+    <Items>
+        <Item>
+            <ItemID>2</ItemID>
+            <Quantity>1</Quantity>
+        </Item>
+        <Item>
+            <ItemID>3</ItemID>
+            <Quantity>2</Quantity>
+        </Item>
+    </Items>
+</Order>
+'

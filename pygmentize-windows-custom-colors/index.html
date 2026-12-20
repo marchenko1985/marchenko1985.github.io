@@ -3,21 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pygmentize on Windows with custom colorscheme · Notes</title>
+  <title>Highlight JSON in a Windows terminal with a custom Pygments palette · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/pygmentize-windows-custom-colors/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="pygmentize-on-windows-with-custom-colorscheme">Pygmentize on Windows with custom colorscheme</h1>
-<p>While working on project demo I was searching for a way to demonstrate rest api via console with predefined batch files.</p>
-<p>Rest service responses are json, and it will be nice to highlight them right inside console.</p>
-<p>There is nice utility <a href="http://pygments.org/">pygmentize</a> which allows you do exactly that.</p>
-<p>Notice: For colors to work you must install <a href="http://adoxa.altervista.org/ansicon/">ansicon</a></p>
-<p>The only thing I do not like about it is default colors:</p>
-<p><img src="before.png" alt="Pygmentize default colorscheme" /></p>
-<p>So here is a way to customize them:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="highlight-json-in-a-windows-terminal-with-a-custom-pygments-palette">Highlight JSON in a Windows terminal with a custom Pygments palette</h1>
+<p>For a REST API demo I piped JSON into a Python script. I wanted bright values, subdued keys and barely visible punctuation. My Windows console needed ANSICON for color at the time. A terminal with ANSI support can display the escape sequences directly.</p>
+<p><img src="before.png" alt="Default terminal colors" /></p>
+<p>Save the following as <code>color.py</code> with <a href="https://pygments.org/">Pygments</a> installed.</p>
 <pre><code class="language-python">import sys
 from pygments import highlight
 from pygments.lexers import JsonLexer
@@ -60,15 +56,14 @@ cs = {
 #data = '{&quot;foo&quot;: &quot;bar&quot;, &quot;ing&quot;: 2, &quot;bool&quot;: false}'
 data = ''.join(sys.stdin.readlines())
 
-print highlight(data, JsonLexer(), TerminalFormatter(colorscheme=cs))
+print(highlight(data, JsonLexer(), TerminalFormatter(colorscheme=cs)))
 </code></pre>
-<p>and here is how it looks like:</p>
-<p><img src="after.png" alt="Pygmentize default colorscheme" /></p>
-<p>now values are bright, keys are grayed and tokens are almost not visible, I bed you can do it event more readable ;)</p>
-<p>In my case usage was something like this:</p>
-<pre><code class="language-bash">ps.cmd -method get -uri /_cat/indices |
+<pre><code class="language-powershell">Get-Content -Raw response.json | python color.py
 </code></pre>
+<p><img src="after.png" alt="Custom terminal colors" /></p>
+<p>The formatter changes display only. Keep the original JSON for downstream commands.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

@@ -1,0 +1,52 @@
+IF OBJECT_ID('spXmlSampleSimple','P') IS NOT NULL DROP PROCEDURE spXmlSampleSimple
+GO
+
+CREATE PROCEDURE spXmlSampleSimple(@Order XML)
+AS
+
+-- Retrive single values
+DECLARE @OrderID INT;
+DECLARE @ManagerID INT;
+SET @OrderID = @Order.value('/Order[1]/OrderID[1]', 'INT');
+SET @ManagerID = @Order.value('/Order[1]/Manager[1]/ManagerID[1]', 'INT');
+SELECT @OrderID AS OrderID, @ManagerID AS ManagerID;
+
+-- Arrays
+SELECT Phones.Phone.value('.','NVARCHAR(20)') AS CustomerPhones FROM @Order.nodes('//Phone') as Phones(Phone);
+
+-- Arrays into table
+DECLARE @Phones TABLE (Phones NVARCHAR(20))
+INSERT INTO @Phones(Phones) SELECT Phones.Phone.value('.','NVARCHAR(20)') FROM @Order.nodes('//Phone') as Phones(Phone);
+SELECT * FROM @Phones;
+
+-- Aggregations
+DECLARE @ItemsCount INT;
+SET @ItemsCount = @Order.value('count(/Order/Items/Item)', 'INT');
+SELECT @ItemsCount AS ItemsCount;
+GO
+
+EXEC spXmlSampleSimple @Order = '
+<Order>
+    <OrderID>123</OrderID>
+    <Manager>
+        <ManagerID>1</ManagerID>
+        <Email>user@example.com</Email>
+    </Manager>
+    <Customer>
+        <Phones>
+            <Phone>1234567890</Phone>
+            <Phone>1234567890</Phone>
+        </Phones>
+    </Customer>
+    <Items>
+        <Item>
+            <ItemID>2</ItemID>
+            <Quantity>1</Quantity>
+        </Item>
+        <Item>
+            <ItemID>3</ItemID>
+            <Quantity>2</Quantity>
+        </Item>
+    </Items>
+</Order>
+'

@@ -1,6 +1,6 @@
-# Xunit custom traits for categories
+# Define custom xUnit v2 category attributes with a trait discoverer
 
-In xunit you able to use `[Trait("Category", "Sample")]` for your tests, and here is how you can simplify things a little bit:
+I wanted a shorter form of `[Trait("Category", "Sample")]`. The v2 trait attribute was sealed. My custom attribute implements `ITraitAttribute` and its discoverer turns the constructor argument into a key-value pair.
 
 ```csharp
 using System;
@@ -59,9 +59,7 @@ namespace XunitCategoriesSample
 }
 ```
 
-**NOTICE** you must provide right namespaces in `TraitDiscoverer` attribute.
-
-But here is more, lets make even more specialized attributes:
+The strings in `TraitDiscoverer` must match the discoverer’s fully qualified name and assembly. Check the discovered traits in the runner after renaming either. A fixed category such as `[JobsearcherTrait]` can use its own discoverer without constructor arguments.
 
 ```csharp
 public class JobsearcherTraitDiscoverer : ITraitDiscoverer
@@ -84,14 +82,4 @@ public class JobsearcherTraitAttribute : Attribute, ITraitAttribute
 }
 ```
 
-So from now on you will be able to just type `[JobsearcherTrait]`
-
-**Links**:
-
-https://github.com/xunit/xunit/issues/394 - discussion about why TraitAttribute was marked as sealed
-
-https://github.com/xunit/samples.xunit/tree/master/TraitExtensibility - sample by xunit how to make custom attributes
-
-https://github.com/wespday/CategoryTraits.Xunit2 - one more sample
-
-https://github.com/xunit/xunit/blob/47fdc2669ae6aa28f6d642e202840193dfc7dbd7/test/test.xunit.execution/Common/TraitHelperTests.cs - xunit test sample of implementing custom attributes
+See [the xUnit discussion](https://github.com/xunit/xunit/issues/394) and [trait extensibility sample](https://github.com/xunit/samples.xunit/tree/master/TraitExtensibility).

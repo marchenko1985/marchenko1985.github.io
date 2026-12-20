@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SQL Server CLR Aggregate boilerplate · Notes</title>
+  <title>Implement a SQL CLR median aggregate with variable-length state · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/sql-clr-aggregate-boilerplate/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sql-server-clr-aggregate-boilerplate">SQL Server CLR Aggregate boilerplate</h1>
-<p>Boilerplate sample of custom aggregate CLR for SQL Server</p>
-<p>First of all you will need ClassLibrary project created (in my case &quot;Median&quot;). With code like this:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="implement-a-sql-clr-median-aggregate-with-variable-length-state">Implement a SQL CLR median aggregate with variable-length state</h1>
+<p>My first <code>Format.UserDefined</code> aggregate failed with <code>The size (0) for &quot;Median.Median&quot; is not in the valid range. Size must be -1 or a number between 1 and 8000.</code> The state contains a variable-length list, so I specified <code>MaxByteSize = -1</code> and implemented binary serialization.</p>
+<p><code>Accumulate</code> collects values, <code>Merge</code> combines partial groups and <code>Terminate</code> sorts to select the middle. The revised version skips NULL inputs and returns SQL NULL for an empty group.</p>
 <pre><code class="language-csharp">using Microsoft.SqlServer.Server;
 using System;
 using System.Collections.Generic;
@@ -24,7 +24,7 @@ using System.IO;
 [SqlUserDefinedAggregate(
 		Format.UserDefined,              // because of List&lt;double&gt;
 		IsInvariantToDuplicates = false, // receiving the same value again changes the result
-		IsInvariantToNulls = false,      // receiving a NULL value changes the result
+		IsInvariantToNulls = true,       // skip NULL inputs
 		IsInvariantToOrder = true,       // the order of the values doesn't affect the result
 		IsNullIfEmpty = true,            // if no values are given the result is null
 		MaxByteSize = -1                 // without this thing you will get &quot;The size (0) for &quot;Median.Median&quot; is not in the valid range. Size must be -1 or a number between 1 and 8000.&quot; error
@@ -33,6 +33,7 @@ public struct Median : IBinarySerialize
 {
 	public SqlDouble Terminate()
 	{
+		if (collection.Count == 0) return SqlDouble.Null;
 		if (collection.Count % 2 == 0)
 		{
 			return collection.OrderBy(i =&gt; i).Skip(-1 + collection.Count / 2).Take(2).Average();
@@ -53,7 +54,7 @@ public struct Median : IBinarySerialize
 
 	public void Accumulate(SqlDouble number)
 	{
-		collection.Add(number.Value);
+		if (!number.IsNull) collection.Add(number.Value);
 	}
 
 	public void Merge(Median mymed)
@@ -82,46 +83,13 @@ public struct Median : IBinarySerialize
 	#endregion
 }
 </code></pre>
-<p>Notice that we do not wrap our class into namespace, you may do it but later on while importing to SQL you should do not forget about it.</p>
-<p>You may call your class as you wish, it is not required to have same name, while adding your clr to sql you will define by hand which classes from which dlls should be imported.</p>
-<p>My first attempt was to use just <code>[SqlUserDefinedAggregate(Format.UserDefined)]</code> but I immediatelly got <code>The size (0) for &quot;Median.Median&quot; is not in the valid range. Size must be -1 or a number between 1 and 8000.</code> error.</p>
-<p>If you with to work with other types of data than doubles you should replace it in boilerplate region.</p>
-<p>If your code uses something like <code>List&lt;int&gt;</code> you must implement <code>IBinarySerialize</code>. In our case all we have as simple as possible boilerplate implementation.</p>
-<p>Main logic of your aggregation is in <code>Terminate</code> method. It may be not best idea especially if you working with really huge amount of values.</p>
-<p>And here is how to use it from SQL:</p>
-<pre><code class="language-sql">-- STEP 1. Enable CLR
-sp_configure 'clr enabled', 1
+<p>With an approved assembly named <code>Median</code> and a type named <code>Median</code> in the global namespace, the registration and test are</p>
+<pre><code class="language-sql">CREATE AGGREGATE dbo.Median (@number float) RETURNS float
+EXTERNAL NAME [Median].[Median];
 GO
-RECONFIGURE
-GO
-
--- STEP 2. reCREATE assembly and function
-IF EXISTS (SELECT * FROM sys.objects WHERE name = 'Median') DROP AGGREGATE Median
-GO
-
-IF EXISTS (SELECT * FROM sys.assemblies WHERE name = 'Median') DROP ASSEMBLY Median
-GO
-
-CREATE ASSEMBLY Median FROM 'C:\Users\Alexandr\Documents\visual studio 2015\Projects\Median\Median\bin\Debug\Median.dll'
-GO
-
-CREATE AGGREGATE [dbo].[Median] (@number [float]) RETURNS [float] EXTERNAL NAME [Median].[Median]
-GO
-
--- Step 3. Sample
-CREATE TABLE #Temp
-(
-	Salary FLOAT
-);
-INSERT INTO #Temp VALUES (10), (11), (9), (20), (5);
-SELECT dbo.Median(Salary) FROM #Temp;
-DROP TABLE #Temp;
-GO
+SELECT dbo.Median(x) FROM (VALUES (10.), (11.), (9.), (20.), (5.)) AS t(x);
 </code></pre>
-<p>Note that <code>[dbo].[Median]</code> may be changed to anything you want.</p>
-<p>While creating assembly do not forget to fix path to DLL file, and take a note that you can call your assembly anyway you want, but should use same name when creating aggregation function.</p>
-<p><code>EXTERNAL NAME [Median].[Median]</code> should be read as <code>EXTERNAL NAME [my_assembly_name].[my_class_name]</code> and if you wrap your class with namespace it should be something like <code>EXTERNAL NAME [my_assembly_name].[my_namespace].[my_class_name]</code>.</p>
-<p>You may also wish to look at example of <a href="http://marchenko1985.github.io/sql-clr-split-string/">Safe split string</a> and <a href="http://marchenko1985.github.io/sql-xml-csharp/#xslt-your-xml-right-inside-sql">XSLT inside SQL</a></p>
+<p>Expect 10. Removing 5 leaves 10 and 11 in the middle, so the result is 10.5. The implementation retains every value and sorts the group. That cost matters more than the registration boilerplate on large inputs. See <a href="/sql-clr-split-string/">the SQL CLR row example</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

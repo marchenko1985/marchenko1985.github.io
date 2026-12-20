@@ -1,8 +1,8 @@
-# SQL Server CLR Aggregate boilerplate
+# Implement a SQL CLR median aggregate with variable-length state
 
-Boilerplate sample of custom aggregate CLR for SQL Server
+My first `Format.UserDefined` aggregate failed with `The size (0) for "Median.Median" is not in the valid range. Size must be -1 or a number between 1 and 8000.` The state contains a variable-length list, so I specified `MaxByteSize = -1` and implemented binary serialization.
 
-First of all you will need ClassLibrary project created (in my case "Median"). With code like this:
+`Accumulate` collects values, `Merge` combines partial groups and `Terminate` sorts to select the middle. The revised version skips NULL inputs and returns SQL NULL for an empty group.
 
 ```csharp
 using Microsoft.SqlServer.Server;
@@ -16,7 +16,7 @@ using System.IO;
 [SqlUserDefinedAggregate(
 		Format.UserDefined,              // because of List<double>
 		IsInvariantToDuplicates = false, // receiving the same value again changes the result
-		IsInvariantToNulls = false,      // receiving a NULL value changes the result
+		IsInvariantToNulls = true,       // skip NULL inputs
 		IsInvariantToOrder = true,       // the order of the values doesn't affect the result
 		IsNullIfEmpty = true,            // if no values are given the result is null
 		MaxByteSize = -1                 // without this thing you will get "The size (0) for "Median.Median" is not in the valid range. Size must be -1 or a number between 1 and 8000." error
@@ -25,6 +25,7 @@ public struct Median : IBinarySerialize
 {
 	public SqlDouble Terminate()
 	{
+		if (collection.Count == 0) return SqlDouble.Null;
 		if (collection.Count % 2 == 0)
 		{
 			return collection.OrderBy(i => i).Skip(-1 + collection.Count / 2).Take(2).Average();
@@ -45,7 +46,7 @@ public struct Median : IBinarySerialize
 
 	public void Accumulate(SqlDouble number)
 	{
-		collection.Add(number.Value);
+		if (!number.IsNull) collection.Add(number.Value);
 	}
 
 	public void Merge(Median mymed)
@@ -75,55 +76,13 @@ public struct Median : IBinarySerialize
 }
 ```
 
-Notice that we do not wrap our class into namespace, you may do it but later on while importing to SQL you should do not forget about it.
-
-You may call your class as you wish, it is not required to have same name, while adding your clr to sql you will define by hand which classes from which dlls should be imported.
-
-My first attempt was to use just `[SqlUserDefinedAggregate(Format.UserDefined)]` but I immediatelly got `The size (0) for "Median.Median" is not in the valid range. Size must be -1 or a number between 1 and 8000.` error.
-
-If you with to work with other types of data than doubles you should replace it in boilerplate region.
-
-If your code uses something like `List<int>` you must implement `IBinarySerialize`. In our case all we have as simple as possible boilerplate implementation.
-
-Main logic of your aggregation is in `Terminate` method. It may be not best idea especially if you working with really huge amount of values.
-
-And here is how to use it from SQL:
+With an approved assembly named `Median` and a type named `Median` in the global namespace, the registration and test are
 
 ```sql
--- STEP 1. Enable CLR
-sp_configure 'clr enabled', 1
+CREATE AGGREGATE dbo.Median (@number float) RETURNS float
+EXTERNAL NAME [Median].[Median];
 GO
-RECONFIGURE
-GO
-
--- STEP 2. reCREATE assembly and function
-IF EXISTS (SELECT * FROM sys.objects WHERE name = 'Median') DROP AGGREGATE Median
-GO
-
-IF EXISTS (SELECT * FROM sys.assemblies WHERE name = 'Median') DROP ASSEMBLY Median
-GO
-
-CREATE ASSEMBLY Median FROM 'C:\Users\Alexandr\Documents\visual studio 2015\Projects\Median\Median\bin\Debug\Median.dll'
-GO
-
-CREATE AGGREGATE [dbo].[Median] (@number [float]) RETURNS [float] EXTERNAL NAME [Median].[Median]
-GO
-
--- Step 3. Sample
-CREATE TABLE #Temp
-(
-	Salary FLOAT
-);
-INSERT INTO #Temp VALUES (10), (11), (9), (20), (5);
-SELECT dbo.Median(Salary) FROM #Temp;
-DROP TABLE #Temp;
-GO
+SELECT dbo.Median(x) FROM (VALUES (10.), (11.), (9.), (20.), (5.)) AS t(x);
 ```
 
-Note that `[dbo].[Median]` may be changed to anything you want.
-
-While creating assembly do not forget to fix path to DLL file, and take a note that you can call your assembly anyway you want, but should use same name when creating aggregation function.
-
-`EXTERNAL NAME [Median].[Median]` should be read as `EXTERNAL NAME [my_assembly_name].[my_class_name]` and if you wrap your class with namespace it should be something like `EXTERNAL NAME [my_assembly_name].[my_namespace].[my_class_name]`.
-
-You may also wish to look at example of [Safe split string](http://marchenko1985.github.io/sql-clr-split-string/) and [XSLT inside SQL](http://marchenko1985.github.io/sql-xml-csharp/#xslt-your-xml-right-inside-sql)
+Expect 10. Removing 5 leaves 10 and 11 in the middle, so the result is 10.5. The implementation retains every value and sorts the group. That cost matters more than the registration boilerplate on large inputs. See [the SQL CLR row example](../../../2014/12/sql-clr-split-string/README.md).

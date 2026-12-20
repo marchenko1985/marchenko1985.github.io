@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Xunit custom traits for categories · Notes</title>
+  <title>Define custom xUnit v2 category attributes with a trait discoverer · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/xunit-category-trait/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="xunit-custom-traits-for-categories">Xunit custom traits for categories</h1>
-<p>In xunit you able to use <code>[Trait(&quot;Category&quot;, &quot;Sample&quot;)]</code> for your tests, and here is how you can simplify things a little bit:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="define-custom-xunit-v2-category-attributes-with-a-trait-discoverer">Define custom xUnit v2 category attributes with a trait discoverer</h1>
+<p>I wanted a shorter form of <code>[Trait(&quot;Category&quot;, &quot;Sample&quot;)]</code>. The v2 trait attribute was sealed. My custom attribute implements <code>ITraitAttribute</code> and its discoverer turns the constructor argument into a key-value pair.</p>
 <pre><code class="language-csharp">using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -67,8 +67,7 @@ namespace XunitCategoriesSample
 	}
 }
 </code></pre>
-<p><strong>NOTICE</strong> you must provide right namespaces in <code>TraitDiscoverer</code> attribute.</p>
-<p>But here is more, lets make even more specialized attributes:</p>
+<p>The strings in <code>TraitDiscoverer</code> must match the discoverer’s fully qualified name and assembly. Check the discovered traits in the runner after renaming either. A fixed category such as <code>[JobsearcherTrait]</code> can use its own discoverer without constructor arguments.</p>
 <pre><code class="language-csharp">public class JobsearcherTraitDiscoverer : ITraitDiscoverer
 {
 	public const string VALUE = &quot;Jobsearcher&quot;;
@@ -88,12 +87,7 @@ public class JobsearcherTraitAttribute : Attribute, ITraitAttribute
 	}
 }
 </code></pre>
-<p>So from now on you will be able to just type <code>[JobsearcherTrait]</code></p>
-<p><strong>Links</strong>:</p>
-<p><a href="https://github.com/xunit/xunit/issues/394">https://github.com/xunit/xunit/issues/394</a> - discussion about why TraitAttribute was marked as sealed</p>
-<p><a href="https://github.com/xunit/samples.xunit/tree/master/TraitExtensibility">https://github.com/xunit/samples.xunit/tree/master/TraitExtensibility</a> - sample by xunit how to make custom attributes</p>
-<p><a href="https://github.com/wespday/CategoryTraits.Xunit2">https://github.com/wespday/CategoryTraits.Xunit2</a> - one more sample</p>
-<p><a href="https://github.com/xunit/xunit/blob/47fdc2669ae6aa28f6d642e202840193dfc7dbd7/test/test.xunit.execution/Common/TraitHelperTests.cs">https://github.com/xunit/xunit/blob/47fdc2669ae6aa28f6d642e202840193dfc7dbd7/test/test.xunit.execution/Common/TraitHelperTests.cs</a> - xunit test sample of implementing custom attributes</p>
+<p>See <a href="https://github.com/xunit/xunit/issues/394">the xUnit discussion</a> and <a href="https://github.com/xunit/samples.xunit/tree/master/TraitExtensibility">trait extensibility sample</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,164 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WooCommerce Categories Menu with Images · Notes</title>
+  <title>Add thumbnails to top-level WooCommerce categories in the Storefront header · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/woocommerce-categories-menu-with-images/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="woocommerce-categories-menu-with-images">WooCommerce Categories Menu with Images</h1>
-<p>Adding categories with images menu widget to head of site</p>
-<p><img src="woo-categories-menu-with-images.png" alt="screenshot" /></p>
-<p>(Do not take it hard from visual point of view, it is WIP)</p>
-<p>To make such things you need:</p>
-<h2 id="register-widget">Register widget</h2>
-<p>It is almost straigh forward copy paste from <code>WC_Widget_Product_Categories</code> unfortunatelly there is no way to extend it</p>
-<pre><code class="language-php">&lt;?php
-
-class Trofi_Widget_Product_Categories_Menu extends WC_Widget
-{
-
-    public $cat_ancestors;
-
-    public $current_cat;
-
-    public function __construct()
-    {
-        $this-&gt;widget_cssclass = 'trofi cat-menu';
-        $this-&gt;widget_description = __('A list of product categories.', 'trofi');
-        $this-&gt;widget_id = 'trofi_product_categories';
-        $this-&gt;widget_name = __('Product Categories Menu', 'trofi');
-        $this-&gt;settings = array(
-            'title' =&gt; array(
-                'type' =&gt; 'text',
-                'std' =&gt; __('Product Categories', 'woocommerce'),
-                'label' =&gt; __('Title', 'woocommerce')
-            ),
-            'orderby' =&gt; array(
-                'type' =&gt; 'select',
-                'std' =&gt; 'name',
-                'label' =&gt; __('Order by', 'woocommerce'),
-                'options' =&gt; array(
-                    'order' =&gt; __('Category Order', 'woocommerce'),
-                    'name' =&gt; __('Name', 'woocommerce')
-                )
-            )
-        );
-
-        parent::__construct();
-    }
-
-    public function widget($args, $instance)
-    {
-        global $wp_query, $post;
-
-        $orderBy = isset($instance['orderby']) ? $instance['orderby'] : $this-&gt;settings['orderby']['std'];
-
-        require_once(trailingslashit(get_stylesheet_directory()) . 'walkers/Trofi_Product_Cat_Menu_Walker.php');
-
-        $list_args = [
-            'show_count' =&gt; false,
-            'hierarchical' =&gt; true,
-            'taxonomy' =&gt; 'product_cat',
-            'hide_empty' =&gt; true,
-            'menu_order' =&gt; false,
-            'title_li' =&gt; '',
-            'pad_counts' =&gt; 1,
-            'show_option_none' =&gt; __('No product categories exist.', 'woocommerce'),
-            'walker' =&gt; new Trofi_Product_Cat_Menu_Walker
-        ];
-
-        // Menu Order
-        if ($orderBy == 'order') {
-            $list_args['menu_order'] = 'asc';
-        } else {
-            $list_args['orderby'] = 'title';
-        }
-
-        // Setup Current Category
-        $this-&gt;current_cat = false;
-        $this-&gt;cat_ancestors = array();
-
-        if (is_tax('product_cat')) {
-            $this-&gt;current_cat = $wp_query-&gt;queried_object;
-            $this-&gt;cat_ancestors = get_ancestors($this-&gt;current_cat-&gt;term_id, 'product_cat');
-        } elseif (is_singular('product')) {
-            $product_category = wc_get_product_terms($post-&gt;ID, 'product_cat', array('orderby' =&gt; 'parent'));
-
-            if ($product_category) {
-                $this-&gt;current_cat = end($product_category);
-                $this-&gt;cat_ancestors = get_ancestors($this-&gt;current_cat-&gt;term_id, 'product_cat');
-            }
-        }
-        $list_args['current_category'] = ($this-&gt;current_cat) ? $this-&gt;current_cat-&gt;term_id : '';
-        $list_args['current_category_ancestors'] = $this-&gt;cat_ancestors;
-
-
-        $this-&gt;widget_start($args, $instance);
-        echo '&lt;ul class=&quot;product-categories&quot;&gt;';
-        wp_list_categories(apply_filters('woocommerce_product_categories_widget_args', $list_args));
-        echo '&lt;/ul&gt;';
-        $this-&gt;widget_end($args);
-    }
-}
-</code></pre>
-<p>in your <code>functions.php</code>:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="add-thumbnails-to-top-level-woocommerce-categories-in-the-storefront-header">Add thumbnails to top-level WooCommerce categories in the Storefront header</h1>
+<p>The <a href="widget.php.txt">widget</a> built the product category list and passed a <a href="walker.php.txt">custom walker</a> to it. The walker’s <code>start_el</code> checked <code>$depth === 0</code> before looking up <code>thumbnail_id</code>. Nested categories stayed text-only.</p>
+<p><img src="woo-categories-menu-with-images.png" alt="Product category menu with images" /></p>
+<h2 id="register-the-widget">Register the widget</h2>
 <pre><code class="language-php">add_action('widgets_init', function () {
     require_once(trailingslashit(get_stylesheet_directory()) . 'widgets/Trofi_Widget_Product_Categories_Menu.php');
     register_widget('Trofi_Widget_Product_Categories_Menu');
 });
 </code></pre>
-<p>The key difference here is that we use our custom walker <code>Trofi_Product_Cat_Menu_Walker</code> which will render category image for top level categories.</p>
-<h2 id="walker">Walker</h2>
-<p>Here we are extending WooCommerce product categories list walker and overriding its <code>start_el</code> method. The only difference from parent method if that we are adding category images inside anchors for top level categories.</p>
-<pre><code class="language-php">&lt;?php
-if (!defined('ABSPATH')) {
-    exit; // Exit if accessed directly
-}
-
-require_once(ABSPATH . '/wp-content/plugins/woocommerce/includes/walkers/class-product-cat-list-walker.php');
-
-class Trofi_Product_Cat_Menu_Walker extends WC_Product_Cat_List_Walker
-{
-    public function start_el(&amp;$output, $cat, $depth = 0, $args = array(), $current_object_id = 0)
-    {
-        $output .= '&lt;li class=&quot;cat-item cat-item-' . $cat-&gt;term_id;
-
-        if ($args['current_category'] == $cat-&gt;term_id) {
-            $output .= ' current-cat';
-        }
-
-        if ($args['has_children'] &amp;&amp; $args['hierarchical']) {
-            $output .= ' cat-parent';
-        }
-
-        if ($args['current_category_ancestors'] &amp;&amp; $args['current_category'] &amp;&amp; in_array($cat-&gt;term_id, $args['current_category_ancestors'])) {
-            $output .= ' current-cat-parent';
-        }
-
-        //$output .=  '&quot;&gt;&lt;a href=&quot;' . get_term_link( (int) $cat-&gt;term_id, 'product_cat' ) . '&quot;&gt;' . __($cat-&gt;name, 'woocommerce') . '&lt;/a&gt;';
-        $output .= '&quot;&gt;&lt;a href=&quot;' . get_term_link((int)$cat-&gt;term_id, 'product_cat') . '&quot;&gt;';
-        if ($depth === 0) {
-            $category_thumbnail = get_woocommerce_term_meta($cat-&gt;term_id, 'thumbnail_id', true);
-            $image = wp_get_attachment_url($category_thumbnail);
-            $image = $image ? $image : get_theme_mod('trofi_category_default_image');
-            $image = $image ? $image : 'http://placehold.it/100x100&amp;text=No+photo';
-            $output .= '&lt;span class=&quot;category-image&quot; style=&quot;background-image:url(' . esc_attr($image) . ')&quot;&gt;&lt;/span&gt;';
-        }
-        $output .= __($cat-&gt;name, 'woocommerce') . '&lt;/a&gt;';
-    }
-}
-</code></pre>
-<p>And thats all, now you can drop widget to header area or call it from <code>functions.php</code></p>
+<h2 id="render-it-in-the-header">Render it in the header</h2>
 <pre><code class="language-php">add_action('init', function () {
     add_action('storefront_header', function () {
         the_widget('Trofi_Widget_Product_Categories_Menu');
     }, 60);
 });
 </code></pre>
-<p>All is left is to have fun with styling it :)</p>
+<p>I fell back to a theme image when a category lacked a thumbnail. The archived walker also references an external placeholder. Prefer a local fallback, escape the displayed term name and URL, and check the current WooCommerce walker signature. The old <code>get_woocommerce_term_meta</code> call predates WordPress term metadata support.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -1,31 +1,17 @@
-# Hyper-V dealing with differential VMs with Powershell
+# Create a Hyper-V VM from a differencing VHDX with PowerShell
 
-Here is a way to create any number of virtual machines in seconds.
+I installed and updated the guest once, shut it down and kept its VHDX as a read-only parent. Each new child stores only its changes. The parent must remain available and unchanged for as long as any child depends on it.
 
-First create your virtual machine and setup OS, updates, etc on it - it will be your base image.
-
-Next, turn it off and delete virtual machine, all we need it is its vhdx.
-
-**Create new VM from base image**
+Use a fresh child path and choose the intended virtual switch by name. The VM generation must match the original boot layout.
 
 ```powershell
-New-VHD -Path 'D:\Hyper-V\Virtual Hard Disks\Server1.vhdx' -ParentPath 'D:\Hyper-V\Virtual Hard Disks\Server2016.vhdx'
-New-VM -Name Server1 -Generation 2 -VHDPath "D:\Hyper-V\Virtual Hard Disks\Server1.vhdx" -SwitchName (Get-VMSwitch | Select-Object -First 1 -ExpandProperty Name)
+New-VHD -Differencing -Path 'D:\Hyper-V\Virtual Hard Disks\Server1.vhdx' -ParentPath 'D:\Hyper-V\Virtual Hard Disks\Server2016.vhdx'
+New-VM -Name Server1 -Generation 2 -VHDPath "D:\Hyper-V\Virtual Hard Disks\Server1.vhdx" -SwitchName 'Lab'
 Set-VMMemory -VMName Server1 -DynamicMemoryEnabled $True -StartupBytes 4GB -MinimumBytes 4GB -MaximumBytes 8GB
 Set-VMProcessor -VMName Server1 -Count 2
 Start-VM -Name Server1
 ```
 
-**Delete VM**
+My Windows Server 2016 lab guest booted this way. That did not establish that skipping Sysprep is safe for deployed Windows clones. Generalize an image intended for deployment. My Ubuntu test used Generation 1, which has no UEFI Secure Boot setting.
 
-```powershell
-Stop-VM -Name Server1
-Get-VMHardDiskDrive -VMName Server1 | Remove-Item
-Get-VMHardDiskDrive -VMName Server1 | Remove-VMHardDiskDrive
-Remove-VM -Name Server1 -Force
-```
-
-**Notes**
-
-- Works perfectly with Windows Server 2016, no need in syspreping image.
-- For Ubuntu - use first generation virtual machines and turn off safe boot in firmware settings.
+Before cleanup inspect `Get-VMHardDiskDrive -VMName Server1` and `Get-VHD` for the child’s parent path. Removing a VM registration and deleting a virtual disk are separate operations. The original cleanup pipeline could target every attached disk.

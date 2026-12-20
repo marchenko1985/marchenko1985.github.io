@@ -3,35 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Hyper-V dealing with differential VMs with Powershell · Notes</title>
+  <title>Create a Hyper-V VM from a differencing VHDX with PowerShell · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/hyperv-powershell-differencing-vm/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="hyper-v-dealing-with-differential-vms-with-powershell">Hyper-V dealing with differential VMs with Powershell</h1>
-<p>Here is a way to create any number of virtual machines in seconds.</p>
-<p>First create your virtual machine and setup OS, updates, etc on it - it will be your base image.</p>
-<p>Next, turn it off and delete virtual machine, all we need it is its vhdx.</p>
-<p><strong>Create new VM from base image</strong></p>
-<pre><code class="language-powershell">New-VHD -Path 'D:\Hyper-V\Virtual Hard Disks\Server1.vhdx' -ParentPath 'D:\Hyper-V\Virtual Hard Disks\Server2016.vhdx'
-New-VM -Name Server1 -Generation 2 -VHDPath &quot;D:\Hyper-V\Virtual Hard Disks\Server1.vhdx&quot; -SwitchName (Get-VMSwitch | Select-Object -First 1 -ExpandProperty Name)
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="create-a-hyper-v-vm-from-a-differencing-vhdx-with-powershell">Create a Hyper-V VM from a differencing VHDX with PowerShell</h1>
+<p>I installed and updated the guest once, shut it down and kept its VHDX as a read-only parent. Each new child stores only its changes. The parent must remain available and unchanged for as long as any child depends on it.</p>
+<p>Use a fresh child path and choose the intended virtual switch by name. The VM generation must match the original boot layout.</p>
+<pre><code class="language-powershell">New-VHD -Differencing -Path 'D:\Hyper-V\Virtual Hard Disks\Server1.vhdx' -ParentPath 'D:\Hyper-V\Virtual Hard Disks\Server2016.vhdx'
+New-VM -Name Server1 -Generation 2 -VHDPath &quot;D:\Hyper-V\Virtual Hard Disks\Server1.vhdx&quot; -SwitchName 'Lab'
 Set-VMMemory -VMName Server1 -DynamicMemoryEnabled $True -StartupBytes 4GB -MinimumBytes 4GB -MaximumBytes 8GB
 Set-VMProcessor -VMName Server1 -Count 2
 Start-VM -Name Server1
 </code></pre>
-<p><strong>Delete VM</strong></p>
-<pre><code class="language-powershell">Stop-VM -Name Server1
-Get-VMHardDiskDrive -VMName Server1 | Remove-Item
-Get-VMHardDiskDrive -VMName Server1 | Remove-VMHardDiskDrive
-Remove-VM -Name Server1 -Force
-</code></pre>
-<p><strong>Notes</strong></p>
-<ul>
-<li>Works perfectly with Windows Server 2016, no need in syspreping image.</li>
-<li>For Ubuntu - use first generation virtual machines and turn off safe boot in firmware settings.</li>
-</ul>
+<p>My Windows Server 2016 lab guest booted this way. That did not establish that skipping Sysprep is safe for deployed Windows clones. Generalize an image intended for deployment. My Ubuntu test used Generation 1, which has no UEFI Secure Boot setting.</p>
+<p>Before cleanup inspect <code>Get-VMHardDiskDrive -VMName Server1</code> and <code>Get-VHD</code> for the child’s parent path. Removing a VM registration and deleting a virtual disk are separate operations. The original cleanup pipeline could target every attached disk.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

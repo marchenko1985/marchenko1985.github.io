@@ -1,29 +1,16 @@
-# Curl SSL on Windows
+# Configure a CA bundle for PHP cURL and Guzzle on Windows
 
-While played with azure found way to get rid of annoing ssl verification erros in curl [here](http://richardwarrender.com/2007/05/the-secret-to-curl-in-php-on-windows/)
-
-All you need to do:
-
-Download [pem](http://curl.haxx.se/ca/cacert.pem) file from http://curl.haxx.se/docs/caextract.html somewhere to local drive
-
-In you code use it like so:
+My Azure requests failed certificate verification because the client needed a trusted CA bundle. I used the [curl CA extract](https://curl.se/docs/caextract.html). Store the PEM file outside the web root and keep it updated.
 
 ```php
-curl_setopt($ch, CURLOPT_CAINFO, "C:/inetpub/wwwroot/cacert.pem");
+$bundle = 'C:/certs/cacert.pem';
+curl_setopt($ch, CURLOPT_CAINFO, $bundle);
 ```
 
-And one more example for guzzle:
+For Guzzle the equivalent client option is `verify`.
 
 ```php
-$this->client = new Client([
-    'base_url' => 'https://testrus.search.windows.net/',
-    'defaults' => [
-        'verify' => 'C:/inetpub/wwwroot/cacert.pem',
-        'headers' => [
-            'Content-Type' => 'application/json; charset=utf-8',
-            'api-key' => '********************************'
-        ],
-        'query' => ['api-version' => '2015-02-28-Preview']
-    ]
-]);
+$client = new \GuzzleHttp\Client(['verify' => 'C:/certs/cacert.pem']);
 ```
+
+Check that the PHP worker can read the file. If the chain is trusted but the hostname does not match, changing the CA file will not solve the problem. Leave peer and hostname verification enabled.

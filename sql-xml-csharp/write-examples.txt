@@ -1,0 +1,73 @@
+CREATE PROCEDURE dbo.SavePost @post XML
+AS
+BEGIN
+    MERGE dbo.Posts AS target
+    USING (
+        SELECT
+            Post.value('(PostId/text())[1]','INT') AS PostId,
+            Post.value('(Title/text())[1]','NVARCHAR(100)') AS Title,
+            Post.value('(AuthorId/text())[1]','INT') AS AuthorId
+        FROM
+            @post.nodes('/Post')AS TEMPTABLE(Post)
+    ) AS source (PostId, Title, AuthorId)
+    ON (target.PostId = source.PostId)
+    WHEN MATCHED THEN
+        UPDATE SET Title = source.Title, AuthorId = source.AuthorId
+    WHEN NOT MATCHED THEN
+        INSERT (Title, AuthorId)
+        VALUES (source.Title, source.AuthorId);
+END
+GO
+
+var xmlSerializer = new XmlSerializer(typeof(Post));
+var stringBuilder = new StringBuilder();
+using (var xmlWriter = XmlWriter.Create(stringBuilder))
+{
+    xmlSerializer.Serialize(xmlWriter, new Post { PostId = 2, Title = "Stored Procedure XML", AuthorId = 1 });
+}
+Console.WriteLine(stringBuilder.ToString());
+
+using (var connection = new SqlConnection((new SqlConnectionStringBuilder { InitialCatalog = "Play", IntegratedSecurity = true }).ConnectionString))
+{
+    using (var command = new SqlCommand("SavePost", connection) { CommandType = System.Data.CommandType.StoredProcedure })
+    {
+        command.Parameters.Add(new SqlParameter("@post", stringBuilder.ToString()));
+        connection.Open();
+        var numberOfAffectedRows = command.ExecuteNonQuery();
+        Console.WriteLine("Number of affected rows: {0:N0}", numberOfAffectedRows);
+    }
+}
+
+CREATE PROCEDURE [dbo].[InsertXML]
+@xml XML
+AS
+BEGIN
+        SET NOCOUNT ON;
+
+        INSERT INTO CustomerDetails
+        SELECT
+        Customer.value('@Id','INT') AS Id, --ATTRIBUTE
+        Customer.value('(Name/text())[1]','VARCHAR(100)') AS Name, --TAG
+        Customer.value('(Country/text())[1]','VARCHAR(100)') AS Country --TAG
+        FROM
+        @xml.nodes('/Customers/Customer')AS TEMPTABLE(Customer)
+END
+
+DECLARE @post XML
+SET @post = '<Post xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+<PostId>4</PostId>
+<Title>1111Stored Procedure XML Parameter</Title>
+<AuthorId>1</AuthorId>
+<Categories>
+    <string>IT</string>
+    <string>Accounting</string>
+</Categories>
+</Post>'
+
+SELECT Category.value('.', 'NVARCHAR(100)') AS Category
+FROM @post.nodes('/Post/Categories/string/text()') AS TEMPTABLE(Category)
+
+Category
+--------
+IT
+Accounting

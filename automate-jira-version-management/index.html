@@ -3,65 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Automate JIRA version management · Notes</title>
+  <title>Find the next unreleased Jira version from a deployed build · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/automate-jira-version-management/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="automate-jira-version-management">Automate JIRA version management</h1>
-<p>In our workflow we do use versions in Jira, but there is never ending story, we are forgetting to add new versions, release old and so on.</p>
-<p>What do we have is knowledge which version is current.</p>
-<p>So here are some ththoughts about automating that.</p>
-<h2 id="example-of-rest-api-request-from-powershell">Example of REST API request from PowerShell</h2>
-<pre><code class="language-powershell">$username = 'your_user_name'
-$password = '********************************'
-$authorization = [System.Convert]::ToBase64String([System.Text.Encoding]::ASCII.GetBytes(&quot;${username}:${password}&quot;))
-$headers = @{ Authorization = &quot;Basic $authorization&quot; }
-
-Invoke-RestMethod -Uri http://jira.example.com:85/rest/api/2/project/RUA/versions -Headers $headers | Format-Table projectId, id, name, archived, released, releaseDate -AutoSize
-</code></pre>
-<h2 id="retrieve-versions">Retrieve versions</h2>
-<p><a href="https://docs.atlassian.com/jira/REST/6.1.7/#d2e231">https://docs.atlassian.com/jira/REST/6.1.7/#d2e231</a></p>
-<pre><code class="language-powershell">Invoke-RestMethod -Uri http://jira.example.com:85/rest/api/2/project/RUA/versions -Headers $headers
-</code></pre>
-<h2 id="create-version">Create version</h2>
-<p><a href="https://docs.atlassian.com/jira/REST/6.1.7/#d2e537">https://docs.atlassian.com/jira/REST/6.1.7/#d2e537</a></p>
-<pre><code class="language-powershell">$body = @{
-	name = '73.8'
-	projectId = 10040
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="find-the-next-unreleased-jira-version-from-a-deployed-build">Find the next unreleased Jira version from a deployed build</h1>
+<p>Our team knew the deployed version but often forgot to create the next release in Jira. The original script read the current number from <code>version.aspx</code>. I used <code>[version]</code> because lexicographic sorting puts <code>71.10</code> before <code>71.5</code>.</p>
+<p>This read-only example assumes a two-part numeric release scheme, Jira REST API v2 and authenticated headers supplied separately. It returns a proposed creation payload only if no later active version exists.</p>
+<pre><code class="language-powershell">$current = [version]'71.5'
+$base = 'https://jira.example.com/rest/api/2'
+$versions = Invoke-RestMethod -Uri &quot;$base/project/RUA/versions&quot; -Headers $headers
+$later = foreach ($item in $versions) {
+    $number = $item.name -as [version]
+    if ($number -and $number -gt $current -and !$item.archived -and !$item.released) {
+        $item
+    }
 }
-Invoke-RestMethod -Uri http://jira.example.com:85/rest/api/2/version -Headers $headers -Method Post -ContentType 'application/json' -Body ($body | ConvertTo-Json)
-</code></pre>
-<h2 id="release-version">Release version</h2>
-<p><a href="https://docs.atlassian.com/jira/REST/6.1.7/#d2e607">https://docs.atlassian.com/jira/REST/6.1.7/#d2e607</a></p>
-<pre><code class="language-powershell">$versionId = 13710
-$body = @{
-	archived = $false
-	released = $true
-	releaseDate = (Get-Date -Format 'yyyy-MM-dd')
-}
-Invoke-RestMethod -Uri &quot;http://jira.example.com:85/rest/api/2/version/$versionId&quot; -Headers $headers-Method Put -ContentType 'application/json' -Body ($body | ConvertTo-Json)
-</code></pre>
-<h2 id="version-comprasion">Version comprasion</h2>
-<p>Powershell actually have special type for versions and can compare them</p>
-<pre><code class="language-powershell">[version]'71.3' -lt [version]'71.5'
-</code></pre>
-<h2 id="create-new-version-if-required">Create new version if required</h2>
-<pre><code class="language-powershell">$ErrorActionPreference = 'Stop'
-$CurrentVersion = [version]((Invoke-WebRequest http://test.example.com/version.aspx | Select-Object -ExpandProperty AllElements | Where-Object id -EQ data | Select-Object -ExpandProperty innerHTML) -split ' ' | Select-Object -First 1)
-$NextVersionsCount = Invoke-RestMethod -Uri http://jira.example.com:85/rest/api/2/project/RUA/versions -Headers @{ Authorization = &quot;Basic ***************************==&quot; } | Select-Object -ExpandProperty SyncRoot | Where-Object name -Like &quot;$($CurrentVersion.Major).*&quot; | Select-Object *, @{n='version';e={ [version]$_.name }} | Where-Object version -gt $CurrentVersion | Measure-Object | Select-Object -ExpandProperty Count
-
-if($NextVersionsCount -eq 0) {
-	$Body = @{
-		name = &quot;$($CurrentVersion.Major).$($CurrentVersion.Minor + 1)&quot;
-		projectId = 10040
-	}
-	Invoke-RestMethod -Uri http://jira.rabota.ua:85/rest/api/2/version -Headers @{ Authorization = &quot;Basic ***************************==&quot; } -Method Post -ContentType 'application/json' -Body ($Body | ConvertTo-Json)
+if (!$later) {
+    $name = &quot;$($current.Major).$($current.Minor + 1)&quot;
+    if ($name -notin $versions.name) {
+        @{ name = $name; projectId = 10040 } | ConvertTo-Json
+    }
 }
 </code></pre>
-<p>So, from now on responsibility to create new versions in jira is on your machine not by you.</p>
+<p>The example project ID must match the Jira installation. Creation used <code>POST /version</code>. Releasing an existing version used <code>PUT /version/{id}</code> with <code>released=true</code> and a <code>yyyy-MM-dd</code> release date. Recheck the server immediately before writing because another run may have created the same version. Names with prerelease suffixes need a different parser.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

@@ -3,52 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>NDepend find unused controls in ASP.NET WebForms site · Notes</title>
+  <title>Find potentially unused ASP.NET Web Forms controls with NDepend · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/asp-find-unused-controls/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ndepend-find-unused-controls-in-asp.net-webforms-site">NDepend find unused controls in ASP.NET WebForms site</h1>
-<p>There is no build in tools in Visual Studio to find unused controls in ASP.NET WebForms site, but there is great third party tool called <a href="http://www.ndepend.com/">ndepend</a>.</p>
-<p>At this moment ndepend does not support analyzing of webforms sites but there is one way to perform one.</p>
-<p>All you need to do is publish you site to local folder with precompiling all controls all other settings can be leaved with default options.</p>
-<p><img src="precompile.png" alt="Precompile" /></p>
-<p>Now you can use ndepend to analyze assemblies in directory rather than analyzing Visual Studio solution</p>
-<p>Notice: If you will get circular reference errors or something like this, try tune precompilation settings like this:</p>
-<p><img src="precompile_settings.png" alt="Precompile settings" /></p>
-<p>It helped me a lot at least to get my project to be compiled</p>
-<p>And now here is pretty part - <strong>ndepend is awesome!</strong> it can not only show you 100500 things you event do not know about, but run custom queries over your code</p>
-<p>Just look what it can do in response to folloging query:</p>
-<pre><code class="language-csharp">Application.Types.Where(t =&gt; t.IsClass &amp;&amp; !t.IsGeneratedByCompiler &amp;&amp; t.Name.Contains(&quot;ascx&quot;) &amp;&amp; !t.Name.StartsWith(&quot;FastObjectFactory&quot;)).Select(t =&gt; new {
-    t,
-    childs = t.TypesUsed.Where(p =&gt; t.IsClass &amp;&amp; !t.IsGeneratedByCompiler &amp;&amp; t.Name.Contains(&quot;ascx&quot;) &amp;&amp; !p.Name.StartsWith(&quot;FastObjectFactory&quot;)),
-    parents = t.TypesUsingMe.Where(p =&gt; t.IsClass &amp;&amp; !t.IsGeneratedByCompiler &amp;&amp; !p.Name.StartsWith(&quot;FastObjectFactory&quot;))
-})
-</code></pre>
-<h2 id="webforms-controls-usage">WebForms Controls Usage</h2>
-<p><img src="ndepend_webforms_controls_usage.png" alt="WebForms Controls Usage" /></p>
-<p>At last there is easy way to find unused controls (but still should be carefull if you add controls dynamically to your page)</p>
-<h2 id="webforms-controls-hierarchy-tree">WebForms Controls Hierarchy Tree</h2>
-<p>Did you ever tried to explain to your PM that project is way to big, there is so many places changes in which can brake something else?</p>
-<p>Here is how can you show them picture: Open &quot;Dependency Graph&quot; and call &quot;Export Query Result to Graph&quot; from menu for such query:</p>
-<pre><code class="language-csharp">Application.Types.Where(t =&gt; t.IsClass &amp;&amp; !t.IsGeneratedByCompiler &amp;&amp; (t.Name.Contains(&quot;ascx&quot;) || t.Name.Contains(&quot;aspx&quot;)) &amp;&amp; !t.Name.StartsWith(&quot;FastObjectFactory&quot;)).Select(t =&gt; new {t})
-</code></pre>
-<p>It will look something like this:</p>
-<p><img src="ndepend_webforms_controls_hierarchy_preview.png" alt="WebForms Controls Hierarchy" /></p>
-<p><a href="ndepend_webforms_controls_hierarchy.png">Full tree</a> <em>3MB size</em></p>
-<h2 id="ndepend-users-voice">NDepend Users Voice</h2>
-<p>After playing with ndepend created few feature requests, if you are reading this you probably want to do same things as i, so this requests will help you a lot:</p>
-<p>[Ability to export dependency graph as SVG](<a href="https://ndepend.uservoice.com/forums/226344-ndepend-user-voice/suggestions/7442035-">https://ndepend.uservoice.com/forums/226344-ndepend-user-voice/suggestions/7442035-</a> ability-to-export-dependency-graph-as-svg)</p>
-<p><a href="https://ndepend.uservoice.com/forums/226344-ndepend-user-voice/suggestions/7442068-support-for-web-sites-webforms-mvc">Support for Web Sites (WebForms/MVC)</a></p>
-<p>Here is how at this moment I am removing unused controls from project:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="find-potentially-unused-asp.net-web-forms-controls-with-ndepend">Find potentially unused ASP.NET Web Forms controls with NDepend</h1>
+<p>I couldn’t analyze a Web Site project directly in the version of NDepend I used. Publishing to a folder with precompilation enabled produced assemblies that NDepend could inspect. I adjusted the precompilation settings when circular references prevented the first build.</p>
+<p><img src="precompile.png" alt="Precompiled Web Forms project and NDepend results, step 1" /></p>
+<p><img src="precompile_settings.png" alt="Precompiled Web Forms project and NDepend results, step 2" /></p>
+<p><img src="ndepend_webforms_controls_usage.png" alt="Precompiled Web Forms project and NDepend results, step 3" /></p>
+<p><img src="ndepend_webforms_controls_hierarchy_preview.png" alt="Precompiled Web Forms project and NDepend results, step 4" /></p>
+<h2 id="look-for-controls-without-callers">Look for controls without callers</h2>
+<p>The generated control names contained <code>ascx</code>. I excluded <code>FastObjectFactory</code> because its references made unused controls look reachable.</p>
 <pre><code class="language-csharp">from t in Application.Types
-let p = t.TypesUsingMe.Where(p =&gt; t.IsClass &amp;&amp; !t.IsGeneratedByCompiler &amp;&amp; !p.Name.StartsWith(&quot;FastObjectFactory&quot;))
-where p.Count() == 0 &amp;&amp; t.IsClass &amp;&amp; !t.IsGeneratedByCompiler &amp;&amp; t.Name.Contains(&quot;ascx&quot;) &amp;&amp; !t.Name.StartsWith(&quot;FastObjectFactory&quot;) &amp;&amp; !t.Name.Contains(&quot;cvbuilder_popups&quot;)
+let p = t.TypesUsingMe.Where(p =&gt; p.IsClass &amp;&amp; !p.IsGeneratedByCompiler &amp;&amp; !p.Name.StartsWith(&quot;FastObjectFactory&quot;))
+where p.Count() == 0 &amp;&amp; t.IsClass &amp;&amp; !t.IsGeneratedByCompiler &amp;&amp; t.Name.Contains(&quot;ascx&quot;) &amp;&amp; !t.Name.StartsWith(&quot;FastObjectFactory&quot;)
 select new{t,p}
 </code></pre>
-<h2 id="find-unused-methods-insibe-webforms-controls">Find unused methods insibe WebForms Controls</h2>
+<p>Use <strong>Export Query Result to Graph</strong> on this broader query to see controls and pages together.</p>
+<pre><code class="language-csharp">Application.Types.Where(t =&gt; t.IsClass &amp;&amp; !t.IsGeneratedByCompiler &amp;&amp; (t.Name.Contains(&quot;ascx&quot;) || t.Name.Contains(&quot;aspx&quot;)) &amp;&amp; !t.Name.StartsWith(&quot;FastObjectFactory&quot;)).Select(t =&gt; new {t})
+</code></pre>
+<h2 id="check-methods-and-fields">Check methods and fields</h2>
 <pre><code class="language-csharp">from m in Application.Methods
 where
 
@@ -74,11 +52,11 @@ where
 
 select new { m, m.NbMethodsCallingMe }
 </code></pre>
-<h2 id="find-unsued-fields-inside-webfroms-controls">Find unsued fields inside WebFroms Controls</h2>
 <pre><code class="language-csharp">from f in Application.Fields
 where f.NbMethodsUsingMe == 0 &amp;&amp; f.ParentAssembly.Name.Contains(&quot;ascx&quot;)
 select new { f, f.NbMethodsUsingMe }
 </code></pre>
+<p>These are review candidates. A control loaded by path with <code>LoadControl</code>, reflection or configuration may have no discoverable caller in the compiled graph. Search for the markup path and exercise the affected pages before deleting it.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,41 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Use Powershell to detect RESX duplicate keys · Notes</title>
+  <title>Find case-insensitive duplicate keys in ASP.NET RESX files · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-resx-duplicate-keys/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="use-powershell-to-detect-resx-duplicate-keys">Use Powershell to detect RESX duplicate keys</h1>
-<p>What is wrong with localization in ASP.NET? - Everything.</p>
-<p>If you project stop compiling and you get some strange errors like &quot;Unknown server control&quot; there is probably errors in your resx files.</p>
-<p>Visual Studio from time to time can show you duplicate keys but not always, especialy if they are in different cases. Also while editing resx in visual editor visual studio not showing duplicates at all.</p>
-<p>To prevent this from happening you should check your resx files for duplicate keys almost manualy, so here is little nice way to automate this:</p>
-<pre><code class="language-powershell">$items = @()
-Get-ChildItem -Path C:\Rabota.UA\trunk\Version\Rabota2.WebUI -File -Include *.resx -Recurse -ErrorAction SilentlyContinue | %{
-    $duplicates = ([xml]$xml = Get-Content $_.FullName).root.data | select @{n='NameLowerCased';e={ $_.Name.ToLower() }} | group-object NameLowerCased | select Name, Count | Where-Object Count -gt 1
-
-    if($duplicates.Count -gt 0) {
-
-        $item = New-Object psobject
-
-        $item | Add-Member NoteProperty FullName $_.FullName
-        $item | Add-Member NoteProperty Count $duplicates.Count
-        $item | Add-Member NoteProperty Duplicates ([String]::Join(', ', ($duplicates | select -ExpandProperty Name)))
-
-        $items += $item
-    }
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="find-case-insensitive-duplicate-keys-in-asp.net-resx-files">Find case-insensitive duplicate keys in ASP.NET RESX files</h1>
+<p>A Web Forms build reported <code>Unknown server control</code> after localization changes. Visual Studio did not always flag keys that differed only in case. Group names within each file so a key shared across languages is not reported as a duplicate.</p>
+<pre><code class="language-powershell">Get-ChildItem -Path . -Filter *.resx -File -Recurse | ForEach-Object {
+    $file = $_.FullName
+    $xml = [xml](Get-Content -LiteralPath $file -Raw -Encoding UTF8)
+    $xml.SelectNodes('/root/data') |
+        Group-Object { $_.GetAttribute('name') } |
+        Where-Object Count -gt 1 |
+        ForEach-Object {
+            [pscustomobject]@{
+                File = $file
+                Count = $_.Count
+                Keys = ($_.Group | ForEach-Object { $_.GetAttribute('name') }) -join ', '
+            }
+        }
 }
-$items | ft -AutoSize
 </code></pre>
-<p>Which will output womething like:</p>
-<pre><code>FullName                                                                                          Count Duplicates
---------                                                                                          ----- ----------
-C:\Rabota.UA\trunk\Version\Rabota2.WebUI\Controls\Vacancy\App_LocalResources\AfterApply.ascx.resx     2 tip5.text, ltback
-</code></pre>
-<p>Again and again thank you MS for giving us such powerfull tool like Powershell :)</p>
+<p><code>Group-Object</code> is case-insensitive by default. Test with <code>Title</code> and <code>title</code> in one file, then put them in separate language files. See also <a href="/check-html-markup-in-resx-files/">checking HTML in resource values</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

@@ -1,26 +1,15 @@
-# Automatically add canonical header for urls with non empty query strings
+# Send an HTTP canonical link for tracking URLs in Apache
 
-Suppose we have simple html site and we still wish to use canonicals for our pages so Google can index them correct.
+I wanted `/article/?utm_source=mail` to point search engines to `/article/` on a static site. An HTTP `Link` header works without editing the HTML. My original rule removed all parameters and used the request’s Host header. This example fixes the public origin and limits the rule to a single tracking parameter.
 
-But here is tricky part - how could we automate adding canonicals for pages?
-
-Seems that google undestands special `Link` header for canonicals - https://support.google.com/webmasters/answer/139066?hl=en#6
-
-Here is what I end up with:
-
-```
-# If non empty query string add Canonical header
-RewriteCond %{QUERY_STRING} ^.+$ [NC]
-SetEnvIf Host (.*) HOSTNAME=$1
-SetEnvIf Request_URI (.*) URI=$1
-RewriteRule .* - [E=SET_CANONICAL_HEADER:1]
-Header set Link "<http://%{HOSTNAME}e%{URI}e>; rel=\"canonical\"" env=SET_CANONICAL_HEADER
+```apache
+SetEnvIf Request_URI "^(/.*)$" CANONICAL_PATH=$1
+RewriteEngine On
+RewriteCond %{QUERY_STRING} ^utm_source=[^&]+$
+RewriteRule ^ - [E=TRACKING_URL:1]
+Header add Link "<https://example.com%{CANONICAL_PATH}e>; rel=\"canonical\"" env=TRACKING_URL
 ```
 
-So we have non empty query string rewrite condition in first line.
+This assumes an Apache site-root configuration with mod_setenvif, mod_rewrite and mod_headers. Test both the tracked and clean URLs with `curl -I`. Keep content-changing parameters such as pagination, and avoid conflicting HTML canonicals.
 
-Two next lines with `SetEnvIf` is needed just to duplicate apache variables into environment variables.
-
-Our rewrite rule do nothing except setting `SET_CANONICAL_HEADER` into `1` only if rewrite condition met.
-
-And if so we are setting header to exactly same url but without query string.
+[Google’s canonicalization documentation](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls).

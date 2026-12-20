@@ -1,0 +1,108 @@
+using Newtonsoft.Json;
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Data.SqlClient;
+using System.Text;
+using System.Xml;
+using System.Xml.Serialization;
+
+namespace XmlSample
+{
+    public class Order
+    {
+        public int OrderID { get; set; }
+        public Manager Manager { get; set; }
+        public Customer Customer { get; set; }
+        public List<Item> Items { get; set; }
+    }
+
+    public class Manager
+    {
+        public int ManagerID { get; set; }
+        public string Email { get; set; }
+    }
+
+    public class Customer
+    {
+        [XmlArrayItem("Phone")]
+        public List<string> Phones { get; set; }
+    }
+
+    public class Item
+    {
+        public int ItemID { get; set; }
+        public int Quantity { get; set; }
+    }
+
+    public class Program
+    {
+        private static void Main(string[] args)
+        {
+            var order = new Order
+            {
+                OrderID = 123,
+                Manager = new Manager
+                {
+                    ManagerID = 1,
+                    Email = "user@example.com"
+                },
+                Customer = new Customer
+                {
+                    Phones = new List<string> {
+                        "1234567890",
+                        "1234567890"
+                    }
+                },
+                Items = new List<Item> {
+                    new Item
+                    {
+                        ItemID = 2,
+                        Quantity = 1
+                    },
+                    new Item
+                    {
+                        ItemID = 3,
+                        Quantity = 2
+                    }
+                }
+            };
+
+            Console.WriteLine("INPUT");
+            Console.WriteLine("-------------------------------------");
+            Console.WriteLine(Serialize(order));
+            Console.WriteLine(Environment.NewLine);
+            Console.WriteLine("OUTPUT");
+            Console.WriteLine("-------------------------------------");
+            var dataSet = spXmlSampleComplex(order);
+            Console.WriteLine(JsonConvert.SerializeObject(dataSet, Newtonsoft.Json.Formatting.Indented));
+        }
+
+        private static string Serialize(Order order)
+        {
+            var xmlSerializer = new XmlSerializer(typeof(Order));
+            var stringBuilder = new StringBuilder();
+            using (var xmlWriter = XmlWriter.Create(stringBuilder, new XmlWriterSettings { Indent = true }))
+            {
+                xmlSerializer.Serialize(xmlWriter, order);
+            }
+
+            return stringBuilder.ToString();
+        }
+
+        private static DataSet spXmlSampleComplex(Order order)
+        {
+            DataSet dataSet = new DataSet();
+            using (var connection = new SqlConnection((new SqlConnectionStringBuilder { InitialCatalog = "Play", IntegratedSecurity = true }).ConnectionString))
+            {
+                using (var command = new SqlCommand("spXmlSampleComplex", connection) { CommandType = CommandType.StoredProcedure })
+                {
+                    command.Parameters.Add(new SqlParameter("@Order", Serialize(order)));
+                    SqlDataAdapter dataAdapter = new SqlDataAdapter(command);
+                    dataAdapter.Fill(dataSet);
+                }
+            }
+            return dataSet;
+        }
+    }
+}

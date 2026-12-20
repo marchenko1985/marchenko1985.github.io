@@ -1,11 +1,13 @@
-# StoreFront Child Theme
+# Load a Storefront child stylesheet after WooCommerce styles
 
-**wp-content/themes/storefront-child/styles.css**
+In my 2015 Storefront installation I got either the child stylesheet alone or duplicate styles. I deregistered the parent handle, registered it against the template directory and made the child depend on both parent and WooCommerce styles.
+
+## wp-content/themes/storefront-child/style.css
 
 ```css
 /*
     Theme Name:   My
-    Theme URI:    http://example.com/twenty-fifteen-child/
+    Theme URI:    https://example.com/storefront-child/
     Description:  Extending StoreFront
     Author:       Marchenko Alexandr
     Author URI:   http://marchenko1985.github.io
@@ -15,7 +17,7 @@
 */
 ```
 
-**wp-content/themes/storefront-child/functions.php**
+## wp-content/themes/storefront-child/functions.php
 
 ```php
 add_filter('storefront_credit_link', '__return_false');
@@ -28,6 +30,4 @@ function theme_enqueue_styles() {
 add_action('wp_enqueue_scripts', 'theme_enqueue_styles');
 ```
 
-Unfortunatelly I did not found a way to not to use deregister storefron style, otherwise you will get or only your child theme style or your styles will load twice.
-
-Also notice that our style is depended on `storefront-woocommerce-style` so our style loads after `woocommerce.css` which is pretty handy for overriding woocommerce styles.
+The filename is `style.css`, singular. Check that `storefront-woocommerce-style` is registered before relying on it. WordPress can skip a stylesheet whose dependency is missing. Inspect the actual handles in the installed theme before replacing them.

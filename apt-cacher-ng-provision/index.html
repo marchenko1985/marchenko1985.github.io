@@ -3,17 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Apt-cacher-ng provision · Notes</title>
+  <title>Cache APT downloads when provisioning several Vagrant guests · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/apt-cacher-ng-provision/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="apt-cacher-ng-provision">Apt-cacher-ng provision</h1>
-<p>apt-cacher-ng speeds up provision of 3 lamp nodes from 12 to 4 minutes.</p>
-<p>here is simple example how to get it up and running:</p>
-<p><strong>Vagrantfile</strong></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="cache-apt-downloads-when-provisioning-several-vagrant-guests">Cache APT downloads when provisioning several Vagrant guests</h1>
+<p>Provisioning three LAMP nodes took 12 minutes in my lab. With apt-cacher-ng it took four. The two-VM example below isolates the cache and one client. The savings depend on how many packages the guests have in common.</p>
+<h2 id="vagrantfile">Vagrantfile</h2>
 <pre><code class="language-ruby">Vagrant.configure(2) do |config|
   config.vm.box = &quot;ubuntu/trusty64&quot;
 
@@ -36,19 +35,18 @@
   end
 end
 </code></pre>
-<p><strong>Server.sh</strong></p>
+<h2 id="server.sh">Server.sh</h2>
 <pre><code class="language-bash">#!/usr/bin/env bash
 
 sudo apt-get update
 sudo apt-get install -y apt-cacher-ng
 </code></pre>
-<p><strong>Client.sh</strong></p>
+<h2 id="client.sh">Client.sh</h2>
 <pre><code class="language-bash">#!/usr/bin/env bash
 
-echo 'Acquire::http { Proxy &quot;http://apt.mac.rabota.ua:3142&quot;; };' | sudo tee /etc/apt/apt.conf.d/02proxy
+echo 'Acquire::http { Proxy &quot;http://192.168.33.11:3142&quot;; };' | sudo tee /etc/apt/apt.conf.d/02proxy
 </code></pre>
-<p><strong>Proxy stats</strong></p>
-<p><a href="http://apt.mac.rabota.ua:3142/acng-report.html?doCount=Count+Data">http://apt.mac.rabota.ua:3142/acng-report.html?doCount=Count+Data</a></p>
+<p>Start the server before provisioning clients. I replaced my lab DNS name with the private IP in the Vagrantfile. Check <code>http://192.168.33.11:3142/acng-report.html</code> for hits on the second provisioning run. The setting covers HTTP repositories. The Trusty box is historical.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

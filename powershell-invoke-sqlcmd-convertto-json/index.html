@@ -3,18 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PowerShell Invoke-SqlCmd ConvertTo-Json · Notes</title>
+  <title>Export Invoke-Sqlcmd rows as a JSON array without DataRow metadata · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-invoke-sqlcmd-convertto-json/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-invoke-sqlcmd-convertto-json">PowerShell Invoke-SqlCmd ConvertTo-Json</h1>
-<p>Here is simple one liner for dumping SQL queries into json</p>
-<pre><code class="language-powershell">Invoke-Sqlcmd -InputFile .\VacanciesExport.sql -ServerInstance 'TESTSRV13' -Database 'Beta' -Username 'sa' -Password $env:TESTSRV13_SQL_PASSWORD | Select-Object * -ExcludeProperty ItemArray, Table, RowError, RowState, HasErrors | ConvertTo-Json | Out-File .\vacancies.json
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="export-invoke-sqlcmd-rows-as-a-json-array-without-datarow-metadata">Export Invoke-Sqlcmd rows as a JSON array without DataRow metadata</h1>
+<p>Serializing a raw <code>DataRow</code> included <code>Table</code>, <code>ItemArray</code> and state information. Project the columns before serialization. Capturing the pipeline in <code>@(...)</code> and passing the array with <code>-InputObject</code> preserves the array shape for zero or one row.</p>
+<pre><code class="language-powershell">$rows = @(Invoke-Sqlcmd -InputFile .\VacanciesExport.sql -ServerInstance 'localhost' -Database 'Example' -ErrorAction Stop |
+    Select-Object * -ExcludeProperty ItemArray, Table, RowError, RowState, HasErrors)
+ConvertTo-Json -InputObject $rows -Depth 5 | Set-Content .\vacancies.json -Encoding UTF8
 </code></pre>
-<p>If you will try <code>ConvertTo-Json</code> results of <code>Invoke-SqlCmd</code> as is you will get bunch of unwanted data like <code>ItemArray</code>, <code>Table</code> etc. To reduce it we are using: <code>Select-Object * -ExcludeProperty ItemArray, Table, RowError, RowState, HasErrors</code></p>
+<p>This assumes the SqlServer module and a trusted connection. If a real column is named <code>Table</code> or <code>RowState</code>, explicitly select the required fields instead.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

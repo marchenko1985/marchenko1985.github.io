@@ -1,118 +1,28 @@
-# Check HTML markup in ResX files
+# Find broken HTML in translated RESX values before publishing Web Forms pages
 
-So, we got almost one thousand of resource files translated for public part of our project.
+We had nearly a thousand translated resource files. Several pages broke even though the RESX files were valid XML. The escaped values contained invalid HTML. My first pass reported 52 parser errors, including `TagNotClosed` for missing `</ul>` tags.
 
-Unfortunatelly on such huge amounts of data there is big chanse for human mistakes. We broke few important pages in our site with not valid html markup from resx files.
-
-So here is nice and simple way to check if there any errors in resource files html:
+This example assumes `HtmlAgilityPack.dll` is beside the PowerShell script. Parse each decoded value separately so the report includes the resource key and the line within that fragment.
 
 ```powershell
-[System.Reflection.Assembly]::LoadFrom((Join-Path $PSScriptRoot -ChildPath 'HtmlAgilityPack.dll')) | Out-Null
-$doc = New-Object HtmlAgilityPack.HtmlDocument
-
-
-$files = Get-ChildItem -Path C:\Rabota.UA\trunk\Version\Rabota2.WebUI -File -Include *.resx -Recurse -ErrorAction SilentlyContinue
-
-$errors = @()
-foreach($file in $files) {
-    Write-Verbose $file.FullName
-
-    $items = ([xml]$xml = Get-Content $file.FullName -Encoding UTF8).root.data
-
-    foreach($item in $items) {
-        $doc.LoadHtml($item.value)
-        if($doc.ParseErrors.Count -gt 0) {
-            Write-Host $file.FullName -ForegroundColor Yellow -NoNewline
-            Write-Host (' ' + $item.name) -ForegroundColor Cyan
-
-            $doc.ParseErrors | ft -AutoSize
-
-            $errors += $doc.ParseErrors
+Add-Type -Path (Join-Path $PSScriptRoot 'HtmlAgilityPack.dll')
+Get-ChildItem . -Recurse -File -Filter *.resx | ForEach-Object {
+    $file = $_.FullName
+    $xml = [xml](Get-Content -LiteralPath $file -Raw -Encoding UTF8)
+    foreach ($entry in $xml.SelectNodes('/root/data[value]')) {
+        $doc = New-Object HtmlAgilityPack.HtmlDocument
+        $doc.LoadHtml($entry.value)
+        foreach ($problem in $doc.ParseErrors) {
+            [pscustomobject]@{
+                File = $file
+                Key = $entry.GetAttribute('name')
+                Line = $problem.Line
+                Column = $problem.LinePosition
+                Reason = $problem.Reason
+            }
         }
     }
-
-    Write-Progress -Activity 'Checking HTML' -Status $file.FullName -PercentComplete ( [Array]::IndexOf($files, $file) / $files.Count * 100 )
-}
-
-if($errors.Count -gt 0) {
-    Write-Host ('Found ' + $errors.Count + ' errors') -ForegroundColor Red
-} else {
-    Write-Host 'All seems to be OK' -ForegroundColor Green
 }
 ```
 
-and its output:
-
-```
-C:\Rabota.UA\trunk\Version\Rabota2.WebUI\App_GlobalResources\cvbuilder.en.resx FinanceSkillsRightExample
-
-        Code Line LinePosition Reason                      SourceText StreamPosition
-        ---- ---- ------------ ------                      ---------- --------------
-TagNotClosed    3            1 End tag </ul> was not found                        34
-TagNotClosed    7           57 End tag </ul> was not found                       266
-
-
-C:\Rabota.UA\trunk\Version\Rabota2.WebUI\App_GlobalResources\cvbuilder.en.resx ITSkillsRightExample
-
-        Code Line LinePosition Reason                      SourceText StreamPosition
-        ---- ---- ------------ ------                      ---------- --------------
-TagNotClosed    3            1 End tag </ul> was not found                        34
-TagNotClosed    7           57 End tag </ul> was not found                       371
-
-...
-
-C:\Rabota.UA\trunk\Version\Rabota2.WebUI\Controls\CvBuilder\App_LocalResources\StepThree.ascx.resx Incomplete2
-
-                Code Line LinePosition Reason                      SourceText StreamPosition
-                ---- ---- ------------ ------                      ---------- --------------
-EndTagNotRequired    1           41 End tag </> is not required <                      40
-
-
-C:\Rabota.UA\trunk\Version\Rabota2.WebUI\Controls\CvBuilder\App_LocalResources\StepThree.ascx.uk.resx Incomplete2
-
-                Code Line LinePosition Reason                      SourceText StreamPosition
-                ---- ---- ------------ ------                      ---------- --------------
-EndTagNotRequired    1           37 End tag </> is not required <                      36
-
-
-Found 52 errors
-```
-
-The reason why I so excited about this stuf - think how could such script to be used to detect broken html in asp webforms user controls!
-
-Note: for this to work you will need [HtmlAgilityPack.dll](http://htmlagilitypack.codeplex.com/), also do not forget to change path to root folder of your porject
-
-## Check broken HTML in WebForms User Controls
-
-```powershell
-[System.Reflection.Assembly]::LoadFrom((Join-Path $PSScriptRoot -ChildPath 'HtmlAgilityPack.dll')) | Out-Null
-$doc = New-Object HtmlAgilityPack.HtmlDocument
-
-
-$files = Get-ChildItem -Path C:\Rabota.UA\trunk\Version\Rabota2.WebUI -File -Include *.ascx, *.aspx, *.master -Recurse -ErrorAction SilentlyContinue
-
-$errors = @()
-foreach($file in $files) {
-    Write-Verbose $file.FullName
-
-    $doc.LoadHtml((Get-Content $file.FullName -Encoding UTF8))
-
-    if($doc.ParseErrors.Count -gt 0) {
-        Write-Host $file.FullName -ForegroundColor Yellow
-
-        $doc.ParseErrors | ft -AutoSize
-
-        $errors += $doc.ParseErrors
-    }
-
-    Write-Progress -Activity 'Checking HTML' -Status $file.FullName -PercentComplete ( [Array]::IndexOf($files, $file) / $files.Count * 100 )
-}
-
-if($errors.Count -gt 0) {
-    Write-Host ('Found ' + $errors.Count + ' errors') -ForegroundColor Red
-} else {
-    Write-Host 'All seems to be OK' -ForegroundColor Green
-}
-```
-
-What you should be avare of - it is not silver bullet and can not find matchin tags for stuffs like Repeater > Header(Footer)Template
+I also tried loading complete `.ascx`, `.aspx` and `.master` files. Server-side directives and intentionally split markup need manual review. This pass complements [duplicate key detection](../../03/powershell-resx-duplicate-keys/README.md).
