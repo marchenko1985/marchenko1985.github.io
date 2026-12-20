@@ -1,38 +1,16 @@
-# dotnet webrequest via proxy
+# Check the outgoing IP of a proxied .NET web request
+
+In the original console test I requested JSON from IPinfo and compared the address with a direct request. Place credentials on the proxy object, separate from the destination request.
 
 ```csharp
-using System;
-using System.IO;
-using System.Net;
-
-namespace proxytest
-{
-    class Program
-    {
-        static void Main(string[] args)
-        {
-            Console.WriteLine("Hello World!");
-
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create("https://ipinfo.io/");
-            request.UserAgent = "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/61.0.3163.100 Safari/537.36 (Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/61.0.3163.100 Safari/537.36)";
-            request.Accept = "application/json";
-            request.CookieContainer = new CookieContainer();
-            var wp = new WebProxy("95.213.191.116", 8080);
-            wp.Credentials = new NetworkCredential("user1", "xxxx");
-
-            request.Proxy = wp;
-            WebResponse response = request.GetResponse();
-            string urle = response.ResponseUri.ToString();
-
-            //HttpResponse hrrpresponse = response as HttpResponse;
-            using (Stream stream = response.GetResponseStream())
-            {
-                StreamReader reader = new StreamReader(stream);
-                string str = reader.ReadToEnd();
-                Console.WriteLine(str);
-                reader.Close();
-            }
-        }
-    }
-}
+var proxy = new WebProxy("proxy.example.org", 8080);
+proxy.Credentials = proxyCredentials;
+var request = (HttpWebRequest)WebRequest.Create("https://ipinfo.io/json");
+request.Proxy = proxy;
+request.Accept = "application/json";
+using (var response = request.GetResponse())
+using (var reader = new StreamReader(response.GetResponseStream()))
+    Console.WriteLine(reader.ReadToEnd());
 ```
+
+Supply `proxyCredentials` through local configuration. This reports the exit IP visible to the external service. For new code use `HttpClientHandler.Proxy` with `HttpClient`. A 407 response is a proxy authentication challenge.

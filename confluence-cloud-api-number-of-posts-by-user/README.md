@@ -1,38 +1,18 @@
-# Confluence Cloud API - number of posts by user
+# Count Confluence Cloud pages by their latest editor
 
-```ps1
-$headers = @{
-    'Accept'        = 'application/json'
-    'Content-Type'  = 'application/json'
-    'Authorization' = ("Basic {0}" -f ([Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes(("{0}:{1}" -f 'alexandrm@rabota.ua', '********')))))
-}
+The first result was 633 for my account. I had called this a count of posts by author, but `version.by` identifies who made the current version. Editing someone else’s page shifts the count. The original request also lacked a content type filter.
 
-$users = @()
-$res = @{
-    _links = @{
-        next = '/rest/api/content?expand=version.by&limit=200'
+```powershell
+$base = 'https://example.atlassian.net/wiki'
+$next = '/rest/api/content?type=page&expand=version.by&limit=200'
+$editors = while ($next) {
+    $page = Invoke-RestMethod -Uri ($base + $next) -Headers $headers
+    foreach ($item in $page.results) {
+        $item.version.by.accountId
     }
+    $next = $page._links.next
 }
-while ($res._links.next) {
-    Write-Host $res._links.next
-    $res = Invoke-RestMethod -Uri ('https://rabota.atlassian.net/wiki' + $res._links.next) -Headers $headers
-    foreach ($x in $res.results) {
-        $users += New-Object PSObject -Property @{
-            user = $x.version.by.publicName
-        }
-    }
-}
-
-$users | Group-Object user | Sort-Object count -Descending | select count, name
+$editors | Group-Object | Sort-Object Count -Descending | Select-Object Count, Name
 ```
 
-will print something like:
-
-```
-Count Name
----
-633 Alexandr Marchenko
-107 Alla Ustymenko
-82 Yar
-82 Bogdana Matvieieva
-```
+This uses the historical v1 response shape, relative pagination links and preconfigured authorization headers. Group by stable account ID because display names can collide. For original authors use the creator field instead. Results include only content visible to the caller.

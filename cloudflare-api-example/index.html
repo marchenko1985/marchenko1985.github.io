@@ -3,97 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cloudflare API example · Notes</title>
+  <title>Summarize Cloudflare rate-limit events for Slack in PowerShell · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/cloudflare-api-example/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="cloudflare-api-example">Cloudflare API example</h1>
-<p>Example below sends to Slack notifications about rate limit events</p>
-<h2 id="step-1-retrive-event-logs-from-cloud-flare-for-last-minutes">Step 1: retrive event logs from cloud flare for last $minutes</h2>
-<pre><code class="language-ps1">try {
-    if ([Net.ServicePointManager]::SecurityProtocol -notcontains 'Tls12') {
-        [Net.ServicePointManager]::SecurityProtocol += [Net.SecurityProtocolType]::Tls12
-    }
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="summarize-cloudflare-rate-limit-events-for-slack-in-powershell">Summarize Cloudflare rate-limit events for Slack in PowerShell</h1>
+<p>In 2019 I polled the zone’s <code>security/events</code> endpoint with <code>kind=firewall</code>, <code>source=rateLimit</code> and a UTC <code>since</code> value one hour in the past. I then formatted the returned <code>result</code> array for a Slack incoming webhook. The endpoint and event fields are historical. This part can be tested offline with a saved <code>$result</code> array.</p>
+<pre><code class="language-powershell">$since = [DateTime]::UtcNow.AddHours(-1).ToString('yyyy-MM-ddTHH:mm:ssZ')
+$lines = $result | Group-Object host, action | ForEach-Object {
+    '{0} events for {1}' -f $_.Count, $_.Name
 }
-catch {
-    throw &quot;Can not enable Tls12&quot;
+if ($lines) {
+    @{ text = ($lines -join &quot;`n&quot;) } | ConvertTo-Json
 }
-
-$headers = @{
-    'Content-Type' = 'application/json'
-    'X-Auth-Key' = '*******'
-    'X-Auth-Email' = 'svc@rabota.ua'
-}
-
-Invoke-RestMethod -Method Get -Uri 'https://api.cloudflare.com/client/v4/zones/63c7bbdac4f7f5f3cd76a100039b3416/dns_records?type=CNAME' -Headers $headers -UseBasicParsing | select -ExpandProperty result
-
-
-$since = (Get-Date((Get-Date).AddMinutes(-60).ToUniversalTime()) -format u).Replace(' ', 'T')
-$result = Invoke-RestMethod -Method Get -Uri &quot;https://api.cloudflare.com/client/v4/zones/63c7bbdac4f7f5f3cd76a100039b3416/security/events?since=$since&amp;kind=firewall&amp;source=rateLimit&quot; -Headers $headers -UseBasicParsing | select -ExpandProperty result
 </code></pre>
-<h2 id="step-2-send-to-slack">Step 2: send to slack</h2>
-<pre><code class="language-ps1">$attachments = @()
-foreach($item in $result) {
-    $color = 'danger'
-    if ($item.action -eq 'simulate') {
-        $color = 'good'
-    }
-
-    $fields = @()
-
-    foreach($title in @('kind', 'source', 'action', 'ip', 'ip_class', 'country', 'colo', 'host', 'uri', 'ua')) {
-        $value = $item | select -ExpandProperty $title
-        $short = $true
-        if ($title -in @('host', 'uri', 'ua')) {
-            $short = $false
-        }
-        if ($value) {
-            $fields += @{
-                title = $title
-                value = $value
-                short = $short
-            }
-        }
-    }
-
-    $attachments += @{
-        color = $color
-        fields = $fields
-    }
-}
-
-$payload = @{
-    channel = '#cloudflare'
-    username = 'Cloudfalre'
-    icon_url = 'https://www.cloudflare.com/apple-touch-icon-120x120.png'
-    attachments = $attachments
-}
-
-Invoke-RestMethod -Uri 'https://hooks.slack.com/services/T035G4UK7/B4W2UT87P/xxxxxxxx' -Method Post -Body ([System.Text.Encoding]::UTf8.GetBytes(($payload | ConvertTo-Json -Depth 100 -Compress)))
-</code></pre>
-<p>Other examples:</p>
-<p><strong>add cname record</strong></p>
-<pre><code class="language-bash">curl -X POST &quot;https://api.cloudflare.com/client/v4/zones/63c7bbdac4f7f5f3cd76a100039b3416/dns_records&quot; \
-     -H &quot;Content-Type: application/json&quot; \
-     -H &quot;X-Auth-Key: $cfkey&quot; \
-     -H &quot;X-Auth-Email: svc@rabota.ua&quot; \
-     --data '{&quot;type&quot;:&quot;CNAME&quot;,&quot;name&quot;:&quot;'&quot;$bucket&quot;'&quot;,&quot;content&quot;:&quot;'&quot;$bucket&quot;'.s3-website.eu-central-1.amazonaws.com&quot;,&quot;ttl&quot;:1,&quot;proxied&quot;:true}'
-</code></pre>
-<p><strong>retrieve and delete cname</strong></p>
-<pre><code class="language-bash">id=`curl -s -X GET &quot;https://api.cloudflare.com/client/v4/zones/63c7bbdac4f7f5f3cd76a100039b3416/dns_records?type=CNAME&amp;name=$bucket&quot; \
-     -H &quot;Content-Type: application/json&quot; \
-     -H &quot;X-Auth-Key: $cfkey&quot; \
-     -H &quot;X-Auth-Email: yura@rabota.ua&quot; | \
-    python3 -c &quot;import sys, json; print(json.load(sys.stdin)['result'][0]['id'])&quot;`
-
-curl -X DELETE &quot;https://api.cloudflare.com/client/v4/zones/63c7bbdac4f7f5f3cd76a100039b3416/dns_records/$id&quot; \
-     -H &quot;Content-Type: application/json&quot; \
-     -H &quot;X-Auth-Key: $cfkey&quot; \
-     -H &quot;X-Auth-Email: yura@rabota.ua&quot;
-</code></pre>
+<p>The original message included client addresses, request URIs and user agents. A summary avoids posting those fields or query strings to Slack. Use a scoped read token, follow pagination and remember the last processed event across overlapping windows.</p>
+<p>I also used the zone’s <code>dns_records</code> API to point a CNAME at an S3 website endpoint. DNS changes require separate write access. Before deleting a temporary record, match the exact name, type and target and verify the returned ID. Taking the first search result is unsafe.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

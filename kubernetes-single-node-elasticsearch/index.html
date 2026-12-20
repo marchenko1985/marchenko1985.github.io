@@ -3,334 +3,57 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>kubernetes single node elasticsearch · Notes</title>
+  <title>Check Elasticsearch data persistence on single-node Kubernetes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/kubernetes-single-node-elasticsearch/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="kubernetes-single-node-elasticsearch">kubernetes single node elasticsearch</h1>
-<h2 id="step-1-disk">Step 1: Disk</h2>
-<p><strong>Note:</strong> this step is only for cloud, for local can be skipped, idea here to be able to control disk name and type, otherwise kubernetes will create disk with uuid name which is hard to manage in future</p>
-<p>Go to <a href="https://console.cloud.google.com/compute/disks?project=majestic-cairn-171208">disks management</a> and create one</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="check-elasticsearch-data-persistence-on-single-node-kubernetes">Check Elasticsearch data persistence on single-node Kubernetes</h1>
+<p>I ran Elasticsearch and Kibana 7.5.0 locally and on GKE. I wanted to change the storage backing without editing the pod. Both setups named the volume <code>es1-pv</code> and the claim <code>es1-pvc</code>. The pod only needed the claim name.</p>
 <ul>
-<li>Name: es1</li>
-<li>Description: disk for &quot;es1&quot; pod in kubernetes</li>
-<li>Type: SSD persistent disk</li>
-<li>Zone: europe-west1-b</li>
-<li>Size (GB): 10</li>
+<li>Locally the volume used <code>hostPath</code> and the manual storage class. The directory belongs to the node, so a different node can see an empty directory.</li>
+<li>On GKE I reserved a 10 GB SSD named <code>es1</code> in <code>europe-west1-b</code>. The historical <code>gcePersistentDisk</code> volume referenced its name and used an empty storage class. Keep the node in the disk’s zone and request no more than its capacity. For a new cluster use the provider’s CSI driver.</li>
 </ul>
-<h2 id="step-2-password">Step 2: Password</h2>
-<p><strong>create password secret</strong></p>
-<pre><code class="language-bash">kubectl create secret generic es1 --from-literal=password='xxxxxxx'
-</code></pre>
-<p>Notes:</p>
-<ul>
-<li><strong>es1</strong> is the name of secret at will be used later, keep eye on it and do not forget to rename it</li>
-<li>on the other hand it can be optional and you can reuse already created secret</li>
-</ul>
-<h2 id="step-3-persistent-volume">Step 3: Persistent Volume</h2>
-<p>For local kubernetes use:</p>
-<p><strong>local.yml</strong></p>
-<pre><code class="language-yaml">---
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: es1-pv
-spec:
-  storageClassName: manual
-  capacity:
-    storage: 10Gi
-  accessModes:
-    - ReadWriteOnce
-  hostPath:
-    # Note: do not forget to change me
-    path: &quot;/Users/mac/Desktop/k8s-nginx-pvc/elastic/data&quot;
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: es1-pvc
-spec:
-  storageClassName: manual
-  volumeName: es1-pv
-  accessModes:
-    - ReadWriteOnce
-  resources:
-    requests:
-      storage: 10G
-</code></pre>
-<pre><code class="language-bash">kubectl apply -f local.yml
-kubectl get pv
-kubectl get pvc
-</code></pre>
-<p>For cloud kubernetes:</p>
-<p><strong>cloud.yml</strong></p>
-<pre><code class="language-yaml">---
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: es1-pv
-spec:
-  storageClassName: &quot;&quot;
-  capacity:
-    storage: 10G
-  accessModes:
-    - ReadWriteOnce
-  gcePersistentDisk:
-    # https://console.cloud.google.com/compute/disksDetail/zones/europe-west1-b/disks/es1?project=majestic-cairn-171208
-    pdName: es1
-    fsType: ext4
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: es1-pvc
-spec:
-  storageClassName: &quot;&quot;
-  volumeName: es1-pv
-  accessModes:
-    - ReadWriteOnce
-  resources:
-    requests:
-      storage: 10G
-</code></pre>
-<pre><code class="language-bash">kubectl apply -f cloud.yml
-kubectl get pv
-kubectl get pvc
-</code></pre>
-<p>Notes:</p>
-<ul>
-<li>use same <strong>metadata.name</strong> for both local and cloud persisten volumes to prevent misunderstunding</li>
-<li><strong>gcePersistentDisk.pdName</strong> is a disk name you have created in step 1</li>
-<li><strong>capacity.storage</strong> can not be bigger than a disk space</li>
-<li><a href="https://www.youtube.com/watch?v=VB7vI9OT-WQ">kubernetes persistent volume 5 minutes video</a></li>
-</ul>
-<h2 id="step-4-elastic">Step 4: Elastic</h2>
-<p><strong>elastic.yml</strong></p>
-<pre><code class="language-yaml">---
-apiVersion: v1
+<p>The relevant parts of the original pod were as follows.</p>
+<pre><code class="language-yaml">apiVersion: v1
 kind: Pod
 metadata:
   name: es1
-  labels:
-    app: es1
-  annotations:
-    prometheus.io/scrape: &quot;true&quot;
-    prometheus.io/port: &quot;9114&quot;
 spec:
-  securityContext:
-    runAsUser: 1000
-    runAsGroup: 1000
-    fsGroup: 1000
   volumes:
     - name: data
       persistentVolumeClaim:
         claimName: es1-pvc
-  initContainers:
-    - name: init-sysctl
-      image: busybox
-      securityContext:
-        privileged: true
-      command:
-        - sysctl
-        - -w
-        - vm.max_map_count=262144
   containers:
     - name: es1
       image: docker.elastic.co/elasticsearch/elasticsearch:7.5.0
-      ports:
-        - containerPort: 9200
       env:
-        # The heap size should be half the size of RAM allocated to the Pod - https://www.elastic.co/guide/en/cloud-on-k8s/current/k8s-managing-compute-resources.html#k8s-compute-resources-elasticsearch
-        - name: ES_JAVA_OPTS
-          value: -Xms1g -Xmx1g
+        - name: discovery.type
+          value: single-node
+        - name: xpack.security.enabled
+          value: &quot;true&quot;
         - name: ELASTIC_PASSWORD
           valueFrom:
             secretKeyRef:
               name: es1
               key: password
-        - name: node.name
-          valueFrom:
-            fieldRef:
-              fieldPath: metadata.name
-        - name: cluster.name
-          valueFrom:
-            fieldRef:
-              fieldPath: metadata.name
-        - name: xpack.security.enabled
-          value: &quot;true&quot;
-        - name: discovery.type
-          value: single-node
-        - name: bootstrap.memory_lock
-          value: &quot;false&quot;
-      resources:
-        requests:
-          memory: 2G
-        limits:
-          memory: 2G
-      readinessProbe:
-        exec:
-          command:
-            - bash
-            - -c
-            - curl --fail --silent --output /dev/null --user elastic:$ELASTIC_PASSWORD localhost:9200
-        initialDelaySeconds: 30
-        periodSeconds: 10
-        timeoutSeconds: 10
-        failureThreshold: 60
-      livenessProbe:
-        exec:
-          command:
-            - bash
-            - -c
-            - curl --fail --silent --output /dev/null --user elastic:$ELASTIC_PASSWORD localhost:9200
-        initialDelaySeconds: 60
-        periodSeconds: 10
-        timeoutSeconds: 10
-      securityContext:
-        privileged: true
-        capabilities:
-          add:
-            - IPC_LOCK
-            - SYS_RESOURCE
       volumeMounts:
         - name: data
           mountPath: /usr/share/elasticsearch/data
-    - name: exporter
-      image: justwatch/elasticsearch_exporter
-      ports:
-        - containerPort: 9114
-      env:
-        - name: ELASTIC_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              name: es1
-              key: password
-        - name: ES_URI
-          value: http://elastic:$(ELASTIC_PASSWORD)@localhost:9200
-        - name: ES_INDICES
-          value: &quot;true&quot;
-        - name: ES_SHARDS
-          value: &quot;true&quot;
----
-apiVersion: v1
-kind: Pod
-metadata:
-  name: kibana1
-  labels:
-    app: kibana1
-spec:
-  initContainers:
-    - name: init-myservice
-      image: busybox
-      command:
-        - sh
-        - -c
-        - until nslookup es1; do echo waiting for es1; sleep 2; done;
-  containers:
-    - name: kibana1
-      image: docker.elastic.co/kibana/kibana:7.5.0
-      ports:
-        - containerPort: 5601
-      env:
-        - name: ES_JAVA_OPTS
-          value: -Xms512m -Xmx512m
-        - name: ELASTICSEARCH_HOSTS
-          value: http://es1:9200
-        - name: ELASTICSEARCH_USERNAME
-          value: elastic
-        - name: ELASTICSEARCH_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              name: es1
-              key: password
-      resources:
-        # Default limits applied by the operator
-        requests:
-          memory: 1G
-        limits:
-          memory: 1G
-      readinessProbe:
-        tcpSocket:
-          port: 5601
-        initialDelaySeconds: 60
-        periodSeconds: 5
-        timeoutSeconds: 5
-        failureThreshold: 30
-      livenessProbe:
-        tcpSocket:
-          port: 5601
-        initialDelaySeconds: 60
-        periodSeconds: 5
-        timeoutSeconds: 5
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: es1
-spec:
-  type: LoadBalancer
-  ports:
-    - port: 9200
-      protocol: TCP
-  selector:
-    app: es1
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: kibana1
-spec:
-  type: LoadBalancer
-  ports:
-    - port: 5601
-      protocol: TCP
-  selector:
-    app: kibana1
 </code></pre>
-<pre><code class="language-bash">kubectl apply -f elastic.yml
-</code></pre>
-<h2 id="step-5-test-for-persistence">Step 5: Test for persistence</h2>
-<p><strong>save document</strong></p>
-<pre><code class="language-bash">kubectl exec es1 -- bash -c 'curl -s -u elastic:$ELASTIC_PASSWORD -H &quot;Content-Type: application/json&quot; localhost:9200/test/doc/1 -d &quot;{\\&quot;foo\\&quot;: \\&quot;bar\\&quot;}&quot;'
-</code></pre>
-<p><strong>retrieve document</strong></p>
-<pre><code class="language-bash">kubectl exec es1 -- bash -c 'curl -s -u elastic:$ELASTIC_PASSWORD -H &quot;Content-Type: application/json&quot; localhost:9200/test/doc/1'
-</code></pre>
-<p><strong>kill elastic</strong></p>
-<pre><code class="language-bash">kubectl exec es1 -- kill 1
-</code></pre>
-<p>Wait for elastic to be up and running again</p>
-<p><strong>retrieve document</strong></p>
-<pre><code class="language-bash">kubectl exec es1 -- bash -c 'curl -s -u elastic:$ELASTIC_PASSWORD -H &quot;Content-Type: application/json&quot; localhost:9200/test/doc/1'
-</code></pre>
-<pre><code class="language-bash"># Cleanup
+<p>The claim must be bound and writable by the Elasticsearch process. My setup used group 1000 and <code>vm.max_map_count=262144</code> on the node. I also ran an exporter on 9114 and Kibana on 5601. TLS and OIDC were unfinished. Keep this historical setup isolated.</p>
+<h2 id="what-survives-a-restart">What survives a restart?</h2>
+<p>I wrote a test document through the local API on 9200 and read it back. In an authenticated console use the same ID for both requests.</p>
+<pre><code class="language-http">PUT /test/_doc/1
+{&quot;foo&quot;:&quot;bar&quot;}
 
-kubectl delete -f elastic.yml
-kubectl delete pvc es1-pvc
-kubectl delete pv es1-pv
+GET /test/_doc/1
 </code></pre>
-<h2 id="notes">Notes</h2>
-<p>Persistent volumes - are reservations for disks, persisten volume claims - are reservations on top of PV</p>
-<pre><code class="language-bash">kubectl get pv
-kubectl get pvc
-kubectl delete pvc es1-pvc
-kubectl delete pv es1-pv
-</code></pre>
-<h2 id="todo">TODO</h2>
-<p>https/ssl</p>
-<pre><code class="language-bash">docker run -it --rm -v $PWD/certs:/certs -w /certs docker.elastic.co/elasticsearch/elasticsearch:7.5.0 elasticsearch-certutil ca --days 9999 --out /certs/elastic-stack-ca.p12 --pass &quot;&quot; --silent
-
-docker run -it --rm -v $PWD/certs:/certs -w /certs docker.elastic.co/elasticsearch/elasticsearch:7.5.0 elasticsearch-certutil cert --ca /certs/elastic-stack-ca.p12 --ca-pass &quot;&quot; --days 9999 --out /certs/elastic-certificates.p12 --pass &quot;&quot; --silent
-</code></pre>
-<p><a href="https://www.elastic.co/guide/en/elasticsearch/reference/current/configuring-tls-docker.html">https://www.elastic.co/guide/en/elasticsearch/reference/current/configuring-tls-docker.html</a></p>
-<p><a href="http://codingfundas.com/setting-up-elasticsearch-6-8-with-kibana-and-x-pack-security-enabled/index.html">http://codingfundas.com/setting-up-elasticsearch-6-8-with-kibana-and-x-pack-security-enabled/index.html</a></p>
-<p><a href="https://alexmarquardt.com/2018/11/05/security-tls-ssl-pki-authentication-in-elasticsearch/">https://alexmarquardt.com/2018/11/05/security-tls-ssl-pki-authentication-in-elasticsearch/</a></p>
-<p><a href="https://www.elastic.co/blog/configuring-ssl-tls-and-https-to-secure-elasticsearch-kibana-beats-and-logstash">https://www.elastic.co/blog/configuring-ssl-tls-and-https-to-secure-elasticsearch-kibana-beats-and-logstash</a></p>
-<p>oidc auth via identity server?</p>
+<p>I originally stopped PID 1 and repeated the read. That checks a container restart. To test the claim, recreate the disposable pod while retaining the PVC, wait for readiness and read the same ID again. Check <code>kubectl get pv</code> and <code>kubectl get pvc</code> before cleanup. Deleting the claim can delete the underlying disk depending on reclaim policy.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

@@ -3,20 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>powershell activedirectory set hpone number for current user · Notes</title>
+  <title>Preview a change to the current domain user’s office phone · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-activedirectory-set-phone-number-for-current-user/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-activedirectory-set-hpone-number-for-current-user">powershell activedirectory set hpone number for current user</h1>
-<pre><code class="language-ps1"># TODO: Windows 10 install RSAT with ActiveDirectory
-# Get-WindowsCapability -Name RSAT\* -Online |? Name -match '(ServerManager|ActiveDirectory)' |? State -NE Installed | %{ Add-WindowsCapability -Online -Name $_.Name }
-
-Set-ADUser -Identity AlexandrM -OfficePhone '+380919315555'
-Get-Aduser -Identity AlexandrM -Properties OfficePhone
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="preview-a-change-to-the-current-domain-users-office-phone">Preview a change to the current domain user’s office phone</h1>
+<p>In the Active Directory PowerShell module resolve the Windows identity by SID. This avoids hard-coding the username.</p>
+<pre><code class="language-powershell">$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+$user = Get-ADUser -Identity $sid -Properties OfficePhone
+$user | Select-Object SamAccountName, OfficePhone
+Set-ADUser -Identity $user -OfficePhone '+1 202 555 0100' -WhatIf
 </code></pre>
+<p>Check the selected account, substitute the intended number and omit <code>-WhatIf</code> when ready. Read <code>OfficePhone</code> again to confirm. A directory policy may restrict self-service updates.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

@@ -1,111 +1,25 @@
-# dotnet core custom authorization for demos
+# Simulate an authenticated user in an ASP.NET Core 2.x demo
 
-Some times we need small app with auth, for us to not bother with storage, and or full blown frameworks, we may want to use such custom `AuthenticationHandler` which will take `user` query string param, and if it is passed, authorize request
+For a local demo I wanted to exercise `[Authorize]` without setting up an identity store. The handler trusted the `user` query parameter, so anyone could impersonate any name. Keep this scheme confined to isolated tests.
 
-**Program.cs**
+Inside `HandleAuthenticateAsync` the important detail was the authentication type passed to `ClaimsIdentity`. Without a nonempty type, `IsAuthenticated` is false even with a name claim.
 
 ```csharp
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Security.Claims;
-using System.Text.Encodings.Web;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http.Connections;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.SignalR;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
+var name = Request.Query["user"].ToString();
+if (string.IsNullOrWhiteSpace(name))
+    return Task.FromResult(AuthenticateResult.NoResult());
 
-public class Program
-{
-    public static void Main(string[] args) => WebHost
-        .CreateDefaultBuilder(args)
-        .UseStartup<Startup>()
-        .Build()
-        .Run();
-}
-
-
-// https://joonasw.net/view/creating-auth-scheme-in-aspnet-core-2
-public class DemoAuthenticationOptions : AuthenticationSchemeOptions
-{
-    public const string DefaultScheme = "Demo";
-}
-public class DemoAuthenticationHandler : AuthenticationHandler<DemoAuthenticationOptions>
-{
-    public DemoAuthenticationHandler(IOptionsMonitor<DemoAuthenticationOptions> options, ILoggerFactory logger, UrlEncoder encoder, ISystemClock clock) : base(options, logger, encoder, clock)
-    {
-    }
-
-    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
-    {
-        if (!Request.Query.ContainsKey("user") || string.IsNullOrEmpty(Request.Query["user"]))
-        {
-            return Task.FromResult(AuthenticateResult.NoResult());
-        }
-
-        var claims = new[] { new Claim(ClaimTypes.Name, Request.Query["user"]) };
-        var identity = new ClaimsIdentity(claims, Scheme.Name);
-        var principal = new ClaimsPrincipal(identity);
-        var ticket = new AuthenticationTicket(principal, Scheme.Name);
-        return Task.FromResult(AuthenticateResult.Success(ticket));
-    }
-}
-public static class DemoAuthenticationExtensions
-{
-    public static AuthenticationBuilder AddDemoAuthentication(this AuthenticationBuilder build)
-    {
-        return build.AddScheme<DemoAuthenticationOptions, DemoAuthenticationHandler>(DemoAuthenticationOptions.DefaultScheme, _ => { });
-    }
-}
-
-
-public class Startup
-{
-    public void ConfigureServices(IServiceCollection services)
-    {
-        services.AddAuthentication(options =>
-        {
-            options.DefaultAuthenticateScheme = DemoAuthenticationOptions.DefaultScheme;
-            options.DefaultChallengeScheme = DemoAuthenticationOptions.DefaultScheme;
-        }).AddDemoAuthentication();
-
-        services.AddMvc().SetCompatibilityVersion(CompatibilityVersion.Version_2_2);
-    }
-
-    public void Configure(IApplicationBuilder app, IHostingEnvironment env)
-    {
-        app.UseAuthentication();
-
-        app.UseDefaultFiles();
-        app.UseStaticFiles();
-        app.UseMvc();
-    }
-}
-
-
-public class DemoController : ControllerBase
-{
-    // curl -si http://localhost:5000/whoami?user=mac # 200 OK "mac"
-    // curl -si http://localhost:5000/whoami # 204 No Content
-    [HttpGet]
-    [Route(nameof(WhoAmI))]
-    public string WhoAmI() => User.Identity.Name;
-
-    // curl -si http://localhost:5000/secret?user=mac # 200 OK "Secret"
-    // curl -si http://localhost:5000/whoami # 401 Unauthorized
-    [Authorize]
-    [HttpGet]
-    [Route(nameof(Secret))]
-    public string Secret() => nameof(Secret);
-}
+var claims = new[] { new Claim(ClaimTypes.Name, name) };
+var identity = new ClaimsIdentity(claims, Scheme.Name);
+var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name);
+return Task.FromResult(AuthenticateResult.Success(ticket));
 ```
+
+I registered the handler with `AddScheme`, set it as the default authenticate and challenge scheme, and called `UseAuthentication` before `UseMvc`. The controller returned `User.Identity.Name` on the open route and a fixed string on the protected route.
+
+| Route | Anonymous | With `?user=mac` |
+| --- | --- | --- |
+| `/whoami` | 204, null name | 200, mac |
+| `/secret` | 401 challenge | 200, Secret |
+
+The original comment put the challenge on the wrong URL. An authentication handler returning `NoResult` does not by itself protect an open action.

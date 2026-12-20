@@ -3,25 +3,50 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Terminal Hotkeys · Notes</title>
+  <title>Edit and search commands with Bash Readline shortcuts · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/terminal-hotkeys/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="terminal-hotkeys">Terminal Hotkeys</h1>
-<ul>
-<li><code>Ctrl + A</code> - Go to the beginning of the line</li>
-<li><code>Ctrl + E</code> - Go to the end of the line</li>
-<li><code>Ctrl + L</code> - Clears the Screen</li>
-<li><code>Ctrl + U</code> - Clears the line before the cursor position</li>
-<li><code>Ctrl + R</code> - Search previously used commands</li>
-<li><code>Ctrl + W</code> - Delete the word before the cursor</li>
-<li><code>Ctrl + K</code> - Clear the line after the cursor</li>
-<li><code>Alt + Left</code> - One word left</li>
-<li><code>Alt + Right</code> - One word right</li>
-</ul>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="edit-and-search-commands-with-bash-readline-shortcuts">Edit and search commands with Bash Readline shortcuts</h1>
+<p>In the default Emacs editing mode, press <code>Ctrl+R</code> and type part of a command. Press <code>Ctrl+R</code> again to find an older match. Use an arrow key to edit it before running, or <code>Ctrl+G</code> to cancel.</p>
+<table>
+<thead>
+<tr>
+<th>Shortcut</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ctrl+A / Ctrl+E</td>
+<td>Move to the beginning or end of the line</td>
+</tr>
+<tr>
+<td>Alt+B / Alt+F</td>
+<td>Move backward or forward a word</td>
+</tr>
+<tr>
+<td>Ctrl+U / Ctrl+K</td>
+<td>Cut from the cursor to the beginning or end</td>
+</tr>
+<tr>
+<td>Ctrl+W</td>
+<td>Cut the preceding whitespace-delimited word</td>
+</tr>
+<tr>
+<td>Ctrl+Y</td>
+<td>Paste the last cut text</td>
+</tr>
+<tr>
+<td>Ctrl+L</td>
+<td>Clear the display and redraw the current line</td>
+</tr>
+</tbody>
+</table>
+<p>My terminal also mapped Alt+Left and Alt+Right to word movement. Those bindings depend on the terminal emulator.</p>
 </article>
   </main>
 </body>

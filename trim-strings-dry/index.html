@@ -3,107 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Trim strings DRY · Notes</title>
+  <title>Why a global JSON string trimmer changed login behavior · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/trim-strings-dry/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="trim-strings-dry">Trim strings DRY</h1>
-<p>While we make comparison of local and cloud databases we have discovered few interesting issues, in some tables we had, for example emails with white spaces at begining or end.</p>
-<p>We all humans, and it is just a matter of time when something like that happes, the question is - can we still deal with that</p>
-<p>If such case may appear we always may create attribute like <a href="https://stackoverflow.com/a/57450900">this</a> and use it everywhere.</p>
-<p>Also there is <a href="https://vikutech.blogspot.com/2018/02/trim-text-in-mvc-core-through-model-binder.html">variant</a> with custom model binder, but it will work only for primitive values</p>
-<p>Also we can <a href="https://www.ttmind.com/techpost/how-to-trim-the-string-in-model-in-aspnet-core">tune</a> JsonConverter - then all strings in all json for input and output will be trimmed - profit (example below)</p>
-<p>Custom model binder has one more benefit, because we can use it in scenarious when we want to cleanup html, xss, etc. but it will handle only new values, and variant with jsonconverter will work in both directions</p>
-<p>In theory such converter should not broke anything, because at the very end we should trim everything by hands after all</p>
-<p><strong>Program.cs</strong></p>
-<pre><code class="language-csharp">using System;
-using Microsoft.AspNetCore;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Newtonsoft.Json;
-
-public class Program
-{
-    public static void Main(string[] args) =&gt; WebHost
-        .CreateDefaultBuilder(args)
-        .UseStartup&lt;Startup&gt;()
-        .Build()
-        .Run();
-}
-
-public class Startup
-{
-    public Startup(IConfiguration configuration)
-    {
-        Configuration = configuration;
-    }
-
-    public IConfiguration Configuration { get; }
-
-    public void ConfigureServices(IServiceCollection services)
-    {
-        services
-            .AddMvc()
-            .SetCompatibilityVersion(CompatibilityVersion.Version_2_2)
-            .AddJsonOptions(json =&gt; json.SerializerSettings.Converters.Add(new JsonStringsTrimmer()));
-    }
-
-    public void Configure(IApplicationBuilder app, IHostingEnvironment env)
-    {
-        app.UseMvc();
-    }
-}
-
-public class LoginModel
-{
-    public string Username { get; set; }
-    public string Password { get; set; }
-}
-
-[ApiController]
-public class ValuesController : ControllerBase
-{
-    // curl -s -X POST -H 'Content-Type: application/json' http://localhost:5000/login -d '{&quot;username&quot;: &quot; foo &quot;, &quot;password&quot;: &quot; 123 &quot;}'
-    // {&quot;username&quot;:&quot;foo&quot;,&quot;password&quot;:&quot;123&quot;}
-    [HttpPost]
-    [Route(nameof(Login))]
-    public LoginModel Login(LoginModel model)
-    {
-        System.Console.WriteLine(&quot;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&quot;);
-        System.Console.WriteLine($&quot;Username: '{model.Username}'&quot;); // Username: 'foo'
-        System.Console.WriteLine($&quot;Password: '{model.Password}'&quot;); // Password: '123'
-        System.Console.WriteLine(&quot;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&quot;);
-        return model;
-    }
-}
-
-public class JsonStringsTrimmer : JsonConverter
-{
-    public override bool CanConvert(Type objectType) =&gt; objectType == typeof(string);
-
-    public override object ReadJson(JsonReader reader, Type objectType, object existingValue, JsonSerializer serializer) =&gt; reader.TokenType == JsonToken.String &amp;&amp; reader.Value != null
-            ? (reader.Value as string).Trim()
-            : reader.Value;
-
-    public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
-    {
-        if (value == null)
-        {
-            writer.WriteNull();
-        }
-        else
-        {
-            writer.WriteValue(value.ToString().Trim());
-        }
-    }
-}
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="why-a-global-json-string-trimmer-changed-login-behavior">Why a global JSON string trimmer changed login behavior</h1>
+<p>Comparing local and cloud databases exposed email addresses with stray whitespace. I tried a Newtonsoft.Json converter registered in ASP.NET Core MVC to avoid repeating <code>Trim()</code>. The login example showed why applying it globally was dangerous.</p>
+<pre><code class="language-json">{&quot;username&quot;:&quot; foo &quot;,&quot;password&quot;:&quot; 123 &quot;}
 </code></pre>
+<p>The model received <code>foo</code> and <code>123</code>. The converter also trimmed strings when writing JSON. That silently changed the password in both directions, and a response could hide untrimmed database values.</p>
+<p>Normalize only fields whose contract permits it, for example <code>model.Email = model.Email?.Trim();</code> before validation and lookup. Keep passwords, signed payloads and free-form text intact. A form model binder does not cover every JSON input formatter. Use a field-specific converter or an explicit mapping step when inputs arrive through several paths. Never echo the password in a real response.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

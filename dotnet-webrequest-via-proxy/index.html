@@ -3,49 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dotnet webrequest via proxy · Notes</title>
+  <title>Check the outgoing IP of a proxied .NET web request · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dotnet-webrequest-via-proxy/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dotnet-webrequest-via-proxy">dotnet webrequest via proxy</h1>
-<pre><code class="language-csharp">using System;
-using System.IO;
-using System.Net;
-
-namespace proxytest
-{
-    class Program
-    {
-        static void Main(string[] args)
-        {
-            Console.WriteLine(&quot;Hello World!&quot;);
-
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(&quot;https://ipinfo.io/&quot;);
-            request.UserAgent = &quot;5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/61.0.3163.100 Safari/537.36 (Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/61.0.3163.100 Safari/537.36)&quot;;
-            request.Accept = &quot;application/json&quot;;
-            request.CookieContainer = new CookieContainer();
-            var wp = new WebProxy(&quot;95.213.191.116&quot;, 8080);
-            wp.Credentials = new NetworkCredential(&quot;user1&quot;, &quot;xxxx&quot;);
-
-            request.Proxy = wp;
-            WebResponse response = request.GetResponse();
-            string urle = response.ResponseUri.ToString();
-
-            //HttpResponse hrrpresponse = response as HttpResponse;
-            using (Stream stream = response.GetResponseStream())
-            {
-                StreamReader reader = new StreamReader(stream);
-                string str = reader.ReadToEnd();
-                Console.WriteLine(str);
-                reader.Close();
-            }
-        }
-    }
-}
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="check-the-outgoing-ip-of-a-proxied.net-web-request">Check the outgoing IP of a proxied .NET web request</h1>
+<p>In the original console test I requested JSON from IPinfo and compared the address with a direct request. Place credentials on the proxy object, separate from the destination request.</p>
+<pre><code class="language-csharp">var proxy = new WebProxy(&quot;proxy.example.org&quot;, 8080);
+proxy.Credentials = proxyCredentials;
+var request = (HttpWebRequest)WebRequest.Create(&quot;https://ipinfo.io/json&quot;);
+request.Proxy = proxy;
+request.Accept = &quot;application/json&quot;;
+using (var response = request.GetResponse())
+using (var reader = new StreamReader(response.GetResponseStream()))
+    Console.WriteLine(reader.ReadToEnd());
 </code></pre>
+<p>Supply <code>proxyCredentials</code> through local configuration. This reports the exit IP visible to the external service. For new code use <code>HttpClientHandler.Proxy</code> with <code>HttpClient</code>. A 407 response is a proxy authentication challenge.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

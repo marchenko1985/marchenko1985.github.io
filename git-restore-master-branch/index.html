@@ -3,45 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>git restore master branch · Notes</title>
+  <title>Prepare a hotfix when master contains unfinished features · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/git-restore-master-branch/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="git-restore-master-branch">git restore master branch</h1>
-<p>Situation: we need to deploy hotfix urgently, but master branch is broken by non completed features</p>
-<p>Task: backup commits, rollback, fix</p>
-<p>Switch to master and pull fresh code</p>
-<pre><code class="language-bash">git checkout master
-git pull
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="prepare-a-hotfix-when-master-contains-unfinished-features">Prepare a hotfix when master contains unfinished features</h1>
+<p>Octopus Deploy identified <code>ffa7b5a</code> as the production revision. We needed the fix on that code without deploying unfinished work from master. If the pipeline accepts a branch, isolate the fix at the deployed commit.</p>
+<pre><code class="language-bash">git switch -c hotfix/production ffa7b5a
+# Edit, test and stage only the fix.
+git commit -m &quot;Fix the production issue&quot;
+git rev-parse HEAD
 </code></pre>
-<p>Look in Octopus Deploy which commit is deployed right now to production (in our case it was был ffa7b5a)</p>
-<p>Revert</p>
-<pre><code class="language-bash">git revert ffa7b5a..HEAD --no-commit
-git commit -m &quot;revert back to 43d2f1b 5 aug&quot;
-</code></pre>
-<p>Note: in our case for revert we need to add <code>-m 1</code> this flag which of the parent branches from merge commit to use</p>
-<p>Then commit our fix</p>
-<pre><code class="language-bash">git commit -m &quot;hotfix&quot;
-</code></pre>
-<p>Deploy everything to prod</p>
-<p>And remove last two commits</p>
-<pre><code class="language-bash">git log --oneline -4
-mpb:rabota.ua mac$ git log --oneline -4
-89df2a908 (HEAD -&gt; master) hotfix
-00a2f9975 revert
-3bc9cecf3 (origin/master_12.04.2019_99cc647, backup) Merge branch 'master' of https://bitbucket.org/rabotaua/rabota.ua
-48bdc94f1 RUA-21250
-
-git revert 89df2a908
-git revert 00a2f9975
-git commit -m 'remove 2 last commits'
-</code></pre>
-<p>And once again applying hotfix</p>
-<pre><code class="language-bash">git cherry-pick 89df2a908
-</code></pre>
+<p>Deploy the tested revision. Bring the fix back to master with <code>git cherry-pick &lt;fix-commit&gt;</code> and test it with the newer changes.</p>
+<p>Our original pipeline used master. We saved its head, reverted intervening changes, deployed the hotfix, then reversed both temporary commits and cherry-picked the fix again. The range included a merge. <code>-m 1</code> selects the first parent for a merge revert, so inspect its parents before using it. A hotfix branch avoids that sequence.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,58 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dotnet core swagger with xml doc · Notes</title>
+  <title>Include C# XML comments in Swashbuckle documentation · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dotnet-core-swagger-with-xml-doc/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dotnet-core-swagger-with-xml-doc">dotnet core swagger with xml doc</h1>
-<p>You need to add following to csrpoj</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="include-c-xml-comments-in-swashbuckle-documentation">Include C# XML comments in Swashbuckle documentation</h1>
+<p>There are two steps. The compiler writes XML and Swashbuckle reads it when generating the OpenAPI document. In an SDK-style project let the SDK choose the assembly-based filename.</p>
 <pre><code class="language-xml">&lt;PropertyGroup&gt;
-	&lt;DocumentationFile&gt;EmployerApi.xml&lt;/DocumentationFile&gt;
-	&lt;NoWarn&gt;1701;1702;1591&lt;/NoWarn&gt;
+  &lt;GenerateDocumentationFile&gt;true&lt;/GenerateDocumentationFile&gt;
+  &lt;NoWarn&gt;$(NoWarn);1591&lt;/NoWarn&gt;
 &lt;/PropertyGroup&gt;
 </code></pre>
-<p>Notes:</p>
-<ul>
-<li>do not forget to change xml file name to match csproj file name</li>
-<li>NoWarn - 1701, 1702 - default ones, 1591 - to not warn about places without xml docs</li>
-</ul>
-<p>Then in <code>Startup.cs</code> add</p>
-<pre><code class="language-csharp">// ...
-using System.IO;
-
-namespace EmployerApi
+<p>Suppressing warning 1591 for undocumented public members is optional. Keep the rest of the project’s warnings. In <code>Startup.ConfigureServices</code> add this to the existing Swagger configuration.</p>
+<pre><code class="language-csharp">services.AddSwaggerGen(options =&gt;
 {
-	public class Startup
-	{
-		// ...
-		public void ConfigureServices(IServiceCollection services)
-		{
-			// ...
-			services.AddSwaggerGen(c =&gt;
-			{
-				// ...
-				c.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, &quot;EmployerApi.xml&quot;));
-				c.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, &quot;EmployerCode.xml&quot;));
-			});
-		}
-
-		// ...
-	}
-}
+    var file = typeof(Startup).Assembly.GetName().Name + &quot;.xml&quot;;
+    options.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, file));
+});
 </code></pre>
-<p>Notes:</p>
-<ul>
-<li>you need to add XML for each class library</li>
-<li>files by default are copied to resulting folder with all compiled dll</li>
-</ul>
-<p>Links:</p>
-<ul>
-<li><a href="https://exceptionnotfound.net/adding-swagger-to-asp-net-core-web-api-using-xml-documentation/">Adding Swagger to ASP.NET Core Web API using XML Documentation</a></li>
-</ul>
+<p>Check that the XML file appears beside the assembly after publishing. If the controllers live in another assembly, generate and include that assembly’s file too.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

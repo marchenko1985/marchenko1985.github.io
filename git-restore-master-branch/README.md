@@ -1,52 +1,14 @@
-# git restore master branch
+# Prepare a hotfix when master contains unfinished features
 
-Situation: we need to deploy hotfix urgently, but master branch is broken by non completed features
-
-Task: backup commits, rollback, fix
-
-Switch to master and pull fresh code
+Octopus Deploy identified `ffa7b5a` as the production revision. We needed the fix on that code without deploying unfinished work from master. If the pipeline accepts a branch, isolate the fix at the deployed commit.
 
 ```bash
-git checkout master
-git pull
+git switch -c hotfix/production ffa7b5a
+# Edit, test and stage only the fix.
+git commit -m "Fix the production issue"
+git rev-parse HEAD
 ```
 
-Look in Octopus Deploy which commit is deployed right now to production (in our case it was был ffa7b5a)
+Deploy the tested revision. Bring the fix back to master with `git cherry-pick <fix-commit>` and test it with the newer changes.
 
-Revert
-
-```bash
-git revert ffa7b5a..HEAD --no-commit
-git commit -m "revert back to 43d2f1b 5 aug"
-```
-
-Note: in our case for revert we need to add `-m 1` this flag which of the parent branches from merge commit to use
-
-Then commit our fix
-
-```bash
-git commit -m "hotfix"
-```
-
-Deploy everything to prod
-
-And remove last two commits
-
-```bash
-git log --oneline -4
-mpb:rabota.ua mac$ git log --oneline -4
-89df2a908 (HEAD -> master) hotfix
-00a2f9975 revert
-3bc9cecf3 (origin/master_12.04.2019_99cc647, backup) Merge branch 'master' of https://bitbucket.org/rabotaua/rabota.ua
-48bdc94f1 RUA-21250
-
-git revert 89df2a908
-git revert 00a2f9975
-git commit -m 'remove 2 last commits'
-```
-
-And once again applying hotfix
-
-```bash
-git cherry-pick 89df2a908
-```
+Our original pipeline used master. We saved its head, reverted intervening changes, deployed the hotfix, then reversed both temporary commits and cherry-picked the fix again. The range included a merge. `-m 1` selects the first parent for a merge revert, so inspect its parents before using it. A hotfix branch avoids that sequence.

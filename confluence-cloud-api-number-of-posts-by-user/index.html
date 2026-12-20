@@ -3,46 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Confluence Cloud API - number of posts by user · Notes</title>
+  <title>Count Confluence Cloud pages by their latest editor · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/confluence-cloud-api-number-of-posts-by-user/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="confluence-cloud-api-number-of-posts-by-user">Confluence Cloud API - number of posts by user</h1>
-<pre><code class="language-ps1">$headers = @{
-    'Accept'        = 'application/json'
-    'Content-Type'  = 'application/json'
-    'Authorization' = (&quot;Basic {0}&quot; -f ([Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes((&quot;{0}:{1}&quot; -f 'alexandrm@rabota.ua', '********')))))
-}
-
-$users = @()
-$res = @{
-    _links = @{
-        next = '/rest/api/content?expand=version.by&amp;limit=200'
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="count-confluence-cloud-pages-by-their-latest-editor">Count Confluence Cloud pages by their latest editor</h1>
+<p>The first result was 633 for my account. I had called this a count of posts by author, but <code>version.by</code> identifies who made the current version. Editing someone else’s page shifts the count. The original request also lacked a content type filter.</p>
+<pre><code class="language-powershell">$base = 'https://example.atlassian.net/wiki'
+$next = '/rest/api/content?type=page&amp;expand=version.by&amp;limit=200'
+$editors = while ($next) {
+    $page = Invoke-RestMethod -Uri ($base + $next) -Headers $headers
+    foreach ($item in $page.results) {
+        $item.version.by.accountId
     }
+    $next = $page._links.next
 }
-while ($res._links.next) {
-    Write-Host $res._links.next
-    $res = Invoke-RestMethod -Uri ('https://rabota.atlassian.net/wiki' + $res._links.next) -Headers $headers
-    foreach ($x in $res.results) {
-        $users += New-Object PSObject -Property @{
-            user = $x.version.by.publicName
-        }
-    }
-}
-
-$users | Group-Object user | Sort-Object count -Descending | select count, name
+$editors | Group-Object | Sort-Object Count -Descending | Select-Object Count, Name
 </code></pre>
-<p>will print something like:</p>
-<pre><code>Count Name
----
-633 Alexandr Marchenko
-107 Alla Ustymenko
-82 Yar
-82 Bogdana Matvieieva
-</code></pre>
+<p>This uses the historical v1 response shape, relative pagination links and preconfigured authorization headers. Group by stable account ID because display names can collide. For original authors use the creator field instead. Results include only content visible to the caller.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

@@ -3,16 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>powershell activedirectory retrieve emails from group · Notes</title>
+  <title>Format the email addresses of nested Active Directory group members · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-activedirectory-retrieve-emails-from-group/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-activedirectory-retrieve-emails-from-group">powershell activedirectory retrieve emails from group</h1>
-<pre><code class="language-ps1">Get-ADGroupMember 'Sales Department' -Recursive | Get-ADUser -Properties Mail | select @{n='invite';e={ &quot;$($_.Name) &lt;$($_.Mail)&gt;&quot; }} | select -ExpandProperty invite
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="format-the-email-addresses-of-nested-active-directory-group-members">Format the email addresses of nested Active Directory group members</h1>
+<p>Use <code>-Recursive</code> for nested groups. Filter out computers and accounts without mail addresses before formatting the invitation list.</p>
+<pre><code class="language-powershell">Get-ADGroupMember 'Sales Department' -Recursive |
+    Where-Object ObjectClass -eq 'user' |
+    Get-ADUser -Properties Mail |
+    Where-Object Mail |
+    Sort-Object Mail -Unique |
+    ForEach-Object { &quot;$($_.Name) &lt;$($_.Mail)&gt;&quot; }
 </code></pre>
+<p>This prints a list for review. Two different accounts sharing the same address produce one entry.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

@@ -3,32 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Redis Replication PubSub · Notes</title>
+  <title>Which Redis Pub/Sub subscribers receive a message sent to a replica? · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/redis-replication-pubsub/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="redis-replication-pubsub">Redis Replication PubSub</h1>
-<p>PubSub works the same way as key value storage - e.g. writes should go to master node, reads might be done from any node</p>
-<p>Start 2 redis instances</p>
-<pre><code class="language-bash">docker run -it --rm --name=r1 -p 6381:6379 redis:alpine
-docker run -it --rm --name=r2 --link=r1 -p 6382:6379 redis:alpine
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="which-redis-pubsub-subscribers-receive-a-message-sent-to-a-replica">Which Redis Pub/Sub subscribers receive a message sent to a replica?</h1>
+<p>In my two-instance experiment, publishing on the primary reached both subscribers. Publishing on the replica reached only its own subscriber. This was ordinary Redis replication, outside Redis Cluster.</p>
+<pre><code class="language-bash">docker network create pubsub-demo
+docker run -d --rm --network pubsub-demo --name r1 redis:alpine
+docker run -d --rm --network pubsub-demo --name r2 redis:alpine
+docker exec r2 redis-cli REPLICAOF r1 6379
+docker exec r2 redis-cli INFO replication
 </code></pre>
-<p>Tell second instance to be slave of first one</p>
-<pre><code class="language-bash">docker exec r2 redis-cli slaveof r1 6379
-</code></pre>
-<p>Subscribe to PubSub on both instances</p>
-<pre><code class="language-bash">docker exec -it r1 redis-cli SUBSCRIBE mypubsub
-docker exec -it r2 redis-cli SUBSCRIBE mypubsub
-</code></pre>
-<p>Publish message to master (will be received by both master and slave)</p>
+<p>Wait for <code>master_link_status:up</code>. In separate terminals subscribe on <code>r1</code> and <code>r2</code> with <code>docker exec -it r1 redis-cli SUBSCRIBE mypubsub</code>, changing the container name for the second terminal. Wait for both acknowledgements.</p>
 <pre><code class="language-bash">docker exec r1 redis-cli PUBLISH mypubsub HelloFromMaster
 </code></pre>
-<p>Publish message to slave (will be received only by slave)</p>
 <pre><code class="language-bash">docker exec r2 redis-cli PUBLISH mypubsub HelloFromSlave
 </code></pre>
+<p>Compare the messages printed by both subscribers. The integer returned by <code>PUBLISH</code> on the primary does not count subscribers reached through replication. Pub/Sub has no stored history for clients that reconnect later.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

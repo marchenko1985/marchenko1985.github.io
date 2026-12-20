@@ -1,98 +1,17 @@
-# Cloudflare API example
+# Summarize Cloudflare rate-limit events for Slack in PowerShell
 
-Example below sends to Slack notifications about rate limit events
+In 2019 I polled the zone’s `security/events` endpoint with `kind=firewall`, `source=rateLimit` and a UTC `since` value one hour in the past. I then formatted the returned `result` array for a Slack incoming webhook. The endpoint and event fields are historical. This part can be tested offline with a saved `$result` array.
 
-## Step 1: retrive event logs from cloud flare for last $minutes
-
-```ps1
-try {
-    if ([Net.ServicePointManager]::SecurityProtocol -notcontains 'Tls12') {
-        [Net.ServicePointManager]::SecurityProtocol += [Net.SecurityProtocolType]::Tls12
-    }
+```powershell
+$since = [DateTime]::UtcNow.AddHours(-1).ToString('yyyy-MM-ddTHH:mm:ssZ')
+$lines = $result | Group-Object host, action | ForEach-Object {
+    '{0} events for {1}' -f $_.Count, $_.Name
 }
-catch {
-    throw "Can not enable Tls12"
+if ($lines) {
+    @{ text = ($lines -join "`n") } | ConvertTo-Json
 }
-
-$headers = @{
-    'Content-Type' = 'application/json'
-    'X-Auth-Key' = '*******'
-    'X-Auth-Email' = 'svc@rabota.ua'
-}
-
-Invoke-RestMethod -Method Get -Uri 'https://api.cloudflare.com/client/v4/zones/63c7bbdac4f7f5f3cd76a100039b3416/dns_records?type=CNAME' -Headers $headers -UseBasicParsing | select -ExpandProperty result
-
-
-$since = (Get-Date((Get-Date).AddMinutes(-60).ToUniversalTime()) -format u).Replace(' ', 'T')
-$result = Invoke-RestMethod -Method Get -Uri "https://api.cloudflare.com/client/v4/zones/63c7bbdac4f7f5f3cd76a100039b3416/security/events?since=$since&kind=firewall&source=rateLimit" -Headers $headers -UseBasicParsing | select -ExpandProperty result
 ```
 
-## Step 2: send to slack
+The original message included client addresses, request URIs and user agents. A summary avoids posting those fields or query strings to Slack. Use a scoped read token, follow pagination and remember the last processed event across overlapping windows.
 
-```ps1
-$attachments = @()
-foreach($item in $result) {
-    $color = 'danger'
-    if ($item.action -eq 'simulate') {
-        $color = 'good'
-    }
-
-    $fields = @()
-
-    foreach($title in @('kind', 'source', 'action', 'ip', 'ip_class', 'country', 'colo', 'host', 'uri', 'ua')) {
-        $value = $item | select -ExpandProperty $title
-        $short = $true
-        if ($title -in @('host', 'uri', 'ua')) {
-            $short = $false
-        }
-        if ($value) {
-            $fields += @{
-                title = $title
-                value = $value
-                short = $short
-            }
-        }
-    }
-
-    $attachments += @{
-        color = $color
-        fields = $fields
-    }
-}
-
-$payload = @{
-    channel = '#cloudflare'
-    username = 'Cloudfalre'
-    icon_url = 'https://www.cloudflare.com/apple-touch-icon-120x120.png'
-    attachments = $attachments
-}
-
-Invoke-RestMethod -Uri 'https://hooks.slack.com/services/T035G4UK7/B4W2UT87P/xxxxxxxx' -Method Post -Body ([System.Text.Encoding]::UTf8.GetBytes(($payload | ConvertTo-Json -Depth 100 -Compress)))
-```
-
-Other examples:
-
-**add cname record**
-
-```bash
-curl -X POST "https://api.cloudflare.com/client/v4/zones/63c7bbdac4f7f5f3cd76a100039b3416/dns_records" \
-     -H "Content-Type: application/json" \
-     -H "X-Auth-Key: $cfkey" \
-     -H "X-Auth-Email: svc@rabota.ua" \
-     --data '{"type":"CNAME","name":"'"$bucket"'","content":"'"$bucket"'.s3-website.eu-central-1.amazonaws.com","ttl":1,"proxied":true}'
-```
-
-**retrieve and delete cname**
-
-```bash
-id=`curl -s -X GET "https://api.cloudflare.com/client/v4/zones/63c7bbdac4f7f5f3cd76a100039b3416/dns_records?type=CNAME&name=$bucket" \
-     -H "Content-Type: application/json" \
-     -H "X-Auth-Key: $cfkey" \
-     -H "X-Auth-Email: yura@rabota.ua" | \
-    python3 -c "import sys, json; print(json.load(sys.stdin)['result'][0]['id'])"`
-
-curl -X DELETE "https://api.cloudflare.com/client/v4/zones/63c7bbdac4f7f5f3cd76a100039b3416/dns_records/$id" \
-     -H "Content-Type: application/json" \
-     -H "X-Auth-Key: $cfkey" \
-     -H "X-Auth-Email: yura@rabota.ua"
-```
+I also used the zone’s `dns_records` API to point a CNAME at an S3 website endpoint. DNS changes require separate write access. Before deleting a temporary record, match the exact name, type and target and verify the returned ID. Taking the first search result is unsafe.

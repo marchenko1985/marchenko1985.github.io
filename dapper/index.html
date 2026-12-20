@@ -3,26 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dapper · Notes</title>
+  <title>Map tuples, underscored columns and comma-separated IDs with Dapper · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/dapper/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="dapper">Dapper</h1>
-<p><a href="https://github.com/StackExchange/Dapper/blob/master/Dapper.Tests/TupleTests.cs">Tuples</a></p>
-<p>If yo do not want to create DTE for some small request you may use tuples like so:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="map-tuples-underscored-columns-and-comma-separated-ids-with-dapper">Map tuples, underscored columns and comma-separated IDs with Dapper</h1>
+<p>For a single row with two columns I used a value tuple. Dapper maps tuple elements by position, so keep the projection order explicit.</p>
 <pre><code class="language-csharp">var val = connection.QuerySingle&lt;(int id, string name)&gt;(&quot;select 42, 'Fred'&quot;);
 
 Assert.Equal(42, val.id);
 Assert.Equal(&quot;Fred&quot;, val.name);
 </code></pre>
-<p><a href="https://github.com/StackExchange/Dapper/blob/master/Dapper.Tests/XmlTests.cs">XML</a></p>
-<p>TODO: check inputs</p>
-<p><a href="https://github.com/StackExchange/Dapper/blob/master/Dapper.Tests/TypeHandlerTests.cs">Type mappers &amp; handlers</a></p>
-<h2 id="dapper-listint-map-to-comma-separated-string">Dapper <code>List&lt;int&gt;</code> map to comma separated string</h2>
-<p>Often, store procedures accepts comma separated numbers as input, for you to not bother each time, there is such trick</p>
+<p>For a conventional model, <code>DefaultTypeMap.MatchNamesWithUnderscores = true</code> lets <code>person_id</code> bind to <code>PersonId</code>. Set it once at startup. For unrelated names such as <code>Bar</code> and <code>Foo</code>, <code>SELECT Bar AS Foo</code> works without the custom <code>ColumnMapping</code> attribute used in my prototype.</p>
+<h2 id="a-stored-procedure-expecting-one-string">A stored procedure expecting one string</h2>
+<p>The procedure expected <code>1,2</code> in a single parameter. Dapper also supports expanding lists for <code>IN</code> clauses. Here the simplest way to make the intended wire format unambiguous is to convert the integers at the call site.</p>
+<pre><code class="language-csharp">var ids = new[] { 1, 2 };
+var rows = connection.Query&lt;MyOutput&gt;(
+    &quot;dbo.GetPeople&quot;,
+    new { Ids = string.Join(&quot;,&quot;, ids) },
+    commandType: CommandType.StoredProcedure);
+</code></pre>
+<p>For repeated conversions I experimented with registering <code>SqlMapper.AddTypeHandler(NumericListTypeHandler.Default)</code>. This affects other uses of the same type, so check the behavior of list parameters with the installed version.</p>
 <pre><code class="language-csharp">// https://medium.com/dapper-net/custom-type-handling-4b447b97c620
 // SqlMapper.AddTypeHandler(NumericListTypeHandler.Default); // &lt;- add me to Startup
 public class NumericListTypeHandler : SqlMapper.TypeHandler&lt;List&lt;int&gt;&gt;
@@ -31,7 +35,9 @@ public class NumericListTypeHandler : SqlMapper.TypeHandler&lt;List&lt;int&gt;&g
 
     public override List&lt;int&gt; Parse(object value)
     {
-        return ((value as string) ?? &quot;&quot;).Split(',').Select(item =&gt; int.Parse(item.Trim())).ToList();
+        if (value == null || value == DBNull.Value || string.IsNullOrWhiteSpace((string)value))
+            return new List&lt;int&gt;();
+        return ((string)value).Split(',').Select(item =&gt; int.Parse(item.Trim())).ToList();
     }
 
     public override void SetValue(IDbDataParameter parameter, List&lt;int&gt; value)
@@ -40,114 +46,7 @@ public class NumericListTypeHandler : SqlMapper.TypeHandler&lt;List&lt;int&gt;&g
     }
 }
 </code></pre>
-<h2 id="dapper-mapping">Dapper mapping</h2>
-<p>If you are receiving <code>City_Name</code> from database, and in models we have <code>CityName</code>, for you to not bother with mapper, Dapper has column mapper for this already</p>
-<pre><code class="language-bash">dotnet add package Dapper
-dotnet add package Dapper.ColumnMapper
-</code></pre>
-<p><a href="https://github.com/dturkenk/Dapper.ColumnMapper">https://github.com/dturkenk/Dapper.ColumnMapper</a></p>
-<p>In Startup:</p>
-<pre><code class="language-csharp">// Trick 1: will map dataset (ID, person_name, foo) -&gt; c# {Id, PersonName, Foo}
-Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
-
-// Trick 2: with ColumnMapping attribute you can &quot;rename&quot; columns
-ColumnTypeMapper.RegisterForTypes(typeof(MyOutput) /*, typeof(Baz)*/);
-
-// Trick 3: map List&lt;int&gt; to comma separated string
-SqlMapper.AddTypeHandler(NumericListTypeHandler.Default);
-</code></pre>
-<h2 id="demo">Demo</h2>
-<h3 id="sql">SQL</h3>
-<pre><code class="language-sql">-- DROP PROCEDURE spAdmin5Api_Temp
-
-IF OBJECT_ID('spAdmin5Api_Temp') IS NULL
-    EXEC('CREATE PROCEDURE spAdmin5Api_Temp AS SET NOCOUNT ON;')
-GO
-
-ALTER PROCEDURE spAdmin5Api_Temp (
-    @Ids VARCHAR(MAX) -- Note: comma separated list of integers
-) AS BEGIN
-    SELECT
-    1 AS ID, -- Note: naming uppercased
-    2 AS person_id, -- Note: naming snake_case
-    @Ids AS bar -- foo -- Note: changed for custom mapping
-END
-GO
-
-EXEC spAdmin5Api_Temp '1,2,3'
-GO
-</code></pre>
-<h3 id="dotnet">dotnet</h3>
-<pre><code class="language-csharp">using System;
-using System.Collections.Generic;
-using System.Data;
-using System.Data.SqlClient;
-using System.Linq;
-using Dapper;
-using Dapper.ColumnMapper;
-using DapperArrayParam.Code;
-using DapperArrayParam.Models;
-using Newtonsoft.Json;
-
-namespace DapperArrayParam
-{
-    public static class Program
-    {
-        public static void Main(string[] args)
-        {
-            Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
-
-			ColumnTypeMapper.RegisterForTypes(typeof(MyOutput) /*, typeof(Baz)*/);
-
-            SqlMapper.AddTypeHandler(NumericListTypeHandler.Default);
-
-            var con = new SqlConnection(&quot;Server=beta.rabota.ua;Database=RabotaUA2;User ID=sa;Password=rabota;Persist Security Info=true;MultipleActiveResultSets=true&quot;);
-
-            var row = con.Query&lt;MyOutput&gt;(&quot;spAdmin5Api_Temp&quot;, new MyInput { Ids = new List&lt;int&gt; { 1, 2 } }, commandType: CommandType.StoredProcedure);
-
-            Print(row);
-        }
-
-        public static void Print(object obj) =&gt; Console.WriteLine(JsonConvert.SerializeObject(obj, Formatting.Indented));
-    }
-}
-
-namespace DapperArrayParam.Models
-{
-    public class MyInput
-    {
-        public List&lt;int&gt; Ids { get; set; } = new List&lt;int&gt;();
-    }
-
-    public class MyOutput
-    {
-        public int Id { get; set; }
-        public int PersonId { get; set; }
-        [ColumnMapping(&quot;Bar&quot;)]
-        public string Foo { get; set; }
-    }
-}
-
-namespace DapperArrayParam.Code
-{
-    // https://medium.com/dapper-net/custom-type-handling-4b447b97c620
-    // SqlMapper.AddTypeHandler(NumericListTypeHandler.Default);
-    public class NumericListTypeHandler : SqlMapper.TypeHandler&lt;List&lt;int&gt;&gt;
-    {
-        public static readonly NumericListTypeHandler Default = new NumericListTypeHandler();
-
-        public override List&lt;int&gt; Parse(object value)
-        {
-            return ((value as string) ?? &quot;&quot;).Split(',').Select(item =&gt; int.Parse(item.Trim())).ToList();
-        }
-
-        public override void SetValue(IDbDataParameter parameter, List&lt;int&gt; value)
-        {
-            parameter.Value = string.Join(&quot;,&quot;, value);
-        }
-    }
-}
-</code></pre>
+<p>The original parser attempted <code>int.Parse(&quot;&quot;)</code> for an empty value. Decide whether empty and null mean the same thing before adopting that mapping. XML parameter handling was an open question. See Dapper’s <a href="https://github.com/DapperLib/Dapper/blob/main/tests/Dapper.Tests/TupleTests.cs">tuple tests</a> and <a href="https://github.com/DapperLib/Dapper/blob/main/tests/Dapper.Tests/XmlTests.cs">XML tests</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

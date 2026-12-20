@@ -1,51 +1,22 @@
-# dotnet core swagger with xml doc
+# Include C# XML comments in Swashbuckle documentation
 
-You need to add following to csrpoj
+There are two steps. The compiler writes XML and Swashbuckle reads it when generating the OpenAPI document. In an SDK-style project let the SDK choose the assembly-based filename.
 
 ```xml
 <PropertyGroup>
-	<DocumentationFile>EmployerApi.xml</DocumentationFile>
-	<NoWarn>1701;1702;1591</NoWarn>
+  <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  <NoWarn>$(NoWarn);1591</NoWarn>
 </PropertyGroup>
 ```
 
-Notes:
-
-- do not forget to change xml file name to match csproj file name
-- NoWarn - 1701, 1702 - default ones, 1591 - to not warn about places without xml docs
-
-Then in `Startup.cs` add
+Suppressing warning 1591 for undocumented public members is optional. Keep the rest of the project’s warnings. In `Startup.ConfigureServices` add this to the existing Swagger configuration.
 
 ```csharp
-// ...
-using System.IO;
-
-namespace EmployerApi
+services.AddSwaggerGen(options =>
 {
-	public class Startup
-	{
-		// ...
-		public void ConfigureServices(IServiceCollection services)
-		{
-			// ...
-			services.AddSwaggerGen(c =>
-			{
-				// ...
-				c.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, "EmployerApi.xml"));
-				c.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, "EmployerCode.xml"));
-			});
-		}
-
-		// ...
-	}
-}
+    var file = typeof(Startup).Assembly.GetName().Name + ".xml";
+    options.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, file));
+});
 ```
 
-Notes:
-
-- you need to add XML for each class library
-- files by default are copied to resulting folder with all compiled dll
-
-Links:
-
-- [Adding Swagger to ASP.NET Core Web API using XML Documentation](https://exceptionnotfound.net/adding-swagger-to-asp-net-core-web-api-using-xml-documentation/)
+Check that the XML file appears beside the assembly after publishing. If the controllers live in another assembly, generate and include that assembly’s file too.

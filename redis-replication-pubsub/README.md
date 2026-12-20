@@ -1,35 +1,23 @@
-# Redis Replication PubSub
+# Which Redis Pub/Sub subscribers receive a message sent to a replica?
 
-PubSub works the same way as key value storage - e.g. writes should go to master node, reads might be done from any node
-
-Start 2 redis instances
+In my two-instance experiment, publishing on the primary reached both subscribers. Publishing on the replica reached only its own subscriber. This was ordinary Redis replication, outside Redis Cluster.
 
 ```bash
-docker run -it --rm --name=r1 -p 6381:6379 redis:alpine
-docker run -it --rm --name=r2 --link=r1 -p 6382:6379 redis:alpine
+docker network create pubsub-demo
+docker run -d --rm --network pubsub-demo --name r1 redis:alpine
+docker run -d --rm --network pubsub-demo --name r2 redis:alpine
+docker exec r2 redis-cli REPLICAOF r1 6379
+docker exec r2 redis-cli INFO replication
 ```
 
-Tell second instance to be slave of first one
-
-```bash
-docker exec r2 redis-cli slaveof r1 6379
-```
-
-Subscribe to PubSub on both instances
-
-```bash
-docker exec -it r1 redis-cli SUBSCRIBE mypubsub
-docker exec -it r2 redis-cli SUBSCRIBE mypubsub
-```
-
-Publish message to master (will be received by both master and slave)
+Wait for `master_link_status:up`. In separate terminals subscribe on `r1` and `r2` with `docker exec -it r1 redis-cli SUBSCRIBE mypubsub`, changing the container name for the second terminal. Wait for both acknowledgements.
 
 ```bash
 docker exec r1 redis-cli PUBLISH mypubsub HelloFromMaster
 ```
 
-Publish message to slave (will be received only by slave)
-
 ```bash
 docker exec r2 redis-cli PUBLISH mypubsub HelloFromSlave
 ```
+
+Compare the messages printed by both subscribers. The integer returned by `PUBLISH` on the primary does not count subscribers reached through replication. Pub/Sub has no stored history for clients that reconnect later.

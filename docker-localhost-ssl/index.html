@@ -3,119 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>docker localhost ssl · Notes</title>
+  <title>Trust a local HTTPS reverse proxy from both macOS and Docker · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/docker-localhost-ssl/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="docker-localhost-ssl">docker localhost ssl</h1>
-<p>Two ways of having trusted self signed certs for local development needs</p>
-<p>First one with <a href="https://github.com/FiloSottile/mkcert">mkcert</a> which will add root ca to system so it will trust it</p>
-<p>Installation and generating certificates is as easy as:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="trust-a-local-https-reverse-proxy-from-both-macos-and-docker">Trust a local HTTPS reverse proxy from both macOS and Docker</h1>
+<p>A browser and a container have different trust stores and different views of loopback. I used <a href="https://github.com/FiloSottile/mkcert">mkcert</a> on macOS and <code>whoami.vcap.me</code> and <code>nginx.vcap.me</code> as test names. Verify that the names resolve to loopback on the host.</p>
 <pre><code class="language-bash">brew install mkcert
 mkcert -install
-mkcert -cert-file vcap.me.crt -key-file vcap.me.key &quot;*.vcap.me&quot;
-cp &quot;$(mkcert -CAROOT)/rootCA.pem&quot; ca.crt
+mkdir -p certs
+mkcert -cert-file certs/vcap.me.crt -key-file certs/vcap.me.key &quot;*.vcap.me&quot;
+cp &quot;$(mkcert -CAROOT)/rootCA.pem&quot; certs/ca.crt
 </code></pre>
-<p>Note that I'm using <code>vcap.me</code> which is resolving to <code>127.0.0.1</code></p>
-<p>And here is <code>docker-compose.yml</code></p>
-<pre><code class="language-yml">version: '3.5'
-services:
-  nginx-proxy:
-    container_name: proxy
-    image: jwilder/nginx-proxy
-    ports:
-      - '80:80'
-      - '443:443'
-    volumes:
-      - /var/run/docker.sock:/tmp/docker.sock:ro
-      - ./certs:/etc/nginx/certs
-    networks:
-      default:
-        ipv4_address: 172.20.0.200
-
-  whoami:
-    container_name: whoami
-    image: jwilder/whoami
-    volumes:
-      - ./certs/ca.crt:/usr/local/share/ca-certificates/ca.crt
-    environment:
-      - VIRTUAL_HOST=whoami.vcap.me
-      - VIRTUAL_PORT=8000
-    extra_hosts:
-      - 'nginx.vcap.me:172.20.0.200'
-      - 'whoami.vcap.me:172.20.0.200'
-
-  nginx:
-    container_name: nginx
-    image: nginx:alpine
-    volumes:
-      - ./certs/ca.crt:/usr/local/share/ca-certificates/ca.crt
-    environment:
-      - VIRTUAL_HOST=nginx.vcap.me
-      - VIRTUAL_PORT=80
-    extra_hosts:
-      - 'nginx.vcap.me:172.20.0.200'
-      - 'whoami.vcap.me:172.20.0.200'
-
-networks:
-  default:
-    ipam:
-      config:
-        - subnet: 172.20.0.0/16
-</code></pre>
-<p>With such setup ssl will work not only from outside docker but between containers alsto.</p>
-<p>There is <a href="https://localhost.tools/">localhost.tools</a> guys registered domain and configured lets encrypt wild card certificates which allows to achieve the same result without installing anything on system like this:</p>
-<pre><code class="language-yml">version: '3.5'
-services:
-  proxy:
-    container_name: proxy
-    image: tarampampam/localhost
-    ports:
-      - '80:80'
-      - '443:443'
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    networks:
-      default:
-        ipv4_address: 172.20.0.200
-
-  whoami:
-    container_name: whoami
-    image: jwilder/whoami
-    labels:
-      traefik.frontend.rule: Host:whoami.localhost.tools
-      traefik.protocol: http
-      traefik.port: 8000
-    extra_hosts:
-      - 'whoami.localhost.tools:172.20.0.200'
-      - 'api.localhost.tools:172.20.0.200'
-
-  api:
-    container_name: api
-    build:
-      context: api
-      dockerfile: Dockerfile
-    volumes:
-      - ./api:/app
-      - /api/bin
-      - /api/obj
-    labels:
-      traefik.frontend.rule: Host:api.localhost.tools
-      traefik.protocol: http
-      traefik.port: 5000
-    extra_hosts:
-      - 'whoami.localhost.tools:172.20.0.200'
-      - 'api.localhost.tools:172.20.0.200'
-
-networks:
-  default:
-    ipam:
-      config:
-        - subnet: 172.20.0.0/16
-</code></pre>
+<p>In my Compose setup <code>jwilder/nginx-proxy</code> mounted <code>./certs</code> at <code>/etc/nginx/certs</code>. Set each upstream’s <code>VIRTUAL_HOST</code> to its test name and select the wildcard pair with <code>CERT_NAME=vcap.me</code>. Keep keys out of Git.</p>
+<p>Inside another container, the same names must resolve to the proxy on the shared network. I used <code>extra_hosts</code> with a fixed proxy address. Network aliases on the proxy avoid pinning that address. Mount only the public CA certificate in clients and use <code>curl --cacert /path/to/ca.crt https://whoami.vcap.me/</code> or update the client trust store. Copying the file alone may have no effect.</p>
+<p>My alternative was a preconfigured <code>tarampampam/localhost</code> proxy with <code>*.localhost.tools</code> and Traefik labels. That depended on an externally maintained domain and shared certificate. For a local CA keep <code>rootCA-key.pem</code> private to the issuing machine.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
