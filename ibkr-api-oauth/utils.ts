@@ -77,7 +77,6 @@ export async function initSession(): Promise<InitSessionResult> {
 
   const sessionId = typeof tickle.session === "string" ? tickle.session : "";
   if (!sessionId) {
-    console.log(tickle);
     throw new Error("tickle response does not include session id");
   }
 
@@ -163,7 +162,6 @@ async function requestLiveSessionToken(): Promise<string> {
 
   const serverPublic = typeof response.diffie_hellman_response === "string" ? response.diffie_hellman_response : "";
   if (!serverPublic) {
-    console.log(response);
     throw new Error("live_session_token response does not include diffie_hellman_response");
   }
 

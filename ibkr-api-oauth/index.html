@@ -3,143 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Interactive Brokers Web API OAuth · Notes</title>
+  <title>Connect to the Interactive Brokers Web API with OAuth 1.0a · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ibkr-api-oauth/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="interactive-brokers-web-api-oauth">Interactive Brokers Web API OAuth</h1>
-<p>Finally get it working</p>
-<p>In this note i will store reminder of how to connect to IBKR Web API using OAuth with private keys</p>
-<h2 id="prerequisites">Prerequisites</h2>
-<p>First of all we need to create key pair and tokens</p>
-<p>Visit:</p>
-<p><a href="https://ndcdyn.interactivebrokers.com/sso/Login?action=OAUTH&amp;RL=1&amp;ip2loc=US">https://ndcdyn.interactivebrokers.com/sso/Login?action=OAUTH&amp;RL=1&amp;ip2loc=US</a></p>
-<p>Notes:</p>
-<ul>
-<li><code>action=OAUTH</code> in url is required, once logged in you will be landed to OAuth configuration page</li>
-<li>you might want to crate separate keys for you paper account rather than live one</li>
-<li>but only one account can be logged in at the same time</li>
-<li>this keys can be used with 2FA enabled accounts as well and will bypass 2FA</li>
-<li><strong>important</strong> consumer key <strong>must be 9 UPPER CASE letters</strong> - by mistake i saved something like <code>aBcDeFgHi</code> and nothing worked out, until i logged in again and realized that it was saved as <code>ABCDEFGHI</code></li>
-</ul>
-<p>Once you visit the page and confirmed OAuth action you will be asked to set consumer key, which should be nine letters only random string</p>
-<p>You might use something like this to generate one:</p>
-<pre><code class="language-bash">openssl rand -base64 12 | tr -dc 'A-Za-z' | head -c 9
-</code></pre>
-<p>Once you pasted consumer key, press &quot;Save Key&quot; blue button</p>
-<p><img src="screen1.png" alt="screenshot" /></p>
-<p>Next, follow instructions and run</p>
-<pre><code class="language-bash">openssl genrsa -out private_signature.pem 2048
-openssl rsa -in private_signature.pem -outform PEM -pubout -out public_signature.pem
-
-openssl genrsa -out private_encryption.pem 2048
-openssl rsa -in private_encryption.pem -outform PEM -pubout -out public_encryption.pem
-
-# openssl dhparam -outform PEM 2048 -out dhparam.pem # fails with error: Extra option: &quot;2048&quot;
-openssl dhparam -out dhparam.pem 2048
-</code></pre>
-<p>This commands will produce:</p>
-<ul>
-<li>dhparam.pem</li>
-<li>private_encryption.pem</li>
-<li>private_signature.pem</li>
-<li>public_encryption.pem</li>
-<li>public_signature.pem</li>
-</ul>
-<p>Upload public_signature.pem, public_encryption.pem and dhparam.pem</p>
-<p><img src="screen2.png" alt="screenshot" /></p>
-<p>And finally press &quot;Generate Tokens&quot; in blue Access tokens section</p>
-<p><img src="screen3.png" alt="screenshot" /></p>
-<p>Before closing page make sure to save:</p>
-<ul>
-<li>CONSUMER_KEY</li>
-<li>ACCESS_TOKEN</li>
-<li>ACCESS_TOKEN_SECRET</li>
-</ul>
-<p>in my case i have:</p>
-<p><strong>tokens.ts</strong></p>
-<pre><code class="language-ts">export const CONSUMER_KEY = &quot;xxxxxxxxx&quot;;
-export const ACCESS_TOKEN = &quot;xxxxxxxxxxxxxxxxxxxx&quot;;
-export const ACCESS_TOKEN_SECRET = &quot;xxxxxxxxxxxxxxxxxxxx==&quot;;
-</code></pre>
-<p><strong>Important:</strong> your keys won't work immediatelly, you should wait at least one day, overnight, while servers are in maintanance, they will catch up new keys, in my case, while playing, i did created keys at evening, they did not worked, but at next morning everything started to work as expected</p>
-<h2 id="how-it-works">How it works</h2>
-<p>First we are making</p>
-<pre><code>POST https://api.ibkr.com/v1/api/oauth/live_session_token
-Authorization: OAuth realm=&quot;limited_poa&quot;, diffie_hellman_challenge=&quot;xxx&quot;, oauth_consumer_key=&quot;xxxxxxxxx&quot;, oauth_nonce=&quot;xxx&quot;, oauth_signature=&quot;xxx&quot;, oauth_signature_method=&quot;RSA-SHA256&quot;, oauth_timestamp=&quot;1772000185&quot;, oauth_token=&quot;xxx&quot;
-</code></pre>
-<p>request with empty body and signed authorization header (signature of request params signed with our keys, see sources)</p>
-<p>in response we receive</p>
-<pre><code class="language-json">{
-  &quot;diffie_hellman_response&quot;: &quot;xxxxxxxxxxxxxxxxxxxxxx&quot;,
-  &quot;live_session_token_signature&quot;: &quot;xxxxxxxxxxxxxxxxxxxxxx&quot;,
-  &quot;live_session_token_expiration&quot;: 1772086315633
-}
-</code></pre>
-<p>then we are creating so called live session token using received <code>diffie_hellman_response</code> and our keys</p>
-<p>Next, we need initialize our session by making</p>
-<pre><code>POST https://api.ibkr.com/v1/api/iserver/auth/ssodh/init
-Content-Type: application/json
-Authorization: OAuth realm=&quot;limited_poa&quot;, oauth_consumer_key=&quot;xxxxxxxxx&quot;, oauth_nonce=&quot;xxx&quot;, oauth_signature=&quot;xxx&quot;, oauth_signature_method=&quot;HMAC-SHA256&quot;, oauth_timestamp=&quot;1772000330&quot;, oauth_token=&quot;xxx&quot;
-
-{ &quot;publish&quot;: true, &quot;compete&quot;: true }
-</code></pre>
-<p>In response we will receive</p>
-<pre><code class="language-json">{
-  &quot;authenticated&quot;: true,
-  &quot;established&quot;: true,
-  &quot;competing&quot;: false,
-  &quot;connected&quot;: true,
-  &quot;message&quot;: &quot;&quot;,
-  &quot;MAC&quot;: &quot;01:00:00:00:00:01&quot;,
-  &quot;serverInfo&quot;: {
-    &quot;serverName&quot;: &quot;JifZ22107&quot;,
-    &quot;serverVersion&quot;: &quot;Build 10.44.1c, Feb 19, 2026 9:42:36 AM&quot;
-  },
-  &quot;hardware_info&quot;: &quot;10000000|01:00:00:00:00:01&quot;
-}
-</code></pre>
-<p>Technically we are done and might call rest api endpoints</p>
-<p>But before that here is one more request we are interested in</p>
-<pre><code>POST https://api.ibkr.com/v1/api/tickle
-Authorization: OAuth realm=&quot;limited_poa&quot;, oauth_consumer_key=&quot;xxxxxxxxx&quot;, oauth_nonce=&quot;xxx&quot;, oauth_signature=&quot;xxx&quot;, oauth_signature_method=&quot;HMAC-SHA256&quot;, oauth_timestamp=&quot;1772000640&quot;, oauth_token=&quot;xxx&quot;
-</code></pre>
-<p>it will respond with</p>
-<pre><code class="language-json">{
-  &quot;session&quot;: &quot;xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&quot;,
-  &quot;hmds&quot;: { &quot;error&quot;: &quot;no bridge&quot; },
-  &quot;iserver&quot;: {
-    &quot;authStatus&quot;: {
-      &quot;authenticated&quot;: true,
-      &quot;established&quot;: true,
-      &quot;competing&quot;: false,
-      &quot;connected&quot;: true,
-      &quot;MAC&quot;: &quot;01:00:00:00:00:01&quot;,
-      &quot;serverInfo&quot;: {
-        &quot;serverName&quot;: &quot;JifZ22107&quot;,
-        &quot;serverVersion&quot;: &quot;Build 10.44.1c, Feb 19, 2026 9:42:36 AM&quot;
-      },
-      &quot;hardware_info&quot;: &quot;10000000|01:00:00:00:00:01&quot;
-    }
-  }
-}
-</code></pre>
-<p>It is expected that you will call this endpoint every minute to keep your session alive</p>
-<p>Also, note <code>session</code> property - you will need it if you want to connect to websockets (see below)</p>
-<h2 id="rest-api">Rest API</h2>
-<p>Once we have our session initialized we might call rest endpoints like so</p>
-<pre><code>GET https://api.ibkr.com/v1/api/iserver/accounts
-Authorization: OAuth realm=&quot;limited_poa&quot;, oauth_consumer_key=&quot;xxxxxxxxx&quot;, oauth_nonce=&quot;xxx&quot;, oauth_signature=&quot;xxx&quot;, oauth_signature_method=&quot;HMAC-SHA256&quot;, oauth_timestamp=&quot;1772000885&quot;, oauth_token=&quot;xxx&quot;
-</code></pre>
-<p>And if everything fine you will receive your accounts response</p>
-<p>All other requests works the same way</p>
-<p>Here are few snippets you might want to try</p>
-<p><strong>accounts.ts</strong></p>
-<p>GET request without params</p>
-<p><code>accounts.ts</code></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="connect-to-the-interactive-brokers-web-api-with-oauth-1.0a">Connect to the Interactive Brokers Web API with OAuth 1.0a</h1>
+<p>Two details cost me time. The consumer key in the IBKR registration screen needed <strong>nine uppercase letters</strong>. My mixed-case value failed. Newly registered credentials also took until after overnight maintenance to work in my test. Check those before debugging every request signature.</p>
+<h2 id="what-the-sample-expects">What the sample expects</h2>
+<p>I used the <a href="https://ndcdyn.interactivebrokers.com/sso/Login?action=OAUTH&amp;RL=1&amp;ip2loc=US">IBKR OAuth registration screen</a>. The <code>action=OAUTH</code> parameter brought me to the configuration page after login. Use a paper account for experiments and check for other active brokerage sessions before starting one.</p>
+<p>Follow the current <a href="https://www.interactivebrokers.com/campus/ibkr-api-page/webapi-ref/">IBKR documentation</a> for enrollment. I registered separate public signing and encryption keys and the DH parameters. The <a href="utils.ts">historical TypeScript helper</a> expects <code>private_signature.pem</code>, <code>private_encryption.pem</code> and <code>dhparam.pem</code> in the working directory. Supply <code>CONSUMER_KEY</code>, <code>ACCESS_TOKEN</code> and <code>ACCESS_TOKEN_SECRET</code> from a private local <code>tokens.ts</code>. Keep these files, responses and session IDs out of logs and version control.</p>
+<h2 id="separate-authentication-from-the-brokerage-session">Separate authentication from the brokerage session</h2>
+<ol>
+<li><code>initSession()</code> requests a live session token through <code>POST /oauth/live_session_token</code>. Keep track of its expiration. The archived helper does not demonstrate all response validation required for production.</li>
+<li><code>POST /iserver/auth/ssodh/init</code> initializes brokerage access. Check that the returned session is authenticated and connected.</li>
+<li><code>POST /tickle</code> returns the session ID. My client called it roughly once a minute while active. A keepalive cannot renew an expired token.</li>
+</ol>
+<p>The REST code uses <code>liveSessionToken</code>. The WebSocket setup uses <code>sessionId</code>. Mixing them up makes a working REST login look like a socket problem.</p>
+<h2 id="try-a-read-only-request">Try a read-only request</h2>
+<p>This version checks the HTTP status and prints only the response field names. Run it with the <a href="dependencies.txt">original project settings</a> in a private test environment.</p>
 <pre><code class="language-typescript">import { buildApiAuthorizationHeader, initSession } from &quot;./utils.ts&quot;;
 
 const { liveSessionToken } = await initSession();
@@ -152,170 +36,14 @@ const data = await fetch(url, {
   headers: {
     Authorization: buildApiAuthorizationHeader({ method, url, liveSessionToken }),
   },
-}).then((r) =&gt; r.json());
-
-console.log(data);
-</code></pre>
-<p><strong>search.ts</strong></p>
-<p>POST request with body</p>
-<p><code>search.ts</code></p>
-<pre><code class="language-typescript">import { buildApiAuthorizationHeader, initSession } from &quot;./utils.ts&quot;;
-
-const { liveSessionToken } = await initSession();
-const method = &quot;POST&quot;;
-const url = &quot;https://api.ibkr.com/v1/api/iserver/secdef/search&quot;;
-
-const data = await fetch(url, {
-  method,
-  headers: {
-    Authorization: buildApiAuthorizationHeader({ method, url, liveSessionToken }),
-    &quot;Content-Type&quot;: &quot;application/json&quot;,
-  },
-  body: JSON.stringify({ symbol: &quot;AAPL&quot; }),
-}).then((r) =&gt; r.json());
-
-console.log(data);
-</code></pre>
-<p><strong>history.ts</strong></p>
-<p>GET request with query params</p>
-<p><code>history.ts</code></p>
-<pre><code class="language-typescript">import { buildApiAuthorizationHeader, initSession } from &quot;./utils.ts&quot;;
-
-const { liveSessionToken } = await initSession();
-const method = &quot;GET&quot;;
-const url = &quot;https://api.ibkr.com/v1/api/iserver/marketdata/history?conid=265598&amp;bar=1d&amp;period=1y&quot;;
-
-const data = await fetch(url, {
-  method,
-  headers: {
-    Authorization: buildApiAuthorizationHeader({ method, url, liveSessionToken }),
-  },
-}).then((r) =&gt; r.json());
-
-console.log(data);
-</code></pre>
-<p>By intent leaving this samples to proof it works with differnt kinds of requests, key thing is authorization header</p>
-<h2 id="websockets">WebSockets</h2>
-<p>Here is example that:</p>
-<ol>
-<li>initializes session as described above</li>
-<li>prepares websocket configurations</li>
-<li>connects to it and simply prints incomming messages</li>
-</ol>
-<p><code>sockets.ts</code></p>
-<pre><code class="language-typescript">import WebSocket from &quot;ws&quot;;
-
-import { buildWebSocketConfig, initSession } from &quot;./utils.ts&quot;;
-
-const { sessionId } = await initSession();
-const { url, headers } = buildWebSocketConfig({ sessionId });
-
-const socket = new WebSocket(url, { headers });
-
-socket.on(&quot;open&quot;, () =&gt; {
-  console.log(&quot;ws connected&quot;);
 });
+if (!data.ok) throw new Error(&quot;IBKR HTTP &quot; + data.status);
 
-socket.on(&quot;message&quot;, (data) =&gt; {
-  const text = typeof data === &quot;string&quot; ? data : data.toString();
-  console.log(text);
-});
-
-socket.on(&quot;error&quot;, (error) =&gt; {
-  console.error(&quot;ws error:&quot;, error.message);
-});
-
-socket.on(&quot;close&quot;, (code, reason) =&gt; {
-  const reasonText = reason.toString();
-  console.log(`ws closed code=${code} reason=${reasonText}`);
-});
+console.log(Object.keys(await data.json()));
 </code></pre>
-<p>you should see messages like this:</p>
-<p>wellcome message</p>
-<pre><code class="language-json">{ &quot;topic&quot;: &quot;system&quot;, &quot;success&quot;: &quot;username&quot;, &quot;isFT&quot;: false, &quot;isPaper&quot;: true }
-</code></pre>
-<p>your account info</p>
-<pre><code class="language-json">{&quot;topic&quot;:&quot;act&quot;,&quot;args&quot;:{&quot;accounts&quot;:[&quot;accountid&quot;],&quot;acctProps&quot;:{...}}
-</code></pre>
-<p>heartbeat</p>
-<pre><code class="language-json">{ &quot;topic&quot;: &quot;system&quot;, &quot;hb&quot;: 1772001296993 }
-</code></pre>
-<h2 id="signatures">Signatures</h2>
-<p>Here is the code used in samples</p>
-<p><strong>utils.ts</strong></p>
-<p><a href="utils.ts">Full example <code>utils.ts</code></a></p>
-<p>Note: it does not rely on any 3rd party libraries, so as result, it should be possible to port it to any other language if needed</p>
-<h2 id="server">Server</h2>
-<p>Here is small getting strated example for server</p>
-<p><code>server.ts</code></p>
-<pre><code class="language-typescript">import { createServer } from &quot;http&quot;;
-import { buildApiAuthorizationHeader, initSession } from &quot;./utils.ts&quot;;
-
-const { liveSessionToken } = await initSession();
-
-setInterval(async () =&gt; {
-  const method = &quot;POST&quot;;
-  const url = &quot;https://api.ibkr.com/v1/api/tickle&quot;;
-  const result = await fetch(url, {
-    method,
-    headers: {
-      Authorization: buildApiAuthorizationHeader({ method, url, liveSessionToken }),
-    },
-  }).then((r) =&gt; r.json());
-  console.log(result.iserver.authStatus.authenticated &amp;&amp; result.iserver.authStatus.connected ? &quot;alive&quot; : result);
-}, 60_000);
-
-createServer((req, res) =&gt; {
-  if (req.url === &quot;/&quot;) {
-    res.writeHead(200, { &quot;Content-Type&quot;: &quot;application/json&quot; }).end(JSON.stringify({ message: &quot;Hello World!&quot; }));
-  } else if (req.url === &quot;/accounts&quot;) {
-    const method = &quot;GET&quot;;
-    const url = &quot;https://api.ibkr.com/v1/api/iserver/accounts&quot;;
-    fetch(url, {
-      method,
-      headers: {
-        Authorization: buildApiAuthorizationHeader({ method, url, liveSessionToken }),
-      },
-    })
-      .then((r) =&gt; r.json())
-      .then((data) =&gt; {
-        res.writeHead(200, { &quot;Content-Type&quot;: &quot;application/json&quot; }).end(JSON.stringify(data));
-      });
-  } else if (req.url?.startsWith(&quot;/search&quot;)) {
-    const symbol = new URL(req.url, `http://${req.headers.host}`).searchParams.get(&quot;symbol&quot;);
-    if (!symbol) {
-      res.writeHead(400, { &quot;Content-Type&quot;: &quot;application/json&quot; }).end(JSON.stringify({ error: &quot;symbol parameter is required&quot; }));
-      return;
-    }
-
-    const method = &quot;POST&quot;;
-    const url = &quot;https://api.ibkr.com/v1/api/iserver/secdef/search&quot;;
-    fetch(url, {
-      method,
-      headers: {
-        Authorization: buildApiAuthorizationHeader({ method, url, liveSessionToken }),
-        &quot;Content-Type&quot;: &quot;application/json&quot;,
-      },
-      body: JSON.stringify({ symbol }),
-    })
-      .then((r) =&gt; r.json())
-      .then((data) =&gt; {
-        res.writeHead(200, { &quot;Content-Type&quot;: &quot;application/json&quot; }).end(JSON.stringify(data));
-      });
-  } else {
-    res.writeHead(404, { &quot;Content-Type&quot;: &quot;application/json&quot; }).end(JSON.stringify({ error: &quot;Not Found&quot; }));
-  }
-}).listen(3000, () =&gt; console.log(&quot;open http://localhost:3000&quot;));
-</code></pre>
-<p>Obviously it should be tuned, but might be used as starting point, key thing to remember is that such servers should keep session alive, and also you should think about cases when suddenly you become unauthorized, you should reinitilize your session once again and so on.</p>
-<h2 id="links">Links</h2>
-<ul>
-<li><a href="https://www.interactivebrokers.com/campus/ibkr-api-page/webapi-ref/">Reference</a> - actual docs are here</li>
-<li><a href="https://www.interactivebrokers.com/campus/ibkr-api-page/web-api-changelog/">Changelog</a> - keep an eye on changelog, especially deprecated endpoints</li>
-<li><a href="https://api.ibkr.com/gw/api/v3/api-docs">OpenApi</a> - actual open api schema</li>
-<li><a href="https://github.com/Voyz/ibind">ibind</a> - python client that supports token auth which inspired this note</li>
-</ul>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p>I used <code>POST /iserver/secdef/search</code> with <code>{&quot;symbol&quot;:&quot;AAPL&quot;}</code> to look up contracts, then <code>GET /iserver/marketdata/history?conid=265598&amp;bar=1d&amp;period=1y</code> for daily bars. Pass the full URL including query parameters to the authorization helper. Market data permissions still apply.</p>
+<p>For streaming, pass the session ID to <code>buildWebSocketConfig</code> and use its URL and headers with <code>ws</code>. Establishing a connection alone does not subscribe to prices. My original server wrapper was a local experiment. Avoid exposing brokerage access through an unauthenticated relay.</p>
+<p>See the <a href="https://www.interactivebrokers.com/campus/ibkr-api-page/web-api-changelog/">IBKR changelog</a>, <a href="https://api.ibkr.com/gw/api/v3/api-docs">OpenAPI description</a> and <a href="https://github.com/Voyz/ibind">ibind</a>, the Python client that inspired the experiment.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -29,7 +29,7 @@ requires_auth: false
 
 `{{SITE_URL}}` gets substituted at runtime so the same tests run against prod, a feature branch deploy, or `localhost:3000`.
 
-There are two modes. **Studio** — interactive, human alongside the agent, used to create and debug tests. **Runner** — non-interactive, spawns a fresh subagent per test file, writes PASS/FAIL to `tests/results/RESULTS.md` and saves failure screenshots. Fresh subagent per test is important: prevents Chrome state leaking between tests and keeps context windows from bloating as results accumulate.
+There are two modes. **Studio** — interactive, human alongside the agent, used to create and debug tests. **Runner** — non-interactive, spawns a fresh subagent per test file, writes PASS/FAIL to `tests/results/RESULTS.md` and saves failure screenshots. A fresh agent keeps the conversation small. Chrome can still retain cookies, tabs and storage. Use an isolated browser profile or reset the test state between runs. Run tests that change data only in a disposable environment.
 
 The runner prompt to each subagent is strict by design:
 
@@ -69,19 +69,23 @@ for (let i = 0; i < data.length; i += 4) {
     sumX += px; sumY += py; count++;
   }
 }
-const circleX = sumX / count + canvas.getBoundingClientRect().left;
-const circleY = sumY / count + canvas.getBoundingClientRect().top;
+if (!count) throw new Error("Drag handle not found");
+const rect = canvas.getBoundingClientRect();
+const circleX = rect.left + (sumX / count) * rect.width / canvas.width;
+const circleY = rect.top + (sumY / count) * rect.height / canvas.height;
 
 // 2. hover first (circle turns orange as confirmation), then drag
 const chart = document.querySelector('.tv-lightweight-charts');
 const dispatch = (type, x, y) =>
-  chart.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, buttons: 1 }));
+  chart.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, buttons: type === "mousedown" || (type === "mousemove" && y !== circleY) ? 1 : 0 }));
 
 dispatch('mousemove', circleX, circleY);
 dispatch('mousedown', circleX, circleY);
-for (let i = 0; i < 12; i++) dispatch('mousemove', circleX, circleY - (i * 5));
+for (let i = 1; i <= 12; i++) dispatch('mousemove', circleX, circleY - (i * 5));
 dispatch('mouseup', circleX, circleY - 60);
 ```
+
+Canvas pixels and mouse coordinates use different units on high-density displays. The rectangle converts the centroid to CSS pixels. This assumes a single matching handle and a borderless canvas. Verify the final chart value independently. Synthetic events can be ignored by the application.
 
 Once working, this gets documented as a `> Hint:` in the test step so future runners don't have to rediscover it. The knowledge accumulates in the test file itself.
 
@@ -93,7 +97,7 @@ This is what makes the system progressively more reliable — each solved proble
 
 ## Gotchas
 
-- **Sandbox isolation**: Claude Code sandboxes each session to its working directory. Runner is in `tests/`, so results have to go into `tests/results/` — writing to `../results/` fails silently.
+- **Sandbox isolation**: In my setup the sandbox limited writes to the working directory. Runner is in `tests/`, so results have to go into `tests/results/` — writing to `../results/` fails silently.
 
 - **Playwright MCP was tried and reverted**: Switched to `@playwright/mcp` hoping for more reliable real mouse events. Canvas drag was *less* consistent in Playwright (required multiple retries, still unreliable). Also had unpredictable results file write failures. The JS event dispatch workaround documented in hints turned out more reproducible than Playwright's native drag.
 

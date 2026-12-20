@@ -35,8 +35,8 @@ print(response.content)
 </code></pre>
 <p>Top-level <code>await</code> in <code>main.swift</code> just works in Swift 6 — no <code>@main</code>, no <code>Task {}</code> wrapper needed.</p>
 <h2 id="generable-typed-structured-output">@Generable — typed structured output</h2>
-<p>The more interesting feature. Mark a struct with <code>@Generable</code> and the model fills it directly
-via constrained decoding. No JSON wrangling, no parsing, the schema is guaranteed.</p>
+<p>Mark a struct with <code>@Generable</code> and the model fills it directly
+via constrained decoding. A successful response has the declared shape. Check the values against the source text before acting on them.</p>
 <pre><code class="language-swift">@Generable
 struct Person {
     @Guide(description: &quot;The person's full name&quot;)
@@ -51,7 +51,9 @@ struct Person {
 
 let response = try await session.respond(to: input, generating: Person.self)
 let person = response.content  // Person, not String
-print(person.name, person.age, person.city ?? &quot;unknown&quot;)
+print(&quot;Name: \(person.name)&quot;)
+print(&quot;Age:  \(person.age)&quot;)
+print(&quot;City: \(person.city ?? &quot;unknown&quot;)&quot;)
 </code></pre>
 <pre><code class="language-bash">./extract &quot;Sarah is a 28-year-old software engineer from Tokyo&quot;
 # Name: Sarah
@@ -63,7 +65,7 @@ print(person.name, person.age, person.city ?? &quot;unknown&quot;)
 # Age:  19
 # City: unknown
 </code></pre>
-<p>Optional fields (<code>String?</code>, <code>Int?</code>) come back as <code>nil</code> when the model can't extract them.
+<p>Optional fields (<code>String?</code>, <code>Int?</code>) can come back as <code>nil</code> when the model can't extract them.
 Enums work too — <code>@Generable enum</code> gives you a classification output.</p>
 <h2 id="multi-pass-pipeline-classify-then-extract">Multi-pass pipeline: classify then extract</h2>
 <p>The interesting pattern is chaining passes — each small and focused, letting the model
@@ -104,10 +106,10 @@ on classification and extraction passes makes same input always produce same out
 intentionally has no seed — minor phrasing variation is fine.</p>
 </li>
 <li><p><strong><code>unsupportedLanguageOrLocale</code> on non-English generation.</strong> If you ask the model to output
-Russian text it sometimes throws this error non-deterministically. The fix is to explicitly
+Russian text it sometimes throws this error non-deterministically. My workaround was to explicitly
 tell it to output English in the cleaning prompt: <code>&quot;Translate to English if needed&quot;</code>. This
 also conveniently translates Russian/Ukrainian input through the pipeline so downstream passes
-always see English, which they handle reliably.</p>
+usually receive English. Keep the original text to check names and deadlines.</p>
 </li>
 <li><p><strong>classification prompt precision matters.</strong> <code>&quot;Does this describe a single task or multiple tasks?&quot;</code>
 was too vague — comma-separated items often classified as single task. Changing to
@@ -117,7 +119,7 @@ was too vague — comma-separated items often classified as single task. Changin
 use — it returns false if Apple Intelligence is not enabled in Settings, device is not eligible
 (requires Apple Silicon, A17 Pro or later), or model assets are still downloading.</p>
 </li>
-<li><p>context window is 4096 tokens total (input + output combined). For anything larger you need
+<li><p>the model I tested had a context window of 4096 tokens total (input + output combined). For anything larger you need
 to chunk manually or escalate to a cloud model.</p>
 </li>
 <li><p><code>LanguageModelSession</code> is stateful — calling <code>respond()</code> while <code>isResponding == true</code> throws.

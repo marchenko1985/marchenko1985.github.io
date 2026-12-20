@@ -3,205 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GraphQL Batch Resolvers but in React · Notes</title>
+  <title>Batch database reads across React Server Components with DataLoader · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/graphql-like-batch-resolvers-react/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="graphql-batch-resolvers-but-in-react">GraphQL Batch Resolvers but in React</h1>
-<h2 id="the-problem">The Problem</h2>
-<p>Imagine you're building a todo list app.</p>
-<p>You have a list of todo IDs retrieved somehow, and for each one, you need to fetch the full todo data from your database to display it.</p>
-<pre><code class="language-tsx">async function TodoList({ ids }: { ids: string[] }) {
-  return (
-    &lt;div&gt;
-      {ids.map((id) =&gt; (
-        &lt;TodoItem key={id} id={id} /&gt;
-      ))}
-    &lt;/div&gt;
-  );
-}
-
-async function TodoItem({ id }: { id: string }) {
-  const todo = await fetchTodoFromDatabase(id); // ❌ Called N times!
-  return &lt;div&gt;{todo.title}&lt;/div&gt;;
-}
-</code></pre>
-<p>If you render 100 todo items, you make <strong>100 separate database queries</strong>. This is the infamous <strong>N+1 problem</strong>:</p>
-<ul>
-<li>1 query to get the list of IDs</li>
-<li>N queries to get each item's data</li>
-</ul>
-<p>This kills performance and overloads your database.</p>
-<p>Of course you may manually optimize it by calling such request once and passing data via props - but this approach does not scale well, think of this - what if you want to display list of todos in one place, and single todo in second, and how such optimization and prop drilling will look like</p>
-<h2 id="how-graphql-solves-it">How GraphQL Solves It</h2>
-<p>In GraphQL world to solve exact same problem there is well known <strong>DataLoader</strong> that:</p>
-<ol>
-<li><strong>Collects</strong> all individual requests made within a single tick of the event loop</li>
-<li><strong>Batches</strong> them into one bulk request</li>
-<li><strong>Distributes</strong> results back to each caller</li>
-</ol>
-<pre><code class="language-ts">// Instead of 100 queries like:
-// SELECT * FROM todos WHERE id = '1'
-// SELECT * FROM todos WHERE id = '2'
-// ...
-
-// DataLoader batches into ONE query:
-// SELECT * FROM todos WHERE id IN ('1', '2', '3', ...)
-</code></pre>
-<h2 id="react-server-components-in-nextjs">React Server Components in Nextjs</h2>
-<p>And technically we can do the same in nextjs</p>
-<p>To do this we need to have singleton dataloader per request, sl all calls will land into it</p>
-<p>To do so we can use react <code>cache()</code> function that memoizes results <strong>per request</strong>.</p>
-<p>Combined with DataLoader, we get automatic batching across all components in a single render.</p>
-<h2 id="how-to">How to</h2>
-<h3 id="step-1-install-dataloader">Step 1: Install DataLoader</h3>
-<pre><code class="language-bash">npm install dataloader
-</code></pre>
-<h3 id="step-2-create-a-cached-loader">Step 2: Create a Cached Loader</h3>
-<p>Create a file for your data loading logic (e.g., <code>app/todo/demo.ts</code>):</p>
-<pre><code class="language-ts">import DataLoader from &quot;dataloader&quot;;
-import { cache } from &quot;react&quot;;
-
-type TODO = {
-  id: string;
-  title: string;
-};
-
-// cache() ensures the same DataLoader instance is used
-// for ALL components during a single request
-const getTodoLoader = cache(
-  () =&gt;
-    new DataLoader&lt;string, TODO&gt;(async (ids) =&gt; {
-      // This function receives ALL ids requested in this render cycle
-      console.log(&quot;BATCH:&quot;, ids); // e.g., [&quot;1&quot;, &quot;2&quot;, &quot;3&quot;, &quot;4&quot;, &quot;5&quot;]
-
-      // Make ONE database call for all IDs
-      const todos = await db.query(&quot;SELECT * FROM todos WHERE id IN (?)&quot;, [ids]);
-      // note: database here is used for example - can be anything even fetch calls will work too
-
-      // Return results in the same order as input ids
-      const todoMap = new Map(todos.map((t) =&gt; [t.id, t]));
-      return ids.map((id) =&gt; todoMap.get(id) ?? null);
-    })
-);
-
-// Simple API for components to use
-export async function getTodoById(id: string) {
-  // instead of code to retrieve data we pass it to dataloader
-  return getTodoLoader().load(id);
-}
-</code></pre>
-<h3 id="step-3-use-it-in-components">Step 3: Use It in Components</h3>
-<p>Now your components can fetch data by ID without worrying about batching:</p>
-<pre><code class="language-tsx">import { getTodoById } from &quot;@/app/todo/demo&quot;;
-
-async function TodoItem({ id }: { id: string }) {
-  // Looks like a single fetch, but it's automatically batched!
-  const todo = await getTodoById(id);
-  return (
-    &lt;div&gt;
-      {id}: {todo?.title ?? &quot;Not found&quot;}
-    &lt;/div&gt;
-  );
-}
-
-async function TodoList({ ids }: { ids: string[] }) {
-  // no props drilling
-  return (
-    &lt;&gt;
-      {ids.map((id) =&gt; (
-        &lt;TodoItem key={id} id={id} /&gt;
-      ))}
-    &lt;/&gt;
-  );
-}
-
-export default function Page() {
-  return (
-    &lt;div&gt;
-      &lt;h1&gt;TODO&lt;/h1&gt;
-      &lt;TodoList ids={[&quot;1&quot;, &quot;2&quot;, &quot;3&quot;, &quot;1&quot;, &quot;2&quot;, &quot;4&quot;]} /&gt;
-    &lt;/div&gt;
-  );
-}
-</code></pre>
-<h3 id="what-happens-under-the-hood">What Happens Under the Hood</h3>
-<ol>
-<li>React starts rendering <code>TodoList</code></li>
-<li>Six <code>TodoItem</code> components call <code>getTodoById()</code> with IDs: <code>&quot;1&quot;, &quot;2&quot;, &quot;3&quot;, &quot;1&quot;, &quot;2&quot;, &quot;4&quot;</code></li>
-<li>DataLoader collects all these calls within the same tick</li>
-<li>DataLoader <strong>deduplicates</strong>: <code>[&quot;1&quot;, &quot;2&quot;, &quot;3&quot;, &quot;4&quot;]</code> (only unique IDs)</li>
-<li>Your batch function runs <strong>once</strong> with all unique IDs</li>
-<li>Each <code>TodoItem</code> receives its data from the batched result</li>
-</ol>
-<p><strong>Result: 1 database query instead of 6!</strong></p>
-<h2 id="key-concepts">Key Concepts</h2>
-<h3 id="why-cache">Why <code>cache()</code></h3>
-<p>React <code>cache()</code> function ensures the same DataLoader instance is shared across all components <strong>within a single request</strong>:</p>
-<pre><code class="language-ts">const getTodoLoader = cache(() =&gt; new DataLoader(...));
-</code></pre>
-<p>Without <code>cache()</code>, each component would create its own DataLoader, and batching wouldn't work.</p>
-<h3 id="dataloader-handles-deduplication">DataLoader Handles Deduplication</h3>
-<p>Notice in our example we requested ID &quot;1&quot; three times and ID &quot;2&quot; twice. DataLoader automatically deduplicates these - the batch function only receives unique IDs.</p>
-<h3 id="works-with-suspense">Works with Suspense</h3>
-<p>This pattern works seamlessly with React Suspense boundaries:</p>
-<pre><code class="language-tsx">&lt;Suspense fallback=&quot;Loading...&quot;&gt;
-  &lt;TodoItem id=&quot;1&quot; /&gt;
-  &lt;TodoItem id=&quot;5&quot; /&gt;
-&lt;/Suspense&gt;
-</code></pre>
-<h3 id="survives-even-creaziest-layouts">Survives even creaziest layouts</h3>
-<pre><code class="language-tsx">export default function Page() {
-  return (
-    &lt;div className=&quot;container mx-auto my-0 p-4 space-y-4&quot;&gt;
-      &lt;h1&gt;TODO&lt;/h1&gt;
-      {/* does not matter if we displaying single todo item: */}
-      &lt;TodoItem id=&quot;1&quot; /&gt;
-      {/* or a list of items (note how some id are duplicating): */}
-      &lt;TodoList ids={[&quot;1&quot;, &quot;2&quot;, &quot;3&quot;, &quot;1&quot;, &quot;2&quot;, &quot;4&quot;]} /&gt;
-      {/* or in suspense */}
-      &lt;Suspense fallback=&quot;loading...&quot;&gt;
-        &lt;TodoItem id=&quot;1&quot; /&gt;
-        &lt;TodoItem id=&quot;5&quot; /&gt;
-      &lt;/Suspense&gt;
-      {/* we will have single batch with 1, 2, 3, 4, 5 */}
-    &lt;/div&gt;
-  );
-}
-</code></pre>
-<p>All items within the same render cycle are still batched together.</p>
-<h2 id="adding-more-loaders">Adding More Loaders</h2>
-<p>To add loaders for other data types, just create another cached factory:</p>
-<pre><code class="language-ts">type User = {
-  id: string;
-  name: string;
-};
-
-const getUserLoader = cache(
-  () =&gt;
-    new DataLoader&lt;string, User&gt;(async (ids) =&gt; {
-      const users = await db.query(&quot;SELECT * FROM users WHERE id IN (?)&quot;, [ids]);
-      const userMap = new Map(users.map((u) =&gt; [u.id, u]));
-      return ids.map((id) =&gt; userMap.get(id) ?? null);
-    })
-);
-
-export async function getUserById(id: string) {
-  return getUserLoader().load(id);
-}
-</code></pre>
-<h2 id="real-world-example-with-supabase">Real-World Example with Supabase</h2>
-<pre><code class="language-ts">import { createClient } from &quot;@/utils/supabase/server&quot;;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="batch-database-reads-across-react-server-components-with-dataloader">Batch database reads across React Server Components with DataLoader</h1>
+<p>My list component had todo IDs. Each child needed its own todo, so rendering 100 children could add 100 queries to the original list query. If the parent already knows every field, fetching the rows there is simpler. I wanted independently rendered children to share a batch, as GraphQL resolvers do.</p>
+<h2 id="create-one-loader-per-server-render">Create one loader per server render</h2>
+<p>Install <code>dataloader</code> and define the cached factory once at module scope. This example assumes a request-aware Supabase client and string IDs. Supply the application’s <code>createClient</code> and <code>Todo</code> type.</p>
+<pre><code class="language-typescript">import { createClient } from &quot;@/utils/supabase/server&quot;;
 import DataLoader from &quot;dataloader&quot;;
 import { cache } from &quot;react&quot;;
 
 const getTodoLoader = cache(
   () =&gt;
-    new DataLoader&lt;string, TODO&gt;(async (ids) =&gt; {
-      const supabase = createClient();
+    new DataLoader&lt;string, Todo | null&gt;(async (ids) =&gt; {
+      const supabase = await createClient();
 
       const { data, error } = await supabase.from(&quot;todos&quot;).select(&quot;*&quot;).in(&quot;id&quot;, ids);
 
@@ -212,67 +32,25 @@ const getTodoLoader = cache(
     })
 );
 </code></pre>
-<h2 id="utility-helper">Utility helper</h2>
-<p>So far, to avoid repetetive code i ended up with following</p>
-<pre><code class="language-ts">// discriminate union so our output will be either data or error determined by success property, something similar to how zod works
-export type Result&lt;T, E = Error&gt; = { success: true; data: T } | { success: false; error: E };
-
-// self describing data loader config
-type DataLoaderConfig&lt;K, V, C = string&gt; = {
-  batchLoadFn: (keys: readonly K[]) =&gt; Promise&lt;V[]&gt;;
-  cacheKeyFn?: (key: K) =&gt; C;
-  maxBatchSize?: number;
-  batchScheduleFn?: (callback: () =&gt; void) =&gt; void;
-};
-
-// and finally our helper
-export function createDataLoader&lt;K, V, C = string&gt;(config: DataLoaderConfig&lt;K, V, C&gt;) {
-  const loader = cache(
-    () =&gt;
-      new DataLoader&lt;K, V, C&gt;(config.batchLoadFn, {
-        cacheKeyFn: config.cacheKeyFn,
-        maxBatchSize: config.maxBatchSize,
-        batchScheduleFn: config.batchScheduleFn,
-      })
-  );
-  return (key: K) =&gt; loader().load(key);
+<pre><code class="language-tsx">async function TodoItem({ id }: { id: string }) {
+  const todo = await getTodoLoader().load(id);
+  return todo ? &lt;li&gt;{todo.title}&lt;/li&gt; : null;
 }
 </code></pre>
-<p>with this, our actual loaders become as simple as</p>
-<p><strong>app/dataloaders/getTodo.ts</strong></p>
-<pre><code class="language-ts">import { createDataLoader } from &quot;./createDataLoader&quot;;
-export type Input = string;
-export type Output = Result&lt;{ id: string; title: string }&gt;;
+<p>React’s <code>cache</code> shares the loader within the server request. A global loader could reuse one user’s results for another. DataLoader deduplicates keys by default and dispatches pending loads together. Six sibling components can share one query if they reach <code>load</code> within the same scheduling window. A Suspense boundary or a sequential <code>await</code> can split that work.</p>
+<h2 id="preserve-key-order">Preserve key order</h2>
+<p>SQL does not promise to return rows in the order of the input IDs. Given <code>[b, missing, a]</code> and rows <code>[a, b]</code>, return <code>[b, null, a]</code>. Returning the database result directly can put a valid todo under the wrong component. Throw for a failed query. Return an <code>Error</code> in one slot to reject just that key.</p>
+<h2 id="limit-concurrency-separately">Limit concurrency separately</h2>
+<p><code>maxBatchSize</code> caps keys per call. It does not cap concurrent calls. For unrelated tasks I ran chunks in sequence and collected each outcome. Pass functions so the work starts only when its chunk is reached.</p>
+<pre><code class="language-typescript">type Result&lt;T&gt; = { success: true; data: T } | { success: false; error: Error };
 
-export default createDataLoader&lt;Input, Output&gt;({
-  batchLoadFn: async (keys) =&gt; {
-    return await db.query(&quot;SELECT * FROM todo WHERE id IN (?)&quot;, [keys]);
-  },
-});
-</code></pre>
-<p>so in our component we may simply</p>
-<pre><code class="language-tsx">import getTodo from &quot;@/dataloaders/getTodo&quot;;
-
-export default async function TodoItem({ id }: { id: string }) {
-  const todo = await getTodo(id);
-  return &lt;div&gt;{todo.title}&lt;/div&gt;;
-}
-</code></pre>
-<p>Ideally, we can infer types instead of manually providing them to createDataLoader helper, also, we may want to ensure batch function is returning expected types</p>
-<h2 id="error-handling">Error handling</h2>
-<p>There are few approaches, from one side, if our dataloader unable to access database we may just throw an error which will reject all requests</p>
-<p>But, at the very end, our bach function should return array or results in same order, which gives us opportunity to return data or error so our components can gracefully handle that - e.g. some of them may fallback and display empty value, for some critical places we can still rethrow error</p>
-<h2 id="batching">Batching</h2>
-<p>In case when we need to restrict amount of simultaneous requests we may utilize maxBatchSize which will slice batches for us into given size, but keep in mind, this one working on scope of concrete request, not globally</p>
-<p>Also, there is batchScheduleFn which may be used in rare cases, for example to avoid rate limiting, but once again it will work only in scope of single request</p>
-<p>In my case i had helper which i just tuned a little bit to fit well into dataloaders</p>
-<p><strong>dataloaders/batchedPromisesSettled.ts</strong></p>
-<pre><code class="language-ts">export async function batchedPromisesSettled&lt;R&gt;(tasks: (() =&gt; Promise&lt;R&gt;)[], limit = 5): Promise&lt;Result&lt;R&gt;[]&gt; {
+export async function batchedPromisesSettled&lt;R&gt;(tasks: (() =&gt; Promise&lt;R&gt;)[], limit = 5): Promise&lt;Result&lt;R&gt;[]&gt; {
+  if (!Number.isInteger(limit) || limit &lt; 1) throw new RangeError(&quot;Invalid limit&quot;);
   const results: Result&lt;R&gt;[] = [];
 
   for (let i = 0; i &lt; tasks.length; i += limit) {
     const batch = tasks.slice(i, i + limit);
-    const batchResults = await Promise.allSettled(batch.map((fn) =&gt; fn()));
+    const batchResults = await Promise.allSettled(batch.map((fn) =&gt; Promise.resolve().then(fn)));
 
     results.push(...batchResults.map((result) =&gt; (result.status === &quot;fulfilled&quot; ? { success: true as const, data: result.value } : { success: false as const, error: result.reason instanceof Error ? result.reason : new Error(String(result.reason)) })));
   }
@@ -280,7 +58,6 @@ export default async function TodoItem({ id }: { id: string }) {
   return results;
 }
 </code></pre>
-<p>but technically it will be the same as using maxBatchSize and Promise.all in batch function</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

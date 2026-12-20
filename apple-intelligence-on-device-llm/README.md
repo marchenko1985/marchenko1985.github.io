@@ -32,8 +32,8 @@ Top-level `await` in `main.swift` just works in Swift 6 — no `@main`, no `Task
 
 ## @Generable — typed structured output
 
-The more interesting feature. Mark a struct with `@Generable` and the model fills it directly
-via constrained decoding. No JSON wrangling, no parsing, the schema is guaranteed.
+Mark a struct with `@Generable` and the model fills it directly
+via constrained decoding. A successful response has the declared shape. Check the values against the source text before acting on them.
 
 ```swift
 @Generable
@@ -50,7 +50,9 @@ struct Person {
 
 let response = try await session.respond(to: input, generating: Person.self)
 let person = response.content  // Person, not String
-print(person.name, person.age, person.city ?? "unknown")
+print("Name: \(person.name)")
+print("Age:  \(person.age)")
+print("City: \(person.city ?? "unknown")")
 ```
 
 ```bash
@@ -65,7 +67,7 @@ print(person.name, person.age, person.city ?? "unknown")
 # City: unknown
 ```
 
-Optional fields (`String?`, `Int?`) come back as `nil` when the model can't extract them.
+Optional fields (`String?`, `Int?`) can come back as `nil` when the model can't extract them.
 Enums work too — `@Generable enum` gives you a classification output.
 
 ## Multi-pass pipeline: classify then extract
@@ -111,12 +113,12 @@ Notes:
   intentionally has no seed — minor phrasing variation is fine.
 
 - **`unsupportedLanguageOrLocale` on non-English generation.** If you ask the model to output
-  Russian text it sometimes throws this error non-deterministically. The fix is to explicitly
+  Russian text it sometimes throws this error non-deterministically. My workaround was to explicitly
   tell it to output English in the cleaning prompt: `"Translate to English if needed"`. This
   also conveniently translates Russian/Ukrainian input through the pipeline so downstream passes
-  always see English, which they handle reliably.
+  usually receive English. Keep the original text to check names and deadlines.
 
-- **classification prompt precision matters.** `"Does this describe a single task or multiple tasks?"` 
+- **classification prompt precision matters.** `"Does this describe a single task or multiple tasks?"`
   was too vague — comma-separated items often classified as single task. Changing to
   `"Does this describe one single thing to do, or two or more separate tasks?"` fixed it.
 
@@ -124,7 +126,7 @@ Notes:
   use — it returns false if Apple Intelligence is not enabled in Settings, device is not eligible
   (requires Apple Silicon, A17 Pro or later), or model assets are still downloading.
 
-- context window is 4096 tokens total (input + output combined). For anything larger you need
+- the model I tested had a context window of 4096 tokens total (input + output combined). For anything larger you need
   to chunk manually or escalate to a cloud model.
 
 - `LanguageModelSession` is stateful — calling `respond()` while `isResponding == true` throws.

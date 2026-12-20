@@ -1,4 +1,4 @@
-# PostgREST as a backend replacement
+# Separate public and admin APIs with PostgREST and PostgreSQL schemas
 
 The blog experiment used PostgreSQL 17 and two PostgREST instances for login, moderation, likes and bans. The useful part was separating the public and admin APIs by schema while keeping the underlying tables together.
 
@@ -18,7 +18,7 @@ Exposed views and functions can still reach those tables. Check their privileges
 
 ## Scopes instead of Postgres roles
 
-Only two Postgres roles: `anonymous` and `authenticated`. Instead of creating a role per permission level (client, moderator, admin...), permissions live as JWT scopes:
+The API switched between two request roles, `anonymous` and `authenticated`. Instead of creating a role per permission level (client, moderator, admin...), permissions live as JWT scopes:
 
 ```sql
 CREATE TABLE public.user_scopes (
@@ -139,18 +139,18 @@ docker compose --profile test run --rm tests
 ```bash
 docker run --rm -v ./db:/db amacneil/dbmate new add_comments  # create migration
 docker compose down && docker compose up -d                     # apply (ephemeral dev)
-dbmate -u $PROD_DB_URL up                                       # apply to production
+dbmate -u "$DATABASE_URL" up                                    # apply to the selected database
 ```
 
 Compose chain: db → dbmate migrate → seed → PostgREST → swagger. Seeds are idempotent, not applied in production.
 
 ## Notes
 
-- PostgREST does `SET LOCAL ROLE` per request, so views execute as the switched role, not the view owner. Helper functions must be executable by the role, not just the owner
+- PostgREST switches roles per request. By default PostgreSQL checks access to underlying tables using the view owner. A `security_invoker` view uses the caller instead. Check function execution grants separately and review each `SECURITY DEFINER` function’s owner and search path.
 - GET requests in PostgREST = read-only transactions. Cannot do side effects (view counter increment) during reads. Only through RPC (POST)
 - Column-level SELECT grants technically work in PostgreSQL, but PostgREST does `SELECT *` on bare GET which breaks everything if any column is restricted. Use views to control visible columns instead
 - `PGRST_OPENAPI_SERVER_PROXY_URI=http://localhost:3000` -- without this Swagger UI tries to hit `0.0.0.0:3000` and the browser blocks it
 - `PGRST_OPENAPI_SECURITY_ACTIVE=true` -- enables the Authorize button in Swagger
 - PostgREST container has no curl, wget, nc, or bash -- healthchecks with these tools are impossible. Use hurl's `--retry` for test startup ordering
-- `DELETE` through a view with a WHERE clause silently returns 204 when the row is filtered out (ownership check). Need explicit `IF NOT EXISTS` check + RAISE in the INSTEAD OF trigger if you want a proper error
+- A `DELETE` can return 204 after matching zero rows. A row filtered out by the view never reaches the row-level `INSTEAD OF` trigger. The ownership check in `articles_delete()` protects visible rows. If the API needs an explicit failure for zero matches, check the affected row count in an RPC and avoid disclosing whether a hidden row exists.
 - Impersonate function signs with the *external* secret intentionally -- the returned token only works on the public API, preventing privilege escalation to the admin API

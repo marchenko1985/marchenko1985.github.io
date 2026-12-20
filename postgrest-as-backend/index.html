@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PostgREST as a backend replacement · Notes</title>
+  <title>Separate public and admin APIs with PostgREST and PostgreSQL schemas · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/postgrest-as-backend/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="postgrest-as-a-backend-replacement">PostgREST as a backend replacement</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="separate-public-and-admin-apis-with-postgrest-and-postgresql-schemas">Separate public and admin APIs with PostgREST and PostgreSQL schemas</h1>
 <p>The blog experiment used PostgreSQL 17 and two PostgREST instances for login, moderation, likes and bans. The useful part was separating the public and admin APIs by schema while keeping the underlying tables together.</p>
 <p>The saved files are excerpts. The original Compose setup also mounted migrations, seeds and tests from <code>db/</code> and <code>tests/</code>. Those directories are missing here, so the commands below document the original setup.</p>
 <h2 id="three-schemas-two-postgrest-instances">Three schemas, two PostgREST instances</h2>
@@ -21,7 +21,7 @@ internal  → views + functions for admin/intranet API (port 3001)
 <p>In the <a href="compose.yml.txt">Compose configuration</a>, the public instance sets <code>PGRST_DB_SCHEMAS=external</code> and the admin instance sets <code>PGRST_DB_SCHEMAS=internal</code>. This kept newly created tables and helper functions in <code>public</code> out of the automatically generated routes.</p>
 <p>Exposed views and functions can still reach those tables. Check their privileges and the roles allowed to call them. The two instances also use separate JWT signing secrets so that a public token fails signature verification on the admin API.</p>
 <h2 id="scopes-instead-of-postgres-roles">Scopes instead of Postgres roles</h2>
-<p>Only two Postgres roles: <code>anonymous</code> and <code>authenticated</code>. Instead of creating a role per permission level (client, moderator, admin...), permissions live as JWT scopes:</p>
+<p>The API switched between two request roles, <code>anonymous</code> and <code>authenticated</code>. Instead of creating a role per permission level (client, moderator, admin...), permissions live as JWT scopes:</p>
 <pre><code class="language-sql">CREATE TABLE public.user_scopes (
   user_id    INTEGER NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
   scope      TEXT NOT NULL,
@@ -113,18 +113,18 @@ jsonpath &quot;$[0].author&quot; == &quot;alice&quot;
 <h2 id="migrations-with-dbmate">Migrations with dbmate</h2>
 <pre><code class="language-bash">docker run --rm -v ./db:/db amacneil/dbmate new add_comments  # create migration
 docker compose down &amp;&amp; docker compose up -d                     # apply (ephemeral dev)
-dbmate -u $PROD_DB_URL up                                       # apply to production
+dbmate -u &quot;$DATABASE_URL&quot; up                                    # apply to the selected database
 </code></pre>
 <p>Compose chain: db → dbmate migrate → seed → PostgREST → swagger. Seeds are idempotent, not applied in production.</p>
 <h2 id="notes">Notes</h2>
 <ul>
-<li>PostgREST does <code>SET LOCAL ROLE</code> per request, so views execute as the switched role, not the view owner. Helper functions must be executable by the role, not just the owner</li>
+<li>PostgREST switches roles per request. By default PostgreSQL checks access to underlying tables using the view owner. A <code>security_invoker</code> view uses the caller instead. Check function execution grants separately and review each <code>SECURITY DEFINER</code> function’s owner and search path.</li>
 <li>GET requests in PostgREST = read-only transactions. Cannot do side effects (view counter increment) during reads. Only through RPC (POST)</li>
 <li>Column-level SELECT grants technically work in PostgreSQL, but PostgREST does <code>SELECT *</code> on bare GET which breaks everything if any column is restricted. Use views to control visible columns instead</li>
 <li><code>PGRST_OPENAPI_SERVER_PROXY_URI=http://localhost:3000</code> -- without this Swagger UI tries to hit <code>0.0.0.0:3000</code> and the browser blocks it</li>
 <li><code>PGRST_OPENAPI_SECURITY_ACTIVE=true</code> -- enables the Authorize button in Swagger</li>
 <li>PostgREST container has no curl, wget, nc, or bash -- healthchecks with these tools are impossible. Use hurl's <code>--retry</code> for test startup ordering</li>
-<li><code>DELETE</code> through a view with a WHERE clause silently returns 204 when the row is filtered out (ownership check). Need explicit <code>IF NOT EXISTS</code> check + RAISE in the INSTEAD OF trigger if you want a proper error</li>
+<li>A <code>DELETE</code> can return 204 after matching zero rows. A row filtered out by the view never reaches the row-level <code>INSTEAD OF</code> trigger. The ownership check in <code>articles_delete()</code> protects visible rows. If the API needs an explicit failure for zero matches, check the affected row count in an RPC and avoid disclosing whether a hidden row exists.</li>
 <li>Impersonate function signs with the <em>external</em> secret intentionally -- the returned token only works on the public API, preventing privilege escalation to the admin API</li>
 </ul>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
