@@ -1,33 +1,20 @@
-# powershell split array into batches
+# Split a PowerShell array into batches without flattening the result
 
-```ps1
-# generate 220 items
-$items = @()
-foreach($i in 1..220) {
-    $items += @{
-        id = $i
-        name = "company $i"
-    }
-}
-$items.Count # 220
+I needed to send 220 items in requests of at most 100. The unary comma emits each slice as one pipeline object. The outer array keeps the result consistent for zero or one batch.
 
-# split array into batches
+```powershell
+$items = @(1..220)
 $size = 100
-$batches = for($i=0; $i -lt $items.Count; $i+=$size){ ,($items[$i..($i+$size-1)])}
-
-$batches.Count # 3
-
-$batches[0] | select -First 1 id # 1
-$batches[0] | select -last 1 id # 100
-$batches[1] | select -First 1 id # 101
-$batches[1] | select -last 1 id # 200
-$batches[2] | select -First 1 id # 201
-$batches[2] | select -last 1 id # 22
-
-# process items in batches
-foreach($batch in $batches) {
-    foreach($item in $batch) {
-        # todo
+if ($size -lt 1) { throw 'Batch size must be positive' }
+$batches = @(
+    for ($i = 0; $i -lt $items.Count; $i += $size) {
+        $last = [Math]::Min($i + $size, $items.Count) - 1
+        ,($items[$i..$last])
     }
+)
+foreach ($batch in $batches) {
+    '{0} items from {1} to {2}' -f $batch.Count, $batch[0], $batch[-1]
 }
 ```
+
+The batches contain 1–100, 101–200 and 201–220. Capping the final index also avoids an out-of-range access under strict mode.

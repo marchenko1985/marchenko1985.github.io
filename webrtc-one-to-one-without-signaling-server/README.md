@@ -1,27 +1,26 @@
-# WebRTC one to one without signaling server
+# Exchange WebRTC offers and answers manually between two browsers
 
-To make peer to peer connection users should exchange so called `sdp` which determines a way to exchange data directly between browsers without servers
+I replaced the signaling server with copy and paste to see what each peer actually needed. The [demo source](demo.html.txt) uses a STUN server and waits for ICE gathering before displaying the local description. Save it as `demo.html` and open it in two browser tabs.
 
-Usually in all demos there is websocket server which is used to handle this exchange but for better understanding of how it works we are going to exchange this by hands
+```mermaid
+sequenceDiagram
+    participant A as Initiator
+    participant B as Peer
+    A->>A: Create offer, set local description, gather ICE candidates
+    A->>B: Copy local description
+    B->>B: Set remote offer, create answer, gather candidates after setting it locally
+    B->>A: Copy local description
+    A->>A: Set remote answer
+```
 
-## How WebRTC connection established
-
-![wertc one to one without signaling server flow](https://www.plantuml.com/plantuml/svg/TP113i8W44Ntd6BIlHTmOLgyWR5nZNHQ9w5WXcbxVMabIXDTaVpXVTvGHp4iq-YK4XA7KDtmVhcU8NW42Tkna3p2911fyCQH7o0YpyYLKiPAOAZQ541JWOdGDhjGlqEjLDl0uPJ6S0JBQ0GXz3rocKSK85a15wnnq66qJ4-Xu3-ytkxvBjCg1TzOWD4YpOXvldOnZY6zLfOLK7OnFYwhpBxjlumkf9DCndylyqD0rObAl_u2)
-
-Note that this is kind of simplified (there is no exchange of ice candidates) but in general it is how it works
-
-![wertc one to one without signaling server demo](webrtc.gif)
-
-[Download the complete WebRTC demo source](demo.html.txt). Save it as `demo.html` to try it locally.
-
-So from initiator side we are:
+The initiator starts negotiation after preparing the data channel.
 
 ```js
 const offer = await connection.createOffer()
 await connection.setLocalDescription(offer)
 ```
 
-Then sending this `offer` to peer and on his side we are:
+Wait for the final `icecandidate` event with a null candidate. Send `JSON.stringify(connection.localDescription)` to the peer. The earlier `offer` object can lack the candidates gathered later. The peer parses the copied JSON as `offer`.
 
 ```js
 await connection.setRemoteDescription(offer)
@@ -29,10 +28,12 @@ const answer = await connection.createAnswer()
 await connection.setLocalDescription(answer)
 ```
 
-Then sending this `answer` back to initiator and on his side we are:
+After gathering completes on the peer, copy its local description back as `answer`.
 
 ```js
 await connection.setRemoteDescription(answer)
 ```
 
-Note that I have missed ice candidates exchanges here to reduce example size and give better understanding of what is going on
+![Manual exchange between two browsers](webrtc.gif)
+
+Copying the descriptions is still signaling. Some networks require a TURN relay for connectivity. The demo only configures STUN, so success in two local tabs does not guarantee a direct connection between networks.

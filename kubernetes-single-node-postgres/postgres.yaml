@@ -1,0 +1,63 @@
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pg1
+  labels:
+    app: pg1
+spec:
+  containers:
+    - name: pg1
+      image: postgres:12-alpine
+      ports:
+        - containerPort: 5432
+      env:
+        - name: POSTGRES_USER
+          value: pg1
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: pg1
+              key: password
+        - name: PGDATA
+          value: /postgres/data
+      volumeMounts:
+        - name: data
+          mountPath: /postgres
+      resources:
+        requests:
+          memory: 128M
+        limits:
+          memory: 512M
+      readinessProbe:
+        exec:
+          command:
+            - pg_isready
+            - -U
+            - pg1
+        initialDelaySeconds: 15
+        periodSeconds: 5
+      livenessProbe:
+        exec:
+          command:
+            - pg_isready
+            - -U
+            - pg1
+        initialDelaySeconds: 45
+        periodSeconds: 5
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: pg1-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pg1
+spec:
+  type: ClusterIP
+  ports:
+    - port: 5432
+      protocol: TCP
+  selector:
+    app: pg1

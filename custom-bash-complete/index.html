@@ -3,66 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>custom bash autocomplete · Notes</title>
+  <title>Complete a kubectl status function with Bash Tab completion · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/custom-bash-complete/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="custom-bash-autocomplete">custom bash autocomplete</h1>
-<p><img src="bash_autocomplete.gif" alt="bash autocomplete for custom function" /></p>
-<p>Often I do need to check which containers in a given kubernetes deployment in which status, to retrieve such info following command might be used:</p>
-<pre><code class="language-bash">kubectl get po -l app=my-awesome-app -o json | jq &quot;[.items[0].status.containerStatuses[] | {name: .name, ready: .ready, state: .state | keys[0]}]&quot;
-</code></pre>
-<p>which will return something like:</p>
-<pre><code class="language-json">[
-  {
-    &quot;name&quot;: &quot;exporter&quot;,
-    &quot;ready&quot;: true,
-    &quot;state&quot;: &quot;running&quot;
-  },
-  {
-    &quot;name&quot;: &quot;nginx&quot;,
-    &quot;ready&quot;: true,
-    &quot;state&quot;: &quot;running&quot;
-  },
-  {
-    &quot;name&quot;: &quot;proxy&quot;,
-    &quot;ready&quot;: true,
-    &quot;state&quot;: &quot;running&quot;
-  }
-]
-</code></pre>
-<p>as you can imagine remembering such command is not possible, so we are going to create a function in <code>~/.bash_profile</code>:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="complete-a-kubectl-status-function-with-bash-tab-completion">Complete a kubectl status function with Bash Tab completion</h1>
+<p>I kept typing a long <code>kubectl</code> and <code>jq</code> pipeline to check which containers were ready. Here each deployment is labeled <code>app=&lt;deployment-name&gt;</code>. The old pipeline selected only the first pod, hiding differences during a rollout.</p>
+<p><img src="bash_autocomplete.gif" alt="Tab completion for po-kube, step 1" /></p>
+<p>Define the function and its completion in a sourced Bash startup file.</p>
 <pre><code class="language-bash">po-kube() {
-    kubectl get po -l app=$1 -o json | jq &quot;[.items[0].status.containerStatuses[] | {name: .name, ready: .ready, state: .state | keys[0]}]&quot;
+    kubectl get pods -l &quot;app=$1&quot; -o json |
+        jq '[.items[] | .metadata.name as $pod | .status.containerStatuses[]? |
+            {pod: $pod, name, ready, state: (.state | keys[0])}]'
 }
-</code></pre>
-<p>and from now on we cat instead run:</p>
-<pre><code class="language-bash">po-kube my-awesome-app
-</code></pre>
-<p>but what if you have many deploymnets with long names?</p>
-<p>here are pretty nice documentation of <a href="https://debian-administration.org/article/316/An_introduction_to_bash_completion_part_1">how bash autocompletion works</a> and <a href="https://debian-administration.org/article/317/An_introduction_to_bash_completion_part_2">how to create custom bash autocomplete</a></p>
-<p>In my case I added <code>/usr/local/etc/bash_completion.d/po-kube</code>:</p>
-<pre><code class="language-bash">_po-kube() {
-    local cur prev opts
-    COMPREPLY=()
-    cur=&quot;${COMP_WORDS[COMP_CWORD]}&quot;
-    prev=&quot;${COMP_WORDS[COMP_CWORD-1]}&quot;
-    opts=$(kubectl get deployment --template '{{range .items}}{{.metadata.name}}{{&quot; &quot;}}{{end}}')
 
-    if [[ ${cur} == * ]] ; then
-        COMPREPLY=( $(compgen -W &quot;${opts}&quot; -- ${cur}) )
-        return 0
-    fi
+_po_kube() {
+    COMPREPLY=()
+    [[ $COMP_CWORD == 1 ]] || return 0
+    local names
+    names=$(kubectl get deployments -o jsonpath='{.items[*].metadata.name}') || return 0
+    COMPREPLY=( $(compgen -W &quot;$names&quot; -- &quot;$2&quot;) )
 }
-complete -F _po-kube po-kube
+complete -F _po_kube po-kube
 </code></pre>
-<p>and from now on I can do something like:</p>
-<pre><code class="language-bash">po-kube s[TAB]
-sms-api spam-api
-</code></pre>
+<p>Type <code>po-kube s</code> and press Tab. In my namespace the candidates were <code>sms-api</code> and <code>spam-api</code>. Both calls use the current context and namespace. If completion works but the result is empty, check the pod labels and whether container status is available.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

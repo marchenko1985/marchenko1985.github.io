@@ -3,49 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>git clean · Notes</title>
+  <title>Preview and remove ignored build output with git clean · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/git-clean/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="git-clean">git clean</h1>
-<p>way to very quickly cleanup unwanted files</p>
-<p>git clean may be used to delete all files which match gitignore, which may be very usefull, especially for big amount of small projects on a disk</p>
-<pre><code class="language-bash">git clean -ndX
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="preview-and-remove-ignored-build-output-with-git-clean">Preview and remove ignored build output with git clean</h1>
+<p>Uppercase <code>-X</code> limits cleanup to ignored paths. Lowercase <code>-x</code> also includes ordinary untracked files. I wanted to remove generated directories across a large checkout. Start with a narrow path and a dry run.</p>
+<pre><code class="language-bash">git clean -ndX -- src/
+# Only if every listed path is disposable
+git clean -fdX -- src/
 </code></pre>
-<p>will show what will be deleted</p>
-<pre><code class="language-bash">git clean -fdX
-</code></pre>
-<p>will delete everything matches gitignore</p>
-<p>note: another way to cleanup space</p>
-<pre><code class="language-ps1">Get-ChildItem -Include node_modules, bower_components, vendor, .vagrant, .vs, bin, obj, packages, .idea -Directory -Recurse -Force -ErrorAction SilentlyContinue | Remove-Item -Force –Recurse
-</code></pre>
-<p>this command will iterate over all subfolders and delete mentioned folders</p>
-<p>example of cleaning up desktop</p>
-<pre><code class="language-bash">cd ~/Desktop
-
-echo &quot;Disk usage&quot;
-du -h -d 1 . | tail -n1
-
-git init
-cp ~/bitbucket.org/rabotaua/rabota.ua/.gitignore .
-
-echo &quot;Will be deleted&quot;
-git clean -ndX
-
-echo &quot;Deleting&quot;
-git clean -fdX
-
-echo &quot;Cleanup&quot;
-rm -rf .git .gitignore
-
-echo &quot;Disk usage&quot;
-du -h -d 1 . | tail -n1
-</code></pre>
+<p><code>-d</code> includes directories. Check for ignored local settings, credentials and data before using <code>-f</code>. Git cannot restore untracked files. Avoid the old shortcut of initializing a repository over the entire desktop.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

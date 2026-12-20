@@ -1,49 +1,11 @@
-# git clean
+# Preview and remove ignored build output with git clean
 
-way to very quickly cleanup unwanted files
-
-git clean may be used to delete all files which match gitignore, which may be very usefull, especially for big amount of small projects on a disk
+Uppercase `-X` limits cleanup to ignored paths. Lowercase `-x` also includes ordinary untracked files. I wanted to remove generated directories across a large checkout. Start with a narrow path and a dry run.
 
 ```bash
-git clean -ndX
+git clean -ndX -- src/
+# Only if every listed path is disposable
+git clean -fdX -- src/
 ```
 
-will show what will be deleted
-
-```bash
-git clean -fdX
-```
-
-will delete everything matches gitignore
-
-note: another way to cleanup space
-
-```ps1
-Get-ChildItem -Include node_modules, bower_components, vendor, .vagrant, .vs, bin, obj, packages, .idea -Directory -Recurse -Force -ErrorAction SilentlyContinue | Remove-Item -Force –Recurse
-```
-
-this command will iterate over all subfolders and delete mentioned folders
-
-example of cleaning up desktop
-
-```bash
-cd ~/Desktop
-
-echo "Disk usage"
-du -h -d 1 . | tail -n1
-
-git init
-cp ~/bitbucket.org/rabotaua/rabota.ua/.gitignore .
-
-echo "Will be deleted"
-git clean -ndX
-
-echo "Deleting"
-git clean -fdX
-
-echo "Cleanup"
-rm -rf .git .gitignore
-
-echo "Disk usage"
-du -h -d 1 . | tail -n1
-```
+`-d` includes directories. Check for ignored local settings, credentials and data before using `-f`. Git cannot restore untracked files. Avoid the old shortcut of initializing a repository over the entire desktop.

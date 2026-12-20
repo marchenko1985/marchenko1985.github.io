@@ -3,31 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>git bisect · Notes</title>
+  <title>Find a regression with git bisect and inspect the selected revision · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/git-bisect/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="git-bisect">git bisect</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="find-a-regression-with-git-bisect-and-inspect-the-selected-revision">Find a regression with git bisect and inspect the selected revision</h1>
+<p>I knew <code>8660e08</code> worked and the current checkout showed the problem. Start from a clean working tree and mark both endpoints.</p>
 <pre><code class="language-bash">git bisect start
-git bisect bad
-git checkout 8660e08
-git bisect good
-git bisect good
-git bisect bad
-git bisect bad
-git bisect reset
-
-Bisecting: 0 revisions left to test after this (roughly 0 steps)
-
-\[536d01d62446ad796c0ca92e34fbec621ab12670\] RUA-16534 - fix for popup's text at  employer nodepad's vacancies list
-
-git diff -w 536d01d62446ad796c0ca92e34fbec621ab12670..HEAD Rabota2.WebUI\\Controls\\CvWizard\\Step3.ascx
-
-git diff -w 8660e08..HEAD Rabota2.WebUI\\Controls\\CvWizard\\Step3.ascx
+git bisect bad HEAD
+git bisect good 8660e08
 </code></pre>
+<p>Repeat the same test at each checkout. Run <strong>one</strong> of <code>git bisect good</code>, <code>git bisect bad</code> or <code>git bisect skip</code> according to the result. The sequence in my original log was specific to that history.</p>
+<p>“0 revisions left to test after this” still requires testing the current checkout. Once Git identifies the first bad commit, inspect <code>git show HEAD</code> and compare the affected control with <code>git diff 8660e08 HEAD -- path/to/Step3.ascx</code>. Save <code>git bisect log</code> if needed, then run <code>git bisect reset</code> to return to the original branch.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

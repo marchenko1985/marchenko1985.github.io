@@ -3,72 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>docker elasticsearch with kibana · Notes</title>
+  <title>Run Elasticsearch 7.6 and Kibana alongside an existing 6.x installation · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/docker-elasticsearch-with-kibana/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="docker-elasticsearch-with-kibana">docker elasticsearch with kibana</h1>
-<p><strong>docker-compose.yml</strong></p>
-<pre><code class="language-yaml">version: &quot;2&quot;
-services:
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="run-elasticsearch-7.6-and-kibana-alongside-an-existing-6.x-installation">Run Elasticsearch 7.6 and Kibana alongside an existing 6.x installation</h1>
+<p>I kept the 6.x instance running and assigned the test stack separate names, ports and storage. Save as <code>compose.yaml</code> and start it with <code>docker compose -p es760 up -d</code>. These historical images are for an isolated test.</p>
+<pre><code class="language-yaml">services:
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:7.6.0
-    container_name: elasticsearch
     environment:
-      - discovery.type=single-node
-      - cluster.name=elastic
-    volumes:
-      - ./data:/usr/share/elasticsearch/data
+      discovery.type: single-node
+      cluster.name: es760
     ports:
-      - 9200:9200
+      - &quot;127.0.0.1:9760:9200&quot;
+    volumes:
+      - data:/usr/share/elasticsearch/data
   kibana:
     image: docker.elastic.co/kibana/kibana:7.6.0
-    container_name: kibana
+    environment:
+      ELASTICSEARCH_HOSTS: '[&quot;http://elasticsearch:9200&quot;]'
     ports:
-      - 5601:5601
+      - &quot;127.0.0.1:5760:5601&quot;
+volumes:
+  data: {}
 </code></pre>
-<pre><code class="language-bash">docker-compose up
-</code></pre>
-<p>Make sure that: you are running commend in a folder with <code>docker-compose.yml</code> and <code>data</code> dir</p>
-<h2 id="foreground-stateless">Foreground stateless</h2>
-<pre><code class="language-bash">docker run -it --rm --name=elasticsearch -p 9200:9200 -e &quot;discovery.type=single-node&quot; -e &quot;cluster.name=elastic&quot; docker.elastic.co/elasticsearch/elasticsearch:7.6.0
-
-docker run -it --rm --name=kibana -p 5601:5601 --link elasticsearch docker.elastic.co/kibana/kibana:7.6.0
-</code></pre>
-<h2 id="background-statefull">Background statefull</h2>
-<pre><code class="language-bash">docker run -d --restart=always --name=elasticsearch -p 9200:9200 -e &quot;discovery.type=single-node&quot; -e &quot;cluster.name=elastic&quot; -v D:/OneDrive/Desktop/es7/data:/usr/share/elasticsearch/data docker.elastic.co/elasticsearch/elasticsearch:7.6.0
-
-docker run -d --restart=always --name=kibana -p 5601:5601 --link elasticsearch docker.elastic.co/kibana/kibana:7.6.0
-</code></pre>
-<p>Do not forget to change volume path in first command</p>
-<h2 id="logs">Logs</h2>
-<pre><code class="language-bash">docker logs elasticsearch -f
-docker logs kibana -f
-</code></pre>
-<h2 id="cleanup">Cleanup</h2>
-<pre><code class="language-bash">docker stop elasticsearch
-docker stop kibana
-docker rm elasticsearch
-docker rm kibana
-</code></pre>
-<h2 id="versions">Versions</h2>
-<ul>
-<li>6.5.4 - cloud.elastic</li>
-<li>7.6.0 - colocall.com</li>
-</ul>
-<h2 id="run-second-7.x-elastic-side-by-side-with-first-6.x-on-same-vm">Run second 7.x elastic side by side with first 6.x on same VM</h2>
-<p>In our case we had elasticsearch 6.x on 192.168.5.101 and decided to run 7.x side by side for experiments, to do so:</p>
-<pre><code class="language-bash">sudo mkdir /es760_data
-sudo chmod g+w /es760_data
-
-docker run -d --restart=always --name=es760 -p 9760:9200 -e &quot;discovery.type=single-node&quot; -e &quot;cluster.name=es760&quot; -v /es760_data:/usr/share/elasticsearch/data docker.elastic.co/elasticsearch/elasticsearch:7.6.0
-
-docker run -d --restart=always --name=kibana760 -p 5760:5601 --link es760:elasticsearch docker.elastic.co/kibana/kibana:7.6.0
-</code></pre>
-<p>Making data directory and changing its permission is vm specific here, the main point is to change names and ports for everything to work</p>
+<p>The host reaches Elasticsearch at <code>http://127.0.0.1:9760</code> and Kibana at <code>http://127.0.0.1:5760</code>. Inside Compose, Kibana uses the service name and port 9200. Follow startup with <code>docker compose -p es760 logs -f</code>. The named volume survives <code>docker compose -p es760 down</code>. Never point two versions at the same data directory.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,131 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>windows server core - survival guide · Notes</title>
+  <title>Windows Server Core setup and disk maintenance from the command line · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/windows-server-core-survival-guide/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="windows-server-core-survival-guide">windows server core - survival guide</h1>
-<p><a href="https://www.mssqltips.com/sqlservertip/2642/installing-sql-server-2012-on-windows-server-core-part-1/">https://www.mssqltips.com/sqlservertip/2642/installing-sql-server-2012-on-windows-server-core-part-1/</a></p>
-<h2 id="basic-server-configuration">Basic server configuration</h2>
-<p><code>sconfig</code> - perform basic server configuration like changin computer name, deal with network ip addresses, setup updates etc.</p>
-<h2 id="languages">Languages</h2>
-<p>List installed languages</p>
-<pre><code class="language-ps1">Get-WinUserLanguageList
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="windows-server-core-setup-and-disk-maintenance-from-the-command-line">Windows Server Core setup and disk maintenance from the command line</h1>
+<p>I kept these commands for machines without the desktop shell. Start with <code>sconfig</code> for computer name, network settings and updates. Keep a console session available while changing networking or remote access.</p>
+<h2 id="identify-the-machine-and-adapters">Identify the machine and adapters</h2>
+<pre><code class="language-powershell">hostname
+Get-WinUserLanguageList
+Get-Culture
+Get-TimeZone
+Get-NetAdapter
+Get-NetIPAddress -AddressFamily IPv4 |
+    Select-Object InterfaceIndex, IPAddress, PrefixOrigin
+Get-NetConnectionProfile
 </code></pre>
-<p>Set languages to english only</p>
-<pre><code class="language-ps1">Set-WinUserLanguageList -LanguageList en-US -Force
+<p>Match an adapter’s index and IP before renaming it with <code>Rename-NetAdapter -Name 'Ethernet' -NewName 'LAN'</code>. Confirm you can still type your login credentials before removing keyboard layouts. For a local password change use the interactive <code>net user Administrator *</code> prompt.</p>
+<h2 id="check-access-without-turning-off-the-firewall">Check access without turning off the firewall</h2>
+<p>I needed PostgreSQL on TCP 5432, Remote Desktop and ICMP. Check the active profile, existing rules and permitted client subnet separately. For example, <code>Get-NetTCPConnection -LocalPort 5432 -State Listen</code> checks for a listener and <code>Test-NetConnection db01 -Port 5432</code> tests reachability from a client. A failed ping alone does not tell you whether PostgreSQL is reachable.</p>
+<h2 id="check-storage">Check storage</h2>
+<pre><code class="language-powershell">Get-Volume | Select-Object DriveLetter, SizeRemaining, Size
+Dism.exe /Online /Cleanup-Image /AnalyzeComponentStore
+winsat disk -drive c
 </code></pre>
-<blockquote>
-<p>Notice: before removing unwanted keyboard languages make sure that your password is not in that langugage</p>
-</blockquote>
-<h2 id="region-and-date-time">Region and Date Time</h2>
-<pre><code>c:\windows\system32\intl.cpl
-</code></pre>
-<h2 id="set-new-password">Set new password</h2>
-<pre><code class="language-bash">net user administrator P@ssword
-</code></pre>
-<p>optionally you may need to activate user if running container:</p>
-<pre><code class="language-bash">net user administrator /active:yes
-</code></pre>
-<p>Adding new admin account</p>
-<pre><code class="language-bash">net user /add mac P@ssword
-net localgroup administrators mac /add
-</code></pre>
-<h2 id="rename-network-adapters">Rename network adapters</h2>
-<p>List available network adapters</p>
-<pre><code class="language-ps1">Get-NetAdapter
-</code></pre>
-<p>Determine required interface index</p>
-<pre><code class="language-ps1">Get-NetIPAddress -AddressFamily IPv4 | Select-Object InterfaceIndex, IPAddress, PrefixOrigin
-</code></pre>
-<pre><code class="language-ps1">Rename-NetAdapter -Name 'Ethernet' -NewName 'LAN'
-Rename-NetAdapter -Name 'Ethernet 2' -NewName 'WAN'
-</code></pre>
-<h2 id="add-domain-user-to-local-administrators-group">Add domain user to local administrators group</h2>
-<pre><code class="language-bash">net localgroup Administrators /add RABOTA\AlexandrM
-</code></pre>
-<h2 id="disable-ipv6">Disable IPv6</h2>
-<pre><code class="language-ps1">Disable-NetAdapterBinding -InterfaceAlias Ethernet -ComponentID ms_tcpip6
-</code></pre>
-<h2 id="set-path">Set PATH</h2>
-<pre><code class="language-bash">SETX /M PATH &quot;%PATH%;C:\your path with spaces&quot;
-</code></pre>
-<blockquote>
-<p><code>/M</code> - adds path to machine, without it user path will be modified</p>
-</blockquote>
-<h2 id="cleanup-and-analyze-disk">Cleanup and analyze disk</h2>
-<pre><code class="language-bash">Dism.exe /online /Cleanup-Image /AnalyzeComponentStore
-Dism.exe /online /Cleanup-Image /StartComponentCleanup /ResetBase
-</code></pre>
-<h2 id="get-disk-space">Get disk space</h2>
-<pre><code class="language-ps1">$c = get-wmiobject Win32_LogicalDisk |? DeviceID -EQ 'C:'
-($c.Size - $c.FreeSpace) / 1Gb
-</code></pre>
-<h2 id="measure-disk-speed">Measure disk speed</h2>
-<pre><code class="language-bash">winsat disk -drive c
-</code></pre>
-<h2 id="optimize-vhd-reduce-vhdx-file-size">Optimize VHD (reduce vhdx file size)</h2>
-<p>Turn off VM</p>
-<p>Attach VHD to your host machine</p>
-<p>run sdelete (<a href="https://technet.microsoft.com/en-us/sysinternals/sdelete.aspx">https://technet.microsoft.com/en-us/sysinternals/sdelete.aspx</a>)</p>
-<pre><code class="language-bash">sdelete -s -z e:
-</code></pre>
-<p>Defragment drive</p>
-<p>In drive management shrink disk as much as possible</p>
-<pre><code class="language-ps1">Get-VM | Get-VMHardDiskDrive | Optimize-VHD -Mode Full
-</code></pre>
-<h2 id="firewall">Firewall</h2>
-<h3 id="allow-certain-port">Allow certain port</h3>
-<pre><code class="language-ps1">New-NetFirewallRule -DisplayName &quot;Postgres&quot; -Direction Inbound -Protocol TCP -LocalPort 5432 -Action Allow
-</code></pre>
-<h3 id="allow-rdp">Allow RDP</h3>
-<pre><code class="language-ps1">Enable-NetFirewallRule -DisplayGroup “Remote Desktop”
-</code></pre>
-<h3 id="allow-icmp">Allow ICMP</h3>
-<pre><code class="language-bash">netsh firewall set icmpsetting 8
-</code></pre>
-<h3 id="turnoff-firewall">Turnoff Firewall</h3>
-<pre><code class="language-ps1">Get-NetFirewallProfile | Set-NetFirewallProfile -enabled false
-</code></pre>
-<h2 id="environment-variables">Environment Variables</h2>
-<pre><code class="language-ps1">[Environment]::SetEnvironmentVariable('JAVA_HOME', 'C:\jre', 'MACHINE')
-
-$old_path = [Environment]::GetEnvironmentVariable('PATH', 'MACHINE')
-
-[Environment]::SetEnvironmentVariable('PATH', &quot;$old_path;C:\jre\bin&quot;, 'MACHINE')
-</code></pre>
-<h2 id="software">Software</h2>
-<h3 id="jre">JRE</h3>
-<pre><code class="language-ps1"># Command line installation options: http://docs.oracle.com/javase/8/docs/technotes/guides/install/config.html
-
-# Download link can be found here (look for Windows Offline 64-bit): http://www.java.com/en/download/manual.jsp
-
-cd ~/Downloads
-
-Invoke-WebRequest 'http://javadl.oracle.com/webapps/download/AutoDL?BundleId=207231' -OutFile jre-8u77-windows-x64.exe
-
-.\jre-8u77-windows-x64.exe INSTALL_SILENT=Enable STATIC=Enable AUTO_UPDATE=Disable NOSTARTMENU=Enable
-
-$jre = Get-ChildItem 'C:\Program Files\Java' | Sort-Object Name | Select-Object -ExpandProperty Name -First 1
-
-$java_home = &quot;C:\Program Files\Java\$jre&quot;
-
-$java_bin = &quot;$java_home\bin&quot;
-
-$old_path = [Environment]::GetEnvironmentVariable('PATH', 'MACHINE')
-
-[Environment]::SetEnvironmentVariable('JAVA_HOME', $java_home, 'MACHINE')
-
-[Environment]::SetEnvironmentVariable('PATH', &quot;$old_path;$java_bin&quot;, 'MACHINE')
-
-Restart-Computer -Force
-
+<p>WinSAT availability varies by installation. Review the component store report first. Using <code>/ResetBase</code> during cleanup prevents uninstalling the superseded updates. I also looked at shrinking dynamically expanding Hyper-V disks. Free space inside the guest does not immediately shrink the VHDX. Back up and shut down the VM, verify the exact disk and checkpoint chain, then use the Hyper-V host’s compaction tools on that disk only.</p>
+<h2 id="check-a-java-installation">Check a Java installation</h2>
+<pre><code class="language-powershell">[Environment]::GetEnvironmentVariable('Path', 'Machine')
+Get-Command java
 java -version
 </code></pre>
+<p>After installing a JRE, open a new shell to check the machine PATH. My original <code>setx</code> shortcut copied the expanded process PATH into the machine setting and could truncate it. Preserve the existing machine value and add only the intended directory.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

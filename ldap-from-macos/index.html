@@ -3,23 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LDAP from MacOS · Notes</title>
+  <title>Check your Active Directory identity from macOS with LDAP · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ldap-from-macos/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ldap-from-macos">LDAP from MacOS</h1>
-<pre><code class="language-bash">ldapsearch -x -LLL -h 192.168.5.2 -D 'RABOTA\AlexandrM' -w ********* -b&quot;dc=rabota,dc=local&quot; -s sub &quot;(sAMAccountName=AlexandrM)&quot; givenName
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="check-your-active-directory-identity-from-macos-with-ldap">Check your Active Directory identity from macOS with LDAP</h1>
+<p>With OpenLDAP client tools and a trusted directory certificate, prompt for the bind password with <code>-W</code>. Use the DNS name covered by the certificate.</p>
+<pre><code class="language-bash">ldapwhoami -x -H ldaps://dc.example.org -D 'user@example.org' -W
+ldapsearch -x -LLL -H ldaps://dc.example.org -D 'user@example.org' -W \
+  -b 'DC=example,DC=org' '(sAMAccountName=user)' \
+  lockoutTime msDS-User-Account-Control-Computed
 </code></pre>
-<p>To check if account is blocked or not:</p>
-<pre><code class="language-bash">ldapsearch -x -LLL -h 192.168.5.2 -D 'RABOTA\AlexandrM' -w $ADP -b&quot;dc=rabota,dc=local&quot; -s sub &quot;(mail=alexeym@rabota.ua)&quot; | grep lockoutTime
-</code></pre>
-<p>If account exists and output is not zero - then it is blocked</p>
-<h2 id="whoami">whoami</h2>
-<pre><code class="language-bash">ldapwhoami -h 192.168.5.2 -D 'RABOTA\AlexandrM' -w $ADP
-</code></pre>
+<p>The original check treated any nonzero <code>lockoutTime</code> as a current lockout. The timestamp can persist after the lockout duration expires. Where available, check the computed <code>LOCKOUT</code> bit (<code>0x10</code>) on the domain controller. A failed bind or missing attribute is inconclusive. Some servers do not support the Who Am I extension.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -1,20 +1,13 @@
-# git bisect
+# Find a regression with git bisect and inspect the selected revision
+
+I knew `8660e08` worked and the current checkout showed the problem. Start from a clean working tree and mark both endpoints.
 
 ```bash
 git bisect start
-git bisect bad
-git checkout 8660e08
-git bisect good
-git bisect good
-git bisect bad
-git bisect bad
-git bisect reset
-
-Bisecting: 0 revisions left to test after this (roughly 0 steps)
-
-\[536d01d62446ad796c0ca92e34fbec621ab12670\] RUA-16534 - fix for popup's text at  employer nodepad's vacancies list
-
-git diff -w 536d01d62446ad796c0ca92e34fbec621ab12670..HEAD Rabota2.WebUI\\Controls\\CvWizard\\Step3.ascx
-
-git diff -w 8660e08..HEAD Rabota2.WebUI\\Controls\\CvWizard\\Step3.ascx
+git bisect bad HEAD
+git bisect good 8660e08
 ```
+
+Repeat the same test at each checkout. Run **one** of `git bisect good`, `git bisect bad` or `git bisect skip` according to the result. The sequence in my original log was specific to that history.
+
+“0 revisions left to test after this” still requires testing the current checkout. Once Git identifies the first bad commit, inspect `git show HEAD` and compare the affected control with `git diff 8660e08 HEAD -- path/to/Step3.ascx`. Save `git bisect log` if needed, then run `git bisect reset` to return to the original branch.

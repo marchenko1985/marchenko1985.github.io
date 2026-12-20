@@ -3,43 +3,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>powershell search jira issues by jql via api · Notes</title>
+  <title>Page through a Jira JQL search in PowerShell · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-search-jira-issues-by-jql-via-api/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-search-jira-issues-by-jql-via-api">powershell search jira issues by jql via api</h1>
-<pre><code class="language-ps1">$headers = @{Authorization = &quot;Basic &quot; + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($env:JIRA_USERNAME + &quot;:&quot; + $env:JIRA_PASSWORD)) }
-
-$query = @&quot;
-issuetype = Task
-AND project in (AUTO, JS, RUA)
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="page-through-a-jira-jql-search-in-powershell">Page through a Jira JQL search in PowerShell</h1>
+<p>I needed completed tasks created and last updated during 2019. The original date bounds excluded December 31. An inclusive start and exclusive next year cover the full year in the Jira account’s timezone. This version uses the enhanced Jira Cloud search endpoint with preconfigured headers.</p>
+<pre><code class="language-powershell">$query = @'
+issuetype = Task AND project in (AUTO, JS, RUA)
 AND status in (Closed, Done)
-AND created &gt; 2019-01-01
-AND created &lt; 2019-12-31
-AND updated &gt; 2019-01-01
-AND updated &lt; 2019-12-31
-&quot;@
-
-$startAt = 0
-$issues = @()
-do {
-    $body = @{
-        jql        = $query
-        maxResults = 100
-        startAt    = $startAt
-        expand     = @(&quot;changelog&quot;)
-        fields     = @(&quot;project&quot;, &quot;updated&quot;, &quot;status&quot;, &quot;summary&quot;, &quot;created&quot;)
-    }
-
-    $response = Invoke-RestMethod -Method Post &quot;https://rabota.atlassian.net/rest/api/3/search&quot; -ContentType &quot;application/json&quot; -Body ($body | ConvertTo-Json) -Headers $headers
-    $issues += $Response.issues
-    $startAt = $startAt + 100
-    Write-Host &quot;StartAt: $startAt, Total: $($response.total), Issues: $($issues.Count)&quot;
-} while ($startAt -lt $response.total)
+AND created &gt;= &quot;2019-01-01&quot; AND created &lt; &quot;2020-01-01&quot;
+AND updated &gt;= &quot;2019-01-01&quot; AND updated &lt; &quot;2020-01-01&quot;
+ORDER BY created, key
+'@
+$params = @{
+    jql = $query
+    maxResults = 100
+    fields = @('project','updated','status','summary','created')
+}
+$issues = @(
+    do {
+        $response = Invoke-RestMethod -Method Post -Headers $headers `
+            -Uri &quot;$baseUrl/rest/api/3/search/jql&quot; -ContentType 'application/json' `
+            -Body ($params | ConvertTo-Json)
+        $response.issues
+        if ($response.nextPageToken) { $params.nextPageToken = $response.nextPageToken }
+    } while ($response.nextPageToken)
+)
 </code></pre>
+<p>The old <code>/rest/api/3/search</code> example incremented <code>startAt</code> by 100. That can skip results if the server caps the page size. Follow the returned token here. The status and update fields describe the current issue. Use resolution dates or transition history for tasks completed during the year but edited later.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

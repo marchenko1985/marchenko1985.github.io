@@ -3,19 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>IIS recover malformed application host config · Notes</title>
+  <title>Restore an IIS applicationHost.config backup with AppCmd · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/iis-recover-malformed-application-host-config/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="iis-recover-malformed-application-host-config">IIS recover malformed application host config</h1>
-<p>in our case Octopus Deploy managed to somehow broke machine level IIS host config, thankfully it can be restored like so</p>
-<pre><code class="language-bash">cd c:\Windows\system32\inetsrv
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="restore-an-iis-applicationhost.config-backup-with-appcmd">Restore an IIS applicationHost.config backup with AppCmd</h1>
+<p>After an Octopus deployment the machine-wide IIS configuration was malformed. I recovered it from configuration history. First save a copy of the current configuration for diagnosis and list the available backups in an elevated CMD session.</p>
+<pre><code class="language-bat">cd /d %windir%\System32\inetsrv
 appcmd list backup
-appcmd restore backup CFGHISTORY_000001448
 </code></pre>
+<p>My selected entry was <code>CFGHISTORY_000001448</code>. Check the timestamp and contents on your server before running <code>appcmd restore backup &quot;CFGHISTORY_000001448&quot;</code>. Restoration affects all sites and can interrupt service. Check <code>appcmd list site</code>, application pools and the affected endpoints afterward.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

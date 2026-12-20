@@ -3,30 +3,66 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>virtual machine files in esxi · Notes</title>
+  <title>Identify the files in an ESXi virtual machine directory · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/virtual-machine-files-in-esxi/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="virtual-machine-files-in-esxi">virtual machine files in esxi</h1>
-<p>Each VM consists of several types of files stored on a storage device. Here is a list and a description of some of the files that make up a <strong>foo</strong> virtual machine running on ESXi:</p>
-<ul>
-<li><strong>foo.vmx</strong> - Configuration file, a plain-text file that stores the settings of a virtual machine.</li>
-<li><strong>foo.vswp</strong>, <strong>vmx-foo.vswp</strong> - Swap files, a virtual machine swap file used to reclaim memory during periods of contention.</li>
-<li><strong>foo.nvram</strong> - BIOS file, a file that contains the virtual machine’s BIOS.</li>
-<li><strong>vmware.log</strong> - Log files, a virtual machine log file.</li>
-<li><strong>foo.vmtx</strong> - Template file, a virtual machine template configuration file.</li>
-<li><strong>foo-rdm.vmdk</strong> - Raw device map file, the mapping file for the RDM that manages mapping data for the RDM device.</li>
-<li><strong>foo.vmdk</strong> - Disk descriptor file, text file containing descriptive data about the virtual hard disk.</li>
-<li><strong>foo-flat.vmdk</strong> - Disk data file, the actual content of that disk.</li>
-<li><strong>foo.vmss</strong> - Suspend state file, a file that stores the state of a suspended virtual machine.</li>
-<li><strong>foo.vmsd, foo.vmxf</strong> - Snapshot data file, a file that stores information and metadata about snapshots.</li>
-<li><strong>foo.vmsn</strong> - Snapshot state file, a file that stores the running state of a virtual machine at the time the snapshot was taken.</li>
-<li><strong>foo-delta.vmdk</strong> - Snapshot disk file</li>
-</ul>
-<p>The first virtual disk files have filenames <strong>foo.vmdk</strong> and <strong>foo-flat.vmdk</strong>. If a virtual machine has more than one disk file, the second and later disk files would have the filenames <strong>foo_1.vmdk</strong> and <strong>foo_1-flat.vmdk</strong>, starting with <strong>1</strong>.</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="identify-the-files-in-an-esxi-virtual-machine-directory">Identify the files in an ESXi virtual machine directory</h1>
+<p>For a VM called <code>foo</code>, <code>foo.vmdk</code> can be a small text descriptor while <code>foo-flat.vmdk</code> contains the disk blocks. A second disk commonly adds <code>foo_1.vmdk</code> and <code>foo_1-flat.vmdk</code>. Snapshot disks can depend on earlier files in a chain. Copying just the largest file can miss recent writes.</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>foo.vmx</code>, <code>foo.vmtx</code></td>
+<td>Configuration for a VM or a template</td>
+</tr>
+<tr>
+<td><code>foo.vmxf</code></td>
+<td>Supplemental VM configuration</td>
+</tr>
+<tr>
+<td><code>foo.nvram</code></td>
+<td>Persistent firmware settings</td>
+</tr>
+<tr>
+<td><code>foo.vswp</code>, <code>vmx-foo.vswp</code></td>
+<td>Swap for the VM and its VMX process</td>
+</tr>
+<tr>
+<td><code>vmware.log</code></td>
+<td>VM diagnostics</td>
+</tr>
+<tr>
+<td><code>foo-rdm.vmdk</code></td>
+<td>Raw device mapping</td>
+</tr>
+<tr>
+<td><code>foo.vmss</code></td>
+<td>Suspended execution state</td>
+</tr>
+<tr>
+<td><code>foo.vmsd</code></td>
+<td>Snapshot metadata</td>
+</tr>
+<tr>
+<td><code>foo.vmsn</code></td>
+<td>State saved with a snapshot</td>
+</tr>
+<tr>
+<td><code>foo-000001-delta.vmdk</code></td>
+<td>Changed disk blocks for a snapshot on formats using delta extents</td>
+</tr>
+</tbody>
+</table>
+<p>Check the active disk descriptor and snapshot inventory in vSphere before moving a VM. Names and extent formats vary by datastore.</p>
 </article>
   </main>
 </body>

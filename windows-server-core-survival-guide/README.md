@@ -1,195 +1,42 @@
-# windows server core - survival guide
+# Windows Server Core setup and disk maintenance from the command line
 
-https://www.mssqltips.com/sqlservertip/2642/installing-sql-server-2012-on-windows-server-core-part-1/
+I kept these commands for machines without the desktop shell. Start with `sconfig` for computer name, network settings and updates. Keep a console session available while changing networking or remote access.
 
-## Basic server configuration
+## Identify the machine and adapters
 
-`sconfig` - perform basic server configuration like changin computer name, deal with network ip addresses, setup updates etc.
-
-## Languages
-
-List installed languages
-
-```ps1
+```powershell
+hostname
 Get-WinUserLanguageList
-```
-
-Set languages to english only
-
-```ps1
-Set-WinUserLanguageList -LanguageList en-US -Force
-```
-
-> Notice: before removing unwanted keyboard languages make sure that your password is not in that langugage
-
-## Region and Date Time
-
-```
-c:\windows\system32\intl.cpl
-```
-
-## Set new password
-
-```bash
-net user administrator P@ssword
-```
-
-optionally you may need to activate user if running container:
-
-```bash
-net user administrator /active:yes
-```
-
-Adding new admin account
-
-```bash
-net user /add mac P@ssword
-net localgroup administrators mac /add
-```
-
-## Rename network adapters
-
-List available network adapters
-
-```ps1
+Get-Culture
+Get-TimeZone
 Get-NetAdapter
+Get-NetIPAddress -AddressFamily IPv4 |
+    Select-Object InterfaceIndex, IPAddress, PrefixOrigin
+Get-NetConnectionProfile
 ```
 
-Determine required interface index
+Match an adapter’s index and IP before renaming it with `Rename-NetAdapter -Name 'Ethernet' -NewName 'LAN'`. Confirm you can still type your login credentials before removing keyboard layouts. For a local password change use the interactive `net user Administrator *` prompt.
 
-```ps1
-Get-NetIPAddress -AddressFamily IPv4 | Select-Object InterfaceIndex, IPAddress, PrefixOrigin
-```
+## Check access without turning off the firewall
 
-```ps1
-Rename-NetAdapter -Name 'Ethernet' -NewName 'LAN'
-Rename-NetAdapter -Name 'Ethernet 2' -NewName 'WAN'
-```
+I needed PostgreSQL on TCP 5432, Remote Desktop and ICMP. Check the active profile, existing rules and permitted client subnet separately. For example, `Get-NetTCPConnection -LocalPort 5432 -State Listen` checks for a listener and `Test-NetConnection db01 -Port 5432` tests reachability from a client. A failed ping alone does not tell you whether PostgreSQL is reachable.
 
-## Add domain user to local administrators group
+## Check storage
 
-```bash
-net localgroup Administrators /add RABOTA\AlexandrM
-```
-
-## Disable IPv6
-
-```ps1
-Disable-NetAdapterBinding -InterfaceAlias Ethernet -ComponentID ms_tcpip6
-```
-
-## Set PATH
-
-```bash
-SETX /M PATH "%PATH%;C:\your path with spaces"
-```
-
-> `/M` - adds path to machine, without it user path will be modified
-
-## Cleanup and analyze disk
-
-```bash
-Dism.exe /online /Cleanup-Image /AnalyzeComponentStore
-Dism.exe /online /Cleanup-Image /StartComponentCleanup /ResetBase
-```
-
-## Get disk space
-
-```ps1
-$c = get-wmiobject Win32_LogicalDisk |? DeviceID -EQ 'C:'
-($c.Size - $c.FreeSpace) / 1Gb
-```
-
-## Measure disk speed
-
-```bash
+```powershell
+Get-Volume | Select-Object DriveLetter, SizeRemaining, Size
+Dism.exe /Online /Cleanup-Image /AnalyzeComponentStore
 winsat disk -drive c
 ```
 
-## Optimize VHD (reduce vhdx file size)
+WinSAT availability varies by installation. Review the component store report first. Using `/ResetBase` during cleanup prevents uninstalling the superseded updates. I also looked at shrinking dynamically expanding Hyper-V disks. Free space inside the guest does not immediately shrink the VHDX. Back up and shut down the VM, verify the exact disk and checkpoint chain, then use the Hyper-V host’s compaction tools on that disk only.
 
-Turn off VM
+## Check a Java installation
 
-Attach VHD to your host machine
-
-run sdelete (https://technet.microsoft.com/en-us/sysinternals/sdelete.aspx)
-
-```bash
-sdelete -s -z e:
-```
-
-Defragment drive
-
-In drive management shrink disk as much as possible
-
-```ps1
-Get-VM | Get-VMHardDiskDrive | Optimize-VHD -Mode Full
-```
-
-## Firewall
-
-### Allow certain port
-
-```ps1
-New-NetFirewallRule -DisplayName "Postgres" -Direction Inbound -Protocol TCP -LocalPort 5432 -Action Allow
-```
-
-### Allow RDP
-
-```ps1
-Enable-NetFirewallRule -DisplayGroup “Remote Desktop”
-```
-
-### Allow ICMP
-
-```bash
-netsh firewall set icmpsetting 8
-```
-
-### Turnoff Firewall
-
-```ps1
-Get-NetFirewallProfile | Set-NetFirewallProfile -enabled false
-```
-
-## Environment Variables
-
-```ps1
-[Environment]::SetEnvironmentVariable('JAVA_HOME', 'C:\jre', 'MACHINE')
-
-$old_path = [Environment]::GetEnvironmentVariable('PATH', 'MACHINE')
-
-[Environment]::SetEnvironmentVariable('PATH', "$old_path;C:\jre\bin", 'MACHINE')
-```
-
-## Software
-
-### JRE
-
-```ps1
-# Command line installation options: http://docs.oracle.com/javase/8/docs/technotes/guides/install/config.html
-
-# Download link can be found here (look for Windows Offline 64-bit): http://www.java.com/en/download/manual.jsp
-
-cd ~/Downloads
-
-Invoke-WebRequest 'http://javadl.oracle.com/webapps/download/AutoDL?BundleId=207231' -OutFile jre-8u77-windows-x64.exe
-
-.\jre-8u77-windows-x64.exe INSTALL_SILENT=Enable STATIC=Enable AUTO_UPDATE=Disable NOSTARTMENU=Enable
-
-$jre = Get-ChildItem 'C:\Program Files\Java' | Sort-Object Name | Select-Object -ExpandProperty Name -First 1
-
-$java_home = "C:\Program Files\Java\$jre"
-
-$java_bin = "$java_home\bin"
-
-$old_path = [Environment]::GetEnvironmentVariable('PATH', 'MACHINE')
-
-[Environment]::SetEnvironmentVariable('JAVA_HOME', $java_home, 'MACHINE')
-
-[Environment]::SetEnvironmentVariable('PATH', "$old_path;$java_bin", 'MACHINE')
-
-Restart-Computer -Force
-
+```powershell
+[Environment]::GetEnvironmentVariable('Path', 'Machine')
+Get-Command java
 java -version
 ```
+
+After installing a JRE, open a new shell to check the machine PATH. My original `setx` shortcut copied the expanded process PATH into the machine setting and could truncate it. Preserve the existing machine value and add only the intended directory.

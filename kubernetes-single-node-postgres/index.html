@@ -3,184 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>kubernetes single node postgres · Notes</title>
+  <title>Run PostgreSQL 12 on Kubernetes with a persistent data subdirectory · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/kubernetes-single-node-postgres/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="kubernetes-single-node-postgres">kubernetes single node postgres</h1>
-<h2 id="step-1-disk">Step 1: Disk</h2>
-<p><strong>Note:</strong> this step is only for cloud, for local can be skipped, idea here to be able to control disk name and type, otherwise kubernetes will create disk with uuid name which is hard to manage in future</p>
-<p>Go to <a href="https://console.cloud.google.com/compute/disks?project=majestic-cairn-171208">disks management</a> and create one</p>
-<ul>
-<li>Name: pg1</li>
-<li>Description: disk for &quot;pg1&quot; pod in kubernetes</li>
-<li>Type: SSD persistent disk</li>
-<li>Zone: europe-west1-b</li>
-<li>Size (GB): 10</li>
-</ul>
-<h2 id="step-2-password">Step 2: Password</h2>
-<p><strong>create password secret</strong></p>
-<pre><code class="language-bash">kubectl create secret generic pg1 --from-literal=password='xxxxxxx'
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="run-postgresql-12-on-kubernetes-with-a-persistent-data-subdirectory">Run PostgreSQL 12 on Kubernetes with a persistent data subdirectory</h1>
+<p>I used the same claim name, <code>pg1-pvc</code>, locally and on GKE. The <a href="postgres.yaml">pod and service manifest</a> mounts the volume at <code>/postgres</code> and initializes PostgreSQL in <code>/postgres/data</code>. An empty subdirectory avoids <code>initdb</code> complaining about filesystem entries such as <code>lost+found</code> at the mount root.</p>
+<p>Locally I used a manual <code>hostPath</code> volume. On GKE I reserved a 10 GB SSD named <code>pg1</code> in <code>europe-west1-b</code> and bound the claim to <code>pg1-pv</code>. The old manifest used <code>gcePersistentDisk</code>. Choose an appropriate storage class and compatible zone on a current cluster.</p>
+<p>The manifest expects a bound claim and a Secret named <code>pg1</code> with key <code>password</code> in the current namespace. <code>POSTGRES_USER=pg1</code> takes effect when initializing a fresh database. Changing the Secret later does not reset the existing database password.</p>
+<pre><code class="language-bash">kubectl get pvc pg1-pvc
+kubectl apply -f postgres.yaml
+kubectl wait --for=condition=Ready pod/pg1 --timeout=120s
+kubectl exec -it pg1 -- psql -U pg1
 </code></pre>
-<p>Notes:</p>
-<ul>
-<li><strong>pg1</strong> is the name of secret at will be used later, keep eye on it and do not forget to rename it</li>
-<li>on the other hand it can be optional and you can reuse already created secret</li>
-</ul>
-<h2 id="step-3-persistent-volume">Step 3: Persistent Volume</h2>
-<p>For local kubernetes use:</p>
-<p><strong>local.yml</strong></p>
-<pre><code class="language-yaml">---
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: pg1-pv
-spec:
-  storageClassName: manual
-  capacity:
-    storage: 10G
-  accessModes:
-    - ReadWriteOnce
-  hostPath:
-    # TODO: do not forget to change me
-    path: &quot;/Users/mac/Desktop/pgkube/data&quot;
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: pg1-pvc
-spec:
-  storageClassName: manual
-  volumeName: pg1-pv
-  accessModes:
-    - ReadWriteOnce
-  resources:
-    requests:
-      storage: 10G
-</code></pre>
-<pre><code class="language-bash">kubectl apply -f local.yml
-kubectl get pv,pvc
-</code></pre>
-<p>For cloud kubernetes:</p>
-<p><strong>cloud.yml</strong></p>
-<pre><code class="language-yaml">---
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: pg1-pv
-spec:
-  storageClassName: &quot;&quot;
-  capacity:
-    storage: 10G
-  accessModes:
-    - ReadWriteOnce
-  gcePersistentDisk:
-    # https://console.cloud.google.com/compute/disksDetail/zones/europe-west1-b/disks/es1?project=majestic-cairn-171208
-    # TODO: change &quot;pg1&quot; to your disk name
-    pdName: pg1
-    fsType: ext4
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: pg1-pvc
-spec:
-  storageClassName: &quot;&quot;
-  volumeName: pg1-pv
-  accessModes:
-    - ReadWriteOnce
-  resources:
-    requests:
-      storage: 10G
-</code></pre>
-<pre><code class="language-bash">kubectl apply -f cloud.yml
-kubectl get pv,pvc
-</code></pre>
-<p>Notes:</p>
-<ul>
-<li>use same <strong>metadata.name</strong> for both local and cloud persistent volumes in order to prevent confusion</li>
-<li><strong>gcePersistentDisk.pdName</strong> is a disk name you have created in step 1</li>
-<li><strong>capacity.storage</strong> can not be bigger than a disk space</li>
-<li><a href="https://www.youtube.com/watch?v=VB7vI9OT-WQ">kubernetes persistent volume 5 minutes video</a></li>
-<li>in either case look for <code>bound</code> status in <code>kubectl get pv,pvc</code></li>
-</ul>
-<h2 id="step-4-postgres">Step 4: Postgres</h2>
-<pre><code class="language-yaml">---
-apiVersion: v1
-kind: Pod
-metadata:
-  name: pg1
-  labels:
-    app: pg1
-spec:
-  containers:
-    - name: pg1
-      image: postgres:12-alpine
-      ports:
-        - containerPort: 5432
-      env:
-        - name: POSTGRES_USER
-          value: pg1
-        - name: POSTGRES_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              name: pg1
-              key: password
-        - name: PGDATA
-          value: /postgres/data
-      volumeMounts:
-        - name: data
-          mountPath: /postgres
-      resources:
-        requests:
-          memory: 128M
-        limits:
-          memory: 512M
-      readinessProbe:
-        exec:
-          command:
-            - pg_isready
-            - -U
-            - $POSTGRES_USER
-        initialDelaySeconds: 15
-        periodSeconds: 5
-      livenessProbe:
-        exec:
-          command:
-            - pg_isready
-            - -U
-            - $POSTGRES_USER
-        initialDelaySeconds: 45
-        periodSeconds: 5
-  volumes:
-    - name: data
-      persistentVolumeClaim:
-        claimName: pg1-pvc
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: pg1
-spec:
-  type: ClusterIP
-  ports:
-    - port: 5432
-      protocol: TCP
-  selector:
-    app: pg1
-</code></pre>
-<p>Connect to running postgres</p>
-<pre><code class="language-bash">kubectl exec -it pg1 psql -- -U pg1
-</code></pre>
-<p>Notes:</p>
-<ul>
-<li>service is a headless so postgres will be accessible by hostname for other pods in same namespace but wont be accessible outside</li>
-<li>do not forget to tune limits and change username</li>
-<li>example with configuration file can be found <a href="https://bitbucket.org/rabotaua/sentry/src/master/postgres.yml">here</a></li>
-</ul>
+<p>The probes pass <code>pg1</code> explicitly because an exec probe does not run a shell to expand <code>$POSTGRES_USER</code>. The service is a regular <code>ClusterIP</code> on 5432. Other pods in the namespace can use <code>pg1</code> as the host. A headless service would specify <code>clusterIP: None</code>. PostgreSQL 12 is historical and this single pod provides no failover.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

@@ -3,564 +3,92 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TimescaleDB · Notes</title>
+  <title>TimescaleDB experiments with compression, write durability and upgrades · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/timescaledb/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="timescaledb">TimescaleDB</h1>
-<p><strong>TimescaleDB:</strong> An open-source database built for analyzing time-series data with the power and convenience of SQL — on premise, at the edge or in the cloud.</p>
-<h2 id="demo-stand">Demo stand</h2>
-<p>while investigatinve everythin else, to not become a bottle neck created an digital ocean vm with server</p>
-<ul>
-<li><strong>hostname</strong>: 167.172.169.230</li>
-<li><strong>username (ssh)</strong>: ranhcer</li>
-<li><strong>username (sql)</strong>: postgres</li>
-<li><strong>password</strong>: xxxx</li>
-</ul>
-<pre><code class="language-bash">docker run -d --name=db --restart=always -p 5432:5432 -e POSTGRES_PASSWORD=&quot;rtB7aYaFF5WBx8cL&quot; -v $PWD/data:/var/lib/postgresql/data timescale/timescaledb:1.7.0-pg12
-</code></pre>
-<p>in case of issues just connect via ssh and restart container</p>
-<p>for convinience pgadmin is also added</p>
-<pre><code class="language-bash">mkdir pgadmin
-sudo chown -R 5050:5050 pgadmin
-docker run -d --name=pgadmin --restart=always -p 80:80 -e PGADMIN_DEFAULT_EMAIL=svc@rabota.ua -e PGADMIN_DEFAULT_PASSWORD=xxxxx -v $PWD/pgadmin:/var/lib/pgadmin dpage/pgadmin4
-</code></pre>
-<h2 id="seed-database-with-sample-data">Seed database with sample data</h2>
-<p>In oficial docs there are articles with examples - <a href="https://docs.timescale.com/latest/tutorials/tutorial-howto-simulate-iot-sensor-data">Tutorial: How to simulate a basic IoT sensor dataset on PostgreSQL or TimescaleDB</a></p>
-<p>Example with containers:</p>
-<p><strong>003_seed.sh</strong></p>
-<pre><code class="language-bash">#!/bin/bash
-
-psql --username=postgres --command=&quot;CREATE database tutorial&quot;
-psql --username=postgres --dbname=tutorial --command=&quot;CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE;&quot;
-
-psql --username=postgres --dbname=tutorial --command=&quot;
--- crate conditions table
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="timescaledb-experiments-with-compression-write-durability-and-upgrades">TimescaleDB experiments with compression, write durability and upgrades</h1>
+<p>I wanted to know how much space time-series compression saved and what limited the write rate. The 2020 tests used TimescaleDB 1.x, PostgreSQL 11 and 12, and disposable Docker data directories. The SQL below uses the APIs available then.</p>
+<h2 id="one-million-sensor-readings">One million sensor readings</h2>
+<p>I created the <code>timescaledb</code> extension in the tutorial database and used one reading per minute. Here is a compact version of the data generator.</p>
+<pre><code class="language-sql">CREATE EXTENSION IF NOT EXISTS timescaledb;
 CREATE TABLE conditions (
-  time        TIMESTAMPTZ       NOT NULL,
-  location    TEXT              NOT NULL,
-  temperature DOUBLE PRECISION  NULL,
-  humidity    DOUBLE PRECISION  NULL
+    time timestamptz NOT NULL,
+    location text NOT NULL,
+    temperature double precision,
+    humidity double precision
 );
-
--- create hypertable
 SELECT create_hypertable('conditions', 'time');
 
--- seed conditions table with million rows
-insert into conditions (time, location, temperature, humidity)
-select
-    now() - INTERVAL '1 min' * (1000000 - i) AS time,
-    (array['office', 'home', 'garage'])[floor(random() * 3 + 1)] AS location,
-    floor(random() * (100 - 1 + 1) + 1) AS temperature,
-    floor(random() * (100 - 1 + 1) + 1) AS humidity
-from generate_series(1, 1000000) s(i);
-&quot;
-
-docker run -it --rm --name=db -p 5432:5432 -e POSTGRES_PASSWORD=password -v /d/OneDrive/Desktop/timescaledocs/003_seed.sh:/docker-entrypoint-initdb.d/003_seed.sh timescale/timescaledb:1.7.0-pg12
+INSERT INTO conditions
+SELECT now() - interval '1 minute' * (1000000 - i),
+       (ARRAY['office', 'home', 'garage'])[floor(random() * 3)::int + 1],
+       floor(random() * 100) + 1,
+       floor(random() * 100) + 1
+FROM generate_series(1, 1000000) AS s(i);
 </code></pre>
-<p>tutorial database will be created in running container with conditions table containing 1M of rows</p>
-<h2 id="clients">Clients</h2>
-<p><a href="https://wiki.postgresql.org/wiki/PostgreSQL_Clients">List of clients from official wiki</a></p>
-<pre><code class="language-bash">mkdir pgadmin
-sudo chown -R 5050:5050 pgadmin
-docker run -d --name=pgadmin --restart=always -p 80:80 -e PGADMIN\_DEFAULT\_EMAIL=svc@rabota.ua -e PGADMIN\_DEFAULT\_PASSWORD=xxxxx -v $PWD/pgadmin:/var/lib/pgadmin dpage/pgadmin4
+<p>Location had only three values, so I used it to group rows for compression. I left the newest seven days writable.</p>
+<pre><code class="language-sql">ALTER TABLE conditions SET (
+    timescaledb.compress,
+    timescaledb.compress_segmentby = 'location'
+);
+SELECT add_compress_chunks_policy('conditions', INTERVAL '7 days');
+SELECT chunk_name, compression_status, uncompressed_total_bytes, compressed_total_bytes
+FROM timescaledb_information.compressed_chunk_stats;
 </code></pre>
-<h3 id="psql-pgcli">psql, pgcli</h3>
-<p><a href="https://www.pgcli.com/">pgcli</a> - console, open source client</p>
-<h2 id="configuration">Configuration</h2>
-<p>Official docs <a href="https://docs.timescale.com/latest/getting-started/configuring#ts-tune">recommends</a> use built in feature.</p>
-<p>While starting <code>timescaledb-tune</code> command is ran, which will configure everything with recommended settings, you can always overridy any of settings by passing them as arguments</p>
-<p>for example <code>shared_buffer</code>, by default will be 128mb</p>
-<pre><code class="language-bash">docker run -it --rm --name=db -p 5432:5432 -e POSTGRES_PASSWORD=password  -e NO_TS_TUNE=y timescale/timescaledb:1.7.0-pg12
-docker exec -it db psql --username=postgres -c &quot;select name, (cast(setting as int) * 8) / 1024 as mb from pg_settings where name = 'shared_buffers';&quot;
-</code></pre>
-<p><code>timescaledb-tune</code> on may machine sets it to 1.5gb</p>
-<pre><code class="language-bash">docker run -it --rm --name=db -p 5432:5432 -e POSTGRES_PASSWORD=password timescale/timescaledb:1.7.0-pg12
-docker exec -it db psql --username=postgres -c &quot;select name, (cast(setting as int) * 8) / 1024 as mb from pg_settings where name = 'shared_buffers';&quot;
-</code></pre>
-<p>override example:</p>
-<pre><code class="language-bash">docker run -it --rm --name=db -p 5432:5432 -e POSTGRES_PASSWORD=password timescale/timescaledb:1.7.0-pg12 postgres -cshared_buffers=100MB
-docker exec -it db psql --username=postgres -c &quot;select name, (cast(setting as int) * 8) / 1024 as mb from pg_settings where name = 'shared_buffers';&quot;
-</code></pre>
-<p>to see what exactly does <code>timescaledb-tune</code> run:</p>
-<pre><code class="language-bash">docker run -it --rm --name=db -p 5432:5432 -e POSTGRES_PASSWORD=password  -e NO_TS_TUNE=y timescale/timescaledb:1.7.0-pg12
-docker exec -it db timescaledb-tune
-</code></pre>
-<p>exmple of recommended settings</p>
-<p>Recommendations based on 5.81 GB of available memory and 4 CPUs for PostgreSQL 12</p>
+<p>After the background job ran, 98 of 100 chunks were expected to be eligible in this sample. The size comparison depends on what you measure.</p>
 <table>
 <thead>
 <tr>
-<th>Category</th>
-<th>Setting</th>
-<th>Old</th>
-<th>New</th>
+<th>Measurement</th>
+<th style="text-align: right;">Before</th>
+<th style="text-align: right;">After</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>memory</td>
-<td>shared_buffers</td>
-<td>128MB</td>
-<td>1487MB</td>
+<td>Hypertable including chunks</td>
+<td style="text-align: right;">102 MB</td>
+<td style="text-align: right;">17 MB</td>
 </tr>
 <tr>
-<td>memory</td>
-<td>effective_cache_size</td>
-<td>N/A</td>
-<td>4462MB</td>
+<td>Database</td>
+<td style="text-align: right;">112 MB</td>
+<td style="text-align: right;">29 MB</td>
 </tr>
 <tr>
-<td>memory</td>
-<td>maintenance_work_mem</td>
-<td>N/A</td>
-<td>761648kB</td>
-</tr>
-<tr>
-<td>memory</td>
-<td>work_mem</td>
-<td>N/A</td>
-<td>3808kB</td>
-</tr>
-<tr>
-<td>parallelism</td>
-<td>timescaledb.max_background_workers</td>
-<td>N/A</td>
-<td>8</td>
-</tr>
-<tr>
-<td>parallelism</td>
-<td>max_worker_processes</td>
-<td>8</td>
-<td>15</td>
-</tr>
-<tr>
-<td>parallelism</td>
-<td>max_parallel_workers_per_gather</td>
-<td>N/A</td>
-<td>2</td>
-</tr>
-<tr>
-<td>parallelism</td>
-<td>max_parallel_workers</td>
-<td>N/A</td>
-<td>4</td>
-</tr>
-<tr>
-<td>wal</td>
-<td>wal_buffers</td>
-<td>N/A</td>
-<td>16MB</td>
-</tr>
-<tr>
-<td>wal</td>
-<td>min_wal_size</td>
-<td>80MB</td>
-<td>512MB</td>
-</tr>
-<tr>
-<td>miscellaneous</td>
-<td>default_statistics_target</td>
-<td>N/A</td>
-<td>500</td>
-</tr>
-<tr>
-<td>miscellaneous</td>
-<td>random_page_cost</td>
-<td>N/A</td>
-<td>1.1</td>
-</tr>
-<tr>
-<td>miscellaneous</td>
-<td>checkpoint_completion_target</td>
-<td>N/A</td>
-<td>0.9</td>
-</tr>
-<tr>
-<td>miscellaneous</td>
-<td>max_locks_per_transaction</td>
-<td>N/A</td>
-<td>64</td>
-</tr>
-<tr>
-<td>miscellaneous</td>
-<td>autovacuum_max_workers</td>
-<td>N/A</td>
-<td>10</td>
-</tr>
-<tr>
-<td>miscellaneous</td>
-<td>autovacuum_naptime</td>
-<td>N/A</td>
-<td>10</td>
-</tr>
-<tr>
-<td>miscellaneous</td>
-<td>effective_io_concurrency</td>
-<td>N/A</td>
-<td>200</td>
+<td>Disk usage</td>
+<td style="text-align: right;">305 MB</td>
+<td style="text-align: right;">222 MB</td>
 </tr>
 </tbody>
 </table>
-<h2 id="additional-settings">Additional settings</h2>
-<p>While starting, there is a check that verifies if data folder exists, and if so - tune is skipped, so we need to rerun tune on each new erver, and settings may be edited in <code>$PGDATA/postgresql.conf</code></p>
-<h3 id="disk-write-settings">Disk Write Settings</h3>
-<p><code>synchronous_commit = 'off'</code> - turn off symc commit, will spead up write, risking to lose uncommited data - in our case makes sense</p>
-<p>with sync commit i was able to get around 7K rps, with it disabled - <strong>39K</strong></p>
-<p>Here is an example of how check was done:</p>
-<p>Пример которым проверял</p>
-<pre><code class="language-bash"># experiment 1: start database with sunchronous commit on
-docker run -it --rm --name=db -p 5432:5432 -e POSTGRES_PASSWORD=password timescale/timescaledb:1.7.0-pg12
-
-# experiment 2: start database with sunchronous commit off
-# docker run -it --rm --name=db -p 5432:5432 -e POSTGRES_PASSWORD=password timescale/timescaledb:1.7.0-pg12 -csynchronous_commit=off
-
-# check current setting value
-docker exec -it db psql --username=postgres -c &quot;select name, setting from pg_settings where name = 'synchronous_commit'&quot;
-
-# create table
-docker exec -it db psql --username=postgres -c &quot;CREATE TABLE conditions (
-    time        TIMESTAMPTZ       NOT NULL,
-    location    TEXT              NOT NULL,
-    temperature DOUBLE PRECISION  NULL,
-    humidity    DOUBLE PRECISION  NULL
-);&quot;
-
-# create hypertable
-docker exec -it db psql --username=postgres -c &quot;SELECT create_hypertable('conditions', 'time');&quot;
-
-echo &quot;insert into conditions (time, location, temperature, humidity) values (now(), (array['office', 'home', 'garage'])[floor(random() * 3 + 1)], floor(random() * (100 - 1 + 1) + 1), floor(random() * (100 - 1 + 1) + 1))&quot; &gt; bench.sql
-docker cp bench.sql db:/var/lib/postgresql/bench.sql
-
-# run benchmark
-docker exec -it db pgbench --username=postgres --progress=2 --client=10 --time=60 --jobs=2 --no-vacuum --file=/var/lib/postgresql/bench.sql
+<p>The parent table alone reported just 16 KB. The chunks held the data. My “four times smaller” observation refers to the database. The hypertable alone shrank sixfold.</p>
+<p>A separate retention experiment used <code>show_chunks('conditions', older_than =&gt; INTERVAL '24 hours')</code> to preview old chunks before scheduling removal. A one-day retention policy on this same table would remove old chunks before the seven-day compression policy could process them.</p>
+<h2 id="write-throughput">Write throughput</h2>
+<p>I used one statement per transaction in <code>bench.sql</code>.</p>
+<pre><code class="language-sql">INSERT INTO conditions VALUES (
+    now(), (ARRAY['office','home','garage'])[floor(random()*3)::int+1],
+    floor(random()*100)+1, floor(random()*100)+1
+);
 </code></pre>
-<h3 id="lock-settings">Lock Settings</h3>
-<p>Recommended settings is <code>max_locks_per_transaction = 2 * num_chunks</code>, where <code>num_chunks</code> - max number of chunks in single hypertable, if indexes are used this number should be doubled</p>
-<h3 id="pgtune">pgtune</h3>
-<p><a href="https://pgtune.leopard.in.ua/">pgtune</a> - online tool for tuning, gives approximate same results as <code>timescaledb-tune</code> (i have set that we are expecting around 500 connections):</p>
-<table>
-<thead>
-<tr>
-<th></th>
-<th>Setting</th>
-<th></th>
-<th>Original</th>
-<th></th>
-<th>Recommended</th>
-<th></th>
-<th>Description</th>
-<th></th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>max_connections</td>
-<td>100</td>
-<td>500</td>
-<td><a href="https://postgrespro.ru/docs/postgrespro/12/runtime-config-connection#GUC-MAX-CONNECTIONS">docs</a></td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
-</tr>
-<tr>
-<td>effective_io_concurrency</td>
-<td>200</td>
-<td>200</td>
-<td><a href="https://postgrespro.ru/docs/postgrespro/12/runtime-config-resource#GUC-EFFECTIVE-IO-CONCURRENCY">docs</a></td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
-</tr>
-<tr>
-<td>min_wal_size</td>
-<td>512MB</td>
-<td>4GB</td>
-<td><a href="https://postgrespro.ru/docs/postgrespro/12/wal-configuration">docs</a></td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
-</tr>
-<tr>
-<td>max_wal_size</td>
-<td>1024MB</td>
-<td>16GB</td>
-<td><a href="https://postgrespro.ru/docs/postgrespro/12/wal-configuration">docs</a></td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
-</tr>
-<tr>
-<td>max_parallel_maintenance_workers</td>
-<td>2</td>
-<td>2</td>
-<td><a href="https://postgrespro.ru/docs/postgrespro/12/runtime-config-resource#GUC-MAX-PARALLEL-WORKERS-MAINTENANCE">docs</a></td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
-</tr>
-</tbody>
-</table>
-<h2 id="backup-restore">Backup, restore</h2>
-<p><code>pg_dump</code> did not work out of the box, so going to use <code>bg_basebackup</code> which does full backup of everything</p>
-<p>Example</p>
-<pre><code class="language-bash"># start database
-docker run -it --rm --name=db -p 5432:5432 -e POSTGRES_PASSWORD=password -v $PWD/data:/var/lib/postgresql/data -v $PWD/backup:/backup timescale/timescaledb:1.7.0-pg12
-
-# create table
-docker exec -it db psql --username=postgres -c &quot;create table demo (id int, value int);&quot;
-
-# insert few rows
-docker exec -it db psql --username=postgres -c &quot;insert into demo values (1,1), (2,2), (3,3)&quot;
-
-# check
-docker exec -it db psql --username=postgres -c &quot;select * from demo&quot;
-
-# backup
-docker exec -it db pg_basebackup --pgdata=/backup --format=tar --gzip  --username=postgres
-
-# kill database
-docker rm -f db
-
-# cleanup data
-rm -rf data &amp;&amp; mkdir data
-
-# extract backup into data
-tar -xvC data -f backup/base.tar.gz
-tar -xvC data/pg_wal -f backup/pg_wal.tar.gz
-
-# start database
-docker run -it --rm --name=db -p 5432:5432 -e POSTGRES_PASSWORD=password -v $PWD/data:/var/lib/postgresql/data -v $PWD/backup:/backup timescale/timescaledb:1.7.0-pg12
-
-# check
-docker exec -it db psql --username=postgres -c &quot;select * from demo&quot;
+<pre><code class="language-bash">pgbench -U postgres -c 10 -j 2 -T 60 -P 2 -n -f bench.sql tutorial
 </code></pre>
-<p>Notes:</p>
+<p>I saw about 7,000 transactions per second with <code>synchronous_commit</code> on and 39,000 with it off. Turning it off lets PostgreSQL acknowledge a commit before the WAL record is durable. A crash can lose recent acknowledged readings. Whether that trade is acceptable depends on the cost of replaying the input.</p>
+<p>The saved output is from a <strong>10-second</strong> run, despite the 60-second command above. It shows 72,755 transactions, 7,272 TPS including connection setup and 1.371 ms average latency. I have no matching raw output for the faster run.</p>
+<h2 id="moving-a-data-directory">Moving a data directory</h2>
+<p>The image ran <code>timescaledb-tune</code> on first initialization and skipped it when reusing an existing directory. The recommendations I recorded assumed 5.81 GB of available memory and four CPUs. Check <code>SHOW shared_buffers</code>, <code>SHOW synchronous_commit</code> and <code>SHOW max_locks_per_transaction</code> after moving to another host. A query touching many chunks and indexes can need many locks.</p>
+<p>For the physical backup test I inserted three rows into a separate table and ran <code>pg_basebackup --pgdata=/backup --format=tar --gzip --username=postgres</code>. I restored <code>base.tar.gz</code> into an empty directory and <code>pg_wal.tar.gz</code> under its <code>pg_wal</code>, then checked those rows using a compatible server and extension. Keep the source intact until a separate restore has been verified.</p>
+<p>I tried two different upgrades.</p>
 <ul>
-<li>before full backup cleanup folder</li>
-<li>in windows had issues with permissions</li>
+<li><strong>TimescaleDB 1.5.1 to 1.6.1 on PostgreSQL 11.</strong> I kept the volume, updated the extension with <code>ALTER EXTENSION timescaledb UPDATE</code> and checked both the 1,000 sample rows and an hourly continuous aggregate.</li>
+<li><strong>TimescaleDB 1.7.0 on PostgreSQL 12.2.</strong> Reusing that PostgreSQL 11 directory failed with <code>FATAL: database files are incompatible with server</code>. An extension upgrade does not migrate the PostgreSQL storage format. Plan a supported major-version migration and check extension compatibility on both ends.</li>
 </ul>
-<h2 id="upgrade">Upgrade</h2>
-<p>It seems like upgrade of timescale itself is quite easy, problems can be while upgrading postgres itself</p>
-<p><a href="https://github.com/docker-library/postgres/issues/37">https://github.com/docker-library/postgres/issues/37</a> - here you can find some useful info</p>
-<pre><code class="language-bash"># start database timescale - 1.5.1, postgres - 11
-docker run -it --rm --name=db -p 5432:5432 -e POSTGRES_PASSWORD=password -v $PWD/data:/var/lib/postgresql/data timescale/timescaledb:1.5.1-pg11
-
-# getting started guide
-
-# create table
-docker exec -it db psql --username=postgres -c &quot;CREATE TABLE conditions (
-    time        TIMESTAMPTZ       NOT NULL,
-    location    TEXT              NOT NULL,
-    temperature DOUBLE PRECISION  NULL,
-    humidity    DOUBLE PRECISION  NULL
-);&quot;
-
-# create hypertable
-docker exec -it db psql --username=postgres -c &quot;SELECT create_hypertable('conditions', 'time');&quot;
-
-# seed 1K rows
-docker exec -it db psql --username=postgres -c &quot;insert into conditions (time, location, temperature, humidity)
-select
-    now() - INTERVAL '1 min' * (1000 - i) AS time,
-    (array['office', 'home', 'garage'])[floor(random() * 3 + 1)] AS location,
-    floor(random() * (100 - 1 + 1) + 1) AS temperature,
-    floor(random() * (100 - 1 + 1) + 1) AS humidity
-from generate_series(1, 1000) s(i);&quot;
-
-# check number of rows
-docker exec -it db psql --username=postgres -c &quot;select count(*) from conditions&quot;
-
-# create continuous aggregate
-docker exec -it db psql --username=postgres -c &quot;CREATE VIEW conditions_summary_hourly
-WITH (timescaledb.continuous) AS
-SELECT location,
-       time_bucket(INTERVAL '1 hour', time) AS bucket,
-       AVG(temperature),
-       MAX(temperature),
-       MIN(temperature)
-FROM conditions
-GROUP BY location, bucket;&quot;
-
-# check continuous aggregate
-docker exec -it db psql --username=postgres -c &quot;SELECT * FROM conditions_summary_hourly limit 3;&quot;
-
-# gracefully stop database
-docker stop db
-
-# start database timescale - 1.6.1, postgres - 11
-docker run -it --rm --name=db -p 5432:5432 -e POSTGRES_PASSWORD=password -v $PWD/data:/var/lib/postgresql/data timescale/timescaledb:1.6.1-pg11
-
-# list extensions \dx timescaledb
-docker exec -it db psql --username=postgres -c &quot;SELECT extname, extversion FROM pg_catalog.pg_extension&quot;
-
-# update extensions
-docker exec -it db psql --username=postgres -c &quot;ALTER EXTENSION timescaledb UPDATE&quot;
-
-# check
-docker exec -it db psql --username=postgres -c &quot;select count(*) from conditions&quot;
-
-# check continuous aggregate
-docker exec -it db psql --username=postgres -c &quot;SELECT * FROM conditions_summary_hourly limit 3;&quot;
-
-# gracefully stop database
-docker stop db
-
-# start database timescale - 1.7.0, postgres - 12
-# docker run -it --rm --name=db -p 5432:5432 -e POSTGRES_PASSWORD=password -v $PWD/data:/var/lib/postgresql/data timescale/timescaledb:1.7.0-pg12
-
-# FATAL: database files are incompatible with server
-# DETAIL: The data directory was initialized by PostgreSQL version 11, which is not compatible with this version 12.2.
-</code></pre>
-<h2 id="compression">Compression</h2>
-<p>We need to figure out how we will distinct categorial from linear metadata in fact, so we can compress them. Also, we need to figure out, after what amount of time data will be compressed, in example it is 7 days, which may be too big</p>
-<p><a href="https://docs.timescale.com/latest/using-timescaledb/compression">compression</a> - something similar to columnar index from sql server, docs describe it very well</p>
-<p>After experiments i was able to compress data 4 times</p>
-<pre><code class="language-bash"># start database
-docker run -it --rm --name=db -p 5432:5432 -e POSTGRES_PASSWORD=password timescale/timescaledb:1.7.0-pg12
-
-# create table
-docker exec -it db psql --username=postgres -c &quot;CREATE TABLE conditions (
-    time        TIMESTAMPTZ       NOT NULL,
-    location    TEXT              NOT NULL,
-    temperature DOUBLE PRECISION  NULL,
-    humidity    DOUBLE PRECISION  NULL
-);&quot;
-
-
-# create hypertable
-docker exec -it db psql --username=postgres -c &quot;SELECT create_hypertable('conditions', 'time');&quot;
-
-# seed 1M rows
-docker exec -it db psql --username=postgres -c &quot;insert into conditions (time, location, temperature, humidity)
-select
-    now() - INTERVAL '1 min' * (1000000 - i) AS time,
-    (array['office', 'home', 'garage'])[floor(random() * 3 + 1)] AS location,
-    floor(random() * (100 - 1 + 1) + 1) AS temperature,
-    floor(random() * (100 - 1 + 1) + 1) AS humidity
-from generate_series(1, 1000000) s(i);&quot;
-
-# get size of whole database - 112MB
-docker exec -it db psql --username=postgres -c &quot;SELECT pg_size_pretty( pg_database_size('postgres') );&quot;
-# get size of conditions table - 16KB
-docker exec -it db psql --username=postgres -c &quot;SELECT pg_size_pretty( pg_total_relation_size('conditions') );&quot;
-# get size of conditions hypertable - 102MB
-docker exec -it db psql --username=postgres -c &quot;SELECT table_name, num_chunks, total_size FROM timescaledb_information.hypertable;&quot;
-# get disk usage - 305MB
-docker exec -it db du -hcs /var/lib/postgresql/data
-
-
-# enable compression
-docker exec -it db psql --username=postgres -c &quot;ALTER TABLE conditions SET ( timescaledb.compress, timescaledb.compress_segmentby = 'location')&quot;
-docker exec -it db psql --username=postgres -c &quot;SELECT add_compress_chunks_policy('conditions', INTERVAL '7 days');&quot;
-
-# get compression stats (after a while 98 of 100 chunks should be compressed)
-docker exec -it db psql --username=postgres -c &quot;SELECT hypertable_name, chunk_name, compression_status, uncompressed_total_bytes, compressed_total_bytes FROM timescaledb_information.compressed_chunk_stats;&quot;
-
-# get size of whole database - 29MB
-docker exec -it db psql --username=postgres -c &quot;SELECT pg_size_pretty( pg_database_size('postgres') );&quot;
-# get size of conditions hypertable - 17MB
-docker exec -it db psql --username=postgres -c &quot;SELECT table_name, num_chunks, total_size FROM timescaledb_information.hypertable;&quot;
-# get disk usage - 222MB
-docker exec -it db du -hcs /var/lib/postgresql/data
-</code></pre>
-<h2 id="data-retention">Data Retention</h2>
-<p>May be useful for product metrics, for example our internal telemetry</p>
-<p><a href="https://docs.timescale.com/latest/using-timescaledb/data-retention">data retention</a> - mechanism of automated cleanup of outdated data, aka we may ask timescaledb to automatically delete data older than X days, example:</p>
-<pre><code class="language-sql">-- 100 chunks
-SELECT show_chunks('conditions');
--- 99 chunks
-SELECT show_chunks('conditions', older_than =&gt; INTERVAL '24 hours');
--- delete manualy
--- SELECT drop_chunks(INTERVAL '24 hours', 'conditions');
--- create job
-SELECT add_drop_chunks_policy('conditions', INTERVAL '24 hours');
--- list jobs
-SELECT * FROM timescaledb_information.drop_chunks_policies;
--- 1 chunk
-SELECT show_chunks('conditions');
--- 3.2K rows of 1M left
-select count(*) from conditions;
-</code></pre>
-<h2 id="performance-test">Performance test</h2>
-<p>For performance tests there is built in util pgbench, here is example of usage:</p>
-<pre><code class="language-bash"># start database
-docker run -it --rm --name=db -p 5432:5432 -e POSTGRES_PASSWORD=password timescale/timescaledb:1.7.0-pg12
-
-# create table
-docker exec -it db psql --username=postgres -c &quot;CREATE TABLE conditions (
-    time        TIMESTAMPTZ       NOT NULL,
-    location    TEXT              NOT NULL,
-    temperature DOUBLE PRECISION  NULL,
-    humidity    DOUBLE PRECISION  NULL
-);&quot;
-
-# create hypertable
-docker exec -it db psql --username=postgres -c &quot;SELECT create_hypertable('conditions', 'time');&quot;
-
-echo &quot;insert into conditions (time, location, temperature, humidity) values (now(), (array['office', 'home', 'garage'])[floor(random() * 3 + 1)], floor(random() * (100 - 1 + 1) + 1), floor(random() * (100 - 1 + 1) + 1))&quot; &gt; bench.sql
-docker cp bench.sql db:/var/lib/postgresql/bench.sql
-
-# initialize pgbench
-docker exec -it db pgbench -U postgres -i
-
-# run write bench for 10 clients over 60 seconds
-docker exec -it db pgbench --username=postgres --progress=2 --client=10 --time=60 --jobs=2 --no-vacuum --file=/var/lib/postgresql/bench.sql
-</code></pre>
-<p>Out example:</p>
-<pre><code>transaction type: /var/lib/postgresql/bench.sql
-scaling factor: 1
-query mode: simple
-number of clients: 10
-number of threads: 2
-duration: 10 s
-number of transactions actually processed: 72755
-latency average = 1.371 ms
-latency stddev = 0.349 ms
-tps = 7272.065619 (including connections establishing)
-tps = 7273.068218 (excluding connections establishing)
-</code></pre>
-<p>in which we are interested in number of transactions and average latency</p>
-<h2 id="monitoring">Monitoring</h2>
-<p>at moment it is not clear what to monitor</p>
-<p>timescaledb on its own does not have anything special for monitofing</p>
-<p>supposedly we will use:</p>
-<ul>
-<li><a href="https://github.com/prometheus/node_exporter">node_exporter</a></li>
-<li><a href="https://github.com/wrouesnel/postgres_exporter">postgres_exporter</a></li>
-</ul>
-<pre><code class="language-bash">ssh rancher@167.172.169.230
-
-docker run -d --name=node_exporter --restart=always --net=host --pid=host -v &quot;/:/host:ro,rslave&quot; -p 9100:9100 quay.io/prometheus/node-exporter --path.rootfs=/host
-docker run -d --name=postgres_exporter --restart=always --net=host -e DATA_SOURCE_NAME=&quot;postgresql://postgres:rtB7aYaFF5WBx8cL@localhost:5432/postgres?sslmode=disable&quot; wrouesnel/postgres_exporter
-docker run -d --name=cadvisor_exporter --restart=always --volume=/:/rootfs:ro --volume=/var/run:/var/run:ro --volume=/sys:/sys:ro --volume=/var/lib/docker/:/var/lib/docker:ro --volume=/dev/disk/:/dev/disk:ro --publish=8080:8080 --privileged gcr.io/google-containers/cadvisor
-
-curl -s 167.172.169.230:9100/metrics
-curl -s 167.172.169.230:9187/metrics
-curl -s 167.172.169.230:8080/metrics
-
-mkdir prometheus
-touch prometheus.yml
-docker run -d --name=prometheus --restart=always --net=host -v $PWD/prometheus.yml:/etc/prometheus/prometheus.yml -v $PWD/prometheus:/prometheus --user=root prom/prometheus
-
-
-mkdir grafana
-docker run -d --name=grafana --restart=always -p 3000:3000 -v $PWD/grafana:/var/lib/grafana --user=$(id -u) grafana/grafana
-</code></pre>
-<p>and <strong>prometheus.yml</strong></p>
+<h2 id="observing-the-test">Observing the test</h2>
+<p>Prometheus scraped the host, PostgreSQL and container metrics every 15 seconds. These loopback targets assume a shared host network.</p>
 <pre><code class="language-yaml">global:
   scrape_interval: 15s
 
@@ -578,10 +106,7 @@ scrape_configs:
       - targets:
           - localhost:8080
 </code></pre>
-<h2 id="read-only-user">Read Only User</h2>
-<pre><code class="language-sql">CREATE ROLE mac WITH LOGIN PASSWORD '1234' NOSUPERUSER INHERIT NOCREATEDB NOCREATEROLE NOREPLICATION VALID UNTIL 'infinity';
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO mac;
-</code></pre>
+<p>I used Grafana to view the metrics. Supply the exporter connection through private configuration and limit access to the metrics endpoints. <code>GRANT SELECT ON ALL TABLES IN SCHEMA public</code> covers existing tables. A reader also needs schema access and appropriate default privileges for future tables.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

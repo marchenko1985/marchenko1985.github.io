@@ -3,36 +3,41 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WebRTC one to one without signaling server · Notes</title>
+  <title>Exchange WebRTC offers and answers manually between two browsers · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/webrtc-one-to-one-without-signaling-server/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="webrtc-one-to-one-without-signaling-server">WebRTC one to one without signaling server</h1>
-<p>To make peer to peer connection users should exchange so called <code>sdp</code> which determines a way to exchange data directly between browsers without servers</p>
-<p>Usually in all demos there is websocket server which is used to handle this exchange but for better understanding of how it works we are going to exchange this by hands</p>
-<h2 id="how-webrtc-connection-established">How WebRTC connection established</h2>
-<p><img src="https://www.plantuml.com/plantuml/svg/TP113i8W44Ntd6BIlHTmOLgyWR5nZNHQ9w5WXcbxVMabIXDTaVpXVTvGHp4iq-YK4XA7KDtmVhcU8NW42Tkna3p2911fyCQH7o0YpyYLKiPAOAZQ541JWOdGDhjGlqEjLDl0uPJ6S0JBQ0GXz3rocKSK85a15wnnq66qJ4-Xu3-ytkxvBjCg1TzOWD4YpOXvldOnZY6zLfOLK7OnFYwhpBxjlumkf9DCndylyqD0rObAl_u2" alt="wertc one to one without signaling server flow" /></p>
-<p>Note that this is kind of simplified (there is no exchange of ice candidates) but in general it is how it works</p>
-<p><img src="webrtc.gif" alt="wertc one to one without signaling server demo" /></p>
-<p><a href="demo.html.txt">Download the complete WebRTC demo source</a>. Save it as <code>demo.html</code> to try it locally.</p>
-<p>So from initiator side we are:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="exchange-webrtc-offers-and-answers-manually-between-two-browsers">Exchange WebRTC offers and answers manually between two browsers</h1>
+<p>I replaced the signaling server with copy and paste to see what each peer actually needed. The <a href="demo.html.txt">demo source</a> uses a STUN server and waits for ICE gathering before displaying the local description. Save it as <code>demo.html</code> and open it in two browser tabs.</p>
+<pre class="mermaid">sequenceDiagram
+    participant A as Initiator
+    participant B as Peer
+    A->>A: Create offer, set local description, gather ICE candidates
+    A->>B: Copy local description
+    B->>B: Set remote offer, create answer, gather candidates after setting it locally
+    B->>A: Copy local description
+    A->>A: Set remote answer
+</pre>
+<p>The initiator starts negotiation after preparing the data channel.</p>
 <pre><code class="language-js">const offer = await connection.createOffer()
 await connection.setLocalDescription(offer)
 </code></pre>
-<p>Then sending this <code>offer</code> to peer and on his side we are:</p>
+<p>Wait for the final <code>icecandidate</code> event with a null candidate. Send <code>JSON.stringify(connection.localDescription)</code> to the peer. The earlier <code>offer</code> object can lack the candidates gathered later. The peer parses the copied JSON as <code>offer</code>.</p>
 <pre><code class="language-js">await connection.setRemoteDescription(offer)
 const answer = await connection.createAnswer()
 await connection.setLocalDescription(answer)
 </code></pre>
-<p>Then sending this <code>answer</code> back to initiator and on his side we are:</p>
+<p>After gathering completes on the peer, copy its local description back as <code>answer</code>.</p>
 <pre><code class="language-js">await connection.setRemoteDescription(answer)
 </code></pre>
-<p>Note that I have missed ice candidates exchanges here to reduce example size and give better understanding of what is going on</p>
+<p><img src="webrtc.gif" alt="Manual exchange between two browsers" /></p>
+<p>Copying the descriptions is still signaling. Some networks require a TURN relay for connectivity. The demo only configures STUN, so success in two local tabs does not guarantee a direct connection between networks.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.12.2/dist/mermaid.min.js" integrity="sha384-1ggI9FC3CkghppRD/XCR4aD+jp4DxwXlJIW0wxhyTLNKuiZEW3c4BwcjKXl0iVAJ" crossorigin="anonymous"></script>
   </main>
 </body>
 </html>

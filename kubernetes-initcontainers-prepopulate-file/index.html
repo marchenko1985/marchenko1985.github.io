@@ -3,14 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>kubernetes initcontainers prepopulate file · Notes</title>
+  <title>Seed an nginx document root with a Kubernetes init container · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/kubernetes-initcontainers-prepopulate-file/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="kubernetes-initcontainers-prepopulate-file">kubernetes initcontainers prepopulate file</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="seed-an-nginx-document-root-with-a-kubernetes-init-container">Seed an nginx document root with a Kubernetes init container</h1>
+<p>The init container writes <code>/data/index.html</code> and nginx reads the same file from <code>/usr/share/nginx/html</code>. The shared volume name connects the two paths. Kubernetes waits for the init container to succeed before starting nginx.</p>
+<p>Save as <code>nginx.yml</code>.</p>
 <pre><code class="language-yaml">---
 apiVersion: v1
 kind: Pod
@@ -19,7 +21,6 @@ metadata:
   labels:
     name: nginx
 spec:
-  # step 1: define directory on a host node as volume, which will be used by init container to populate file and then by app to read prepopulated file
   volumes:
     - name: html
       emptyDir: {}
@@ -51,12 +52,13 @@ spec:
         - name: html
           mountPath: /usr/share/nginx/html
 </code></pre>
-<p>To run this example</p>
+<p>Check the file before deleting the disposable pod. It should contain <code>&lt;h1&gt;HELLO WORLD&lt;/h1&gt;</code>.</p>
 <pre><code class="language-bash">kubectl apply -f nginx.yml
 kubectl wait --for=condition=ready pod nginx
-kubectl exec nginx cat /usr/share/nginx/html/index.html
+kubectl exec nginx -- cat /usr/share/nginx/html/index.html
 kubectl delete -f nginx.yml
 </code></pre>
+<p>An <code>emptyDir</code> survives an application container restart but disappears with the pod. Recreating the pod reruns initialization.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

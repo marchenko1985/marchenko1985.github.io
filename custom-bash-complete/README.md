@@ -1,74 +1,26 @@
-# custom bash autocomplete
+# Complete a kubectl status function with Bash Tab completion
 
-![bash autocomplete for custom function](bash_autocomplete.gif)
+I kept typing a long `kubectl` and `jq` pipeline to check which containers were ready. Here each deployment is labeled `app=<deployment-name>`. The old pipeline selected only the first pod, hiding differences during a rollout.
 
-Often I do need to check which containers in a given kubernetes deployment in which status, to retrieve such info following command might be used:
+![Tab completion for po-kube, step 1](bash_autocomplete.gif)
 
-```bash
-kubectl get po -l app=my-awesome-app -o json | jq "[.items[0].status.containerStatuses[] | {name: .name, ready: .ready, state: .state | keys[0]}]"
-```
-
-which will return something like:
-
-```json
-[
-  {
-    "name": "exporter",
-    "ready": true,
-    "state": "running"
-  },
-  {
-    "name": "nginx",
-    "ready": true,
-    "state": "running"
-  },
-  {
-    "name": "proxy",
-    "ready": true,
-    "state": "running"
-  }
-]
-```
-
-as you can imagine remembering such command is not possible, so we are going to create a function in `~/.bash_profile`:
+Define the function and its completion in a sourced Bash startup file.
 
 ```bash
 po-kube() {
-    kubectl get po -l app=$1 -o json | jq "[.items[0].status.containerStatuses[] | {name: .name, ready: .ready, state: .state | keys[0]}]"
+    kubectl get pods -l "app=$1" -o json |
+        jq '[.items[] | .metadata.name as $pod | .status.containerStatuses[]? |
+            {pod: $pod, name, ready, state: (.state | keys[0])}]'
 }
-```
 
-and from now on we cat instead run:
-
-```bash
-po-kube my-awesome-app
-```
-
-but what if you have many deploymnets with long names?
-
-here are pretty nice documentation of [how bash autocompletion works](https://debian-administration.org/article/316/An_introduction_to_bash_completion_part_1) and [how to create custom bash autocomplete](https://debian-administration.org/article/317/An_introduction_to_bash_completion_part_2)
-
-In my case I added `/usr/local/etc/bash_completion.d/po-kube`:
-
-```bash
-_po-kube() {
-    local cur prev opts
+_po_kube() {
     COMPREPLY=()
-    cur="${COMP_WORDS[COMP_CWORD]}"
-    prev="${COMP_WORDS[COMP_CWORD-1]}"
-    opts=$(kubectl get deployment --template '{{range .items}}{{.metadata.name}}{{" "}}{{end}}')
-
-    if [[ ${cur} == * ]] ; then
-        COMPREPLY=( $(compgen -W "${opts}" -- ${cur}) )
-        return 0
-    fi
+    [[ $COMP_CWORD == 1 ]] || return 0
+    local names
+    names=$(kubectl get deployments -o jsonpath='{.items[*].metadata.name}') || return 0
+    COMPREPLY=( $(compgen -W "$names" -- "$2") )
 }
-complete -F _po-kube po-kube
+complete -F _po_kube po-kube
 ```
 
-and from now on I can do something like:
-
-```bash
-po-kube s[TAB]
-sms-api spam-api
-```
+Type `po-kube s` and press Tab. In my namespace the candidates were `sms-api` and `spam-api`. Both calls use the current context and namespace. If completion works but the result is empty, check the pod labels and whether container status is available.
