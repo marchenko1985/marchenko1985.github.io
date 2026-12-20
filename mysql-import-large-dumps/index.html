@@ -3,20 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MySQL import large dumps · Notes</title>
+  <title>Importing a large MySQL dump from the shell · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mysql-import-large-dumps/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mysql-import-large-dumps">MySQL import large dumps</h1>
-<p><strong>Import</strong></p>
-<pre><code class="language-bash">mysql -u username --password=password database_name &lt; filename.sql
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="importing-a-large-mysql-dump-from-the-shell">Importing a large MySQL dump from the shell</h1>
+<p>When a web importer hits an upload or request timeout, stream the SQL file into the MySQL client. In Bash, point it at an existing empty database and enter the password at the prompt.</p>
+<pre><code class="language-bash">mysql -u username -p database_name &lt; filename.sql
 </code></pre>
-<p><strong>Export</strong></p>
-<pre><code class="language-bash">mysqldump -u USER --password=PASSWORD DATABASE &gt; filename.sql
+<p>Check the dump for <code>USE</code> and <code>DROP</code> statements first. They can change the target or replace existing objects. A failed import can leave a partially populated database.</p>
+<p>To produce a single-database dump from the source server:</p>
+<pre><code class="language-bash">mysqldump -u username -p database_name &gt; filename.sql
 </code></pre>
+<p>The shell truncates an existing output file before starting the command. Use a new filename and check the exit status before relying on the backup.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

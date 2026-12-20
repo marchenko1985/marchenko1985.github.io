@@ -3,17 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>remote service control from cmd · Notes</title>
+  <title>Checking and stopping a remote Windows service from cmd · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/remote-service-control-from-cmd/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="remote-service-control-from-cmd">remote service control from cmd</h1>
-<pre><code class="language-bash">net use \\server password /USER:user
-sc \\betasrv stop W3SVC
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="checking-and-stopping-a-remote-windows-service-from-cmd">Checking and stopping a remote Windows service from cmd</h1>
+<p>Use the same host for authentication and service control. The original snippet connected to one machine and sent the command to another. If the current account already has service control rights, skip the <code>net use</code> step.</p>
+<pre><code class="language-cmd">net use \\betasrv\IPC$ * /user:DOMAIN\operator
+sc.exe \\betasrv query W3SVC
 </code></pre>
+<p>The asterisk prompts for the password. An IPC connection alone does not grant permission to stop a service.</p>
+<p>On a server you administer, the following interrupts web traffic handled by the IIS World Wide Web Publishing Service. Check again for <code>STOPPED</code> because the first response can be <code>STOP_PENDING</code>.</p>
+<pre><code class="language-cmd">sc.exe \\betasrv stop W3SVC
+sc.exe \\betasrv query W3SVC
+</code></pre>
+<p>Use <code>sc.exe \\betasrv start W3SVC</code> to start it again. Always spell out <code>sc.exe</code> in Windows PowerShell, where <code>sc</code> can mean <code>Set-Content</code>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

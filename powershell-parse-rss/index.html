@@ -3,30 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PowerShell parse RSS · Notes</title>
+  <title>Exporting one employer’s RSS vacancies to CSV with PowerShell · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-parse-rss/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-parse-rss">PowerShell parse RSS</h1>
-<pre><code class="language-powershell">$URL = &quot;http://hh.ua/employer.do?showRss=1&amp;employerId=&quot;
-
-cls
-$wc = new-object net.webclient
-$wc.Encoding = [Text.Encoding]::UTF8
-
-for($i = 1; $i -lt 423153; $i++) {
-    $ID = $i
-    $rss = $url + $id
-    $x = [xml]($wc.DownloadString($rss))
-    $companyName = ([string]($x.rss.channel.title)).Replace(&quot;HeadHunter Vacancies - &quot;, &quot;&quot;)
-    $companyName
-    $f = (&quot;C:\Users\mac\Desktop\res\&quot;+$ID+&quot;.csv&quot;)
-    $x.rss.channel.item | select pubDate, title, link, @{Expression={$companyName}; Label=&quot;companyName&quot;} | export-csv -Encoding UTF8 -NoTypeInformation $f
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="exporting-one-employers-rss-vacancies-to-csv-with-powershell">Exporting one employer’s RSS vacancies to CSV with PowerShell</h1>
+<p>The old HeadHunter feed put the employer in the channel title and the vacancies in separate items. To keep the company name when merging exports, copy it onto every row.</p>
+<p>The original script iterated through hundreds of thousands of numeric employer IDs. This version works from one saved UTF-8 feed and keeps the original ID-based filename.</p>
+<pre><code class="language-powershell">$employerId = 123
+[xml]$feed = Get-Content -LiteralPath &quot;./$employerId.xml&quot; -Raw -Encoding utf8
+$channel = $feed.rss.channel
+$company = ([string]$channel.title) -replace '^HeadHunter Vacancies - ', ''
+if ($channel.item) {
+    $channel.item |
+        Select-Object pubDate, title, link, @{Name='companyName'; Expression={$company}} |
+        Export-Csv -LiteralPath &quot;./$employerId.csv&quot; -Encoding utf8 -NoTypeInformation
 }
 </code></pre>
+<p>An empty feed leaves the output untouched. Check for stale files if you reuse a directory. To inspect a feed interactively, see <a href="/powershell-rss-reader/">reading RSS items</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

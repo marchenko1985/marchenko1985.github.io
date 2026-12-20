@@ -1,4 +1,6 @@
-# .Net overwrite(extend) array
+# Merging request values with defaults in a NameValueCollection
+
+A missing or empty request value should keep the default. A nonempty value should replace it. `Union` already returns distinct keys, so grouping the keys a second time adds nothing.
 
 ```csharp
 NameValueCollection def = new NameValueCollection();
@@ -11,12 +13,11 @@ NameValueCollection req = new NameValueCollection();
 req.Add("p2", "new-v2");
 req.Add("p1", string.Empty);
 
-var x = from i in def.AllKeys.Union(req.AllKeys)
-        group i by i into g
-        select new { Key = g.Key, Value = (!string.IsNullOrEmpty(req[g.Key])) ? req[g.Key] : def[g.Key] };
-
-foreach (var z in x)
+foreach (var key in def.AllKeys.Union(req.AllKeys, StringComparer.OrdinalIgnoreCase))
 {
-    System.Console.WriteLine(z.Value);
+    var value = string.IsNullOrEmpty(req[key]) ? def[key] : req[key];
+    Console.WriteLine("{0} = {1}", key, value);
 }
 ```
+
+The result is `p1 = v1`, `p2 = new-v2` and `p3 = v3`. The empty string for `p1` is treated as absent. If an empty string means “clear this field”, use `req[key] ?? def[key]` instead. This example assumes a single value per key.

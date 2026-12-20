@@ -3,18 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Gdata analytics dates range · Notes</title>
+  <title>Grouping a Google Analytics GData report by date · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/gdata-analytics-dates-range/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="gdata-analytics-dates-range">Gdata analytics dates range</h1>
-<p>Если необходимо получать данные в разрезе дат, необходимо использовать соотв. dimensions, напр.: ga:month, ga:date и т.п. чтобы не нужно было делать несоклько запросов на каждый месяц.</p>
-<p>Потестить можно тут:</p>
-<p><a href="http://code.google.com/intl/ru-RU/apis/analytics/docs/gdata/gdataExplorer.html">http://code.google.com/intl/ru-RU/apis/analytics/docs/gdata/gdataExplorer.html</a></p>
-<p><img src="11.png" alt="screenshot" /></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="grouping-a-google-analytics-gdata-report-by-date">Grouping a Google Analytics GData report by date</h1>
+<p>The date range selects the reporting period. A time dimension splits the results within that period. In the old Analytics API this saved a separate request for every month.</p>
+<ul>
+<li><code>ga:date</code> produced a row per calendar date for each combination of the other dimensions.</li>
+<li><code>ga:month</code> grouped by month number. Include <code>ga:year</code> too if the range covers more than one year, or January from different years can end up in one group.</li>
+</ul>
+<p><img src="11.png" alt="Date dimensions in the historical Google Analytics Data Feed Query Explorer" /></p>
+<p>The GData explorer has been retired. A single report can still have multiple <a href="/zend-gdata-analytics-get-next-results-set/">pages of results</a>.</p>
 </article>
   </main>
 </body>

@@ -1,19 +1,19 @@
-# PowerShell parse RSS
+# Exporting one employer’s RSS vacancies to CSV with PowerShell
+
+The old HeadHunter feed put the employer in the channel title and the vacancies in separate items. To keep the company name when merging exports, copy it onto every row.
+
+The original script iterated through hundreds of thousands of numeric employer IDs. This version works from one saved UTF-8 feed and keeps the original ID-based filename.
 
 ```powershell
-$URL = "http://hh.ua/employer.do?showRss=1&employerId="
-
-cls
-$wc = new-object net.webclient
-$wc.Encoding = [Text.Encoding]::UTF8
-
-for($i = 1; $i -lt 423153; $i++) {
-    $ID = $i
-    $rss = $url + $id
-    $x = [xml]($wc.DownloadString($rss))
-    $companyName = ([string]($x.rss.channel.title)).Replace("HeadHunter Vacancies - ", "")
-    $companyName
-    $f = ("C:\Users\mac\Desktop\res\"+$ID+".csv")
-    $x.rss.channel.item | select pubDate, title, link, @{Expression={$companyName}; Label="companyName"} | export-csv -Encoding UTF8 -NoTypeInformation $f
+$employerId = 123
+[xml]$feed = Get-Content -LiteralPath "./$employerId.xml" -Raw -Encoding utf8
+$channel = $feed.rss.channel
+$company = ([string]$channel.title) -replace '^HeadHunter Vacancies - ', ''
+if ($channel.item) {
+    $channel.item |
+        Select-Object pubDate, title, link, @{Name='companyName'; Expression={$company}} |
+        Export-Csv -LiteralPath "./$employerId.csv" -Encoding utf8 -NoTypeInformation
 }
 ```
+
+An empty feed leaves the output untouched. Check for stale files if you reuse a directory. To inspect a feed interactively, see [reading RSS items](../powershell-rss-reader/README.md).

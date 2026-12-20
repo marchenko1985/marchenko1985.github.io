@@ -3,33 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Javascript Diff · Notes</title>
+  <title>Showing a word-level diff in JavaScript · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/javascript-diff/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="javascript-diff">Javascript Diff</h1>
-<p><a href="http://ejohn.org/projects/javascript-diff-algorithm/">http://ejohn.org/projects/javascript-diff-algorithm/</a></p>
-<p>Пример использования:</p>
-<pre><code class="language-html">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
-&lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
-  &lt;head&gt;
-    &lt;script type=&quot;text/javascript&quot; src=&quot;jsdiff.js&quot;&gt;&lt;/script&gt;
-  &lt;/head&gt;
-  &lt;body&gt;
-    &lt;div id=&quot;res&quot;&gt;&lt;/div&gt;
-    &lt;script type=&quot;text/javascript&quot;&gt;
-      document.getElementById('res').innerHTML = diffString(
-        'The red brown\nfox jumped over the rolling log.',
-        'The brown spotted fox leaped over the rolling log'
-      )
-    &lt;/script&gt;
-  &lt;/body&gt;
-&lt;/html&gt;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="showing-a-word-level-diff-in-javascript">Showing a word-level diff in JavaScript</h1>
+<p><a href="https://johnresig.com/projects/javascript-diff-algorithm/">John Resig's diff algorithm</a> returns HTML with insertions and deletions marked up. Extract <a href="jsdiff.zip">the archived example</a> and place <code>jsdiff.js</code> beside this page.</p>
+<pre><code class="language-html">&lt;!doctype html&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;div id=&quot;res&quot;&gt;&lt;/div&gt;
+&lt;script src=&quot;jsdiff.js&quot;&gt;&lt;/script&gt;
+&lt;script&gt;
+  document.getElementById('res').innerHTML = diffString(
+    'The red brown\nfox jumped over the rolling log.',
+    'The brown spotted fox leaped over the rolling log'
+  )
+&lt;/script&gt;
 </code></pre>
-<p>Файлы: <a href="jsdiff.zip">jsdiff</a></p>
+<p>Look for the deleted word “red” and the added word “spotted”. This demo uses two fixed strings. If either input comes from a user, verify escaping before inserting the result as HTML.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

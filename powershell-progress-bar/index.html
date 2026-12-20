@@ -3,17 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PowerShell progress bar · Notes</title>
+  <title>Updating and clearing a PowerShell progress bar · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-progress-bar/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-progress-bar">PowerShell progress bar</h1>
-<pre><code class="language-powershell">for($i = 1; $i -le 100; $i++) {write-progress -activity &quot;Search in Progress&quot; -status &quot;$i% Complete:&quot; -percentcomplete $i;Start-Sleep 1;}
-for($j = 1; $j -lt 101; $j++) {write-progress -id  1 -activity Updating -status 'Progress' -percentcomplete $j -currentOperation InnerLoop}
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="updating-and-clearing-a-powershell-progress-bar">Updating and clearing a PowerShell progress bar</h1>
+<p>Reuse one <code>Id</code> for updates to the same activity. A second ID creates a separate bar. For nested work, give the inner bar the outer bar's ID as <code>ParentId</code>.</p>
+<pre><code class="language-powershell">$total = 100
+try {
+    for ($i = 1; $i -le $total; $i++) {
+        Start-Sleep -Milliseconds 20  # Simulate processing one item
+        $percent = [int](100 * $i / $total)
+        Write-Progress -Id 1 -Activity 'Search' -Status &quot;$i of $total&quot; -PercentComplete $percent
+    }
+} finally {
+    Write-Progress -Id 1 -Activity 'Search' -Completed
+}
 </code></pre>
+<p>The final call removes the bar even if the loop exits early. Progress is a separate stream, so the loop can still write results to the pipeline.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

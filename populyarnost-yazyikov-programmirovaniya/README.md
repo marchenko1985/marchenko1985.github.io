@@ -1,9 +1,7 @@
-# Популярность языков программирования
+# What LangPop measured in 2010
 
-Очень часто спрашивают на чем лучше сделать сайт, на php или на asp.net, на что как правило получают ответ: “нет никакой разницы”.
+The question that prompted this screenshot was whether to build a site with PHP or ASP.NET. LangPop compared how often programming languages appeared in its sources. That measures visibility. It cannot tell you how long a particular team would take to build or maintain the site.
 
-Но все же очень интересно посмотреть на статистику использования (упоминания) о том или ином языке программирования.
+![LangPop programming language comparison saved in 2010](langpop.png)
 
-По данным сайта http://langpop.com/ картинка выглядит следующим образом:
-
-![langpop](langpop.png)
+There is another wrinkle in the original comparison. PHP is a language and ASP.NET is a web framework. A mention of C# could just as easily refer to a desktop application.

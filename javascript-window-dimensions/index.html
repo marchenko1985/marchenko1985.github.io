@@ -3,14 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Javascript window dimensions · Notes</title>
+  <title>Measuring the browser viewport in JavaScript · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/javascript-window-dimensions/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="javascript-window-dimensions">Javascript window dimensions</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="measuring-the-browser-viewport-in-javascript">Measuring the browser viewport in JavaScript</h1>
+<p>Use <code>window.innerWidth</code> and <code>window.innerHeight</code> for the viewport in CSS pixels, including any scrollbar. In standards mode, <code>document.documentElement.clientWidth</code> excludes the vertical scrollbar. Pick deliberately if a few pixels change the layout.</p>
+<p>The 2010 compatibility fallback tried the root element and then the body for older browsers. It treated zero as missing. Read the values again on resize if the window can change size.</p>
 <p>crossbrowser get window dimensions in javascript</p>
 <pre><code class="language-js">var windowWidth = window.innerWidth
   ? window.innerWidth

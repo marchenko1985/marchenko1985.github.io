@@ -1,9 +1,10 @@
-# Gdata analytics dates range
+# Grouping a Google Analytics GData report by date
 
-Если необходимо получать данные в разрезе дат, необходимо использовать соотв. dimensions, напр.: ga:month, ga:date и т.п. чтобы не нужно было делать несоклько запросов на каждый месяц.
+The date range selects the reporting period. A time dimension splits the results within that period. In the old Analytics API this saved a separate request for every month.
 
-Потестить можно тут:
+- `ga:date` produced a row per calendar date for each combination of the other dimensions.
+- `ga:month` grouped by month number. Include `ga:year` too if the range covers more than one year, or January from different years can end up in one group.
 
-http://code.google.com/intl/ru-RU/apis/analytics/docs/gdata/gdataExplorer.html
+![Date dimensions in the historical Google Analytics Data Feed Query Explorer](11.png)
 
-![screenshot](11.png)
+The GData explorer has been retired. A single report can still have multiple [pages of results](../zend-gdata-analytics-get-next-results-set/README.md).

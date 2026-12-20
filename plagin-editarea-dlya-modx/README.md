@@ -1,11 +1,7 @@
-# Плагин EditArea для ModX
+# Editing MODX chunks and snippets with EditArea
 
-Очень сильно напрягает редактирование чанков и сниппетов, в админке ModX’а, особенно когда нужно быстро создать сайт.
+The original MODX manager used a small, plain textarea for chunks and snippets. I built a plugin around EditArea so I could read and edit code in the manager without copying it into a desktop editor.
 
-В админке ModX все это делается в обычном текстовом поле, еще и смелким шрифтом, вобщем без бинокля работать не возможно.Решением проблемы стал бесплатный редактор [EditArea](http://www.cdolivet.com/index.php?page=editArea). Который собственно и стал отправной точкой для написания плагина.
+![EditArea inside the MODX manager](editarea_screenshot.png)
 
-Собственно вот что получилось:
-
-![screenshot](editarea_screenshot.png)
-
-Скачать плагин можно [здесь](http://code.google.com/p/modxeditarea/).
+The [Google Code archive](https://code.google.com/archive/p/modxeditarea/) records the project. For the implementation, see [how the MODX plugin was built](../sozdanie-plagina-editarea-dlya-modx/README.md). The screenshot shows the historical interface.

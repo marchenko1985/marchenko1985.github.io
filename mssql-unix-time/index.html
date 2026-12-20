@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MsSql Unix time · Notes</title>
+  <title>Converting between Unix seconds and UTC in SQL Server · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mssql-unix-time/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mssql-unix-time">MsSql Unix time</h1>
-<pre><code class="language-sql">--Convert Unix time 1282234070 to DateTime
-SELECT DATEADD(SECOND, 1282234070, {d '1970-01-01'})
-
---Convert DateTime GETDATE() to Unix time
-SELECT DATEDIFF(s, '19700101', GETDATE())
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="converting-between-unix-seconds-and-utc-in-sql-server">Converting between Unix seconds and UTC in SQL Server</h1>
+<p>Unix timestamps count seconds from midnight on January 1, 1970 UTC. The original example used <code>GETDATE()</code>, which introduces the server's local offset when its clock uses local time.</p>
+<pre><code class="language-sql">DECLARE @epoch datetime2 = '1970-01-01T00:00:00';
+SELECT DATEADD(SECOND, 1282234070, @epoch) AS utc_time;
+SELECT DATEDIFF_BIG(SECOND, @epoch, SYSUTCDATETIME()) AS unix_seconds;
 </code></pre>
+<p>The first result is <code>2010-08-19 16:07:50</code> UTC. The second uses <code>DATEDIFF_BIG</code>, available since SQL Server 2016, because ordinary <code>DATEDIFF</code> overflows a signed 32-bit count of seconds in January 2038. On versions where <code>DATEADD</code> takes an <code>int</code>, that limit still applies in the opposite direction.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

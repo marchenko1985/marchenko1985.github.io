@@ -3,18 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Статистика использования кодировок · Notes</title>
+  <title>Unicode adoption on the web in 2010 · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/statistika-ispolzovaniya-kodirovok/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="section">Статистика использования кодировок</h1>
-<p>Google опубликовала в своем <a href="http://googleblog.blogspot.com/2010/01/unicode-nearing-50-of-web.html">блоге</a> статистику использования кодировок на сайтах. По их данным, процент сайтов на <a href="http://ru.wikipedia.org/wiki/Unicode">unicode</a> кодировках превысил 50% от общей доли.</p>
-<p><img src="unicode.png" alt="screenshot" /></p>
-<p>Статистика использования кодировок</p>
-<p>Очень радует картинка, так как постоянно возникают проблемы с кодировками <a href="http://ru.wikipedia.org/wiki/Windows-1251">Windows-1251</a> особенно при попытках создать взаимодействующие между собой сайты.</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="unicode-adoption-on-the-web-in-2010">Unicode adoption on the web in 2010</h1>
+<p><a href="https://googleblog.blogspot.com/2010/01/unicode-nearing-50-of-web.html">Google's January 2010 report</a> put Unicode near half of the web pages it sampled. My original note said the share had already passed 50%. The linked report only supports “nearing 50%”.</p>
+<p><img src="unicode.png" alt="Google’s historical chart of web page character encodings" /></p>
+<p>What made the trend useful to me was exchanging Cyrillic text between sites. If one system sent Windows-1251 bytes and the other decoded them as UTF-8, the text arrived corrupted. Changing the declared charset alone could not convert the bytes. The receiving application needed to decode the original encoding correctly before writing UTF-8.</p>
 </article>
   </main>
 </body>

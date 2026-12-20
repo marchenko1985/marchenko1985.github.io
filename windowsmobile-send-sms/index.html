@@ -3,14 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WindowsMobile send SMS · Notes</title>
+  <title>Sending an SMS through Pocket Outlook on Windows Mobile · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/windowsmobile-send-sms/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="windowsmobile-send-sms">WindowsMobile send SMS</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sending-an-sms-through-pocket-outlook-on-windows-mobile">Sending an SMS through Pocket Outlook on Windows Mobile</h1>
+<p>This was a .NET Compact Framework application on Windows Mobile. It required the device SDK, a working messaging account and a phone with SMS service. The references below belong to that platform.</p>
+<p><code>Send()</code> submits the message to the messaging subsystem. The success dialog confirms submission only. A delivery receipt would be separate. Replace the placeholder with an authorized test number before using a device.</p>
 <h2 id="references">References</h2>
 <pre><code>Microsoft.WindowsMobile
 Microsoft.WindowsMobile.PocketOutlook
@@ -22,9 +24,9 @@ try
 {
     SmsMessage sms = new SmsMessage();
     sms.Body = &quot;hello world&quot;;
-    sms.To.Add(new Recipient(&quot;+380984561952&quot;));
+    sms.To.Add(new Recipient(&quot;&lt;TEST_NUMBER&gt;&quot;));
     sms.Send();
-    MessageBox.Show(&quot;Message sent!&quot;);
+    MessageBox.Show(&quot;Message submitted&quot;);
 }
 catch (Exception ex)
 {

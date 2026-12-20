@@ -1,23 +1,19 @@
-# IE6 iFrame Cookies
+# Why a login inside an iframe lost its session in IE6
 
-IE6 by default do not save cookies in iFrames.
+The login form worked on its own site. Embedding it in a different site's iframe made the session cookie a third-party cookie, which IE6 could reject under its privacy settings.
 
-For example we have two sites main.com and external.com and want to place log in form from main.com on external.com.
-
-Probably the easiest way to do this is to place iframe on external.com that shows lo gin form from main.com, and it works in all browsers except IE6.
-
-To solve this, add:
+The historical ASP.NET workaround added a P3P compact policy header to the response that set the cookie.
 
 ```csharp
-Page.Response.AddHeader("p3p", "CP=\"CAO PSA OUR\"");
+Page.Response.AddHeader("P3P", "CP=\"CAO PSA OUR\"");
 ```
 
-in page load of lo gin form, so iframe will have enought privileges to save cookies.
+Those tokens describe a site's data practices. Copying them blindly can misrepresent the site. P3P is obsolete. For a current cross-site login, prefer top-level navigation and check the browser's cookie policy. Even `SameSite=None; Secure` cannot override a browser's third-party cookie block.
 
-Also this helps to fix IE7-8 bugs in facebook iframe applications, whitch throws:
+A Facebook iframe application on IE7 and IE8 also showed this error:
 
-```
+```text
 HTML Parsing Error: Unable to modify the parent container element before the child element is closed (KB927917)
 ```
 
-Problem in ScriptResource.axd - which generates javascript functions that tries do something with parent window, whitch is not our.
+I suspected a script served through `ScriptResource.axd`. The error concerns DOM changes during parsing, and the original observation did not establish that cookies caused it.

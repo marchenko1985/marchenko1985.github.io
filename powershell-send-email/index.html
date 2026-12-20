@@ -3,22 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PowerShell send email · Notes</title>
+  <title>Sending a plain-text message through an SMTP relay in PowerShell · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-send-email/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-send-email">PowerShell send email</h1>
-<pre><code class="language-powershell">$emailFrom = &quot;user@yourdomain.com&quot;
-$emailTo = &quot;user@yourdomain.com&quot;
-$subject = &quot;your subject&quot;
-$body = &quot;your body&quot;
-$smtpServer = &quot;your smtp server&quot;
-$smtp = new-object Net.Mail.SmtpClient($smtpServer)
-$smtp.Send($emailFrom, $emailTo, $subject, $body)
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sending-a-plain-text-message-through-an-smtp-relay-in-powershell">Sending a plain-text message through an SMTP relay in PowerShell</h1>
+<p>This short .NET example assumes an existing relay configured to accept mail from the calling machine. Replace the example host and addresses with approved test values.</p>
+<pre><code class="language-powershell">$smtp = [System.Net.Mail.SmtpClient]::new('smtp.example.com', 587)
+try {
+    $smtp.EnableSsl = $true
+    $smtp.Send('sender@example.com', 'recipient@example.com', 'Test', 'Hello')
+} finally {
+    $smtp.Dispose()
+}
 </code></pre>
+<p><code>EnableSsl</code> here requests STARTTLS. This example supplies no authentication credentials. A relay that requires authentication will need its own configuration. A successful return means the relay accepted the message, without guaranteeing delivery to the inbox.</p>
+<p>Microsoft <a href="https://learn.microsoft.com/en-us/dotnet/api/system.net.mail.smtpclient">discourages SmtpClient for new development</a>. Keep this snippet for existing relay integrations.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

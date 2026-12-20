@@ -3,23 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PowerShell Excell example · Notes</title>
+  <title>Writing a cell and saving an Excel workbook from PowerShell · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-excell-example/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-excell-example">PowerShell Excell example</h1>
-<pre><code class="language-powershell">$a = new-object -comobject excel.application
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="writing-a-cell-and-saving-an-excel-workbook-from-powershell">Writing a cell and saving an Excel workbook from PowerShell</h1>
+<p>This uses the desktop Excel COM server on Windows. Excel indexes both worksheets and cells starting at 1, so <code>Cells.Item(1, 1)</code> is A1 on the first sheet.</p>
+<pre><code class="language-powershell">$path = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'hello.xlsx'
+if (Test-Path -LiteralPath $path) { throw &quot;File exists: $path&quot; }
 
-$b = $a.Workbooks.Add()
-$c = $b.Worksheets.Item(1)
-$c.Cells.Item(1,1) = &quot;Hello world&quot;
-$a.Visible = $True
-$b.SaveAs(&quot;C:\Users\mac\Desktop\lala.xls&quot;)
-$a.Quit()
+$excel = New-Object -ComObject Excel.Application
+$book = $null
+try {
+    $excel.Visible = $true
+    $book = $excel.Workbooks.Add()
+    $sheet = $book.Worksheets.Item(1)
+    $sheet.Cells.Item(1, 1).Value2 = 'Hello world'
+    $book.SaveAs($path, 51)
+} finally {
+    if ($book) { $book.Close($false) }
+    $excel.Quit()
+}
 </code></pre>
+<p>Format 51 selects an Open XML workbook (<code>.xlsx</code>). For the original Excel 97–2003 format, use 56 with a <code>.xls</code> filename. Changing the extension alone can leave Excel warning about a format mismatch.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

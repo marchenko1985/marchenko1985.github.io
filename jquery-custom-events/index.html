@@ -3,26 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>jQuery custom events · Notes</title>
+  <title>Passing login data to a jQuery event handler · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/jquery-custom-events/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="jquery-custom-events">jQuery custom events</h1>
-<pre><code class="language-html">&lt;script type=&quot;text/javascript&quot;&gt;
-  function fe() {
-    //TODO: show login form, if login success FireEvent
-    $('body').trigger('CustomEventUserLoggedIn', { login: 'z@z.ua', name: 'hello world' })
-  }
-  $('body').bind('CustomEventUserLoggedIn', function (e, oArgs) {
-    alert('custom event detected\r\nDATA:\r\nlogin: ' + oArgs.login + '\r\nName: ' + oArgs.name)
-  })
-&lt;/script&gt;
-&lt;h2&gt;Custom jQuery events&lt;/h2&gt;
-&lt;a href=&quot;javascript:void(0)&quot; onclick=&quot;fe()&quot;&gt;fire custom event &amp;laquo;CustomEventUserLoggedIn&amp;raquo;&lt;/a&gt;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="passing-login-data-to-a-jquery-event-handler">Passing login data to a jQuery event handler</h1>
+<p>Bind the listener to the same element that publishes the event. jQuery passes the event first and the extra data second. The 2010 example used <code>.bind()</code>. With jQuery 1.7 or later, use <code>.on()</code>.</p>
+<pre><code class="language-js">const events = $('body')
+events.on('CustomEventUserLoggedIn', function (event, user) {
+  console.log(user.login, user.name)
+})
+
+// In the success callback after the server confirms login:
+events.trigger('CustomEventUserLoggedIn', [
+  { login: 'user@example.com', name: 'Example' }
+])
 </code></pre>
+<p>Run this after the body exists. A script can trigger the event itself, so use it for UI updates only. Compare the <a href="/yui-custom-events/">YUI EventProvider version</a>, which uses a separate event source.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

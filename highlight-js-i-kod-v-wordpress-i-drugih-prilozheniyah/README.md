@@ -1,22 +1,17 @@
-# highlight.js и код в wordpress и других приложениях
+# Preserving code samples in WordPress before highlighting them
 
-Если Вам на необходимо создать сайт в статьях которого будут исходные коды чего либо, Вы столкнетесь с весьма неприятной штукой: tinymce, который по умолчанию установлен в 99% систем как редатор, портит вставляемые вами исходники.Для решения проблемы, необходимо иметь возможность работать с чистым HTML, тоесть выключать tiny. Обрамляйте код в теги `<pre>` и `<code>`.
+The problem I hit with TinyMCE was that the editor rewrote pasted source code before the browser ever saw it. Syntax highlighting could only color what survived that round trip.
 
-После чего все заработает как положено.
-
-Естественно, лиха беда – начало, нам этого мало и требуется красота, после, весьма не долгих поисков, была найдена библиотека [highlight.js](http://softwaremaniacs.org/soft/highlight/) – которая сама обо всем позаботиться.
-
-Все что нужно это скачать её исходиники и сложить в папку с плагинами.
-
-Что касается любых других систем, то тут тоже все просто до безобразия, все что необходимо:
+In the classic editor I switched to HTML mode, escaped the source as text and wrapped it in `pre` and `code`. In the block editor, use a Code block. Check the published text after saving, especially angle brackets and ampersands.
 
 ```html
-<script type="text/javascript" src="highlight.pack.js"></script>
-<script type="text/javascript">
-  hljs.initHighlightingOnLoad()
-</script>
+<pre><code class="language-html">&lt;p&gt;Hello&lt;/p&gt;</code></pre>
 ```
 
-Вот как это выглядит на деле:
+The browser displays `<p>Hello</p>` literally. For coloring, load a [Highlight.js](https://highlightjs.org/) browser bundle and a matching stylesheet. The old example used `highlight.pack.js` and `hljs.initHighlightingOnLoad()`. With version 11, initialize it after loading the library.
 
-![screenshot](highlight_screen.png)
+```js
+hljs.highlightAll()
+```
+
+![Code highlighted in the original WordPress experiment](highlight_screen.png)

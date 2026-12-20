@@ -1,20 +1,20 @@
-# YUI custom events
+# Publishing login events with YUI 2 EventProvider
 
-```html
-<script type="text/javascript">
-  var ep = new YAHOO.util.EventProvider()
-  ep.createEvent('CustomEventUserLoggedIn')
+In YUI 2, `YAHOO.util.EventProvider` lets unrelated widgets communicate without a shared DOM element. Load the YUI event module first and share one provider instance between the subscriber and the login callback.
 
-  function fe() {
-    //TODO: show login form, if login success FireEvent
-    ep.fireEvent('CustomEventUserLoggedIn', { login: 'z@z.ua', name: 'hello world' })
-  }
+```js
+var events = new YAHOO.util.EventProvider()
+events.createEvent('CustomEventUserLoggedIn')
 
-  ep.subscribe('CustomEventUserLoggedIn', function (oArgs) {
-    alert('custom event detected\r\nDATA:\r\nlogin: ' + oArgs.login + '\r\nName: ' + oArgs.name)
-  })
-</script>
+events.subscribe('CustomEventUserLoggedIn', function (user) {
+  alert(user.login + ': ' + user.name)
+})
 
-<h2>Custom events</h2>
-<a href="javascript:void(0)" onclick="fe()">fire custom event &laquo;CustomEventUserLoggedIn&raquo;</a>
+// After the server confirms login:
+events.fireEvent('CustomEventUserLoggedIn', {
+  login: 'user@example.com',
+  name: 'Example'
+})
 ```
+
+The provider uses the flat callback signature by default. The first argument is the published object. The [jQuery equivalent](../jquery-custom-events/README.md) supplies an event object before the payload.

@@ -3,20 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MsSQL Limit, Offset · Notes</title>
+  <title>Fetching rows 6 through 10 in SQL Server · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mssql-limit-offset/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mssql-limit-offset">MsSQL Limit, Offset</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="fetching-rows-6-through-10-in-sql-server">Fetching rows 6 through 10 in SQL Server</h1>
+<p>For a page size of five, the second page starts at row 6. <code>ROW_NUMBER()</code> starts at 1 and <code>BETWEEN</code> includes both endpoints. The inner ordering assigns row numbers. The outer ordering makes SQL Server return those rows in sequence. This assumes <code>Branch.Id</code> is unique.</p>
 <pre><code class="language-sql">SELECT Paginated.Id, Paginated.Name, Paginated.RowNum
 FROM (
     SELECT Branch.Id, Branch.Name, ROW_NUMBER() OVER (ORDER BY Branch.Id) AS RowNum
     FROM Branch
 ) AS Paginated
 WHERE Paginated.RowNum BETWEEN 6 AND 10
+ORDER BY Paginated.RowNum;
 </code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

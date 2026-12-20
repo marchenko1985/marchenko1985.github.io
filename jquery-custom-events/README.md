@@ -1,15 +1,17 @@
-# jQuery custom events
+# Passing login data to a jQuery event handler
 
-```html
-<script type="text/javascript">
-  function fe() {
-    //TODO: show login form, if login success FireEvent
-    $('body').trigger('CustomEventUserLoggedIn', { login: 'z@z.ua', name: 'hello world' })
-  }
-  $('body').bind('CustomEventUserLoggedIn', function (e, oArgs) {
-    alert('custom event detected\r\nDATA:\r\nlogin: ' + oArgs.login + '\r\nName: ' + oArgs.name)
-  })
-</script>
-<h2>Custom jQuery events</h2>
-<a href="javascript:void(0)" onclick="fe()">fire custom event &laquo;CustomEventUserLoggedIn&raquo;</a>
+Bind the listener to the same element that publishes the event. jQuery passes the event first and the extra data second. The 2010 example used `.bind()`. With jQuery 1.7 or later, use `.on()`.
+
+```js
+const events = $('body')
+events.on('CustomEventUserLoggedIn', function (event, user) {
+  console.log(user.login, user.name)
+})
+
+// In the success callback after the server confirms login:
+events.trigger('CustomEventUserLoggedIn', [
+  { login: 'user@example.com', name: 'Example' }
+])
 ```
+
+Run this after the body exists. A script can trigger the event itself, so use it for UI updates only. Compare the [YUI EventProvider version](../yui-custom-events/README.md), which uses a separate event source.

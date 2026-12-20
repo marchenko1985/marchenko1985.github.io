@@ -3,26 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>highlight.js и код в wordpress и других приложениях · Notes</title>
+  <title>Preserving code samples in WordPress before highlighting them · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/highlight-js-i-kod-v-wordpress-i-drugih-prilozheniyah/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="highlight.js-wordpress">highlight.js и код в wordpress и других приложениях</h1>
-<p>Если Вам на необходимо создать сайт в статьях которого будут исходные коды чего либо, Вы столкнетесь с весьма неприятной штукой: tinymce, который по умолчанию установлен в 99% систем как редатор, портит вставляемые вами исходники.Для решения проблемы, необходимо иметь возможность работать с чистым HTML, тоесть выключать tiny. Обрамляйте код в теги <code>&lt;pre&gt;</code> и <code>&lt;code&gt;</code>.</p>
-<p>После чего все заработает как положено.</p>
-<p>Естественно, лиха беда – начало, нам этого мало и требуется красота, после, весьма не долгих поисков, была найдена библиотека <a href="http://softwaremaniacs.org/soft/highlight/">highlight.js</a> – которая сама обо всем позаботиться.</p>
-<p>Все что нужно это скачать её исходиники и сложить в папку с плагинами.</p>
-<p>Что касается любых других систем, то тут тоже все просто до безобразия, все что необходимо:</p>
-<pre><code class="language-html">&lt;script type=&quot;text/javascript&quot; src=&quot;highlight.pack.js&quot;&gt;&lt;/script&gt;
-&lt;script type=&quot;text/javascript&quot;&gt;
-  hljs.initHighlightingOnLoad()
-&lt;/script&gt;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="preserving-code-samples-in-wordpress-before-highlighting-them">Preserving code samples in WordPress before highlighting them</h1>
+<p>The problem I hit with TinyMCE was that the editor rewrote pasted source code before the browser ever saw it. Syntax highlighting could only color what survived that round trip.</p>
+<p>In the classic editor I switched to HTML mode, escaped the source as text and wrapped it in <code>pre</code> and <code>code</code>. In the block editor, use a Code block. Check the published text after saving, especially angle brackets and ampersands.</p>
+<pre><code class="language-html">&lt;pre&gt;&lt;code class=&quot;language-html&quot;&gt;&amp;lt;p&amp;gt;Hello&amp;lt;/p&amp;gt;&lt;/code&gt;&lt;/pre&gt;
 </code></pre>
-<p>Вот как это выглядит на деле:</p>
-<p><img src="highlight_screen.png" alt="screenshot" /></p>
+<p>The browser displays <code>&lt;p&gt;Hello&lt;/p&gt;</code> literally. For coloring, load a <a href="https://highlightjs.org/">Highlight.js</a> browser bundle and a matching stylesheet. The old example used <code>highlight.pack.js</code> and <code>hljs.initHighlightingOnLoad()</code>. With version 11, initialize it after loading the library.</p>
+<pre><code class="language-js">hljs.highlightAll()
+</code></pre>
+<p><img src="highlight_screen.png" alt="Code highlighted in the original WordPress experiment" /></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

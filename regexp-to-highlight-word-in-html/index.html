@@ -3,16 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>RegExp to highlight word in html · Notes</title>
+  <title>Highlighting a literal word without changing HTML attributes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/regexp-to-highlight-word-in-html/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="regexp-to-highlight-word-in-html">RegExp to highlight word in html</h1>
-<pre><code class="language-csharp">return Regex.Replace(str, @&quot;(&lt;([A-Za-z]+)[^&gt;]*[\&gt;]*)*(&quot; + Parameters.KeyWords + @&quot;)\b(.*?)(&lt;\/\\2&gt;)*&quot;, string.Format(&quot;$1&lt;b style=\&quot;background-color:#ff0;{0}\&quot;&gt;$3&lt;/b&gt;$4$5&quot;, fontweight), RegexOptions.IgnoreCase);
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="highlighting-a-literal-word-without-changing-html-attributes">Highlighting a literal word without changing HTML attributes</h1>
+<p>The original C# regex tried to match surrounding tags and the keyword in one pass. A match in <code>href</code> or <code>class</code> could corrupt the markup. Split the problem at the HTML boundary.</p>
+<p>For <strong>plain text</strong> destined for an HTML text node, escape the search term for the regex and encode the matched and unmatched text separately. Only the highlighting tags should become markup.</p>
+<pre><code class="language-csharp">static string Highlight(string text, string word)
+{
+    if (string.IsNullOrEmpty(word)) return WebUtility.HtmlEncode(text);
+    var output = new StringBuilder();
+    int start = 0;
+    string pattern = @&quot;\b&quot; + Regex.Escape(word) + @&quot;\b&quot;;
+    foreach (Match m in Regex.Matches(text, pattern, RegexOptions.IgnoreCase))
+    {
+        output.Append(WebUtility.HtmlEncode(text.Substring(start, m.Index - start)));
+        output.Append(&quot;&lt;mark&gt;&quot;).Append(WebUtility.HtmlEncode(m.Value)).Append(&quot;&lt;/mark&gt;&quot;);
+        start = m.Index + m.Length;
+    }
+    return output.Append(WebUtility.HtmlEncode(text.Substring(start))).ToString();
+}
 </code></pre>
+<p>For existing HTML, use an HTML parser and insert <code>mark</code> elements around matches in text nodes. Skip scripts and styles. Avoid sending the whole document through this function, which would encode its tags. The word boundaries assume a term that starts and ends with word characters. A term like <code>C++</code> needs different boundary rules.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

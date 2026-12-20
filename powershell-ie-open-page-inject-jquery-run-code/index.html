@@ -3,31 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PowerShell IE open page, inject jQuery, run code · Notes</title>
+  <title>Waiting for jQuery in a PowerShell-driven Internet Explorer session · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-ie-open-page-inject-jquery-run-code/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-ie-open-page-inject-jquery-run-code">PowerShell IE open page, inject jQuery, run code</h1>
-<pre><code class="language-powershell"># Create instance of InternetExplorer
-$ie = new-object -com internetexplorer.application
-$ie.visible = $true
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="waiting-for-jquery-in-a-powershell-driven-internet-explorer-session">Waiting for jQuery in a PowerShell-driven Internet Explorer session</h1>
+<p>The 2010 experiment used the Windows <code>InternetExplorer.Application</code> COM object to open a page, add jQuery 1.4.2 and hide the links. It waited for navigation to finish, then immediately tried to use the downloaded script. Those are two different waits.</p>
+<p>Here is the relevant part of the old automation, with a <strong>local test page</strong> and a local copy of jQuery beside it. The JavaScript callback runs after the script loads. Creating a script node also avoids replacing the entire body and losing event handlers.</p>
+<pre><code class="language-powershell">$ie = New-Object -ComObject InternetExplorer.Application
+$ie.Visible = $true
+$ie.Navigate2('http://localhost:8000/test.html')
+$deadline = (Get-Date).AddSeconds(15)
+while ($ie.Busy -or $ie.ReadyState -ne 4) {
+    if ((Get-Date) -gt $deadline) { throw 'Navigation timed out' }
+    Start-Sleep -Milliseconds 100
+}
 
-# Go to page
-$ie.navigate2(&quot;http://example.com/&quot;)
-# Wait for page load
-while($ie.busy) {start-sleep 1}
-
-# Inject jQuery
-$ie.Document.body.innerHTML = $ie.Document.body.innerHTML + &quot;&lt;div id=`&quot;a`&quot; onclick=`&quot;var th = document.getElementsByTagName('body')[0];var s = document.createElement('script');s.setAttribute('type','text/javascript');s.setAttribute('src','http://code.jquery.com/jquery-1.4.2.min.js');th.appendChild(s);`&quot;&gt;hello&lt;/div&gt;&quot;
-$ie.Document.getElementById(&quot;a&quot;).click()
-
-# Run our javascript
-$ie.Document.body.innerHTML = $ie.Document.body.innerHTML + &quot;&lt;div id=`&quot;x`&quot; onclick=`&quot;`$('a').hide()`&quot;&gt;hello&lt;/div&gt;&quot;
-$ie.Document.getElementById(&quot;x&quot;).click()
+$script = @'
+var s = document.createElement(&quot;script&quot;);
+s.onload = function () { window.jQuery(&quot;a&quot;).hide(); };
+s.src = &quot;jquery.min.js&quot;;
+document.body.appendChild(s);
+'@
+$ie.Document.parentWindow.execScript($script, 'JavaScript')
 </code></pre>
+<p>This assumes an IE document mode that supports <code>script.onload</code>. The single-quoted here-string passes JavaScript through without PowerShell interpolation. Close the browser with <code>$ie.Quit()</code> after inspection. Internet Explorer desktop automation is now a legacy environment.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

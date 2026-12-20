@@ -3,16 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PowerShell RSS reader · Notes</title>
+  <title>Reading RSS headlines with PowerShell · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/powershell-rss-reader/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="powershell-rss-reader">PowerShell RSS reader</h1>
-<pre><code class="language-powershell">([xml](new-object net.webclient).DownloadString(&quot;http://newsrss.bbc.co.uk/rss/newsonline_world_edition/business/rss.xml&quot;)).rss.channel.item | format-table title, pubDate
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="reading-rss-headlines-with-powershell">Reading RSS headlines with PowerShell</h1>
+<p>An RSS 2.0 feed nests the entries under <code>rss.channel.item</code>. PowerShell's <code>Invoke-RestMethod</code> already returns the items for an RSS feed, so the explicit <code>WebClient</code> download and XML cast from the original BBC example are optional.</p>
+<pre><code class="language-powershell">$items = Invoke-RestMethod -Uri 'https://feeds.bbci.co.uk/news/business/rss.xml'
+$items | Select-Object title, pubDate | Format-Table -AutoSize
 </code></pre>
+<p>Keep <code>Format-Table</code> at the end for display. To <a href="/powershell-parse-rss/">write a CSV</a>, pipe the selected objects directly to <code>Export-Csv</code> instead.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

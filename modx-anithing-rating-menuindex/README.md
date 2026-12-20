@@ -1,23 +1,33 @@
-# Modx Anithing rating &#038; menuindex
+# Deriving MODX menu order from an Anything Rating score
 
-В моем случае необходимо подправлять menuindex в зависимости от того какой рейтинг стоит у документа:
+For documents using template 7, I wanted a higher score to appear earlier in a menu sorted by ascending `menuindex`. The original mapping gave a document with template variable 31 set to 1 an index of 1. Otherwise the index was the absolute difference between its score and 99.
+
+Preview the calculation before changing any rows. These table names and IDs belong to the original installation.
 
 ```sql
-UPDATE modx_site_content AS cnt
-LEFT JOIN (
-        SELECT
-        t1.id,
-        IF(CAST(IFNULL(t2.value,0) AS SIGNED) = 1,1,
-            ABS((CAST(IFNULL(t3.rating,0) AS SIGNED)-99))
-            ) AS menuindex
-        FROM modx_site_content as t1
-        LEFT JOIN modx_site_tmplvar_contentvalues as t2
-        ON t1.id = t2.contentid AND t2.tmplvarid = 31
-        LEFT JOIN modx_atRating_grpsalon as t3
-        ON t3.rating_id = t1.id
-        WHERE t1.template = 7
-        ORDER BY menuindex ASC, id ASC
-        ) AS val
-ON cnt.id = val.id
-SET cnt.menuindex = val.menuindex
+SELECT c.id, c.menuindex AS old_index,
+       CASE WHEN CAST(v.value AS SIGNED) = 1 THEN 1
+            ELSE ABS(99 - CAST(COALESCE(r.rating, 0) AS SIGNED))
+       END AS new_index
+FROM modx_site_content AS c
+LEFT JOIN modx_site_tmplvar_contentvalues AS v
+  ON v.contentid = c.id AND v.tmplvarid = 31
+LEFT JOIN modx_atRating_grpsalon AS r ON r.rating_id = c.id
+WHERE c.template = 7
+ORDER BY new_index, c.id;
+```
+
+Check for duplicate document IDs before updating. A score of 99 gives index 0 and comes before a flagged document. Scores above 99 reverse the ordering again. A missing score gives index 99.
+
+The original outer join could update documents outside template 7 with a null index. Scope the write itself to the template.
+
+```sql
+UPDATE modx_site_content AS c
+LEFT JOIN modx_site_tmplvar_contentvalues AS v
+  ON v.contentid = c.id AND v.tmplvarid = 31
+LEFT JOIN modx_atRating_grpsalon AS r ON r.rating_id = c.id
+SET c.menuindex = CASE WHEN CAST(v.value AS SIGNED) = 1 THEN 1
+                       ELSE ABS(99 - CAST(COALESCE(r.rating, 0) AS SIGNED))
+                  END
+WHERE c.template = 7;
 ```

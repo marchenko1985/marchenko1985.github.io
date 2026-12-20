@@ -3,19 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Firefox vkontakte share button · Notes</title>
+  <title>Sharing a page with VK from a Firefox bookmarklet · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/firefox-vkontakte-share-button/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="firefox-vkontakte-share-button">Firefox vkontakte share button</h1>
-<p>Необходимо добавить новую закладку с слеудющим кодом:</p>
-<pre><code class="language-js">javascript: (function () {
-  window.open('http://vkontakte.ru/share.php?url=' + window.location, '', 'width=500,height=500')
-})()
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sharing-a-page-with-vk-from-a-firefox-bookmarklet">Sharing a page with VK from a Firefox bookmarklet</h1>
+<p>The original shortcut opened a 500 × 500 sharing window for the current page. Save this single line as the location of a bookmark. It uses the VK share endpoint and encodes the entire URL so an ampersand in the page's query string stays part of the link.</p>
+<pre><code class="language-js">javascript:void(window.open('https://vk.com/share.php?url='+encodeURIComponent(location.href),'','width=500,height=500'))
 </code></pre>
+<p>Only use it on public pages. Clicking it sends the URL, including its query string and fragment, to VK. The endpoint and browser restrictions can change.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

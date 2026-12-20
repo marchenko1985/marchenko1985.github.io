@@ -3,31 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>YUI custom events · Notes</title>
+  <title>Publishing login events with YUI 2 EventProvider · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/yui-custom-events/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="yui-custom-events">YUI custom events</h1>
-<pre><code class="language-html">&lt;script type=&quot;text/javascript&quot;&gt;
-  var ep = new YAHOO.util.EventProvider()
-  ep.createEvent('CustomEventUserLoggedIn')
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="publishing-login-events-with-yui-2-eventprovider">Publishing login events with YUI 2 EventProvider</h1>
+<p>In YUI 2, <code>YAHOO.util.EventProvider</code> lets unrelated widgets communicate without a shared DOM element. Load the YUI event module first and share one provider instance between the subscriber and the login callback.</p>
+<pre><code class="language-js">var events = new YAHOO.util.EventProvider()
+events.createEvent('CustomEventUserLoggedIn')
 
-  function fe() {
-    //TODO: show login form, if login success FireEvent
-    ep.fireEvent('CustomEventUserLoggedIn', { login: 'z@z.ua', name: 'hello world' })
-  }
+events.subscribe('CustomEventUserLoggedIn', function (user) {
+  alert(user.login + ': ' + user.name)
+})
 
-  ep.subscribe('CustomEventUserLoggedIn', function (oArgs) {
-    alert('custom event detected\r\nDATA:\r\nlogin: ' + oArgs.login + '\r\nName: ' + oArgs.name)
-  })
-&lt;/script&gt;
-
-&lt;h2&gt;Custom events&lt;/h2&gt;
-&lt;a href=&quot;javascript:void(0)&quot; onclick=&quot;fe()&quot;&gt;fire custom event &amp;laquo;CustomEventUserLoggedIn&amp;raquo;&lt;/a&gt;
+// After the server confirms login:
+events.fireEvent('CustomEventUserLoggedIn', {
+  login: 'user@example.com',
+  name: 'Example'
+})
 </code></pre>
+<p>The provider uses the flat callback signature by default. The first argument is the published object. The <a href="/jquery-custom-events/">jQuery equivalent</a> supplies an event object before the payload.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
