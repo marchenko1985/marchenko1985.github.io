@@ -1,90 +1,34 @@
-# Google Sheets Yahoo Finance
+# Fetch daily Yahoo Finance prices in Google Sheets
 
-`GOOGLEFINANCE` from time to time is broken 🤷‍♂️
+When GOOGLEFINANCE missed historical data I used a custom function in a bound Apps Script. Open Extensions → Apps Script, save the function and call it with `=YAHOOFINANCE("MSFT",DATE(2023,1,1),DATE(2023,2,1))`. No web app deployment is needed.
 
-Did not found any good and free service to get historic data except the Yahoo finance which seems to be used so widely
-
-Here is my attempt to move it into Google Sheets so it can be used out of the box
-
-Here is how it looks like
-
-![YAHOOFINANCE](demo.png)
-
-Note that even in this example - somehow `GOOGLEFINANCE` does not give us friday numbers 🤔 Where as `YAHOOFINANCE` workds great 🎉
-
-Here is the code for function
-
-```js
-/**
- * Fetches current or historical securities information from Yahoo Finance.
- * @param {string} ticker The ticker symbol for the security to consider.
- * @param {Date} start The start date when fetching historical data.
- * @param {Date} end The end date when fetching historical data.
- * @customfunction
-*/
+```javascript
 function YAHOOFINANCE(ticker, start, end) {
-  var now = new Date()
-
-  if (start) {
-    start = new Date(start).setHours(0, 0, 0, 0)
-  } else { // if no start date use start of current day
-    start = new Date().setHours(0, 0, 0, 0)
+  const first = Math.floor(start.getTime() / 1000)
+  const last = Math.floor(end.getTime() / 1000)
+  if (!(first < last)) throw Error('Expected two dates in ascending order')
+  const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' +
+    encodeURIComponent(ticker) + '?period1=' + first + '&period2=' + last + '&interval=1d'
+  const cache = CacheService.getDocumentCache()
+  let text = cache.get(url)
+  if (!text) {
+    text = UrlFetchApp.fetch(url).getContentText()
+    if (text.length < 90000) cache.put(url, text, 300)
   }
-
-  if (end) { // edge case at morning we need to use current time rather than end of day
-    end = new Date(end).setHours(23,59,59,0) > now.getTime() ? now.getTime() : new Date(end).setHours(23,59,59,0)
-  } else {
-    end = now.getTime()
+  const chart = JSON.parse(text).chart
+  if (chart.error) throw Error(chart.error.description)
+  const data = chart.result[0]
+  const q = data.indicators.quote[0]
+  const rows = [['Date', 'Open', 'High', 'Low', 'Close', 'Volume']]
+  for (const [i, time] of (data.timestamp || []).entries()) {
+    rows.push([new Date(time * 1000), q.open[i], q.high[i], q.low[i], q.close[i], q.volume[i]])
   }
-
-  start = Math.ceil(start / 1000)
-  end = Math.ceil(end / 1000)
-
-  var url = "https://query1.finance.yahoo.com/v8/finance/chart/"+ticker+"?period1="+start+"&period2="+end+"&interval=1d"
-
-  var cache = CacheService.getDocumentCache()
-  var txt = cache.get(url)
-  if (!txt) { // just in case we are going to cache results for 5min
-    var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true })
-    txt = res.getContentText()
-    if (res.getResponseCode() === 200) {
-      cache.put(url, txt, 5*60)
-    }
-  }
-
-  var json = JSON.parse(txt)
-  if (json?.chart?.error?.description) {
-    throw new Error(`${json?.chart?.error?.description} ${url}`)
-  }
-
-  var data = json.chart.result[0]
-
-  var rows = [["Date", "Close", "Open", "High", "Low", "Volume"]]
-  for(var i = 0; i < data.timestamp.length; i++) {
-    rows.push([
-      new Date(data.timestamp[i]*1000),
-      data.indicators.quote[0].open[i],
-      data.indicators.quote[0].high[i],
-      data.indicators.quote[0].low[i],
-      data.indicators.quote[0].close[i],
-      data.indicators.quote[0].volume[i],
-    ])
-  }
-
   return rows
 }
 ```
 
-To add it to your spread sheet go to Extensions \ App Scripts, paste the code, at upper right corner choose deploy.
+The original labels started with Close while the values started with Open. The order above matches the returned arrays. Close is the quoted closing price. Adjusted close is a separate series. Treat the end as exclusive and check exchange and spreadsheet time zones near day boundaries.
 
-![menu](menu.png)
+This unofficial endpoint can change or throttle requests. The five-minute cache reduces repeat fetches but does not schedule recalculation. Verify a sample date independently.
 
-![deploy](deploy.png)
-
-![settings](settings.png)
-
-And if everything is done correct, in your sheets you should see your brand new function
-
-![fn](fn.png)
-
-Here is an [example](https://docs.google.com/spreadsheets/d/1UHkuo_2hCSst52wRU_Hh8bbO7vHpdd9AYV4GyiEcPDY/edit?usp=sharing)
+![Historical spreadsheet comparison before correcting the header row](demo.png)

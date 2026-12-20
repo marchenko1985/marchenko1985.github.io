@@ -3,48 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>screen · Notes</title>
+  <title>Detach and resume a named GNU Screen session · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/screen/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="screen">screen</h1>
-<p>Screen is needed once per few years so always forgetting its basics</p>
-<pre><code class="language-bash"># start new session
-screen -q
-
-# start new named session
-screen -q -S macwashere
-
-# list sessions
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="detach-and-resume-a-named-gnu-screen-session">Detach and resume a named GNU Screen session</h1>
+<p>Start the job inside a named session so a disconnected terminal does not stop it. To leave it running, press Ctrl+A, release both keys, then press D.</p>
+<pre><code class="language-bash">screen -S import
+# After detaching, from the outer shell
 screen -ls
-
-# connect
-screen -r 2193920
-screen -r macwashere
-
-# detach from current session (Ctrl + A + D)
-screen -d
-
-# kill/remove (the same as `screen -r 2194114 ; quit`)
-screen -X -S 2194114 quit
-
-# check if inside screen session (STY env var is set)
-echo $STY
-
-# screen names
-screen -ls | tail -n +2 | head -n -1 | awk '{print $1}' | sed 's/^[0-9]\+\.//'
-# screen identifiers
-screen -ls | tail -n +2 | head -n -1 | awk '{print $1}' | sed 's/\..*//'
-
-# if someone connected to session (will print (Attached) for sessions where there is someone connected)
-screen -ls
-
-# remote detach
-screen -S 2194534 -X detach
+screen -r import
 </code></pre>
+<p>If <code>screen -ls</code> reports Attached because another terminal is still connected, <code>screen -d -r import</code> detaches that display and attaches here. Confirm the session first. Use the full PID.name if several names match. Inside Screen, <code>echo &quot;$STY&quot;</code> normally identifies the session.</p>
+<p>To finish, exit the shells after their jobs complete. <code>screen -S import -X quit</code> closes the entire session including its other windows and can terminate running jobs.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

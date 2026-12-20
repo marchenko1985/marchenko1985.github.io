@@ -3,100 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PostgreSQL having fun with Python · Notes</title>
+  <title>Query remote JSON from PostgreSQL with PL/Python · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/postgres-python/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="postgresql-having-fun-with-python">PostgreSQL having fun with Python</h1>
-<p>Do now ask why, pretend it is more about having fun rather than something useful and of course it is not about running that in production</p>
-<p>In my case I have remote data living in 3rd party service, I managed to get it into Google Sheets, but it is not so easy to do some usual stuff like join, union there</p>
-<p>So I was curious how it may look like in Postgres</p>
-<p>Demo is done in docker so it is not persistant in any way</p>
-<p>Start the Postgres</p>
-<pre><code class="language-bash">docker run -it --rm --name=pg -e POSTGRES_PASSWORD='P@ssword' -e POSTGRES_USER='demo' -e POSTGRES_DB='demo' -e PYTHONPATH=/var/lib/postgres/ExternalDataSource -p 5432:5432 postgres:16
-</code></pre>
-<p>Install python language extensions</p>
-<pre><code class="language-bash">docker exec -it pg apt update
-docker exec -it pg apt install -y python3 postgresql-plpython3-16
-</code></pre>
-<p>Enable and check lagnuage</p>
-<pre><code class="language-bash">docker exec -it pg psql -U demo demo -c 'SELECT * FROM pg_language'
-docker exec -it pg psql -U demo demo -c 'CREATE LANGUAGE plpython3u'
-docker exec -it pg psql -U demo demo -c 'SELECT * FROM pg_language'
-</code></pre>
-<p>Jump into psql</p>
-<pre><code class="language-bash">docker exec -it pg psql -U demo demo
-</code></pre>
-<p>Create postgrges python hello world function</p>
-<pre><code class="language-sql">CREATE OR REPLACE FUNCTION hello(name text) RETURNS text AS
-$BODY$
-return 'Hello ' + name
-$BODY$
-LANGUAGE plpython3u;
-</code></pre>
-<p>and test it:</p>
-<pre><code class="language-sql">select hello('Alex');
-</code></pre>
-<pre><code class="language-log">   hello
-------------
- Hello Alex
-(1 row)
-</code></pre>
-<p>And now is the fun part</p>
-<pre><code class="language-sql">CREATE OR REPLACE FUNCTION get_remote_data() RETURNS TABLE (user_id int, id int, title text) AS $$
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="query-remote-json-from-postgresql-with-plpython">Query remote JSON from PostgreSQL with PL/Python</h1>
+<p>I wanted to join data from a third-party service with local rows. For a throwaway test I installed the PL/Python package matching PostgreSQL and enabled <code>plpython3u</code>. The suffix means untrusted. The function can access resources as the database OS user. Only run this experiment in an isolated database with controlled egress.</p>
+<pre><code class="language-sql">CREATE EXTENSION IF NOT EXISTS plpython3u;
+
+CREATE OR REPLACE FUNCTION get_remote_data()
+RETURNS TABLE (user_id int, id int, title text)
+LANGUAGE plpython3u AS $$
 import json
 from urllib.request import urlopen
 
-url = 'https://jsonplaceholder.typicode.com/posts'
-response = urlopen(url)
+with urlopen('https://jsonplaceholder.typicode.com/posts', timeout=5) as response:
+    posts = json.load(response)
+for post in posts:
+    yield (post['userId'], post['id'], post['title'])
+$$;
 
-if response.getcode() == 200:
-    data = json.loads(response.read().decode('utf-8'))
-    for post in data:
-        yield (post['userId'], post['id'], post['title'])
-else:
-    raise Exception('Error fetching data')
-$$ LANGUAGE plpython3u;
+SELECT * FROM get_remote_data() LIMIT 3;
+SELECT count(*) FROM get_remote_data();
 </code></pre>
-<p>And its usage</p>
-<pre><code class="language-sql">SELECT * FROM get_remote_data() LIMIT 3;
-</code></pre>
-<pre><code class="language-log"> user_id | id |                                   title
----------+----+----------------------------------------------------------------------------
-       1 |  1 | sunt aut facere repellat provident occaecati excepturi optio reprehenderit
-       1 |  2 | qui est esse
-       1 |  3 | ea molestias quasi exercitationem repellat qui ipsa sit aut
-(3 rows)
-</code></pre>
-<pre><code class="language-sql">SELECT COUNT(*) FROM get_remote_data();
-</code></pre>
-<pre><code class="language-log"> count
--------
-   100
-(1 row)
-</code></pre>
-<p>3rd party libraries are also accessible, aka:</p>
-<pre><code class="language-bash">docker exec -it pg apt install -y python3-requests
-</code></pre>
-<pre><code class="language-sql">CREATE OR REPLACE FUNCTION get_remote_data2() RETURNS TABLE (user_id int, id int, title text) AS $$
-import requests
-r = requests.get('https://jsonplaceholder.typicode.com/posts')
-for post in r.json():
-      yield (post['userId'], post['id'], post['title'])
-$$ LANGUAGE plpython3u;
-</code></pre>
-<p>With this in play I can query external data source as if it was simple table</p>
-<p>And even if I still want Google Sheets I always may expose query results as some king of csv and get it with IMPORTDATA function</p>
-<p>Notes:</p>
-<ul>
-<li>in SQL Server the same and even more is doable via embedding compiled dll with dotnet which may allow to do even more crazy things</li>
-<li>there is so called <a href="https://wiki.postgresql.org/wiki/Foreign_data_wrappers">Foreign Data Wrapper</a> (FDW) concept in postgres with huge amount of ready to use extensions to query data from external sources - aka make sql query on top of elasticsearch</li>
-<li>there is multicorn2 fdw that supossed to run python script, but not sure if that is needed</li>
-<li>for cases when performance is critical, theoretically, such calls may cache themselves in postgres but at the very end for performance critical things it probably should be external tool to sync data, in my case it is fine even if request will run for few seconds</li>
-</ul>
+<p>The original count was 100. Each query caused another fetch. <code>LIMIT 3</code> did not reduce the downloaded JSON because the function parsed the whole response first. I also tried Python requests, which required another package in the server environment.</p>
+<p>A slow endpoint holds a database worker while it waits. For repeated joins I would import into a staging table on a schedule and record the refresh time. A <a href="https://wiki.postgresql.org/wiki/Foreign_data_wrappers">foreign data wrapper</a> is another option if the source supports useful filtering.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

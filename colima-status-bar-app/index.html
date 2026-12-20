@@ -3,119 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>colima status bar app · Notes</title>
+  <title>Show Colima status in the macOS menu bar · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/colima-status-bar-app/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="colima-status-bar-app">colima status bar app</h1>
-<p>Decided to give a try to <a href="https://github.com/abiosoft/colima">colima</a></p>
-<p>But somehow still missing some status bar icon displaying if it is running or not</p>
-<p>Which immediatelly become my weekend fun</p>
-<p><img src="statusbar.png" alt="Colima status bar app" /></p>
-<p>The goal is not the app itself but probably attempt to figure out how to build such apps in general</p>
-<p>And indeed that is quite easy, except few caweats, for you to run shell commands you need:</p>
-<p><strong>App Sandbox</strong></p>
-<p>Under target signing and capabilities - remove app sandbox block</p>
-<p><img src="appsandbox.png" alt="App Sandobx" /></p>
-<p><strong>User Script Sandboxing</strong></p>
-<p>Under project build settings turn off user script sandboxing</p>
-<p><img src="userscriptsandboxing.png" alt="User Script Sandboxing" /></p>
-<p><strong>Shell</strong></p>
-<p>While running shell script do not forget to pass <code>-l</code> flag, so user profile will be loaded, otherwise you will catch neverending errors like <code>/bin/zsh colima not found</code></p>
-<p><strong>Dock icon</strong></p>
-<p>To disable dock icon add application is agent property to target info and set it to NO</p>
-<p><img src="applicationagent.png" alt="Application agent" /></p>
-<p>Sample app is so small and easy that probably there is no need for any description</p>
-<p><code>ColimaMenu/ColimaMenuApp.swift</code></p>
-<pre><code class="language-swift">import SwiftUI
-
-@main
-struct ColimaMenuApp: App {
-    @State private var changing: Bool = false
-    @State private var running: Bool = colima(&quot;status&quot;).contains(&quot;colima is running&quot;)
-
-    var body: some Scene {
-        MenuBarExtra(&quot;Colima&quot;, systemImage: &quot;shippingbox&quot;) {
-            AppMenu(changing: $changing, running: $running)
-        }
-    }
-}
-
-struct AppMenu: View {
-    @Binding var changing: Bool
-    @Binding var running: Bool
-
-    var label: String {
-        if changing {
-            return &quot;Applying...&quot;
-        }
-        return running ? &quot;Stop&quot; : &quot;Start&quot;
-    }
-
-    var body: some View {
-        Button(action: {
-            changing = true
-            DispatchQueue.global(qos: .background).async {
-                print(colima(self.running ? &quot;stop&quot; : &quot;start&quot;))
-                DispatchQueue.main.async {
-                    changing = false
-                    running.toggle()
-                }
-            }
-        }, label: { Text(label) }).keyboardShortcut(&quot;s&quot;).disabled(changing)
-
-        Divider()
-
-        Button(action: { NSApplication.shared.terminate(nil) }, label: { Text(&quot;Quit&quot;) }).keyboardShortcut(&quot;q&quot;)
-    }
-}
-
-func colima(_ command: String) -&gt; String {
-    return runShellCommand(command: &quot;colima \(command)&quot;)
-}
-
-func text(_ pipe: Pipe) -&gt; String {
-    return String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-}
-
-func runShellCommand(command: String) -&gt; String {
-    let process = Process()
-    let stdout = Pipe()
-    let stderr = Pipe()
-    process.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment[&quot;SHELL&quot;]!)
-    process.arguments = [&quot;-l&quot;, &quot;-c&quot;, command]
-    process.standardOutput = stdout
-    process.standardError = stderr
-    process.environment = ProcessInfo.processInfo.environment
-
-    do {
-        try process.run()
-        let err = text(stderr)
-        if err != &quot;&quot; {
-            return err
-        }
-        return text(stdout)
-    } catch {
-        let err = text(stderr)
-        if err != &quot;&quot; {
-            return err
-        }
-        return error.localizedDescription
-    }
-}
-</code></pre>
-<p>With this in place, technically quadrillion of other useful things may be done, for repeated commands</p>
-<p>And unfortunately there is no way to share it via app store, because of app sandboxing, so only testflight internal testing</p>
-<p>Links that helped:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="show-colima-status-in-the-macos-menu-bar">Show Colima status in the macOS menu bar</h1>
+<p>I wanted to see whether Colima was running without opening Terminal. The <a href="ColimaMenuApp.swift">SwiftUI prototype</a> uses <code>MenuBarExtra</code> on macOS 13 and a button that runs <code>colima start</code> or <code>colima stop</code>. The menu disables the button while the command is running.</p>
+<p><img src="statusbar.png" alt="Colima menu bar control" /></p>
+<p>The first problem was <code>colima not found</code>. A GUI app did not inherit my terminal’s PATH. Running the shell with <code>-l</code> loaded my login profile. For a fixed tool I would point <code>Process.executableURL</code> at the actual Colima binary and pass arguments as an array. Test both Intel and Apple Silicon installations.</p>
 <ul>
-<li><a href="https://blog.schurigeln.com/menu-bar-apps-swift-ui/">Creating Menu Bar Apps in SwiftUI for macOS Ventura</a></li>
-<li><a href="https://sarunw.com/posts/swiftui-menu-bar-app/">Create a mac menu bar app in SwiftUI with MenuBarExtra</a></li>
+<li>Set <code>LSUIElement</code> (Application is agent) to hide the Dock icon. <a href="applicationagent.png">Info settings</a></li>
+<li>My local build ran outside the <a href="appsandbox.png">App Sandbox</a>. The <a href="userscriptsandboxing.png">user script sandbox</a> is a build setting and does not grant runtime access to shell tools. Distribution needs a separate entitlement review.</li>
+<li>The prototype parsed the English status message and toggled a Boolean. Check the process exit status and re-read <code>colima status</code> after a command or when reopening the menu. Drain stdout and stderr off the UI thread to avoid freezing on a slow start.</li>
 </ul>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<p><a href="https://github.com/abiosoft/colima">Colima</a> · <a href="https://sarunw.com/posts/swiftui-menu-bar-app/">MenuBarExtra example</a></p>
+</article>
   </main>
 </body>
 </html>

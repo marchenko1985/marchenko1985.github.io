@@ -3,174 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Extract table from PDF · Notes</title>
+  <title>Extract ruled PDF tables with Tabula and a Spring Boot endpoint · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/pdf-extract-table/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="extract-table-from-pdf">Extract table from PDF</h1>
-<p>I have few PDF files, each consist of bunch tables which I want to extract for further processing.</p>
-<p>Started my journey from Azure Document Intelligence - which is pretty cool project</p>
-<p>So after creating the service, here is an snippet of code that may be used:</p>
-<pre><code class="language-js">import { writeFileSync, createReadStream } from &quot;fs&quot;
-import { AzureKeyCredential, DocumentAnalysisClient } from &quot;@azure/ai-form-recognizer&quot;
-
-var key = &quot;xxxxxxxxxxxxxxxxxx&quot;
-var endpoint = &quot;https://helloworld.cognitiveservices.azure.com/&quot;
-var formUrl = &quot;https://example.com/docs/2023/3/report.pdf&quot;
-
-var client = new DocumentAnalysisClient(endpoint, new AzureKeyCredential(key))
-var poller = await client.beginAnalyzeDocument(&quot;prebuilt-layout&quot;, &quot;https://example.com/docs/2023/3/report.pdf&quot;)
-// var poller = await client.beginAnalyzeDocument(&quot;prebuilt-layout&quot;, createReadStream(&quot;report.pdf&quot;))
-
-var { tables, pages } = await poller.pollUntilDone()
-console.log({pages: pages.length, tables: tables.length})
-console.dir(tables, {depth: null, colors: true})
-</code></pre>
-<p>The only note I have here is that in free plan it does not go further than second page, but in paid mode everything seems to be working.</p>
-<p>I do like how easy it is to get it up and running, as well as the fact it is managed solution.</p>
-<p>My next attempt was to check what other tools there are, and after quick googling I had found following example</p>
-<pre><code class="language-py">from tabula import read_pdf
-from tabulate import tabulate
-
-df = read_pdf(&quot;report.pdf&quot;, pages=&quot;all&quot;)
-print(tabulate(df))
-</code></pre>
-<p>But in my case it did not worked out and failed with error: <code>subprocess.CalledProcessError: Command '['java', '-Djava.awt.headless=true', '-Dfile.encoding=UTF8', '-jar', '/Users/mac/Downloads/npf_report/venv/lib/python3.11/site-packages/tabula/tabula-1.0.5-jar-with-dependencies.jar', '--pages', 'all', '--guess', '--format', 'JSON', 'report.pdf']' returned non-zero exit status 1.</code></p>
-<p>What the heck, tels do it in Java directly then.</p>
-<p>But first here is an example of CLI utility usage:</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="extract-ruled-pdf-tables-with-tabula-and-a-spring-boot-endpoint">Extract ruled PDF tables with Tabula and a Spring Boot endpoint</h1>
+<p>Azure Document Intelligence was easy to try, but the free tier processed only the first two pages of my files. The Python tabula-py call failed with <code>subprocess.CalledProcessError</code>. I ran the Java CLI directly to isolate the wrapper and inspect the result.</p>
 <pre><code class="language-bash"># wget https://github.com/tabulapdf/tabula-java/releases/download/v1.0.5/tabula-1.0.5-jar-with-dependencies.jar
 # java -jar tabula-1.0.5-jar-with-dependencies.jar --help
 
 java -jar tabula-1.0.5-jar-with-dependencies.jar --pages all --guess --format JSON --outfile report.json report.pdf
 </code></pre>
-<p>After that I have created simplest spring boot service ever with following controller</p>
-<p><code>src/main/java/ua/org/macblog/tables/DefaultController.java</code></p>
-<pre><code class="language-java">package ua.org.macblog.tables;
-
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
-import technology.tabula.ObjectExtractor;
-import technology.tabula.Page;
-import technology.tabula.PageIterator;
-import technology.tabula.Table;
-import technology.tabula.extractors.SpreadsheetExtractionAlgorithm;
-
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
-
-@RestController
-public class DefaultController {
-    @PostMapping(&quot;/tables&quot;)
-    public List&lt;List&lt;List&lt;String&gt;&gt;&gt; Extract(MultipartFile file) throws IOException {
-        List&lt;List&lt;List&lt;String&gt;&gt;&gt; result = new ArrayList&lt;&gt;();
-
-        PDDocument document = PDDocument.load(file.getInputStream());
-        SpreadsheetExtractionAlgorithm sea = new SpreadsheetExtractionAlgorithm();
-        PageIterator pi = new ObjectExtractor(document).extract();
-
-        while (pi.hasNext()) {
-            Page page = pi.next();
-            List&lt;List&lt;String&gt;&gt; tableData = new ArrayList&lt;&gt;();
-
-            for (Table table : sea.extract(page)) {
-                for (var row : table.getRows()) {
-                    List&lt;String&gt; cells = new ArrayList&lt;&gt;();
-                    for (var cell : row) {
-                        cells.add(cell.getText());
-                    }
-                    tableData.add(cells);
-                }
-            }
-
-            result.add(tableData);
-        }
-
-        return result;
-    }
-}
-</code></pre>
-<p>For dependency I have added following to <code>pom.xml</code></p>
-<pre><code class="language-xml">&lt;dependency&gt;
-  &lt;groupId&gt;technology.tabula&lt;/groupId&gt;
-  &lt;artifactId&gt;tabula&lt;/artifactId&gt;
-  &lt;version&gt;1.0.5&lt;/version&gt;
-&lt;/dependency&gt;
-</code></pre>
-<p>And to not bother with Java on server here is docker</p>
-<p><code>Dockerfile</code></p>
-<pre><code class="language-dockerfile">FROM openjdk:21
-WORKDIR /app
-COPY target/tables-0.0.1-SNAPSHOT.jar tables.jar
-CMD [&quot;java&quot;, &quot;-jar&quot;, &quot;tables.jar&quot;]
-
-# colima start
-# docker buildx build --platform linux/amd64 -t mac2000/tables .
-</code></pre>
-<p>With that in place and simple index.html like this</p>
-<p><code>src/main/resources/static/index.html</code></p>
-<pre><code class="language-html">&lt;!doctype html&gt;
-&lt;html lang=&quot;en&quot;&gt;
-&lt;head&gt;
-    &lt;meta charset=&quot;UTF-8&quot; /&gt;
-    &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0&quot;&gt;
-    &lt;title&gt;Tables&lt;/title&gt;
-&lt;/head&gt;
-&lt;body&gt;
-&lt;fieldset&gt;
-    &lt;legend&gt;Extract Tables from PDF&lt;/legend&gt;
-    &lt;form&gt;
-        &lt;input type=&quot;file&quot; name=&quot;file&quot; id=&quot;file&quot; accept=&quot;application/pdf&quot; required /&gt;
-        &lt;input type=&quot;submit&quot; value=&quot;submit&quot;&gt;
-    &lt;/form&gt;
-&lt;/fieldset&gt;
-&lt;div id=&quot;output&quot;&gt;&lt;/div&gt;
-&lt;script&gt;
-    document.querySelector(&quot;form&quot;).addEventListener(&quot;submit&quot;, async event =&gt; {
-        event.preventDefault();
-        const formData = new FormData();
-        for (const file of document.getElementById(&quot;file&quot;).files) {
-            formData.append(&quot;file&quot;, file);
-        }
-        const tables = await fetch(&quot;/tables&quot;, {method: &quot;POST&quot;, body: formData}).then(res =&gt; res.json());
-        let html = &quot;&quot;
-        for(const table of tables) {
-            html += &quot;&lt;table cellpadding='5' cellspacing='0' border='1' style='margin: 1em 0'&gt;&quot;
-            html += table.map(row =&gt; &quot;&lt;tr&gt;&quot; + row.map(cell =&gt; &quot;&lt;td&gt;&quot; + cell + &quot;&lt;/td&gt;&quot;).join(&quot;&quot;) + &quot;&lt;/tr&gt;&quot;).join(&quot;&quot;)
-            html += &quot;&lt;/table&gt;&quot;
-        }
-        document.getElementById(&quot;output&quot;).innerHTML = html;
-    });
-&lt;/script&gt;
-&lt;/body&gt;
-&lt;/html&gt;
-</code></pre>
-<p>We now have an service that accepts pdf files and returns json of parsed tables - profit</p>
-<p>Here is an example</p>
-<pre><code class="language-bash">curl -X POST http://localhost:8080/tables -F file=@report.pdf
-</code></pre>
-<p>And response will be something like:</p>
-<pre><code class="language-json">[
-  [
-    [&quot;Id&quot;,&quot;Name&quot;],
-    [1,&quot;One&quot;],
-    [2,&quot;Two&quot;]
-  ],
-  [
-    [&quot;Movie&quot;,&quot;Year&quot;,&quot;Rating&quot;],
-    [&quot;Die Hard 4&quot;,2007,7.1],
-    [&quot;Prey&quot;,2022,7.1],
-  ]
-]
-</code></pre>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p>The <a href="DefaultController.java.txt">Spring controller</a> accepts a multipart field named <code>file</code> at <code>POST /tables</code>. Rename the attachment to <code>DefaultController.java</code>. It uses PDFBox to load the document and Tabula’s <code>SpreadsheetExtractionAlgorithm</code> to follow ruling lines. The revised code closes the input stream and document.</p>
+<p>The result is pages → rows → cells. Multiple tables on one page share the same row list. If table boundaries matter, create a separate list inside the table loop. Check empty cells and merged headers before importing. For borderless tables compare stream extraction. Scanned pages need OCR.</p>
+<p>The original service buffered the results and had no upload controls. Limit file sizes, pages and processing time before accepting untrusted documents. <a href="dependencies.txt">Original dependencies</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/dockerfile.min.js" integrity="sha384-hly+Rz036+A3/domxShxHoja13X3lfx8nyG3V8aMeOe7Efwu6gUaSrDxq9BKwYk4" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

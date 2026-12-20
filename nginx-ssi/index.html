@@ -3,105 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Nginx SSI · Notes</title>
+  <title>Share an HTML header and footer with Nginx server-side includes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/nginx-ssi/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="nginx-ssi">Nginx SSI</h1>
-<p>From time to time there is a need to host few small web pages. Instead of having some fancy CMS and even static site genrators we can use plain Nginx with Server Side Includes enabled.</p>
-<p>Always forgetting things needs to be enabled for this to work, so decided to save small note</p>
-<p>Here are sample configs</p>
-<p><strong>default.conf</strong></p>
-<p><code>default.conf</code></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="share-an-html-header-and-footer-with-nginx-server-side-includes">Share an HTML header and footer with Nginx server-side includes</h1>
+<p>For a few static pages I wanted to edit the navigation once. Nginx can expand includes while serving an HTML response. The directive belongs in the effective server or location block.</p>
 <pre><code class="language-nginx">server {
-    location / {
-        root /usr/share/nginx/html;
-        ssi on;
-    }
-}
-</code></pre>
-<p><strong>index.html</strong></p>
-<p><code>index.html</code></p>
-<pre><code class="language-html">&lt;!DOCTYPE html&gt;
-&lt;html lang=&quot;en&quot;&gt;
-&lt;head&gt;
-    &lt;!--# include file=&quot;/include/head.html&quot; --&gt;
-    &lt;title&gt;HOME&lt;/title&gt;
-&lt;/head&gt;
-&lt;body&gt;
-    &lt;!--# include file=&quot;/include/header.html&quot; --&gt;
-    &lt;h1&gt;HOME&lt;/h1&gt;
-    &lt;!--# include file=&quot;/include/footer.html&quot; --&gt;
-&lt;/body&gt;
-&lt;/html&gt;
-</code></pre>
-<p><strong>about/index.html</strong></p>
-<p><code>about/index.html</code></p>
-<pre><code class="language-html">&lt;!DOCTYPE html&gt;
-&lt;html lang=&quot;en&quot;&gt;
-&lt;head&gt;
-    &lt;!--# include file=&quot;/include/head.html&quot; --&gt;
-    &lt;title&gt;ABOUT&lt;/title&gt;
-&lt;/head&gt;
-&lt;body&gt;
-    &lt;!--# include file=&quot;/include/header.html&quot; --&gt;
-    &lt;h1&gt;ABOUT&lt;/h1&gt;
-    &lt;!--# include file=&quot;/include/footer.html&quot; --&gt;
-&lt;/body&gt;
-&lt;/html&gt;
-</code></pre>
-<p><strong>include/header.html</strong></p>
-<p><code>include/header.html</code></p>
-<pre><code class="language-html">&lt;header&gt;header&lt;/header&gt;
-</code></pre>
-<p>And to run it just use</p>
-<pre><code class="language-bash">docker run -it --rm -p 8080:80 -v $PWD:/usr/share/nginx/html:ro -v $PWD/default.conf:/etc/nginx/templates/default.conf.template:ro nginx
-</code></pre>
-<p>With this in place home and about pages will be rendered with injected header and footer which will allow you to reuse code snippets between pages.</p>
-<p>Also there is pretty cool idea on Nginx website - <a href="https://www.nginx.com/resources/wiki/start/topics/examples/dynamic_ssi/#">Dynamic SSI</a></p>
-<p>Its advantage - you will have single layout file rather than including headers and footer, but on the other hand - you wont be able to modify things like page title.</p>
-<p>Here is an modified example of how this may be done</p>
-<pre><code class="language-conf">server {
-    charset utf-8;
+    listen 80;
     root /usr/share/nginx/html;
     ssi on;
-
-    location / {
-        set $inc $request_uri;
-        if ($uri ~ ^/$) {
-            set $inc '/home';
-        }
-        if (!-f $request_filename) {
-            rewrite ^ /layout-home.html last;
-        }
-        if (!-f $document_root$inc.html) {
-            return 404;
-        }
-    }
+    location /include/ { internal; }
 }
 </code></pre>
-<p>And layout</p>
-<pre><code class="language-html">&lt;!DOCTYPE html&gt;
-&lt;html lang=&quot;en&quot;&gt;
-&lt;head&gt;
-    &lt;meta charset=&quot;UTF-8&quot;&gt;
-    &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1.0&quot;&gt;
-    &lt;title&gt;Home page&lt;/title&gt;
-&lt;/head&gt;
+<p>In <code>index.html</code> and <code>about.html</code>, use <code>virtual</code> for URI paths beginning at the site root.</p>
+<pre><code class="language-html">&lt;!doctype html&gt;
+&lt;html&gt;
+&lt;head&gt;&lt;!--# include virtual=&quot;/include/head.html&quot; --&gt;&lt;/head&gt;
 &lt;body&gt;
-   &lt;header&gt;header&lt;/header&gt;
-   &lt;hr /&gt;
-    &lt;!--# include file=&quot;$inc.html&quot; --&gt;
-    &lt;hr /&gt;
-    &lt;footer&gt;footer&lt;/footer&gt;
+  &lt;!--# include virtual=&quot;/include/header.html&quot; --&gt;
+  &lt;main&gt;Page-specific text&lt;/main&gt;
+  &lt;!--# include virtual=&quot;/include/footer.html&quot; --&gt;
 &lt;/body&gt;
 &lt;/html&gt;
 </code></pre>
-<p>If, for some reason, you still want to have markdowns, there is an module for this - <a href="https://github.com/ukarim/ngx_markdown_filter_module">ngx_markdown_filter_module</a>, but to be fair not sure if that wors it - aka if you want markdown, then probably you want to render it once while deploying changes rather than rendering it on each request.</p>
-<p>The beauty of such approach is that you have reusable snippets for repeated code, your pages are plain html, which means you are not limited by markdown and can do literally whatever you want and your web page still being simple static web site. The down side here is that you gonna need nginx to server it, so fara it seems that SSI is not supported by static web site hostings avaialble.</p>
+<p>Run <code>nginx -t</code> and fetch the page through Nginx. Opening the file directly leaves the includes as comments. If the response still contains the directives, check <code>Content-Type: text/html</code> and the active location. The old layout experiment selected an include from <code>$request_uri</code>. Query strings and missing files made that brittle. Use fixed includes or a whitelist of page paths instead.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/nginx.min.js" integrity="sha384-CppArOy5YFkx1rJ0ZUWNnkF+CAV5OO9pHj3Fk7Kox4p/9H581UDmEck1buzehnjF" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

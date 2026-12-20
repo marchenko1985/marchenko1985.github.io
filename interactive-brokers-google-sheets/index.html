@@ -3,163 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Interactive Brokers Google Sheets · Notes</title>
+  <title>Import an Interactive Brokers Flex report into Google Sheets · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/interactive-brokers-google-sheets/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="interactive-brokers-google-sheets">Interactive Brokers Google Sheets</h1>
-<p>Receive almost any data from IBKR right inside Google Sheets</p>
-<h2 id="what">What</h2>
-<p><img src="1.png" alt="what" /></p>
-<h2 id="why">Why</h2>
-<p>DYI portfolio tracker, dividends calendar, trades profitability calculation, ...</p>
-<p><img src="2.png" alt="why" /></p>
-<h2 id="how">How</h2>
-<p>Step 1: Enable Flex Web Services under Settings menu, copy token</p>
-<p><img src="3.png" alt="enable flex web services" /></p>
-<p>Step 2: Create Flex Query under Performance &amp; Reports menu</p>
-<p><img src="4.png" alt="create flex query" /></p>
-<p>Step 3: Create Google Sheet with App Script</p>
-<p><img src="5.png" alt="create google app script" /></p>
-<p>Paste code and deploy</p>
-<p><img src="6.png" alt="code" /></p>
-<p><img src="7.png" alt="deploy" /></p>
-<p>New function should appear</p>
-<p><img src="8.png" alt="fn" /></p>
-<h2 id="ideas">Ideas</h2>
-<p>You may want to:</p>
-<ul>
-<li>join IBKR with GOOGLEFINANCE</li>
-<li>get additional data from finviz, yahoo finance, ...</li>
-<li>build dividends calendar</li>
-<li>...</li>
-</ul>
-<h2 id="ibkr-flex-query">IBKR FLEX QUERY</h2>
-<pre><code class="language-js">/**
- * IBRK Flex Query.
- *
- * From IBKR side you need enable flex service - this can be done in &quot;Flex Web Service&quot; in settings menu.
- * While enabling flex service - copy your token.
- * After enabling flex service go to &quot;Flex Queries&quot; under &quot;Performance &amp; Reports&quot; menu and create one.
- * Each created report will have its own query id - copy it as well.
- * Keep in mind that this function will grab only first section of report, so if you want multiple sections just create multiple queries.
- * The report retrieval is done in two steps:
- * - step 1: request report generation, requires token and query id, will return report code and url
- * - step 2: retrieve generated report
- * Notes:
- * - when you prepared your report it is a good idea to enable cache so everything will work much faster
- * - if report is really huge try to increase to something like 5 seconds
- *
- * @param {number} token Token from Settings \ Flex Services menu.
- * @param {number} query Query ID of Flex Query from Reports \ Flex Query menu.
- * @param {bool} headers Add header names to result. Default TRUE.
- * @param {bool} cache Cache results for 6 hours which is maximum for Google Sheets. Default FALSE.
- * @param {number} sleep Report generation takes some time, so we are waiting given amount of milliseconds before proceeding. Default is 2000 which is 2 seconds.
- * @return Query results.
- * @customfunction
-*/
-function IBKRFLEXQUERY(token, query, headers=true, cache=false, sleep=2000) {
-  // Step 0: optional, return cached results
-  var cacheService = CacheService.getDocumentCache();
-  var cacheKey = token + &quot;.&quot; + query;
-  if (cache === true &amp;&amp; cacheService.get(cacheKey)) {
-    return JSON.parse(cacheService.get(cacheKey));
-  }
-
-  // Step 1: request report generation
-  var url = &quot;https://gdcdyn.interactivebrokers.com/Universal/servlet/FlexStatementService.SendRequest?v=3&amp;t=&quot;+token+&quot;&amp;q=&quot;+query;
-  var xml = UrlFetchApp.fetch(url).getContentText();
-  var root = XmlService.parse(xml).getRootElement();
-  var code = root.getChild(&quot;ReferenceCode&quot;).getValue();
-  url = root.getChild(&quot;Url&quot;).getValue();
-  Utilities.sleep(sleep);
-
-  // Step 2: retrieve generated report
-  url = url + &quot;?v=3&amp;t=&quot;+token+&quot;&amp;q=&quot; + code
-  xml = UrlFetchApp.fetch(url).getContentText();
-  var nodes = XmlService.parse(xml).getRootElement().getChild(&quot;FlexStatements&quot;).getChild(&quot;FlexStatement&quot;).getChildren()[0].getChildren();
-
-  var items = [];
-  for(var node of nodes) {
-
-    // optional: add headers
-    if (items.length === 0 &amp;&amp; headers) { items.push(node.getAttributes().map(attr =&gt; attr.getName())); }
-
-    var item = [];
-    for(var attr of node.getAttributes()) {
-      var text = attr.getValue();
-      if (text.match(/^-?[\d,\.]+$/)) {
-        item.push(parseFloat(text));
-      } else {
-        item.push(text);
-      }
-    }
-    items.push(item);
-  }
-
-  // Step 0: optional, store results in cache for subsequent requests
-  if (cache === true) {
-    cacheService.put(cacheKey, JSON.stringify(items), 21600);
-  }
-
-  return items;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="import-an-interactive-brokers-flex-report-into-google-sheets">Import an Interactive Brokers Flex report into Google Sheets</h1>
+<p>For dividends and trade reporting I wanted a repeatable export instead of an interactive brokerage session. I enabled Flex Web Service in IBKR settings and created a Flex Query under Performance &amp; Reports. The saved query defines the period, columns and report sections.</p>
+<h2 id="request-first-download-later">Request first, download later</h2>
+<ol>
+<li>Submit the query ID to <code>FlexStatementService.SendRequest</code> with version 3 and a Flex token. Keep the token in owner-controlled script configuration. It grants access to reports. Avoid sheet formulas, logs and screenshots containing it.</li>
+<li>Check the XML Status and retain <code>ReferenceCode</code>. The report is generated asynchronously. Request <code>FlexStatementService.GetStatement</code> using the reference code on the approved IBKR service host. The first attempt waited two seconds. If the report is still being generated, retry with bounded delays.</li>
+<li>Parse <code>FlexStatements → FlexStatement</code> and select the intended section by name. The original custom function took the first section only. I used separate queries when I needed several sections.</li>
+</ol>
+<p>This Apps Script helper converts a section into rows. Using attribute names keeps columns aligned even when a row lacks a field or changes attribute order.</p>
+<pre><code class="language-javascript">function sectionRows(section, columns) {
+  return [columns, ...section.getChildren().map(row =&gt;
+    columns.map(name =&gt; row.getAttribute(name)?.getValue() ?? '')
+  )]
 }
 </code></pre>
-<h2 id="how-it-works">How it works</h2>
-<p>Two step process:</p>
-<ol>
-<li>Send request asking to generate report</li>
-<li>Retrieve generated report</li>
-</ol>
-<p>Suppose we have an query with id <code>866660</code></p>
-<pre><code class="language-bash">TOKEN=&quot;1417**************&quot;
-QUERY_ID=&quot;866660&quot;
-
-curl -X POST \
-  -H &quot;Content-Type: application/x-www-form-urlencoded&quot; \
-  -d &quot;q=$QUERY_ID&amp;v=3&amp;t=$TOKEN&quot; \
-  &quot;https://gdcdyn.interactivebrokers.com/Universal/servlet/FlexStatementService.SendRequest&quot;
-</code></pre>
-<p>Response will be something like</p>
-<pre><code class="language-xml">&lt;FlexStatementResponse timestamp='14 October, 2023 03:57 AM EDT'&gt;
-  &lt;Status&gt;Success&lt;/Status&gt;
-  &lt;ReferenceCode&gt;5045169185&lt;/ReferenceCode&gt;
-  &lt;Url&gt;https://gdcdyn.interactivebrokers.com/Universal/servlet/FlexStatementService.GetStatement&lt;/Url&gt;
-&lt;/FlexStatementResponse&gt;
-</code></pre>
-<p>From response we will receive url and reference code to download generated report</p>
-<pre><code class="language-bash">curl -X POST \
-  -H &quot;Content-Type: application/x-www-form-urlencoded&quot; \
-  -d &quot;q=5045169185&amp;v=3&amp;t=$TOKEN&quot; \
-  &quot;https://gdcdyn.interactivebrokers.com/Universal/servlet/FlexStatementService.GetStatement&quot;
-</code></pre>
-<p>Notes:</p>
-<ul>
-<li>depending on report size it may require some time for generation to complete</li>
-<li>url is different and taken from response</li>
-<li>instead of query id we passing reference code</li>
-</ul>
-<p>Sample response</p>
-<pre><code class="language-xml">&lt;FlexQueryResponse queryName=&quot;portfolio&quot; type=&quot;AF&quot;&gt;
-  &lt;FlexStatements count=&quot;1&quot;&gt;
-    &lt;FlexStatement fromDate=&quot;2023-10-13&quot; toDate=&quot;2023-10-13&quot; period=&quot;LastBusinessDay&quot; whenGenerated=&quot;2023-10-14 03:57:57&quot;&gt;
-      &lt;OpenPositions&gt;
-        &lt;OpenPosition symbol=&quot;VZ&quot; position=&quot;10&quot; /&gt;
-        &lt;OpenPosition symbol=&quot;XRX&quot; position=&quot;4&quot; /&gt;
-      &lt;/OpenPositions&gt;
-    &lt;/FlexStatement&gt;
-  &lt;/FlexStatements&gt;
-&lt;/FlexQueryResponse&gt;
-</code></pre>
-<p>Notes:</p>
-<ul>
-<li>just for simplicity have removed everything, in your flex query you may add ass many fields as you want, aka prices, p&amp;l, market value, price change and so on</li>
-<li>with flex query you may receive not only positions but also trades history, dividends, taxes and many many more</li>
-<li>flex queries are not supposed to receive input parameters so if you need YTD data just set it while creating query</li>
-</ul>
+<p>The old <code>IBKRFLEXQUERY</code> function optionally cached output for six hours. A shared document cache can leak data across users. For private statements prefer a scheduled owner-run import into a restricted sheet. Keep identifiers as text and check the report currency and dates before calculating returns.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

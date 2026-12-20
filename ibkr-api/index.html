@@ -3,218 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Interactive Brokers API · Notes</title>
+  <title>Read portfolio positions through the IBKR Client Portal Gateway · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ibkr-api/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="interactive-brokers-api">Interactive Brokers API</h1>
-<p>Short note of how to get up and running IBRK API</p>
-<h2 id="prerequisites">Prerequisites</h2>
-<p><a href="init.sh">Full example <code>init.sh</code></a></p>
-<p>Notes:</p>
-<ul>
-<li>technically all we need from gateway - jar files</li>
-<li>also we may want to swap self generated certificates with something trusted, but some how it did not worked out</li>
-<li>idea behind the script was to have cleaned up version, leaving it here as is for future</li>
-<li>html file is replaced with customized demo</li>
-</ul>
-<h2 id="starting-gateway">Starting gateway</h2>
-<p><code>start.sh</code></p>
-<pre><code class="language-bash">#!/usr/bin/env bash
-
-export JAVA_HOME=./java/Contents/Home
-
-./bin/run.sh ./root/conf.yaml
-</code></pre>
-<p>Notes:</p>
-<ul>
-<li>under the hood we are starting <code>java -jar gateway.jar</code></li>
-<li>it will start an server on port 5000 with self signed cert</li>
-<li>any request sent to server will be proxied to ibkr under the hood preserving cookies</li>
-<li>request to home page will serve <code>https://api.ibkr.com/sso/Login?forwardTo=22&amp;RL=1&amp;ip2loc=US</code></li>
-<li>safari does not recognize login response and downloads it, but after login <code>https://localhost:5000/demo/</code> should work</li>
-</ul>
-<h2 id="sample-web-page">Sample web page</h2>
-<p><img src="image.png" alt="Sample web page" /></p>
-<p>Attaching an sample web page with examples of how to:</p>
-<ul>
-<li>get current positions</li>
-<li>subscribe to &quot;realtime&quot; updates</li>
-</ul>
-<p><a href="index.html.txt">Full example <code>index.html</code></a></p>
-<p>Notes:</p>
-<ul>
-<li>even so changes are streamed they are approx 15min delayed</li>
-</ul>
-<h2 id="cleanup">Cleanup</h2>
-<p><code>clean.sh</code></p>
-<pre><code class="language-bash">#!/usr/bin/env bash
-
-rm -rf .vertx jars java bin build dist doc logs root || true
-</code></pre>
-<h2 id="how-it-works">How it works</h2>
-<ul>
-<li>We are starting proxy that will serve any request from api.ibkr.com preserving cookies</li>
-<li>Homepage is served from <code>https://api.ibkr.com/sso/Login?forwardTo=22&amp;RL=1&amp;ip2loc=US</code></li>
-<li>After login cookies are saved</li>
-<li>Subsequent requests like <code>https://localhost:5000/v1/api/iserver/auth/status</code> or <code>https://localhost:5000/v1/api/iserver/accounts</code> will be proxied to api.ibkr.com with saved cookies</li>
-</ul>
-<p>Really good alternative approach to understand is to create your own app with electron</p>
-<h2 id="creating-custom-interactive-brokers-client">Creating custom Interactive Brokers Client</h2>
-<p>Following <a href="https://www.electronjs.org/docs/latest/tutorial/quick-start">quick start</a></p>
-<pre><code class="language-bash">mkdir ib
-cd ib
-npm init -y -f
-npm install -D electron
-</code></pre>
-<p>Here is the <code>main.js</code>:</p>
-<p><code>main.js</code></p>
-<pre><code class="language-javascript">// main.js
-
-// Modules to control application life and create native browser window
-const { app, BrowserWindow } = require('electron')
-const path = require('node:path')
-
-const createWindow = () =&gt; {
-  // Create the browser window.
-  const mainWindow = new BrowserWindow({
-    width: 1248,
-    height: 768,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js')
-    }
-  })
-
-  // and load the index.html of the app.
-  // mainWindow.loadFile('index.html') // instead of loading local file we are going to serve api.ibrk.com directly
-  // mainWindow.loadURL('https://api.ibkr.com/sso/Login') // note that we need following query string parameters taken from gateway
-  mainWindow.loadURL('https://api.ibkr.com/sso/Login?forwardTo=22&amp;RL=1&amp;ip2loc=US')
-
-  // Open the DevTools.
-  // mainWindow.webContents.openDevTools()
-}
-
-// This method will be called when Electron has finished
-// initialization and is ready to create browser windows.
-// Some APIs can only be used after this event occurs.
-app.whenReady().then(() =&gt; {
-  createWindow()
-
-  app.on('activate', () =&gt; {
-    // On macOS it's common to re-create a window in the app when the
-    // dock icon is clicked and there are no other windows open.
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
-  })
-})
-
-// Quit when all windows are closed, except on macOS. There, it's common
-// for applications and their menu bar to stay active until the user quits
-// explicitly with Cmd + Q.
-app.on('window-all-closed', () =&gt; {
-  if (process.platform !== 'darwin') app.quit()
-})
-
-// In this file you can include the rest of your app's specific main process
-// code. You can also put them in separate files and require them here.
-</code></pre>
-<p>it is almost the same as in quick start guide except we are serving api.ibkr.com instead of local file</p>
-<p>Our <code>preload.js</code> looks like this:</p>
-<p><code>preload.js</code></p>
-<pre><code class="language-javascript">// preload.js
-
-// All the Node.js APIs are available in the preload process.
-// It has the same sandbox as a Chrome extension.
-window.addEventListener('DOMContentLoaded', () =&gt; {
-  // const replaceText = (selector, text) =&gt; {
-  //   const element = document.getElementById(selector)
-  //   if (element) element.innerText = text
-  // }
-
-  // for (const dependency of ['chrome', 'node', 'electron']) {
-  //   replaceText(`${dependency}-version`, process.versions[dependency])
-  // }
-
-  if (window.location.toString().startsWith('https://api.ibkr.com/sso/Login')) {
-    document.querySelectorAll('.download-text, footer, .xyz-sso-login-header, p.text-end.link-password, .xyzblock-username-submit &gt; .text-center').forEach(el =&gt; el.parentNode.removeChild(el))
-  }
-  else if(window.location.toString().startsWith('https://ndcdyn.interactivebrokers.com/Universal/servlet/AccountAccess.AuthenticateSSO')) {
-    console.log('REDIRECT')
-    window.location = 'https://api.ibkr.com/'
-  } else if (window.location.toString() === 'https://api.ibkr.com/') {
-    window.title = 'IBKR'
-    fetch('https://api.ibkr.com/v1/api/portfolio/accounts').then(r =&gt; r.json()).then(data =&gt; {
-        document.body.innerHTML += '&lt;h1&gt;' + data?.shift()?.accountId + '&lt;/h1&gt;'
-      })
-
-    fetch('https://api.ibkr.com/v1/api/portfolio/accounts')
-        .then(r =&gt; r.json())
-        .then(a =&gt; fetch(`https://api.ibkr.com/v1/api/portfolio/${a[0].accountId}/positions/0`))
-        .then(r =&gt; r.json())
-        .then(positions =&gt; {
-          document.body.innerHTML += '&lt;table cellpadding=&quot;5&quot; cellspacing=&quot;0&quot; border=&quot;1&quot;&gt;&lt;tr&gt;&lt;td&gt;ticker&lt;/td&gt;&lt;td&gt;avgprice&lt;/td&gt;&lt;td&gt;mrkprice&lt;/td&gt;&lt;td&gt;pnl&lt;/td&gt;&lt;/tr&gt;' + positions.map(({ticker, avgPrice, mktPrice, unrealizedPnl}) =&gt; `&lt;tr&gt;&lt;td&gt;${ticker}&lt;/td&gt;&lt;td&gt;${avgPrice.toFixed(2)}&lt;/td&gt;&lt;td&gt;${mktPrice.toFixed(2)}&lt;/td&gt;&lt;td style=&quot;color:${unrealizedPnl &gt; 0 ? 'green' : 'red'}&quot;&gt;${unrealizedPnl.toFixed(2)}&lt;/td&gt;&lt;/tr&gt;`).join('') + '&lt;/table&gt;'
-        })
-
-  } else {
-    console.log('OTHER', window.location.toString())
-  }
-})
-</code></pre>
-<p>Think of this - this script will be injected and run on each page load, aka the same way if it was an browser extension</p>
-<p>And because we are serving api.ibkr.com we will have all wanted cookies already</p>
-<p>So after login we are opening home page which is empty by default and drawing everything we want there</p>
-<p>Our <code>package.json</code> so far looks like this:</p>
-<p><code>package.json</code></p>
-<pre><code class="language-json">{
-  &quot;name&quot;: &quot;ibkr-api&quot;,
-  &quot;version&quot;: &quot;1.0.0&quot;,
-  &quot;private&quot;: true,
-  &quot;main&quot;: &quot;main.js&quot;,
-  &quot;scripts&quot;: {
-    &quot;start&quot;: &quot;electron-forge start&quot;,
-    &quot;package&quot;: &quot;electron-forge package&quot;,
-    &quot;make&quot;: &quot;electron-forge make&quot;
-  },
-  &quot;devDependencies&quot;: {
-    &quot;@electron-forge/cli&quot;: &quot;^6.4.2&quot;,
-    &quot;@electron-forge/maker-deb&quot;: &quot;^6.4.2&quot;,
-    &quot;@electron-forge/maker-rpm&quot;: &quot;^6.4.2&quot;,
-    &quot;@electron-forge/maker-squirrel&quot;: &quot;^6.4.2&quot;,
-    &quot;@electron-forge/maker-zip&quot;: &quot;^6.4.2&quot;,
-    &quot;@electron-forge/plugin-auto-unpack-natives&quot;: &quot;^6.4.2&quot;,
-    &quot;electron&quot;: &quot;^27.0.0&quot;
-  },
-  &quot;dependencies&quot;: {
-    &quot;electron-squirrel-startup&quot;: &quot;^1.0.0&quot;
-  }
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="read-portfolio-positions-through-the-ibkr-client-portal-gateway">Read portfolio positions through the IBKR Client Portal Gateway</h1>
+<p>I wanted a small local page showing positions. The gateway handled the interactive login and kept the session cookies. That let the page call the local API without embedding account credentials.</p>
+<ol>
+<li>Start the official Java gateway with its supplied configuration and open <code>https://localhost:5000</code> on the same machine. The lab used a self-signed certificate. My attempt to replace it did not work. Keep the gateway on loopback and verify its certificate.</li>
+<li>Complete the browser login. Safari downloaded the login response in my test. Checking the session endpoint was more useful than relying on that last page.</li>
+<li>In the same gateway origin, list the accounts and request page zero of positions. The original demo page filtered a few stock symbols. Use the intended account explicitly when more than one is present.</li>
+</ol>
+<pre><code class="language-javascript">async function positions(accountId, page = 0) {
+  const result = await fetch('/v1/api/portfolio/' + encodeURIComponent(accountId) +
+    '/positions/' + page)
+  if (!result.ok) throw Error('Gateway HTTP ' + result.status)
+  return result.json()
 }
 </code></pre>
-<p>So we can run it like so:</p>
-<pre><code class="language-bash">npm start
-</code></pre>
-<p><img src="image-1.png" alt="start screen" /></p>
-<p>and after successfull login list of our positions will be drawn 💪</p>
-<video src="ibapi.mp4" />
-<p>To publish it</p>
-<pre><code class="language-bash">npm install -D @electron-forge/cli
-npx electron-forge import
-npm run make
-</code></pre>
-<p>And your binary will be here <code>out/ibkr-api-darwin-arm64/ibkr-api</code></p>
-<p>For custom icon I have added following:</p>
-<pre><code class="language-js">module.exports = {
-  packagerConfig: {
-    asar: true,
-    icon: 'images/icon' // no file extension required
-  },
-  // ...
-}
-</code></pre>
-<p>Here is how it looks like:</p>
-<video src="ib3.mp4" />
-<p>Techinically similar approach may be used in SwiftUI which will be probably an next milestone</p>
+<p><code>/v1/api/portfolio/accounts</code> identifies portfolio accounts. <code>/v1/api/iserver/auth/status</code> reports brokerage session state. Handle expiry and additional pages before reporting totals. I also tried an Electron wrapper to understand session handling. For periodic statements the <a href="/interactive-brokers-google-sheets/">Flex report approach</a> required less session management.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

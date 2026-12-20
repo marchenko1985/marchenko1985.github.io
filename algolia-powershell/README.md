@@ -1,60 +1,30 @@
-# Algolia API powershell
+# Query Algolia from PowerShell and tune a multilingual index
 
-For future reference saving samples of how to work with Algolia from powershell
+I used a `talks` index with title, description and transcript fields. The search client only needed a restricted search key. Index creation, settings and writes used separate credentials on a trusted machine.
 
-```ps1
-# https://dashboard.algolia.com/account/api-keys/all
-$APPLICATION_ID = $env:ALGOLIA_APPLICATION_ID
-$SEARCH_ONLY_API_KEY = $env:SEARCH_ONLY_API_KEY
-$ADMIN_API_KEY = $env:ADMIN_API_KEY
-
-# https://www.algolia.com/doc/rest-api/search/#hosts
-$ADMIN_DOMAIN = "$APPLICATION_ID.algolia.net"
-$SEARCH_DOMAIN = "$APPLICATION_ID-dsn.algolia.net"
-
-$adminHeaders = @{
-    "X-Algolia-API-Key" = "$ADMIN_API_KEY"
-    "X-Algolia-Application-Id" = "$APPLICATION_ID"
-    "Content-Type" = "application/json; charset=utf-8"
+```powershell
+$app = $env:ALGOLIA_APPLICATION_ID
+$headers = @{
+    'X-Algolia-Application-Id' = $app
+    'X-Algolia-API-Key' = $env:ALGOLIA_SEARCH_KEY
 }
-
-$searchHeaders = @{
-    "X-Algolia-API-Key" = "$SEARCH_ONLY_API_KEY"
-    "X-Algolia-Application-Id" = "$APPLICATION_ID"
-    "Content-Type" = "application/json; charset=utf-8"
-}
-
-# https://www.algolia.com/doc/rest-api/search/#list-indices
-Invoke-RestMethod -Method Get "https://$ADMIN_DOMAIN/1/indexes" -Headers $adminHeaders | Select-Object -ExpandProperty items
-
-# https://www.algolia.com/doc/rest-api/search/#delete-index
-Invoke-RestMethod -Method Get "https://$ADMIN_DOMAIN/1/indexes/talks" -Headers $adminHeaders
-
-# https://www.algolia.com/doc/api-client/methods/manage-indices/#create-an-index
-# Algolia creates a new index when you add a new object or add a setting to an empty index for the first time
-
-# ----------------------------------------------------------
-
-# https://www.algolia.com/doc/rest-api/search/#add-or-replace-object
-Invoke-RestMethod -Method Post "https://$ADMIN_DOMAIN/1/indexes/talks" -Headers $adminHeaders -Body (ConvertTo-Json -Depth 100 -InputObject @{
-    objectID = "1" # optional, auto generated
-    title = "My Talk"
-    description = "My Description"
-})
-
-# https://www.algolia.com/doc/rest-api/search/#get-object
-# GET, DELETE, PUT
-Invoke-RestMethod -Method Get "https://$SEARCH_DOMAIN/1/indexes/talks/1" -Headers $searchHeaders
-
-# https://www.algolia.com/doc/rest-api/search/#search-index-get
-Invoke-RestMethod -Method Get "https://$SEARCH_DOMAIN/1/indexes/talks?query=my" -Headers $searchHeaders | Select-Object -ExpandProperty hits
-
-# https://www.algolia.com/doc/rest-api/search/#set-settings
-# https://www.algolia.com/doc/api-reference/settings-api-parameters/
-Invoke-RestMethod -Method Put "https://$ADMIN_DOMAIN/1/indexes/talks/settings" -Headers $adminHeaders -Body (ConvertTo-Json -Depth 100 -InputObject @{
-    searchableAttributes = @("title", "description", "transcript")
-    ignorePlurals = $true # Treats singular, plurals, and other forms of declensions as matching terms.
-    queryLanguages = @("en", "ru", "uk")
-    indexLanguages = @("en", "ru", "uk")
-})
+$uri = "https://$app-dsn.algolia.net/1/indexes/talks/query"
+$body = @{ query = 'my'; hitsPerPage = 10 } | ConvertTo-Json
+$result = Invoke-RestMethod -Method Post -Uri $uri -Headers $headers -ContentType 'application/json' -Body $body
+$result.hits | Select-Object objectID, title
 ```
+
+For indexing I used the write host `<app-id>.algolia.net`. Adding an object or settings can create an index. Use a stable `objectID` to replace a record predictably and wait for the indexing task before comparing search results.
+
+The settings I wanted to test at `/1/indexes/talks/settings` are shown below.
+
+```json
+{
+  "searchableAttributes": ["title", "description", "transcript"],
+  "indexLanguages": ["en", "ru", "uk"],
+  "queryLanguages": ["en", "ru", "uk"],
+  "ignorePlurals": true
+}
+```
+
+Attribute order gives title matches priority under the attribute ranking criterion. Test real singular and plural pairs for each language because language support varies. Record the current settings before changing a live index. [Algolia Search API](https://www.algolia.com/doc/rest-api/search/)

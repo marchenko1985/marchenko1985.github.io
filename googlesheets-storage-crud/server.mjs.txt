@@ -1,18 +1,17 @@
 import express from 'express'
 import { GoogleAuth } from 'google-auth-library'
 import { google } from 'googleapis'
-import { readFileSync } from 'fs'
 
-// Sample sheet: https://docs.google.com/spreadsheets/d/19sdWNuvlixPtEW3w5KRCosVm0iltpdbTm-o9FET1q-s
-const spreadsheetId = '19sdWNuvlixPtEW3w5KRCosVm0iltpdbTm-o9FET1q-s'
+const spreadsheetId = process.env.SPREADSHEET_ID
+const sheetId = Number(process.env.SHEET_ID)
+if (!spreadsheetId || !Number.isInteger(sheetId) || sheetId < 0) throw Error('Set SPREADSHEET_ID and numeric SHEET_ID')
 // Sample table for products list
 const range = 'products!A:C'
 // Unformatted will return raw value like numeric 600, formatted will return formatted string values like "$600" instead
 const valueRenderOption = 'UNFORMATTED_VALUE'
 
 // Instance of GoogleSheets API client
-const { client_email, private_key } = JSON.parse(readFileSync('/Users/mac/Library/Mobile Documents/com~apple~CloudDocs/Certs/alexandrm.json', 'utf-8'))
-const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/spreadsheets'], credentials: { client_email, private_key } })
+const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/spreadsheets'] })
 const service = google.sheets({ version: 'v4', auth })
 
 // Usual express stuff
@@ -67,7 +66,7 @@ app.get('/products/:sku', async (req, res) => {
  * curl -X POST http://localhost:3000/products -H "Content-Type: application/json" -d '{"sku":"watch4","name":"Watch 4","price":400}'
  *
  * Response:
- * {"spreadsheetId":"19sdWNuvlixPtEW3w5KRCosVm0iltpdbTm-o9FET1q-s","tableRange":"products!A1:C4","updates":{"spreadsheetId":"19sdWNuvlixPtEW3w5KRCosVm0iltpdbTm-o9FET1q-s","updatedRange":"products!A5:C5","updatedRows":1,"updatedColumns":3,"updatedCells":3}}
+ * {"spreadsheetId":"EXAMPLE_SHEET_ID","tableRange":"products!A1:C4","updates":{"spreadsheetId":"EXAMPLE_SHEET_ID","updatedRange":"products!A5:C5","updatedRows":1,"updatedColumns":3,"updatedCells":3}}
  */
 app.post('/products', async (req, res) => {
   // Note: pretend we did all validation here
@@ -75,7 +74,7 @@ app.post('/products', async (req, res) => {
   const result = await service.spreadsheets.values.append({
     spreadsheetId,
     range,
-    valueInputOption: 'USER_ENTERED',
+    valueInputOption: 'RAW',
     requestBody: { values: [[sku, name, price]] },
   })
   // Technically we should return 201 here, but for curiosity lets see whats returned by GoogleSheets API
@@ -89,7 +88,7 @@ app.post('/products', async (req, res) => {
  * curl -X PUT http://localhost:3000/products/iphone15 -H "Content-Type: application/json" -d '{"sku":"iphone15","name":"iPhone 15","price":700}'
  *
  * Response:
- * {"spreadsheetId":"19sdWNuvlixPtEW3w5KRCosVm0iltpdbTm-o9FET1q-s","updatedRange":"products!A2:C2","updatedRows":1,"updatedColumns":3,"updatedCells":3}
+ * {"spreadsheetId":"EXAMPLE_SHEET_ID","updatedRange":"products!A2:C2","updatedRows":1,"updatedColumns":3,"updatedCells":3}
  */
 app.put('/products/:sku', async (req, res) => {
   // Note: pretend we did all validation here
@@ -102,12 +101,13 @@ app.put('/products/:sku', async (req, res) => {
     range,
     valueRenderOption: 'UNFORMATTED_VALUE',
   })
-  const index = products.data.values.findIndex((row) => row[0] === req.params.sku)
+  const index = (products.data.values || []).findIndex((row) => row[0] === req.params.sku)
+  if (index < 1) return res.sendStatus(404)
 
   const result = await service.spreadsheets.values.update({
     spreadsheetId,
     range: 'products!A' + (index + 1) + ':C' + (index + 1),
-    valueInputOption: 'USER_ENTERED',
+    valueInputOption: 'RAW',
     requestBody: { values: [[sku, name, price]] },
   })
   return res.json(result.data)
@@ -120,7 +120,7 @@ app.put('/products/:sku', async (req, res) => {
  * curl -X DELETE http://localhost:3000/products/iphone15
  *
  * Response:
- * {"spreadsheetId":"19sdWNuvlixPtEW3w5KRCosVm0iltpdbTm-o9FET1q-s","replies":[{}]}
+ * {"spreadsheetId":"EXAMPLE_SHEET_ID","replies":[{}]}
  */
 app.delete('/products/:sku', async (req, res) => {
   const products = await service.spreadsheets.values.get({
@@ -128,7 +128,8 @@ app.delete('/products/:sku', async (req, res) => {
     range,
     valueRenderOption: 'UNFORMATTED_VALUE',
   })
-  const index = products.data.values.findIndex((row) => row[0] === req.params.sku)
+  const index = (products.data.values || []).findIndex((row) => row[0] === req.params.sku)
+  if (index < 1) return res.sendStatus(404)
 
   const result = await service.spreadsheets.batchUpdate({
     spreadsheetId,
@@ -137,7 +138,7 @@ app.delete('/products/:sku', async (req, res) => {
         {
           deleteDimension: {
             range: {
-              sheetId: 0,
+              sheetId,
               dimension: 'ROWS',
               startIndex: index,
               endIndex: index + 1,
@@ -150,4 +151,4 @@ app.delete('/products/:sku', async (req, res) => {
   return res.json(result.data)
 })
 
-app.listen(3000)
+app.listen(3000, '127.0.0.1')

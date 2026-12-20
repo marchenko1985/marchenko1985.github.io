@@ -3,70 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Custom RSS Feed for Apple Podcast · Notes</title>
+  <title>Listen to a chapter-based audiobook in Apple Podcasts via RSS · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/apple-podcast-rss-feed-xml/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="custom-rss-feed-for-apple-podcast">Custom RSS Feed for Apple Podcast</h1>
-<p>In my case I have set of audio files (aka audio book) that I wish to listen in reliable way.</p>
-<p>Unfortunatelly it is not an audio book bought from Amazon or something like this, so apps like Audible not going to work for me.</p>
-<p>Of course we may just upload files somehow to phone and listen for them, but how we can keep track of what files we already listen, how about continuing on computer and so on.</p>
-<p>Idea behind this - why not pretend all this files as podcast episodes and use Apple Podcast app for this. As result we will keep track of progress as well as have sync it across all devices.</p>
-<p>The caveat here is that we need to host files somewhere so app can download them for offline and unfortunatelly at moment of writing it is like seven rounds of hell to figure out how to get direct download link from OneDrive, so in my case files are just uploaded somewhere online, does not really matter here.</p>
-<h2 id="apple-podcast-xml">Apple Podcast XML</h2>
-<p>There are just few links I have found describing the <a href="https://help.apple.com/itc/podcasts_connect/#/itcb54353390">format</a> and <a href="https://help.apple.com/itc/podcasts_connect/#/itcbaf351599">example</a></p>
-<p>Minimally feed should look something like this</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="listen-to-a-chapter-based-audiobook-in-apple-podcasts-via-rss">Listen to a chapter-based audiobook in Apple Podcasts via RSS</h1>
+<p>I had separate MP3 files and wanted offline playback and a record of which chapters I had finished. I served one RSS feed with one item per chapter and used Follow a Show by URL from the Library menu in Apple Podcasts.</p>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
-&lt;rss version=&quot;2.0&quot; xmlns:itunes=&quot;http://www.itunes.com/dtds/podcast-1.0.dtd&quot; xmlns:content=&quot;http://purl.org/rss/1.0/modules/content/&quot;&gt;
+&lt;rss version=&quot;2.0&quot; xmlns:itunes=&quot;http://www.itunes.com/dtds/podcast-1.0.dtd&quot;&gt;
   &lt;channel&gt;
-    &lt;!-- only required fields here for simplicity --&gt;
-
-    &lt;!-- pretend it is pod cast name --&gt;
-    &lt;title&gt;My Awesome Book&lt;/title&gt;
-    &lt;!-- description that will be shown on podcast view --&gt;
-    &lt;description&gt;Sample description of my awesome book&lt;/description&gt;
-    &lt;!-- podcast logo/image/avatar --&gt;
-    &lt;itunes:image href=&quot;https://applehosted.podcasts.apple.com/hiking_treks/artwork.png&quot; /&gt;
-    &lt;!-- spoken language is required, in form of &quot;language-country&quot; --&gt;
+    &lt;title&gt;My Book&lt;/title&gt;
+    &lt;link&gt;https://example.org/book/&lt;/link&gt;
+    &lt;description&gt;One chapter per episode&lt;/description&gt;
     &lt;language&gt;en-us&lt;/language&gt;
-    &lt;!-- category, one of https://podcasters.apple.com/support/1691-apple-podcasts-categories, do not forget escaping --&gt;
-    &lt;itunes:category text=&quot;Education&quot;&gt;
-      &lt;itunes:category text=&quot;How To&quot;/&gt;
-    &lt;/itunes:category&gt;
-    &lt;!-- doesn't contain explicit language or adult content --&gt;
+    &lt;itunes:type&gt;serial&lt;/itunes:type&gt;
+    &lt;itunes:image href=&quot;https://example.org/book/cover.jpg&quot;/&gt;
+    &lt;itunes:category text=&quot;Education&quot;/&gt;
     &lt;itunes:explicit&gt;false&lt;/itunes:explicit&gt;
-
-    &lt;!-- episodes - aka chapters, per each mp3 file we will have one item --&gt;
     &lt;item&gt;
-
-      &lt;!-- episode title --&gt;
-      &lt;title&gt;Chapter 1 Title&lt;/title&gt;
-
-      &lt;!--
-        your mp3 file:
-        length: lenght of file in bytes
-        type: audio/mpeg - mp3
-        url: publicly available url
-      --&gt;
-      &lt;enclosure
-        length=&quot;498537&quot;
-        type=&quot;audio/mpeg&quot;
-        url=&quot;http://example.com/podcasts/everything/AllAboutEverythingEpisode4.mp3&quot;
-      /&gt;
-
+      &lt;title&gt;Chapter 1&lt;/title&gt;
+      &lt;itunes:episode&gt;1&lt;/itunes:episode&gt;
+      &lt;guid isPermaLink=&quot;false&quot;&gt;book-01-chapter-01&lt;/guid&gt;
+      &lt;enclosure url=&quot;https://example.org/book/01.mp3&quot; length=&quot;498537&quot; type=&quot;audio/mpeg&quot;/&gt;
     &lt;/item&gt;
-    &lt;!-- repeat item tags for as many files as you have --&gt;
   &lt;/channel&gt;
 &lt;/rss&gt;
 </code></pre>
-<p>Having that in place your job is to make both mp3 files and podcast xml feed publicly available somehow.</p>
-<p>After that in your podcast app navigate to Library and in top right corner under the tripple dots menu you will find an &quot;Follow a Show by URL...&quot;. On macOS it is availble in the file menu.</p>
-<p>Thankfully there are no specific requirements, in my case i have just served files with nginx from ip address without tls and was able to add podcast.</p>
-<p>Also it may be served via ngrok.</p>
-<p>Putting this note for myself, it is second time in decade when I need this and did not found previous notes where I had online app that was automatically create podcast feed from one drive folder.</p>
+<p>Repeat the item with a unique, stable GUID and URL. Set length to the actual file size in bytes. The device must reach both the feed and audio when downloading. I used Nginx directly. A private subscription does not require a directory listing, but anyone who can reach an unprotected URL can fetch the files. Only share recordings you have permission to distribute.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

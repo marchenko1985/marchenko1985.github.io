@@ -3,194 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Google Sheets - Youtube playlist · Notes</title>
+  <title>Preview a YouTube playlist sync from Google Sheets · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/google-sheets-youtube-playlist/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="google-sheets-youtube-playlist">Google Sheets - Youtube playlist</h1>
-<p>Started to play with YouTube data api, the goal was to retrieve some basic data about videos as well as managing play lists, but after a while realized that things may be achieved much easily right from Google Sheets</p>
-<p>In my demo I have an spreadsheet with YouTube links and custom menu that will call sync function</p>
-<p>Under the hood sync function will do its best to make things happen</p>
-<p>Here is an sample code I have ended up with</p>
-<pre><code class="language-js">/*
-I will be called each time spread sheet is opened
-
-Create YouTube \ Sync menu item that will trigger synchronization
-Alternative approach will be to run in onEdit
-Also we can schedule onSync run
-This approach choose because it is not expected for list to change often
-Also it will be changed manually and just to have an example of custom menu
-*/
-function onOpen() {
-  SpreadsheetApp.getUi().createMenu(&quot;YouTube&quot;).addItem(&quot;Sync&quot;, &quot;onSync&quot;).addToUi()
-}
-
-/*
-Callback for YouTube \ Sync menu item
-
-Extracted here because of alert popup which makes it impossible to run sync from editor
-*/
-function onSync() {
-  var {items, removed, added, rearanged} = sync()
-  var message = &quot;YouTube sync completed\n\n&quot;
-  message += &quot;- &quot; + items.length + &quot; items synced in playlist\n&quot;
-
-  if (removed) {
-    message += &quot;- &quot; + removed + &quot; items removed\n&quot;
-  }
-  if (added) {
-    message += &quot;- &quot; + removed + &quot; items added\n&quot;
-  }
-  if (rearanged) {
-    message += &quot;- &quot; + rearanged + &quot; items rearanged\n&quot;
-  }
-  if (!removed &amp;&amp; !added &amp;&amp; !rearanged) {
-    message += &quot;- &quot; + &quot;nothing changed&quot;
-  }
-
-  SpreadsheetApp.getUi().alert(message)
-}
-
-/*
-Sync videos from Google Sheet to YouTube
-
-How it works:
-1. retrieve links from spread sheet
-2. retrieve items from playlist
-3. remove unwanted items from playlist
-4. add missing items to playlist
-5. rearange items
-*/
-function sync() {
-  var removed = 0
-  var added = 0
-  var rearanged = 0
-  console.log(&quot;retrieving videos from youtube playlist&quot;)
-  var items = getVideosFromPlaylist()
-  console.log(items.length + &quot; videos retrieved from youtube&quot;)
-  console.log(&quot;retrieving videos from spreadsheet&quot;)
-  var videos = getVideosFromSheet()
-  console.log(videos.length + &quot; videos retrieved from spreadsheet&quot;)
-
-  // remove unwanted items
-  console.log(&quot;removing unwanted items&quot;)
-  for(var item of items) {
-    if(!videos.includes(item.videoId)) {
-      console.log(&quot;removing &quot; + item.videoId)
-      YouTube.PlaylistItems.remove(item.id)
-      removed = removed + 1
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="preview-a-youtube-playlist-sync-from-google-sheets">Preview a YouTube playlist sync from Google Sheets</h1>
+<p>I used column A of Sheet1 as an ordered list of YouTube links and added a Sync menu with <code>onOpen</code>. The original script read 1,000 rows and immediately deleted anything absent. A truncated range, malformed link or failed page fetch could remove legitimate entries. I now separate the comparison from the edits.</p>
+<p>Enable the advanced YouTube service in Apps Script and the YouTube Data API in the associated Cloud project. Run from an authorized menu handler. Pass a verified list of video IDs to this preview.</p>
+<pre><code class="language-javascript">function previewPlaylist(playlistId, wanted) {
+  if (!wanted.length || wanted.some(id =&gt; !/^[\w-]{11}$/.test(id)) ||
+      new Set(wanted).size !== wanted.length) throw Error('Check the sheet video IDs')
+  const current = []
+  let pageToken
+  do {
+    const page = YouTube.PlaylistItems.list('snippet', {playlistId, pageToken, maxResults: 50})
+    for (const item of page.items || []) {
+      current.push({itemId: item.id, videoId: item.snippet.resourceId.videoId,
+                    position: item.snippet.position})
     }
+    pageToken = page.nextPageToken
+  } while (pageToken)
+  return {
+    insert: wanted.filter(id =&gt; !current.some(item =&gt; item.videoId === id)),
+    extra: current.filter(item =&gt; !wanted.includes(item.videoId)),
+    moved: current.filter(item =&gt; wanted.includes(item.videoId) &amp;&amp;
+      wanted.indexOf(item.videoId) !== item.position)
   }
-  console.log(removed + &quot; items removed&quot;)
-
-  // add missing videos
-  console.log(&quot;adding missing videos&quot;)
-  for(var videoId of videos) {
-    if (!items.find(item =&gt; item.videoId == videoId)) {
-      console.log(&quot;inserting &quot; + item.videoId)
-      YouTube.PlaylistItems.insert({
-        snippet: {
-          playlistId: getPlaylistId(),
-          resourceId: {
-            kind: &quot;youtube#video&quot;,
-            videoId: videoId
-          }
-        }
-      }, [&quot;snippet&quot;])
-      added = added + 1
-    } else {
-      console.log(&quot;skipping insert for &quot; + item.videoId)
-    }
-  }
-  console.log(added + &quot; items added&quot;)
-
-  // reset index
-  console.log(&quot;retrieving videos from youtube playlist&quot;)
-  items = getVideosFromPlaylist()
-  console.log(items.length + &quot; videos retrieved from youtube&quot;)
-  console.log(&quot;rearanging items&quot;)
-  for(var item of items) {
-    var position = videos.indexOf(item.videoId)
-    if (item.position != position) {
-      console.log('reset index of ' + item.videoId + ' to ' + position)
-      YouTube.PlaylistItems.update({
-        id: item.id,
-        snippet: {
-          playlistId: getPlaylistId(),
-          resourceId: {
-            kind: &quot;youtube#video&quot;,
-            videoId: item.videoId,
-            position: position
-          }
-        }
-      }, [&quot;snippet&quot;])
-      rearanged = rearanged + 1
-    } else {
-      console.log(&quot;skipping reorder for &quot; + item.videoId)
-    }
-  }
-  console.log(rearanged + &quot; items rearanged&quot;)
-
-  return {items, removed, added, rearanged}
-}
-
-/*
-Retrive YouTube playlist items
-
-Nothing special here, extracted only for readability
-The code little bit longer than needed only because of paginated response
-*/
-function getVideosFromPlaylist() {
-  var items = []
-  var nextPageToken = ''
-  while (nextPageToken != null) {
-    var response = YouTube.PlaylistItems.list([&quot;snippet&quot;], {
-      playlistId: getPlaylistId(),
-      maxResults: 50,
-      pageToken: nextPageToken
-    })
-    for(var item of response.items) {
-      items.push({
-        id: item.id,
-        position: item.snippet.position,
-        videoId: item.snippet.resourceId.videoId
-      })
-    }
-    nextPageToken = response.nextPageToken
-  }
-  //console.log(items)
-  //console.log(items.length)
-  return items
-}
-
-/*
-Retrieve YouTube links from spreadsheet
-
-Things to fix/consider:
-- getDataRange instead of getRange - so data retrieving will be more dynamic - aka even if I will move links to sibling column it should still work
-- in sample I did not bother at all but it should use regular expression matching to catch links
-*/
-function getVideosFromSheet() {
-  return SpreadsheetApp.getActive().getSheetByName(&quot;Sheet1&quot;).getRange(1,1,1000).getValues().map(x =&gt; x.shift()).filter(x =&gt; !!x).map(x =&gt; x.replace('https://www.youtube.com/watch?v=', ''))
-}
-
-/*
-Nevermind
-*/
-function getPlaylistId() {
-  return &quot;PL2jJW0z9auIfNcigq0-yVYVLiD--febPX&quot;
 }
 </code></pre>
-<p>Notes:</p>
-<ul>
-<li>for this to work app script should be attached to GCP project, otherwise Google wont authorize it</li>
-<li>nothing special in code, just saving it for future</li>
-<li><a href="https://developers.google.com/youtube/v3/docs">api reference</a> is helpfull to understand which params are available</li>
-<li><a href="https://developers.google.com/youtube/v3/code_samples/apps-script">samples</a> have some basic examples as well</li>
-</ul>
+<p>Read the actual used range. Extract IDs from watch and short URLs and flag unrecognized rows. Check for duplicate playlist entries and unavailable videos separately. Insertion uses a <strong>video ID</strong>, while updating or removing an entry uses the <strong>playlist item ID</strong>. Re-fetch positions after each set of changes. The first move can invalidate the rest of a saved plan.</p>
+<p><a href="/youtube-data-api-from-javascript/">Browser API experiment</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

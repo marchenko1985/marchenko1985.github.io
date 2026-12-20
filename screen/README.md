@@ -1,38 +1,14 @@
-# screen
+# Detach and resume a named GNU Screen session
 
-Screen is needed once per few years so always forgetting its basics
+Start the job inside a named session so a disconnected terminal does not stop it. To leave it running, press Ctrl+A, release both keys, then press D.
 
 ```bash
-# start new session
-screen -q
-
-# start new named session
-screen -q -S macwashere
-
-# list sessions
+screen -S import
+# After detaching, from the outer shell
 screen -ls
-
-# connect
-screen -r 2193920
-screen -r macwashere
-
-# detach from current session (Ctrl + A + D)
-screen -d
-
-# kill/remove (the same as `screen -r 2194114 ; quit`)
-screen -X -S 2194114 quit
-
-# check if inside screen session (STY env var is set)
-echo $STY
-
-# screen names
-screen -ls | tail -n +2 | head -n -1 | awk '{print $1}' | sed 's/^[0-9]\+\.//'
-# screen identifiers
-screen -ls | tail -n +2 | head -n -1 | awk '{print $1}' | sed 's/\..*//'
-
-# if someone connected to session (will print (Attached) for sessions where there is someone connected)
-screen -ls
-
-# remote detach
-screen -S 2194534 -X detach
+screen -r import
 ```
+
+If `screen -ls` reports Attached because another terminal is still connected, `screen -d -r import` detaches that display and attaches here. Confirm the session first. Use the full PID.name if several names match. Inside Screen, `echo "$STY"` normally identifies the session.
+
+To finish, exit the shells after their jobs complete. `screen -S import -X quit` closes the entire session including its other windows and can terminate running jobs.

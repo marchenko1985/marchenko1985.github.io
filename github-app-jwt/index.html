@@ -3,193 +3,41 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GitHub App generating JWT · Notes</title>
+  <title>Exchange a GitHub App JWT for an installation access token · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/github-app-jwt/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="github-app-generating-jwt">GitHub App generating JWT</h1>
-<p>Some of GitHub API like <a href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/about-status-checks#types-of-status-checks-on-github">status checks</a> requires GitHub App</p>
-<p>In general it is almost the same as using REST API but there is one caveat - generating an access token - it is like a night mare</p>
-<p>Things becomes worse because it is needed not often and each time become pain</p>
-<p>That's why going to put some notes after yet another time going thru seven rounds of hell trying to figure out hot it should be done</p>
-<p>Let's pretend he have created and installend an app, as well as granted required permissions to it</p>
-<p>We should have following info (in all next examples we expect this is accessible as environment variables)</p>
-<ul>
-<li><code>APP_ID</code> - can be found at url like this: <code>https://github.com/organizations/{ORG}/settings/apps/{APP_NAME}</code></li>
-<li><code>INSTALLATION_ID</code> - can be found at installations page <code>https://github.com/organizations/{ORG}/settings/apps/{APP_NAME}/installations</code>, just navigate to intallation and grab your id from an url</li>
-<li><code>PRIVATE_KEY</code> - path to downloaded private key, it will have name like <code>my-awesome-app.2023-12-14.private-key.pem</code> and conctent like <code>-----BEGIN RSA PRIVATE KEY-----.......</code></li>
-</ul>
-<h2 id="example-using-python-to-generate-a-jwt">Example: Using Python to generate a JWT</h2>
-<p>Before doing anything else we need an baseline to check if things works at all</p>
-<p>So I am taking an example from docs for python</p>
-<p>Here is an script:</p>
-<p><code>sample.py</code></p>
-<pre><code class="language-py">import jwt
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="exchange-a-github-app-jwt-for-an-installation-access-token">Exchange a GitHub App JWT for an installation access token</h1>
+<p>A GitHub App authenticates as itself first. To work on a repository it normally needs an installation token scoped to that installation. I compared Python, JavaScript, C# and PowerShell while working on check runs. Python with PyJWT, cryptography and requests was the shortest reference.</p>
+<pre><code class="language-python">import os
 import time
-import os
+from pathlib import Path
+import jwt
 import requests
 
-private_key = jwt.jwk_from_pem(open(os.getenv(&quot;PRIVATE_KEY&quot;), 'rb').read())
-app_id = os.getenv(&quot;APP_ID&quot;)
-installation_id = os.getenv(&quot;INSTALLATION_ID&quot;)
-
-payload = {
-    'iat': int(time.time()) - 10,
-    'exp': int(time.time()) + 600,
-    'iss': app_id
-}
-
-encoder = jwt.JWT()
-encoded = encoder.encode(payload, private_key, alg='RS256')
-print('jwt:', encoded)
-
-token = requests.post(f&quot;https://api.github.com/app/installations/{installation_id}/access_tokens&quot;, headers={&quot;Authorization&quot;: f&quot;Bearer {encoded}&quot;}).json()['token']
-print('token:', token)
-
-meta = requests.get(&quot;https://api.github.com/meta&quot;, headers={&quot;Authorization&quot;: f&quot;Bearer {token}&quot;})
-print('meta:', meta.status_code)
+now = int(time.time())
+key = Path(os.environ['GITHUB_APP_KEY_FILE']).read_bytes()
+app_jwt = jwt.encode({
+    'iat': now - 60,
+    'exp': now + 540,
+    'iss': os.environ['GITHUB_APP_CLIENT_ID']
+}, key, algorithm='RS256')
+installation = int(os.environ['INSTALLATION_ID'])
+response = requests.post(
+    f'https://api.github.com/app/installations/{installation}/access_tokens',
+    headers={'Authorization': 'Bearer ' + app_jwt, 'Accept': 'application/vnd.github+json'},
+    timeout=15
+)
+response.raise_for_status()
+installation_token = response.json()['token']
 </code></pre>
-<pre><code class="language-bash">python3 -m venv
-source ./venv/bin/activate
-pip install jwt
-python sample.py
-APP_ID=123 INSTALLATION_ID=456 PRIVATE_KEY=privatekey.pem python sample.py
-</code></pre>
-<p>If everything fine, output should be:</p>
-<pre><code class="language-log">jwt: &lt;token signed by private key&gt;
-token: &lt;exchanged access token&gt;
-meta: 200
-</code></pre>
-<blockquote>
-<p>Note that <code>https://api.github.com/meta</code> is accessible by anonymous users, but if you will try to access it with wrong token you will receive an bad credentials error</p>
-</blockquote>
-<h2 id="example-using-javascript-to-generate-a-jwt">Example: Using JavaScript to generate a JWT</h2>
-<p>Not it become little bit easy, here is an notjs example of the same test</p>
-<p><code>sample.mjs</code></p>
-<pre><code class="language-javascript">import crypto from 'crypto'
-import fs from 'fs'
-
-var app_id = process.env.APP_ID
-var installation_id = process.env.INSTALLATION_ID
-var private_key = process.env.PRIVATE_KEY
-
-var header = Buffer.from(
-  JSON.stringify({
-    typ: 'JWT',
-    alg: 'RS256',
-  })
-).toString('base64url')
-
-var payload = Buffer.from(
-  JSON.stringify({
-    iat: Math.floor(Date.now() / 1000) - 10,
-    exp: Math.floor(Date.now() / 1000) + 600,
-    iss: app_id,
-  })
-).toString('base64url')
-
-const signature = crypto.createSign('RSA-SHA256').update(`${header}.${payload}`).sign(fs.readFileSync(private_key, 'utf8'), 'base64url')
-var jwt = `${header}.${payload}.${signature}`
-console.log('jwt:', jwt)
-
-var { token } = await fetch(`https://api.github.com/app/installations/${installation_id}/access_tokens`, { method: 'POST', headers: { authorization: `Bearer ${jwt}` } }).then(r =&gt; r.json())
-console.log('token:', token)
-
-const meta = await fetch('https://api.github.com/meta', { headers: { authorization: `Bearer ${token}` } })
-console.log('meta:', meta.status)
-</code></pre>
-<p>And its usage:</p>
-<pre><code class="language-bash">APP_ID=123 INSTALLATION_ID=456 PRIVATE_KEY=privatekey.pem node sample.mjs
-</code></pre>
-<blockquote>
-<p>Note: there is no need to install any 3rd party dependencies so it should work out of the box</p>
-</blockquote>
-<h2 id="example-using-c-to-generate-a-jwt">Example: Using C# to generate a JWT</h2>
-<p>Before proceeding to next example, here is one more for C#</p>
-<p><code>Program.cs</code></p>
-<pre><code class="language-csharp">using System.Net.Http.Json;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
-
-var app_id = Environment.GetEnvironmentVariable(&quot;APP_ID&quot;);
-var private_key = Environment.GetEnvironmentVariable(&quot;PRIVATE_KEY&quot;);
-var installation_id = Environment.GetEnvironmentVariable(&quot;INSTALLATION_ID&quot;);
-
-var head = Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
-{
-    alg = &quot;RS256&quot;,
-    typ = &quot;JWT&quot;
-}))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-var payload = Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
-{
-    iat = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-    exp = DateTimeOffset.UtcNow.AddMinutes(10).ToUnixTimeSeconds(),
-    iss = app_id
-}))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-var rsa = RSA.Create();
-rsa.ImportFromPem(File.ReadAllText(private_key));
-
-var signature = Convert.ToBase64String(rsa.SignData(Encoding.UTF8.GetBytes($&quot;{head}.{payload}&quot;), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-var jwt = $&quot;{head}.{payload}.{signature}&quot;;
-Console.WriteLine($&quot;jwt: {jwt}&quot;);
-
-var client = new HttpClient();
-
-client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(&quot;Bearer&quot;, jwt);
-client.DefaultRequestHeaders.UserAgent.ParseAdd(&quot;Mozilla/5.0 (compatible; AcmeInc/1.0)&quot;);
-var response = await client.PostAsync($&quot;https://api.github.com/app/installations/{installation_id}/access_tokens&quot;, null);
-var token = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty(&quot;token&quot;).GetString();
-Console.WriteLine($&quot;token: {token}&quot;);
-
-client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(&quot;Bearer&quot;, token);
-response = await client.GetAsync(&quot;https://api.github.com/meta&quot;);
-Console.WriteLine($&quot;meta: {response.StatusCode}&quot;);
-</code></pre>
-<p>Usage:</p>
-<pre><code class="language-bash">APP_ID=123 INSTALLATION_ID=456 PRIVATE_KEY=privatekey.pem dotnet run
-</code></pre>
-<p>and finaly</p>
-<h2 id="example-using-powershell-to-generate-a-jwt">Example: Using PowerShell to generate a JWT</h2>
-<p><code>sample.ps1</code></p>
-<pre><code class="language-powershell">$app_id = $env:APP_ID
-$installation_id = $env:INSTALLATION_ID
-$private_key = $env:PRIVATE_KEY
-
-$header = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject @{
-        alg = &quot;RS256&quot;
-        typ = &quot;JWT&quot;
-      }))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-$payload = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject @{
-        iat = [System.DateTimeOffset]::UtcNow.AddSeconds(-10).ToUnixTimeSeconds()
-        exp = [System.DateTimeOffset]::UtcNow.AddMinutes(10).ToUnixTimeSeconds()
-        iss = $app_id
-      }))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-$rsa = [System.Security.Cryptography.RSA]::Create()
-$rsa.ImportFromPem((Get-Content $private_key -Raw))
-
-$signature = [Convert]::ToBase64String($rsa.SignData([System.Text.Encoding]::UTF8.GetBytes(&quot;$header.$payload&quot;), [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)).TrimEnd('=').Replace('+', '-').Replace('/', '_')
-$jwt = &quot;$header.$payload.$signature&quot;
-Write-Host &quot;jwt: $jwt&quot;
-
-$token = Invoke-RestMethod -Method Post &quot;https://api.github.com/app/installations/$installation_id/access_tokens&quot; -Headers @{ Authorization = &quot;Bearer $jwt&quot; } | Select-Object -ExpandProperty token
-Write-Host &quot;token: $token&quot;
-
-$meta = Invoke-WebRequest &quot;https://api.github.com/meta&quot; -Headers @{ Authorization = &quot;Bearer $token&quot; }
-Write-Host &quot;meta: $($meta.StatusCode)&quot;
-</code></pre>
-<p>With this in place, not it should be pretty straight forward to move further</p>
-<p>Wondering if powershell example will be good enought to be added to dcos, meanwhile saving for myself in future</p>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
+<p>Use the app client ID for <code>iss</code>. GitHub also accepts the App ID. The installation ID identifies a separate installation under an account or organization. Send the resulting installation token as a bearer credential for authorized repository operations. Check the returned <code>expires_at</code> before reuse. Avoid printing either token.</p>
+<p>The original ports were useful for diagnosing differences. Timestamps are Unix seconds. In Node use RS256 with the app PEM. In C# and PowerShell use RSA SHA-256 with PKCS#1 v1.5 signature padding for RS256. A JWT library handles unpadded Base64url encoding. If the exchange fails, check the machine clock, matching app key and installation first. For a successful exchange followed by 403, check repository selection and Checks permissions.</p>
+<p><a href="https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-json-web-token-jwt-for-a-github-app">GitHub documentation</a> · <a href="dependencies.txt">Original project settings</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

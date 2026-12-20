@@ -3,63 +3,45 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Using Google Sheets as main storage for service · Notes</title>
+  <title>Use a Google Sheet as the editable product list for a small service · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/googlesheets-storage-crud/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="using-google-sheets-as-main-storage-for-service">Using Google Sheets as main storage for service</h1>
-<p>From time to time there is need to create some nano services, that will have really small amount of data and/or active users.</p>
-<p>For such services one of best ever solutions will be simple things like sqlite or even plain json file.</p>
-<p>But what if we need to give a way to modify data for internal users, should we build an admin pages for that?</p>
-<p>Here is where Google Sheets may become helpful.</p>
-<p>Lets pretend we have an two sheets like this:</p>
-<p><img src="sheet.png" alt="Google Sheet" /></p>
-<p><a href="https://docs.google.com/spreadsheets/d/19sdWNuvlixPtEW3w5KRCosVm0iltpdbTm-o9FET1q-s">Sample sheet</a></p>
-<p>Benefits are:</p>
-<ul>
-<li>users are already familiar with Google Sheets</li>
-<li>we may add some data protection rules</li>
-<li>we may protect sheets and ranges from editing</li>
-<li>there is an rest api</li>
-</ul>
-<p>To keep things simple I am going to use service account credentials and nodejs samples taken from <a href="https://github.com/googleworkspace/node-samples/tree/main/sheets/snippets">here</a></p>
-<blockquote>
-<p>Note: there is nothing fancy, just want to have something ready to be copy pasted</p>
-</blockquote>
-<p><a href="server.mjs.txt">Full example <code>server.mjs</code></a></p>
-<p>Notes to keep in mind:</p>
-<ul>
-<li>it is just an demo and is not about performance</li>
-<li>for those complaining - think of how Google will handle sheet with quadrillion of records</li>
-<li>by intent things keeped simple and copy pasted</li>
-</ul>
-<p>Links:</p>
-<ul>
-<li><a href="https://github.com/googleworkspace/node-samples/tree/main/sheets/snippets">Google Sheets Node.js Snippets</a></li>
-<li><a href="https://developers.google.com/sheets/api/reference/rest/v4/spreadsheets.values/update">Method: spreadsheets.values.update</a></li>
-</ul>
-<p>Just in case here is crafted PHP sample</p>
-<p><code>sample.php</code></p>
-<pre><code class="language-php">&lt;?php
-require_once 'vendor/autoload.php';
-
-$client = new Google\Client();
-// $client-&gt;setAuthConfig('/Users/mac/Library/Mobile Documents/com~apple~CloudDocs/Certs/alexandrm.json');
-putenv('GOOGLE_APPLICATION_CREDENTIALS=/Users/mac/Library/Mobile Documents/com~apple~CloudDocs/Certs/alexandrm.json');
-$client-&gt;useApplicationDefaultCredentials();
-$client-&gt;addScope('https://www.googleapis.com/auth/spreadsheets');
-
-$service = new Google\Service\Sheets($client);
-$result = $service-&gt;spreadsheets_values-&gt;get('19sdWNuvlixPtEW3w5KRCosVm0iltpdbTm-o9FET1q-s', 'products!A:C', ['valueRenderOption'=&gt;'UNFORMATTED_VALUE']);
-
-echo json_encode($result-&gt;getValues());
-</code></pre>
-<p><a href="dependencies.txt">Original dependencies and project settings</a></p>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="use-a-google-sheet-as-the-editable-product-list-for-a-small-service">Use a Google Sheet as the editable product list for a small service</h1>
+<p>Only a few people needed to edit the catalog. A shared sheet provided the editing interface. The <a href="server.mjs.txt">Node and Express demo</a> uses a <code>products</code> tab with a header in row 1 and SKU, name and price in A:C.</p>
+<p>Use a scratch spreadsheet shared only with the intended editors and application identity. Set <code>SPREADSHEET_ID</code> to the document ID and <code>SHEET_ID</code> to the numeric gid of the products tab. Verify both before testing writes. The revised example uses Application Default Credentials and listens on loopback. It has no application authentication.</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Sheets API detail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>List or find by SKU</td>
+<td><code>values.get</code> with <code>UNFORMATTED_VALUE</code> returns numeric prices</td>
+</tr>
+<tr>
+<td>Create</td>
+<td><code>values.append</code> with <code>RAW</code> avoids interpreting text as formulas</td>
+</tr>
+<tr>
+<td>Replace</td>
+<td><code>values.update</code> uses one-based A1 row numbers</td>
+</tr>
+<tr>
+<td>Delete</td>
+<td><code>batchUpdate</code> uses a zero-based, half-open row range and the numeric tab ID</td>
+</tr>
+</tbody>
+</table>
+<p>Looking up a missing SKU returns index -1. Guard it and protect row zero before updating or deleting. A second editor can sort the sheet between lookup and mutation, so even a successful lookup is unsafe for concurrent writes. Restrict the demo to one writer and unique SKUs. Use transactional storage when correctness depends on those constraints.</p>
+<p><a href="dependencies.txt">Dependencies</a> · <a href="https://github.com/googleworkspace/node-samples/tree/main/sheets/snippets">Sheets API examples</a></p>
+</article>
   </main>
 </body>
 </html>
