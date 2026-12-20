@@ -3,51 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MsSQL XML · Notes</title>
+  <title>Generate one XML fragment per SQL Server row with XQuery · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/mssql-xml/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="mssql-xml">MsSQL XML</h1>
-<p><img src="sql_xml10.png" alt="screenshot" /></p>
-<pre><code class="language-sql">-- Defaine temporary MailTplTmp table for example purposes
-IF EXISTS(SELECT * FROM tempdb.sys.tables WHERE LEFT(Name, CHARINDEX('_', Name)) = '#MailTplTmp_') DROP TABLE #MailTplTmp
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="generate-one-xml-fragment-per-sql-server-row-with-xquery">Generate one XML fragment per SQL Server row with XQuery</h1>
+<p><code>FOR XML PATH</code> wraps each row in an <code>Item</code> element. <code>nodes()</code> then provides a context for each call to <code>query()</code>. The original comments swapped the name and email. Here the address goes in the link and the name becomes its label.</p>
+<pre><code class="language-sql">DECLARE @items xml = (
+    SELECT Email, Name
+    FROM (VALUES ('alex@example.com', 'Alex'), ('oleg@example.com', 'Oleg')) AS people(Email, Name)
+    FOR XML PATH('Item'), ELEMENTS, TYPE
+);
 
-CREATE TABLE #MailTplTmp (TplHtml VARCHAR(MAX));
-INSERT INTO #MailTplTmp VALUES('&lt;html&gt;&lt;a href=&quot;{data(Email)}&quot;&gt;{data(Name)}&lt;/a&gt;&lt;/html&gt;');
-
--- Define temporary MailDataTmp table for example purposes
-IF EXISTS(SELECT * FROM tempdb.sys.tables WHERE LEFT(Name, CHARINDEX('_', Name)) = '#MailDataTmp_') DROP TABLE #MailDataTmp
-
-CREATE TABLE #MailDataTmp (Email VARCHAR(MAX), Name VARCHAR(MAX));
-INSERT INTO #MailDataTmp VALUES('alex@example.com', 'Alex');
-INSERT INTO #MailDataTmp VALUES('oleg@example.com', 'Oleg');
-
--- @TPL will contain selected template for email
-DECLARE @TPL VARCHAR(MAX); SELECT @TPL = TplHtml FROM #MailTplTmp;
--- will return:
--- +------+------------------+
--- | Alex | alex@example.com |
--- | Oleg | oleg@example.com |
--- +------+------------------+
-
-SELECT * FROM #MailDataTmp;
--- will return xml representation of table above (select into xml):
--- &lt;Item&gt;&lt;Email&gt;Alex&lt;/Email&gt;&lt;Name&gt;alex@example.com&lt;/Name&gt;&lt;/Item&gt;&lt;Item&gt;&lt;Email&gt;Oleg&lt;/Email&gt;&lt;Name&gt;oleg@example.com&lt;/Name&gt;&lt;/Item&gt;
-
-SELECT ( SELECT * FROM #MailDataTmp FOR XML PATH('Item'), TYPE, ELEMENTS ) AS XmlRow;
-
--- will return transformed xml
-SELECT x.y.query('&lt;html&gt;&lt;a href=&quot;{data(Email)}&quot;&gt;{data(Name)}&lt;/a&gt;&lt;/html&gt;') AS Html FROM ( SELECT ( SELECT * FROM #MailDataTmp FOR XML PATH('Item'), TYPE, ELEMENTS ) AS XmlRow ) AS data CROSS APPLY XmlRow.nodes('Item') x(y);
-
--- To avoid: &quot;The argument 1 of the XML data type method &quot;query&quot; must be a string literal.&quot; -- error, we use sp_executesql
-
-DECLARE @SQL NVARCHAR(MAX);
-SET @SQL = 'SELECT x.y.query(''' + @TPL + ''') AS Html_sp_executesql FROM ( SELECT ( SELECT * FROM #MailDataTmp FOR XML PATH(''Item''), TYPE, ELEMENTS ) AS XmlRow ) AS data CROSS APPLY XmlRow.nodes(''Item'') x(y)';
-EXEC sp_executesql @SQL;
+SELECT x.y.query('&lt;html&gt;&lt;a href=&quot;mailto:{data(Email)}&quot;&gt;{data(Name)}&lt;/a&gt;&lt;/html&gt;') AS Html
+FROM @items.nodes('/Item') AS x(y);
 </code></pre>
+<p><img src="sql_xml10.png" alt="Original SQL Server query results" /></p>
+<p>I first tried to load the entire XQuery expression from a template table. SQL Server reported “The argument 1 of the XML data type method &quot;query&quot; must be a string literal.” My workaround constructed a batch with <code>sp_executesql</code>. That makes the template executable SQL. Keep the expression fixed when only the data changes. Use <code>sql:variable()</code> for additional scalar values.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

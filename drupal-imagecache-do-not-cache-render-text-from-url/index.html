@@ -3,64 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drupal imagecache do not cache, render text from url · Notes</title>
+  <title>Why Drupal ImageCache reused the wrong text overlay · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/drupal-imagecache-do-not-cache-render-text-from-url/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="drupal-imagecache-do-not-cache-render-text-from-url">Drupal imagecache do not cache, render text from url</h1>
-<p>Changes to <strong>imagecache.module</strong></p>
-<pre><code class="language-php">...
-function imagecache_cache() {
-    $args = func_get_args();
-    $preset = check_plain(array_shift($args));
-    $path = implode('/', $args);
-
-//start
-//delete file if it already exists
-$dst = imagecache_create_path($preset, $path);
-$root_path=realpath(drupal_get_path('module', 'node').'/../../');
-@unlink($root_path . '/' . $dst);
-//end
-
-    _imagecache_cache($preset, $path);
-
-}
-...
-</code></pre>
-<p>Changes to drupal <strong>.htaccess</strong></p>
-<pre><code>...
-#start
-#all request to image cache must be proccessed with drupal
-#no matter is file already exists
-RewriteCond %{REQUEST_URI} ^.*/imagecache/.*/.*$
-RewriteRule ^(.*)$ index.php?q=$1 [L,QSA]
-#end
-
-    # Rewrite URLs of the form 'x' to the form 'index.php?q=x'.
-    RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteCond %{REQUEST_URI} !=/favicon.ico
-    RewriteRule ^(.*)$ index.php?q=$1 [L,QSA]
-...
-</code></pre>
-<p>Now every request to imagecache will be processed again and again, try to add <strong>Add Text</strong> action with following params:</p>
-<pre><code class="language-php">return isset($_REQUEST['t']) ? $_REQUEST['t'] : 'No text'
-</code></pre>
-<p>Do not forget to check <strong>Evaluate Text as PHP code</strong></p>
-<p>Now you can open urls like:</p>
-<pre><code>http://drupalimage.local/sites/default/files/imagecache/preset1/imagecache_sample.png?t=hello
-http://drupalimage.local/sites/default/files/imagecache/preset1/imagecache_sample.png?t=world
-</code></pre>
-<p>Each time you will get new image with new text.</p>
-<p>Now time for <strong>imagecache_external</strong> module, <strong>version 1, not 2</strong>. With it you will be able to do same things to external images, just make some changes to url like this:</p>
-<pre><code>http://drupalimage.local/external/preset1/http://shtirlitz.com/wp-content/uploads/2011/03/vishenki1.jpg?t=hello
-</code></pre>
-<p>Notice: Question marks (?) in image url must be replaced to %3F</p>
-</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
-<script defer src="/code.js"></script>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="why-drupal-imagecache-reused-the-wrong-text-overlay">Why Drupal ImageCache reused the wrong text overlay</h1>
+<p>I wanted a single source image to show different captions for <code>?t=hello</code> and <code>?t=world</code>. Both requests used the same preset and source path, so both mapped to the same derivative file. Once it existed, Apache served it without invoking Drupal.</p>
+<p>My Drupal 6 experiment routed ImageCache requests through Drupal before the existing-file check and removed the derivative before rendering. The <strong>Add Text</strong> action read <code>t</code> with a fallback of <code>No text</code>. This changed the caption on each request, but two simultaneous requests could overwrite one another and every hit paid the rendering cost.</p>
+<p>A better cache key includes the preset, source version and normalized caption. Limit the available captions or use an uncached response for arbitrary text. Keep captions as data and avoid deleting files based on request paths.</p>
+<p>I also tried <code>imagecache_external</code> version 1. A question mark belonging to the embedded source URL had to be encoded as <code>%3F</code> so it wouldn’t start the outer query. Only use approved image sources.</p>
+</article>
   </main>
 </body>
 </html>

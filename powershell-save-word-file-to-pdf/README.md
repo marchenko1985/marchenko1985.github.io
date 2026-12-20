@@ -1,96 +1,39 @@
-# PowerShell save word file to pdf
+# Build a scrolling PNG preview of a Word document with PowerShell
+
+I needed a document viewer that could display a single image. Word exported a PDF, Ghostscript rendered each page, then ImageMagick stacked the numbered pages vertically. My old script skipped conversion for PDFs but still looked for a temporary PDF that didn’t exist.
+
+This version accepts a trusted local Word document or PDF. It assumes Windows, desktop Word for Office documents, the Ghostscript console executable and ImageMagick 7. It leaves intermediate files in a new directory so the original PDF is never removed.
 
 ```powershell
-$word = new-object -ComObject "word.application"
+param([Parameter(Mandatory)][string]$Path)
 
-$doc = $word.documents.open("C:\Users\AlexandrM\Desktop\TempCVArch\CV Кулакова C&B.doc")
-$doc.SaveAs([ref] "C:\Users\AlexandrM\Desktop\1.pdf", [ref] 17)
-$doc.Close()
-$word.Quit()
-```
+$ErrorActionPreference = 'Stop'
+$source = Get-Item -LiteralPath $Path
+$work = New-Item -ItemType Directory -Path (Join-Path $source.DirectoryName ([guid]::NewGuid().ToString()))
+$pdf = $source.FullName
+if ($source.Extension -ne '.pdf') {
+    $pdf = Join-Path $work.FullName 'document.pdf'
+    $word = New-Object -ComObject Word.Application
+    try {
+        $doc = $word.Documents.Open($source.FullName, $false, $true)
+        try { $doc.ExportAsFixedFormat($pdf, 17) }
+        finally { $doc.Close(0) }
+    } finally { $word.Quit() }
+}
 
-Такая штука нужна чтобы потом через ghostscript сделать вот так:
-
-```bash
-gswin32c -q -dQUIET -dPARANOIDSAFER -dBATCH -dNOPAUSE -dNOPROMPT -sDEVICE=pngalpha -sOutputFile=1-%d.png 1.pdf
-```
-
-что нагенерит рисунки с страницами из pdf, в общем можно сделать свой google docs viewer
-
-**pdf2png.ps1:**
-
-```powershell
-# preferred dimensions
-# only width is required, height is calculated via A4 paper dimensions with aspect ratio
 $width = 658
-$height = [math]::Round((297 / 210) * $width)
-
-# first argument must be existing file path
-if(($args.count -gt 0) -and (Test-Path $args[0])) {
-
-    # define some vars
-    $input_file = $args[0];                                                                # will be: "C:\Users\AlexandrM\Desktop\test\cv1.docx"
-    $random_name = "_tmp_"+[system.io.Path]::GetRandomFileName()
-    $input_file_name = [system.io.Path]::GetFileNameWithoutExtension($input_file)          # will be: "cv1"
-    $input_file_extension = [system.io.Path]::GetExtension($input_file)                    # will be: ".docx"
-    $input_file_dir = [system.io.Path]::GetDirectoryName($input_file) + "\"                # will be: "C:\Users\AlexandrM\Desktop\test\"
-    $pdf_file = $input_file_dir + $random_name + ".pdf"                                    # will be: "C:\Users\AlexandrM\Desktop\test\cv1.pdf"
-    $png_file = $input_file_dir + $input_file_name + ".png"                                # will be: "C:\Users\AlexandrM\Desktop\test\cv1.png"
-    $png_parts_pattern_for_ghostscript = $input_file_dir + $random_name + "---gs-%03d.png" # will be: "C:\Users\AlexandrM\Desktop\test\cv1---gs-001.png"
-    $png_parts_pattern_for_imagemagick = $input_file_dir + $random_name + "---gs-*.png"
-
-    # if not pdf - convert via word
-    if(!($input_file_extension -eq ".pdf")) {
-        $word = new-object -ComObject "word.application"
-        $doc = $word.documents.open($input_file)
-        $doc.SaveAs([ref] $pdf_file, [ref] 17)
-        $doc.Close()
-        $word.Quit()
-    }
-
-    # if pdf created
-    if(Test-Path $pdf_file) {
-        # extract pages from it as png images
-        invoke-expression -Command "gswin32c.exe -dNOPAUSE -q -dBATCH -sDEVICE=png16m -dPDFFitPage -dFIXEDMEDIA -dDEVICEWIDTHPOINTS=$width -dDEVICEHEIGHTPOINTS=$height -sOutputFile=$png_parts_pattern_for_ghostscript $pdf_file"
-        # merge all pages into one image
-        $montage_command = "montage -tile 1 -geometry " + $width + " -interlace PNG " + $png_parts_pattern_for_imagemagick + " `"" + $png_file + "`""
-        invoke-expression -Command $montage_command
-        # remove unneeded files
-        Remove-Item $png_parts_pattern_for_imagemagick
-        Remove-Item $pdf_file
-    }
-}
+$height = [math]::Round(297 / 210 * $width)
+$pattern = Join-Path $work.FullName 'page-%06d.png'
+& gswin64c.exe -dBATCH -dNOPAUSE -sDEVICE=png16m -dPDFFitPage -dFIXEDMEDIA "-g$($width)x$height" "-sOutputFile=$pattern" $pdf
+if ($LASTEXITCODE) { throw 'Page rendering failed' }
+$pages = @(Get-ChildItem $work.FullName -Filter 'page-*.png' | Sort-Object Name | ForEach-Object FullName)
+if (!$pages.Count) { throw 'No pages rendered' }
+$output = Join-Path $work.FullName 'preview.png'
+& magick @pages -append $output
+if ($LASTEXITCODE) { throw 'Image assembly failed' }
+$output
 ```
 
-На выходе этого срипта - рисунок который уже можно подключать на страничку - собственно вот и свой google docs viewer получился
+Format 17 means PDF. The fixed page size assumes portrait A4. For long documents, serve the separate pages instead of building one enormous bitmap. The original used `gswin32c` and `montage -tile 1`. Closing the document in `finally` avoids having to identify and kill a Word process by its window caption.
 
-**How to get PID of Word.application**
-
-```powershell
-Add-Type -TypeDefinition @"
-using System;
-using System.Runtime.InteropServices;
-
-public static class Win32Api
-{
-[System.Runtime.InteropServices.DllImportAttribute( "User32.dll", EntryPoint =  "GetWindowThreadProcessId" )]
-public static extern int GetWindowThreadProcessId ( [System.Runtime.InteropServices.InAttribute()] System.IntPtr hWnd, out int lpdwProcessId );
-
-[DllImport("User32.dll", CharSet = CharSet.Auto)]
-public static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
-}
-"@
-
-$word = New-Object -ComObject "Word.application"
-
-$caption = [guid]::NewGuid()
-$word.Caption = $caption
-$HWND = [Win32Api]::FindWindow("OpusApp", $caption)
-$wordPid = [IntPtr]::Zero
-[Win32Api]::GetWindowThreadProcessId($HWND, [ref]$wordPid);
-
-$word.visible = $true
-Start-Sleep -Seconds 5
-
-Stop-Process -Id $wordPid -ErrorAction SilentlyContinue
-```
+See [why the same Word automation failed under ASP.NET](../word-application-iz-pod-powershell-i-ili-asp-net/README.md).

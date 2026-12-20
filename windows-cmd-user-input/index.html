@@ -3,19 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Windows cmd user input · Notes</title>
+  <title>Prompt for a notebook ID and copy two templates in a batch file · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/windows-cmd-user-input/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="windows-cmd-user-input">Windows cmd user input</h1>
-<pre><code class="language-bash">@ECHO OFF
-
-set /P ntid=Enter NotebookId: %=%
-copy scss\0.scss scss\%ntid%.scss
-copy js\0.scss js\%ntid%.js
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="prompt-for-a-notebook-id-and-copy-two-templates-in-a-batch-file">Prompt for a notebook ID and copy two templates in a batch file</h1>
+<p><code>set /p</code> keeps the old value on empty input. Clear the variable first. This example accepts a numeric filename stem and prompts before overwriting an existing file. I corrected the second template extension from <code>.scss</code> to <code>.js</code>.</p>
+<pre><code class="language-bat">@echo off
+setlocal
+set &quot;ntid=&quot;
+set /p &quot;ntid=Enter NotebookId: &quot;
+if not defined ntid exit /b 1
+set ntid | findstr /r /x &quot;ntid=[0-9][0-9]*&quot; &gt;nul || exit /b 1
+copy /-y &quot;scss\0.scss&quot; &quot;scss\%ntid%.scss&quot; || exit /b 1
+copy /-y &quot;js\0.js&quot; &quot;js\%ntid%.js&quot;
 </code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

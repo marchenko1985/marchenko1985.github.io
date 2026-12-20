@@ -3,29 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ubuntu, recover root password · Notes</title>
+  <title>Ubuntu recovery mode reported “Authentication token manipulation error” · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/ubuntu-recover-root-password/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ubuntu-recover-root-password">Ubuntu, recover root password</h1>
-<p>You need to load into recovery mode</p>
-<p><img src="130.png" alt="screenshot" /></p>
-<p>Then into root shell</p>
-<p><img src="216.png" alt="screenshot" /></p>
-<p>Then run <strong>passwd root</strong> command to change root password.</p>
-<p>Check output of passwd command.</p>
-<p>If u see something like: <strong>Authentication token manipulation error</strong></p>
-<p>Try run <strong>pwconv</strong> command, it should fix this (problem is that passwd and shadow files are not synced)</p>
-<p>If pwconv fails with message like: <strong>cannot lock /etc/passwd; try again later</strong></p>
-<p>There can be two problems, try to find and delete <strong>passwd.lock</strong> file.</p>
-<p>Or in my case, remount file system to have write access with command: <code>mount -o remount,rw /</code></p>
-<p>Links:</p>
-<p><a href="http://www.psychocats.net/ubuntu/resetpassword">http://www.psychocats.net/ubuntu/resetpassword</a></p>
-<p><a href="http://www.mczone.ru/relations/num/422/1">http://www.mczone.ru/relations/num/422/1</a></p>
-<p><a href="http://askubuntu.com/questions/24006/how-do-i-reset-a-lost-administrativeroot-password">http://askubuntu.com/questions/24006/how-do-i-reset-a-lost-administrativeroot-password</a></p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ubuntu-recovery-mode-reported-authentication-token-manipulation-error">Ubuntu recovery mode reported “Authentication token manipulation error”</h1>
+<p>On my own Ubuntu installation, <code>passwd</code> failed in the recovery shell. I suspected a mismatch between <code>/etc/passwd</code> and <code>/etc/shadow</code> and tried <code>pwconv</code>. It also failed with <code>cannot lock /etc/passwd; try again later</code>.</p>
+<p><img src="130.png" alt="Ubuntu recovery menu, step 1" /></p>
+<p><img src="216.png" alt="Ubuntu recovery menu, step 2" /></p>
+<p>The root filesystem was mounted read-only. In my case the fix was to remount the healthy filesystem writable with <code>mount -o remount,rw /</code> before retrying the account change. Check for disk errors first if the read-only state was unexpected.</p>
+<p>A lock error alone does not establish that a lock file is stale. Avoid deleting locks or converting account files as a first step. Ubuntu normally leaves direct root login disabled. Recover the intended administrative user on a machine you manage.</p>
+<p><a href="https://askubuntu.com/questions/24006/how-do-i-reset-a-lost-administrativeroot-password">Ubuntu account recovery discussion</a></p>
 </article>
   </main>
 </body>

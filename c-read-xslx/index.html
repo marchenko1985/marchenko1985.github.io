@@ -3,35 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>c# read xslx · Notes</title>
+  <title>Read an XLSX worksheet into a C# DataGridView with ACE OLE DB · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/c-read-xslx/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="c-read-xslx">c# read xslx</h1>
-<pre><code class="language-csharp">string filePath = @&quot;C:\Users\AlexandrM\Dropbox\unon.com.ua\boilers.xlsx&quot;;
-
-string conStr = &quot;Provider=Microsoft.ACE.OLEDB.12.0; Data Source=&quot; + filePath + &quot;; Extended Properties=\&quot;Excel 12.0 Xml; HDR=YES\&quot;;&quot;;
-
-OleDbConnection con = new OleDbConnection(conStr);
-OleDbCommand cmd = new OleDbCommand();
-cmd.Connection = con;
-con.Open();
-
-DataTable dt = con.GetOleDbSchemaTable(OleDbSchemaGuid.Tables, null);
-string SheetName = dt.Rows[0][&quot;TABLE_NAME&quot;].ToString();
-
-DataSet ds = new DataSet();
-OleDbDataAdapter da = new OleDbDataAdapter();
-cmd.CommandText = &quot;SELECT * FROM [&quot; + SheetName + &quot;]&quot;;
-da.SelectCommand = cmd;
-da.Fill(ds);
-
-dataGridView1.DataSource = ds.Tables[0];
-con.Close();
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="read-an-xlsx-worksheet-into-a-c-datagridview-with-ace-ole-db">Read an XLSX worksheet into a C# DataGridView with ACE OLE DB</h1>
+<p>The Windows ACE provider exposes worksheets as tables ending in <code>$</code>. The first schema row can be a named range, so select a known sheet by name. <code>HDR=YES</code> treats its first row as column names.</p>
+<pre><code class="language-csharp">var options = new OleDbConnectionStringBuilder {
+    Provider = &quot;Microsoft.ACE.OLEDB.12.0&quot;,
+    DataSource = @&quot;C:\data\products.xlsx&quot;
+};
+options[&quot;Extended Properties&quot;] = &quot;Excel 12.0 Xml;HDR=YES&quot;;
+var table = new DataTable();
+using (var connection = new OleDbConnection(options.ConnectionString))
+using (var adapter = new OleDbDataAdapter(&quot;SELECT * FROM [Products$]&quot;, connection))
+{
+    adapter.Fill(table);
+}
+dataGridView1.DataSource = table;
 </code></pre>
+<p>For an unfamiliar workbook, open the connection and inspect <code>connection.GetOleDbSchemaTable(OleDbSchemaGuid.Tables, null)</code> for <code>TABLE_NAME</code> values. Match the installed ACE provider architecture to the running process.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

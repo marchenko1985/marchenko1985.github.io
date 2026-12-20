@@ -3,108 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CSS - Content before sidebars · Notes</title>
+  <title>Put content before both sidebars in the HTML with CSS floats · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/css-content-before-sidebars/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="css-content-before-sidebars">CSS - Content before sidebars</h1>
-<p>Main idea is to have html like this:</p>
-<pre><code class="language-html">&lt;div class=&quot;wrapper&quot;&gt;
-  &lt;div class=&quot;content-both-sidebars&quot;&gt;CONTENT&lt;/div&gt;
-  &lt;div class=&quot;left&quot;&gt;LEFT&lt;/div&gt;
-  &lt;div class=&quot;right&quot;&gt;RIGHT&lt;/div&gt;
-&lt;/div&gt;
-</code></pre>
-<p>Or like this:</p>
-<pre><code class="language-html">&lt;div class=&quot;wrapper&quot;&gt;
-  &lt;div class=&quot;content-left&quot;&gt;CONTENT&lt;/div&gt;
-  &lt;div class=&quot;left&quot;&gt;LEFT&lt;/div&gt;
-&lt;/div&gt;
-</code></pre>
-<p>So browser will display content first while rendering page. It is still semantic. It is good for overall page speed and good user experience while browsing your pages.</p>
-<p>Here is example:</p>
-<p><img src="129.png" alt="screenshot" /></p>
-<pre><code class="language-html">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD HTML 4.01 Transitional//EN&quot; &quot;http://www.w3.org/TR/html4/loose.dtd&quot;&gt;
-&lt;html lang=&quot;en&quot;&gt;
-  &lt;head&gt;
-    &lt;meta http-equiv=&quot;Content-Type&quot; content=&quot;text/html;charset=UTF-8&quot; /&gt;
-    &lt;title&gt;sidebar&lt;/title&gt;
-    &lt;style type=&quot;text/css&quot;&gt;
-      html,
-      body {
-        padding: 0;
-        margin: 0;
-        background: #eee;
-      }
-
-      .wrapper {
-        width: 960px; /* wrapper */
-        margin: 0 auto;
-
-        overflow: hidden; /* clearfix */
-        *zoom: 1;
-
-        margin-top: 1em; /* colorify */
-        background: #fff;
-        padding: 10px;
-      }
-
-      .left {
-        float: left;
-        width: 240px; /* left sidebar width */
-
-        background: #eee;
-      }
-
-      .right {
-        float: right;
-        width: 160px; /* right sidebar width */
-
-        background: #eee;
-      }
-
-      .content-both {
-        float: left;
-        width: 560px; /* wrapper - left - right */
-        margin: 0 -800px 0 240px; /* 0 -1*(wrapper - right) 0 left */
-
-        *display: inline; /* ie6 double margin fix */
-        *zoom: 1;
-
-        background: #ccc; /* colorify */
-      }
-
-      .content-left {
-        float: left;
-        width: 720px; /* wrapper - left */
-        margin: 0 -960px 0 240px; /* 0 -1*wrapper 0 left */
-
-        *display: inline; /* ie6 double margin fix */
-        *zoom: 1;
-
-        background: #ccc; /* colorify */
-      }
-    &lt;/style&gt;
-  &lt;/head&gt;
-  &lt;body&gt;
-    &lt;div class=&quot;wrapper&quot;&gt;
-      &lt;div class=&quot;content-both&quot;&gt;CONTENT&lt;/div&gt;
-      &lt;div class=&quot;left&quot;&gt;LEFT&lt;/div&gt;
-      &lt;div class=&quot;right&quot;&gt;RIGHT&lt;/div&gt;
-    &lt;/div&gt;
-
-    &lt;div class=&quot;wrapper&quot;&gt;
-      &lt;div class=&quot;content-left&quot;&gt;CONTENT&lt;/div&gt;
-      &lt;div class=&quot;left&quot;&gt;LEFT&lt;/div&gt;
-    &lt;/div&gt;
-  &lt;/body&gt;
-&lt;/html&gt;
-</code></pre>
-<p>Look at contents div margin calculations.</p>
-<p>And here is another example using compass (better show how calculatings are done):</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="put-content-before-both-sidebars-in-the-html-with-css-floats">Put content before both sidebars in the HTML with CSS floats</h1>
+<p>I wanted the main content first in the document while the left sidebar still appeared first visually. Source order matters for reading and keyboard navigation. It doesn’t guarantee that the browser paints the content sooner.</p>
+<p><img src="129.png" alt="Main content between the floated sidebars" /></p>
+<p>The <a href="fixed.html.txt">fixed-width example</a> uses a negative right margin. In this Compass version the wrapper is 960 px, so the center is 960 − 240 − 160 = 560 px. Its left margin reserves 240 px and its right margin cancels the full 800 px occupied so far. The next float can start at the left edge.</p>
 <pre><code class="language-scss">@import 'compass';
 
 $_WRAPPER: 960px;
@@ -139,93 +48,8 @@ $_RIGHT: 160px;
   margin: 0 -1 * $_WRAPPER 0 $_LEFT;
 }
 </code></pre>
-<p>Found at: <a href="http://www.severnsolutions.co.uk/twblog/archive/2004/07/01/cssnegativemarginsalgebra">http://www.severnsolutions.co.uk/twblog/archive/2004/07/01/cssnegativemarginsalgebra</a></p>
-<p>Also in drupal zen theme: <a href="http://drupal.org/project/zen">http://drupal.org/project/zen</a></p>
-<p>Need working liquid solution, for less code, something like this:</p>
-<pre><code class="language-html">&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD HTML 4.01 Transitional//EN&quot; &quot;http://www.w3.org/TR/html4/loose.dtd&quot;&gt;
-&lt;html lang=&quot;en&quot;&gt;
-  &lt;head&gt;
-    &lt;meta http-equiv=&quot;Content-Type&quot; content=&quot;text/html;charset=UTF-8&quot; /&gt;
-    &lt;title&gt;fluid&lt;/title&gt;
-    &lt;style type=&quot;text/css&quot;&gt;
-      html,
-      body {
-        padding: 0;
-        margin: 0;
-        background: #eee;
-      }
-
-      .wrapper {
-        width: 960px;
-        margin: 0 auto;
-
-        overflow: hidden;
-        zoom: 1;
-
-        background: #fff;
-        padding: 10px;
-        margin-top: 1em;
-      }
-
-      .content {
-        float: left;
-        width: 100%;
-      }
-
-      .space-left,
-      .space-right {
-        margin: 0;
-        background: #fff;
-      }
-
-      .space-left {
-        margin-left: 150px;
-      }
-
-      .space-right {
-        margin-right: 150px;
-      }
-
-      .left {
-        float: left;
-        width: 150px;
-        margin-left: -960px;
-        background: #ccc;
-      }
-
-      .right {
-        float: left;
-        width: 150px;
-        margin-left: -150px;
-        background: #ccc;
-      }
-    &lt;/style&gt;
-  &lt;/head&gt;
-  &lt;body&gt;
-    &lt;div class=&quot;wrapper&quot;&gt;
-      &lt;div class=&quot;content&quot;&gt;
-        &lt;div class=&quot;space-left space-right&quot;&gt;CONTENT&lt;/div&gt;
-      &lt;/div&gt;
-      &lt;div class=&quot;left&quot;&gt;LEFT&lt;/div&gt;
-      &lt;div class=&quot;right&quot;&gt;RIGHT&lt;/div&gt;
-    &lt;/div&gt;
-
-    &lt;div class=&quot;wrapper&quot;&gt;
-      &lt;div class=&quot;content&quot;&gt;
-        &lt;div class=&quot;space-left&quot;&gt;CONTENT&lt;/div&gt;
-      &lt;/div&gt;
-      &lt;div class=&quot;left&quot;&gt;LEFT&lt;/div&gt;
-    &lt;/div&gt;
-
-    &lt;div class=&quot;wrapper&quot;&gt;
-      &lt;div class=&quot;content&quot;&gt;
-        &lt;div class=&quot;space-right&quot;&gt;CONTENT&lt;/div&gt;
-      &lt;/div&gt;
-      &lt;div class=&quot;right&quot;&gt;RIGHT&lt;/div&gt;
-    &lt;/div&gt;
-  &lt;/body&gt;
-&lt;/html&gt;
-</code></pre>
+<p>My <a href="fluid-draft.html.txt">liquid layout draft</a> still hardcodes <code>-960px</code> for the left column. With a full-width floated content wrapper, <code>margin-left: -100%</code> expresses that offset relative to the containing block. The inner content still needs space for the fixed sidebars.</p>
+<p>I found the technique in <a href="http://www.severnsolutions.co.uk/twblog/archive/2004/07/01/cssnegativemarginsalgebra">CSS negative margins algebra</a> and <a href="https://www.drupal.org/project/zen">Drupal Zen</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

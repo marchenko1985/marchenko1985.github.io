@@ -1,38 +1,23 @@
-# nginx, php-cgi on windows
+# Run PHP FastCGI behind nginx on Windows
 
-http://nginx.org/en/download.html
+I used nginx on port 85 and `php-cgi.exe` on loopback port 9000. The old VC9 build choice was specific to 2011. For a current [Windows PHP build](https://windows.php.net/download/) choose the non-thread-safe variant for FastCGI.
 
-http://windows.php.net/download/
+Start PHP in one console. My original setup used [RunHiddenConsole](RunHiddenConsole.zip) to hide it. The archived executable is unnecessary.
 
-Нужен VC9 (6-й нужен только если используем с апачем).  Будет ли это thread safe или not thread safe значения не имеет.
-
-Для запуска php-cgi.exe в фоновом режиме, использую [RunHiddenConsole](RunHiddenConsole.zip):
-
-**start.cmd**
-
-```bash
-@ECHO OFF
-start C:\nginx\nginx.exe
-start C:\nginx\RunHiddenConsole.exe C:\PHP\php-cgi.exe -b 127.0.0.1:9000 -c C:\PHP\php.ini
-EXIT
+```bat
+C:\PHP\php-cgi.exe -b 127.0.0.1:9000 -c C:\PHP\php.ini
 ```
 
-**stop.cmd**
+In another console, start [nginx](https://nginx.org/en/download.html) from its installation directory so that `html` and the include files resolve correctly.
 
-```bash
-@ECHO OFF
-taskkill /f /IM nginx.exe
-taskkill /f /IM php-cgi.exe
-EXIT
+```bat
+cd /d C:\nginx
+nginx.exe -t && start "" nginx.exe
 ```
 
-http://eksith.wordpress.com/2008/12/08/nginx-php-on-windows/
+## nginx.conf
 
-http://wiki.nginx.org/PHPFastCGIOnWindows
-
-**nginx.conf**
-
-```
+```nginx
 worker_processes  1;
 events {
     worker_connections  1024;
@@ -46,7 +31,7 @@ http {
     gzip  on;
 
     server {
-        listen       85;
+        listen       127.0.0.1:85;
         server_name  localhost;
         charset utf-8;
         root   html;
@@ -62,7 +47,7 @@ http {
         #}
 
         location ~ \.php$ {
-            root           html;
+            try_files $uri =404;
             fastcgi_pass   127.0.0.1:9000;
             fastcgi_index  index.php;
             fastcgi_param  SCRIPT_FILENAME $document_root$fastcgi_script_name;
@@ -73,8 +58,6 @@ http {
 }
 ```
 
-Отличная статья на примере Wordpress'а показывающая как бороться с ЧПУ
+Test `http://127.0.0.1:85/` with a local `index.php`. The front controller receives the requested path in `q`. For a WordPress subdirectory, adjust the fallback as in the commented example. Stop nginx with `nginx.exe -s quit` and interrupt the PHP console. The old stop script killed every process with the same name.
 
-http://wiki.nginx.org/WordPress
-
-http://wiki.nginx.org/Drupal
+[Original Windows setup reference](https://eksith.wordpress.com/2008/12/08/nginx-php-on-windows/)

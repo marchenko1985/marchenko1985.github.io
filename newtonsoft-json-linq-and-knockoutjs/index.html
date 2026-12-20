@@ -3,154 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Newtonsoft.Json, Linq and KnockoutJs · Notes</title>
+  <title>Generate Knockout observables from a LINQ projection with Json.NET · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/newtonsoft-json-linq-and-knockoutjs/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="newtonsoft.json-linq-and-knockoutjs">Newtonsoft.Json, Linq and KnockoutJs</h1>
-<p>Here is example of defining custom JsonConverters, which allow control way of serializing objects.</p>
-<p>In this code objects are serialized into knockout ko.observable and ko.observableArray.</p>
-<pre><code class="language-csharp">using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-
-namespace Test
-{
-    class Program
-    {
-        static void Main(string[] args)
-        {
-            // Dummy data for example, here we have numeric, string and collection values
-            var data = new[] {
-                new { id = 1, name = &quot;one&quot;, nums = new[] {1,2,3} },
-                new { id = 2, name = &quot;two&quot;, nums = new[] {1,2,3} }
-            };
-
-            // Example of linq, notice how we are wrapping variables with ko.observable and ko.observableArray
-            var items = from i in data
-                        select new
-                        {
-                            id = new KO.Observable(i.id),
-                            name = new KO.Observable(i.name),
-                            nums = new KO.ObservableArray(i.nums),
-                            cusom = new KO.Wrapped(i, &quot;new SubModel(&quot;, &quot;)&quot;),
-                            person = new Person() { Name = &quot;Alex&quot;, Age = 29, Phones = new List&lt;string&gt;() { &quot;phone1&quot;, &quot;phone2&quot; } },
-                        };
-
-            Console.WriteLine(KO.JsonConvert.SerializeObject(items));
-
-            Console.ReadKey();
-        }
-
-        public class Person
-        {
-            [Newtonsoft.Json.JsonConverter(typeof(KO.ObservableConverter))]
-            public string Name { get; set; }
-            [Newtonsoft.Json.JsonConverter(typeof(KO.ObservableConverter))]
-            public int Age { get; set; }
-            [Newtonsoft.Json.JsonConverter(typeof(KO.ObservableArrayConverter))]
-            public List&lt;string&gt; Phones { get; set; }
-        }
-    }
-}
-
-namespace KO
-{
-    public class Wrapped
-    {
-        public object Value { get; set; }
-        public string Before { get; set; }
-        public string After { get; set; }
-
-        public Wrapped(object value = null, string before = null, string after = null)
-        {
-            Value = value;
-            Before = before;
-            After = after;
-        }
-    }
-
-    public class Observable : Wrapped
-    {
-        public Observable(object value = null) : base(value, &quot;ko.observable(&quot;, &quot;)&quot;) { }
-    }
-
-    public class ObservableArray : Wrapped
-    {
-        public ObservableArray(object value = null) : base(value, &quot;ko.observableArray(&quot;, &quot;)&quot;) { }
-    }
-
-    public class WrappedConverter : Newtonsoft.Json.JsonConverter
-    {
-        public override bool CanConvert(Type objectType)
-        {
-            return (typeof(Wrapped) == objectType || typeof(Wrapped) == objectType.BaseType);
-        }
-
-        public override object ReadJson(Newtonsoft.Json.JsonReader reader, Type objectType, object existingValue, Newtonsoft.Json.JsonSerializer serializer)
-        {
-            return existingValue;
-        }
-
-        public override void WriteJson(Newtonsoft.Json.JsonWriter writer, object value, Newtonsoft.Json.JsonSerializer serializer)
-        {
-            writer.WriteRawValue((value as Wrapped).Before + Newtonsoft.Json.JsonConvert.SerializeObject((value as Wrapped).Value, Newtonsoft.Json.Formatting.None) + (value as Wrapped).After);
-        }
-    }
-
-    public class ObservableConverter : Newtonsoft.Json.JsonConverter
-    {
-        public override bool CanConvert(Type objectType)
-        {
-            return true;
-        }
-
-        public override object ReadJson(Newtonsoft.Json.JsonReader reader, Type objectType, object existingValue, Newtonsoft.Json.JsonSerializer serializer)
-        {
-            return existingValue;
-        }
-
-        public override void WriteJson(Newtonsoft.Json.JsonWriter writer, object value, Newtonsoft.Json.JsonSerializer serializer)
-        {
-            writer.WriteRawValue(&quot;ko.observable(&quot; + Newtonsoft.Json.JsonConvert.SerializeObject(value, Newtonsoft.Json.Formatting.None) + &quot;)&quot;);
-        }
-    }
-
-    public class ObservableArrayConverter : Newtonsoft.Json.JsonConverter
-    {
-        public override bool CanConvert(Type objectType)
-        {
-            return true;
-        }
-
-        public override object ReadJson(Newtonsoft.Json.JsonReader reader, Type objectType, object existingValue, Newtonsoft.Json.JsonSerializer serializer)
-        {
-            return existingValue;
-        }
-
-        public override void WriteJson(Newtonsoft.Json.JsonWriter writer, object value, Newtonsoft.Json.JsonSerializer serializer)
-        {
-            writer.WriteRawValue(&quot;ko.observableArray(&quot; + Newtonsoft.Json.JsonConvert.SerializeObject(value, Newtonsoft.Json.Formatting.None) + &quot;)&quot;);
-        }
-    }
-
-    public static class JsonConvert
-    {
-        static WrappedConverter wrappedConverter = new WrappedConverter();
-
-        public static string SerializeObject(object value)
-        {
-            return Newtonsoft.Json.JsonConvert.SerializeObject(value, Newtonsoft.Json.Formatting.Indented, wrappedConverter);
-        }
-    }
-}
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="generate-knockout-observables-from-a-linq-projection-with-json.net">Generate Knockout observables from a LINQ projection with Json.NET</h1>
+<p>The <a href="converters.cs">C# example</a> wraps selected values in <code>Observable</code> or <code>ObservableArray</code> during projection. Its custom converters use <code>WriteRawValue</code> to surround serialized values with JavaScript calls.</p>
+<pre><code class="language-js">ko.observable(&quot;Alex&quot;)
+ko.observableArray([1, 2])
 </code></pre>
-<p>This code will produce output like this one:</p>
-<p><img src="kojson2.png" alt="screenshot" /></p>
+<p><img src="kojson2.png" alt="Converter output with Knockout calls" /></p>
+<p>That output is JavaScript. <code>JSON.parse</code> cannot consume it. For data crossing an API boundary, return ordinary JSON and construct the observables in the client. Avoid evaluating generated code from untrusted values.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

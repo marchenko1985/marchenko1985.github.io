@@ -1,55 +1,29 @@
-# Word.Application из под Powershell и/или Asp.Net
+# Why Word.Application worked in PowerShell but failed under ASP.NET
 
-Если написать простенькую программку или скрипт которая будет что либо делать с word'ом или любым другим продуктом из пакета Microsoft Office - все будет работать ровно до тех пор пока мы не попытаемся вызвать труды нашей работы из под asp.net или другого скритпа, или триггера или шедаллера.
+My Office 2010 automation worked when I ran it interactively. A scheduled task or ASP.NET worker could run under another identity without my initialized Word profile. The useful distinction was between the account allowed to activate the COM component and the identity running Word.
 
-Дело в том что все это добро работает нормально только если запущенно вручную из под вашей учетной записи, иначе просто напросто отваливается, по причине того что офис не может работать вне окружения пользователя.
+In `DCOMCNFG.exe` I opened **Component Services → Computers → My Computer → DCOM Config**. The object appeared as **Microsoft Word 97–2003 Document** even though Office 2010 was installed. A localized installation may only show a GUID. I matched it to `WINWORD.EXE` using the AppID registry value.
 
-С горем по полам нашел следующие ссылки:
+![Word DCOM identification and identity settings, step 1](128.png)
 
-http://theether.net/download/Microsoft/kb/288368.html
+![Word DCOM identification and identity settings, step 2](215.png)
 
-http://theether.net/download/Microsoft/kb/288366.html
+![Word DCOM identification and identity settings, step 3](37.png)
 
-Идея в следующем - нам необходимо подправить настройки com объекта word'а чтобы он всегда запускался с определенной учетной записью.
+![Word DCOM identification and identity settings, step 4](46.png)
 
-Запускаем: **DCOMCNFG.exe**
+![Word DCOM identification and identity settings, step 5](55.png)
 
-Службы компонентов\Компьютеры\Мой компьютер\Настройка DCOM\ и тут самое интересное - ищем среди всего этого бардака нужный нам word.
+These were the registry locations I checked across 32-bit and 64-bit views. `[@AppID]` denotes a value.
 
-![screenshot](128.png)
-
-У меня на машине стоить Microsoft Office 2010 - но ворд нашел как: **Документ Microsoft Word 97-2003**
-
-В англоязычной системе все может быть совсем наоборот, и что еще более важно - названия может не быть вообще - вместо него может быть соотв. guid.
-
-Для того чтобы наверняка вычислить тот ли объект мы редактируем идем в **regedit.exe** и ищем **winword.exe**
-
-![screenshot](215.png)
-
-![screenshot](37.png)
-
-Ну и естественно в туле нет никаких фильтров либо возможности поиска, так что придеться все перелопачивать вручную.
-
-Теперь необходимо настроить свойства этого объекта.
-
-Первое что необходимо это разрешить доступ к объекту из нужной нам учетной записи (в моем случае это была сетевая служба)
-
-![screenshot](46.png)
-
-Далее необходимо настроить запуск объекта из под необходимой нам учетной записи
-
-![screenshot](55.png)
-
-Логично что запись должна существовать, так же было бы не плохо под ней залогиниться и запустить ворд чтобы тот в свою очередь проинициализировался и сделал все свои темные дела.
-
-Все, после этих манипуляций можно дергать ворд из asp.net или powershell да в принципе из чего угодно.
-
-Записи в реестре могут жить в таких местах:
-
-```
+```text
 HKEY_CLASSES_ROOT\AppID\WINWORD.EXE[@AppID]
 HKEY_CLASSES_ROOT\Wow6432Node\AppID\WINWORD.EXE[@AppID]
 HKEY_LOCAL_MACHINE\SOFTWARE\Classes\AppID\WINWORD.EXE[@AppID]
 HKEY_LOCAL_MACHINE\SOFTWARE\Classes\Wow6432Node\AppID\WINWORD.EXE[@AppID]
 HKEY_LOCAL_MACHINE\SOFTWARE\Wow6432Node\Classes\AppID\WINWORD.EXE[@AppID]
 ```
+
+In this installation I granted the caller (Network Service) access and configured a specific account for Word. I signed in as that account to complete first-run setup. This explained the local difference. Microsoft [does not recommend unattended Office automation](https://support.microsoft.com/help/257757). Modal prompts alone can leave an unattended job stuck.
+
+Historical references were [KB 288368](http://theether.net/download/Microsoft/kb/288368.html) and [KB 288366](http://theether.net/download/Microsoft/kb/288366.html).

@@ -1,0 +1,312 @@
+<?php
+header('Content-Type: text/html; charset=utf-8');
+
+$limit = 10;
+$query = isset($_REQUEST['q']) ? $_REQUEST['q'] : '*:*';
+$results = false;
+
+if ($query) {
+    require_once('Apache/Solr/Service.php');
+    $solr = new Apache_Solr_Service('localhost', 8080, '/example1/');
+
+    if (get_magic_quotes_gpc() == 1) {
+        $query = stripslashes($query);
+    }
+
+    $additionalParameters = array(
+        //'fq' => 'cat:product',
+        //'fq' => array('cat:product', 'weight:[50 TO *]'),
+        //'fq' => array('cat:product'),
+        'fq' => array(),
+        'facet' => 'true',
+        // notice I use an array for a muti-valued parameter
+        'facet.query' => array(
+            'price:[* TO 250]',
+            'price:[250 TO 500]',
+            'price:[500 TO 750]',
+            'price:[750 TO *]',
+            'weight:[* TO 50]',
+            'weight:[50 TO *]',
+        ),
+        'facet.field' => array(
+            'cat',
+            'features',
+            'popularity',
+            'inStock',
+            'content_type',
+        )
+    );
+
+    $cat = isset($_REQUEST['cat']) ? $_REQUEST['cat'] : array();
+    foreach ($cat as $c) $additionalParameters['fq'][] = sprintf('cat:%s', $c);
+
+    $popularity = isset($_REQUEST['popularity']) ? $_REQUEST['popularity'] : array();
+    foreach ($popularity as $p) $additionalParameters['fq'][] = sprintf('popularity:%s', $p);
+
+    $inStock = isset($_REQUEST['inStock']) ? $_REQUEST['inStock'] : array();
+    foreach ($inStock as $p) $additionalParameters['fq'][] = sprintf('inStock:%s', $p);
+
+    $content_type = isset($_REQUEST['content_type']) ? $_REQUEST['content_type'] : array();
+    foreach ($content_type as $p) $additionalParameters['fq'][] = sprintf('content_type:%s', $p);
+
+    $price = isset($_REQUEST['price']) ? $_REQUEST['price'] : null;
+    switch ($price) {
+        case 1:
+            {
+            $additionalParameters['fq'][] = 'price:[* TO 250]';
+            break;
+            }
+        case 2:
+            {
+            $additionalParameters['fq'][] = 'price:[250 TO 500]';
+            break;
+            }
+        case 3:
+            {
+            $additionalParameters['fq'][] = 'price:[500 TO 750]';
+            break;
+            }
+        case 4:
+            {
+            $additionalParameters['fq'][] = 'price:[750 TO *]';
+            break;
+            }
+    }
+
+    $weight = isset($_REQUEST['weight']) ? $_REQUEST['weight'] : null;
+    switch ($price) {
+        case 1:
+            {
+            $additionalParameters['fq'][] = 'weight:[* TO 50]';
+            break;
+            }
+        case 2:
+            {
+            $additionalParameters['fq'][] = 'weight:[50 TO *]';
+            break;
+            }
+    }
+
+    try
+    {
+        $results = $solr->search($query, 0, $limit, $additionalParameters);
+    }
+    catch (Exception $e)
+    {
+        die("<html><head><title>SEARCH EXCEPTION</title><body><pre>{$e->__toString()}</pre></body></html>");
+    }
+}
+
+?>
+<html lang="en-US">
+<head>
+    <meta charset="UTF-8">
+    <title>Solr</title>
+    <style>
+        body {
+            font-size: 12px;
+            font-family: Arial;
+            color: #444;
+        }
+
+        table {
+            border-collapse: collapse;
+        }
+
+        table th, table td {
+            padding: 5px;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        table th {
+            color: #999;
+        }
+
+        li {
+            margin-bottom: 10px;
+        }
+
+        #left table th, #left table td {
+            border: 1px solid #ccc;
+        }
+    </style>
+</head>
+<body>
+
+<table>
+    <tr>
+        <td valign="top">
+
+            <div id="left">
+
+                <form accept-charset="utf-8" method="get">
+                    <label for="q">Search:</label>
+                    <input id="q" name="q" type="text"
+                            value="<?php echo htmlspecialchars($query, ENT_QUOTES, 'utf-8'); ?>"/>
+                    <input type="submit"/>
+                </form>
+                <?php
+
+                if ($results) {
+                    $total = (int)$results->response->numFound;
+                    $start = min(1, $total);
+                    $end = min($limit, $total);
+                    $time = $results->responseHeader->QTime;
+                    ?>
+                    <div>Results <?php echo $start; ?> - <?php echo $end;?> of <?php echo $total; ?>
+                        in <?php echo $time ?>ms:
+                    </div>
+                    <ol>
+                        <?php
+                        foreach ($results->response->docs as $doc)
+                        {
+                            ?>
+                            <li>
+                                <table cellpadding="0" cellspacing="0" border="0">
+                                    <?php
+                                    // iterate document fields / values
+                                    foreach ($doc as $field => $value)
+                                    {
+                                        if (in_array($field, array('country_s', 'city_s', 'author', 'title'))) continue;
+
+                                        ?>
+                                        <tr>
+                                            <th width="100" align="right" valign="top">
+                                                <?php echo htmlspecialchars($field, ENT_NOQUOTES, 'utf-8'); ?>
+                                            </th>
+                                            <td width="400" align="left" valign="top">
+                                                <?php
+                                                if (is_bool($value)) {
+                                                    echo $value ? 'Yes' : 'No';
+                                                } else if (is_array($value)) {
+                                                    echo implode(', ', $value);
+                                                } else {
+                                                    echo htmlspecialchars($value, ENT_NOQUOTES, 'utf-8');
+                                                }
+                                                ?>
+                                            </td>
+                                        </tr>
+                                        <?php
+                                    }
+                                    ?>
+                                </table>
+                            </li>
+                            <?php
+                        }
+                        ?>
+                    </ol>
+                    <?php
+                }
+                ?>
+
+            </div>
+
+        </td>
+        <td valign="top">
+
+            <form metho="get">
+                <p><b>Categories</b></p>
+                <?php facet_render($results, 'cat');?>
+
+                <p><b>Popularity</b></p>
+                <?php facet_render($results, 'popularity');?>
+
+                <p><b>In stock</b></p>
+                <?php facet_render($results, 'inStock');?>
+
+                <p><b>Content type</b></p>
+                <?php facet_render($results, 'content_type');?>
+
+                <p><b>Price</b></p>
+                <label>
+                    <input <?php echo isset($_REQUEST['price']) && $_REQUEST['price'] == 1 ? ' checked="checked" ' : ''?>
+                        type="checkbox" name="price" value="1"> 0 TO 250
+                    (<?php echo $results->facet_counts->facet_queries->{'price:[* TO 250]'};?>)
+                </label>
+                <br>
+                <label>
+                    <input <?php echo isset($_REQUEST['price']) && $_REQUEST['price'] == 2 ? ' checked="checked" ' : ''?>
+                        type="checkbox" name="price" value="2"> 250 TO 500
+                    (<?php echo $results->facet_counts->facet_queries->{'price:[250 TO 500]'};?>)
+                </label>
+                <br>
+                <label>
+                    <input <?php echo isset($_REQUEST['price']) && $_REQUEST['price'] == 3 ? ' checked="checked" ' : ''?>
+                        type="checkbox" name="price" value="3"> 500 TO 750
+                    (<?php echo $results->facet_counts->facet_queries->{'price:[500 TO 750]'};?>)
+                </label>
+                <br>
+                <label>
+                    <input <?php echo isset($_REQUEST['price']) && $_REQUEST['price'] == 4 ? ' checked="checked" ' : ''?>
+                        type="checkbox" name="price" value="4"> 750 TO 1000
+                    (<?php echo $results->facet_counts->facet_queries->{'price:[750 TO *]'};?>)
+                </label>
+                <br>
+
+                <p><b>Weight</b></p>
+                <label>
+                    <input <?php echo isset($_REQUEST['weight']) && $_REQUEST['weight'] == 1 ? ' checked="checked" ' : ''?>
+                        type="checkbox" name="weight" value="1"> 0 TO 50
+                    (<?php echo $results->facet_counts->facet_queries->{'weight:[* TO 50]'};?>)
+                </label>
+                <br>
+                <label>
+                    <input <?php echo isset($_REQUEST['weight']) && $_REQUEST['weight'] == 2 ? ' checked="checked" ' : ''?>
+                        type="checkbox" name="weight" value="2"> 50 TO 100
+                    (<?php echo $results->facet_counts->facet_queries->{'weight:[50 TO *]'};?>)
+                </label>
+                <br>
+
+                <input type="submit" value="Submit">
+            </form>
+
+            <pre><code><?php /*print_r($results->facet_counts)*/?></pre>
+
+        </td>
+    </tr>
+</table>
+
+</body>
+</html>
+<?php
+
+function facet_render($results, $name)
+{
+    foreach ($results->facet_counts->facet_fields->{$name} as $k => $v) {
+        if ($v == 0) continue; // skip empty facets
+        echo '<label>';
+
+        echo '<input ' . facet_checked($name, $k) . ' type="checkbox" name="' . $name . '[]" value="' . $k . '"/>';
+        if (!is_facet_checked($name, $k)) echo sprintf('<a href="%s">%s (%d)</a>', facet_link($name, $k), $k, $v);
+        else echo sprintf('%s (%d) <a href="%s">x</a>', $k, $v, facet_link_rem($name, $k));
+
+        echo '</label><br />';
+    }
+}
+
+function facet_link_rem($name, $key)
+{
+    $qs = $_SERVER['QUERY_STRING'];
+    $qs = str_replace($name . '[]=' . $key, '', $qs);
+    $qs = trim($qs, '&');
+    $prefix = empty($qs) ? '' : '?';
+    return $_SERVER['PHP_SELF'] . $prefix . $qs;
+}
+
+function facet_link($name, $key)
+{
+    $prefix = empty($_SERVER['QUERY_STRING']) ? '' : '?';
+    $sep = empty($_SERVER['QUERY_STRING']) ? '?' : '&';
+    return $_SERVER['PHP_SELF'] . $prefix . $_SERVER['QUERY_STRING'] . $sep . $name . '[]=' . $key;
+}
+
+function is_facet_checked($name, $key)
+{
+    return isset($_REQUEST[$name]) && in_array($key, $_REQUEST[$name]);
+}
+
+function facet_checked($name, $key)
+{
+    return is_facet_checked($name, $key) ? ' checked="checked" ' : '';
+}

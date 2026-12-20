@@ -1,0 +1,75 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="en">
+  <head>
+    <meta http-equiv="Content-Type" content="text/html;charset=UTF-8" />
+    <title>sidebar</title>
+    <style type="text/css">
+      html,
+      body {
+        padding: 0;
+        margin: 0;
+        background: #eee;
+      }
+
+      .wrapper {
+        width: 960px; /* wrapper */
+        margin: 0 auto;
+
+        overflow: hidden; /* clearfix */
+        *zoom: 1;
+
+        margin-top: 1em; /* colorify */
+        background: #fff;
+        padding: 10px;
+      }
+
+      .left {
+        float: left;
+        width: 240px; /* left sidebar width */
+
+        background: #eee;
+      }
+
+      .right {
+        float: right;
+        width: 160px; /* right sidebar width */
+
+        background: #eee;
+      }
+
+      .content-both {
+        float: left;
+        width: 560px; /* wrapper - left - right */
+        margin: 0 -800px 0 240px; /* 0 -1*(wrapper - right) 0 left */
+
+        *display: inline; /* ie6 double margin fix */
+        *zoom: 1;
+
+        background: #ccc; /* colorify */
+      }
+
+      .content-left {
+        float: left;
+        width: 720px; /* wrapper - left */
+        margin: 0 -960px 0 240px; /* 0 -1*wrapper 0 left */
+
+        *display: inline; /* ie6 double margin fix */
+        *zoom: 1;
+
+        background: #ccc; /* colorify */
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrapper">
+      <div class="content-both">CONTENT</div>
+      <div class="left">LEFT</div>
+      <div class="right">RIGHT</div>
+    </div>
+
+    <div class="wrapper">
+      <div class="content-left">CONTENT</div>
+      <div class="left">LEFT</div>
+    </div>
+  </body>
+</html>

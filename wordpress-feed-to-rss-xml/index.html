@@ -3,26 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WordPress /feed to rss.xml · Notes</title>
+  <title>Redirect legacy rss.xml and atom.xml links to WordPress feeds · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/wordpress-feed-to-rss-xml/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="wordpress-feed-to-rss.xml">WordPress /feed to rss.xml</h1>
-<pre><code>&lt;IfModule mod_rewrite.c&gt;
-
-RewriteEngine On
-RewriteBase /
-RewriteRule ^atom.xml$ ?feed=atom [R=302,L]
-RewriteRule ^rss.xml$ ?feed=rss2 [R=302,L]
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteCond %{REQUEST_FILENAME} !-d
-RewriteRule . /index.php [L]
-&lt;/IfModule&gt;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="redirect-legacy-rss.xml-and-atom.xml-links-to-wordpress-feeds">Redirect legacy rss.xml and atom.xml links to WordPress feeds</h1>
+<p>In the site-root <code>.htaccess</code> file, put these rules above the generated WordPress block. Specify the root path explicitly. A query-only redirect can keep the incoming feed filename and match the same rule again.</p>
+<pre><code class="language-apache">RewriteEngine On
+RewriteRule ^atom\.xml$ /?feed=atom [R=302,L]
+RewriteRule ^rss\.xml$ /?feed=rss2 [R=302,L]
 </code></pre>
-</article>
+<p>Check <code>curl -IL https://example.com/rss.xml</code>. The first redirect should point to <code>/?feed=rss2</code>. WordPress may then redirect to its configured feed permalink.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

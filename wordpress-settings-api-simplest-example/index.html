@@ -3,183 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WordPress Settings API, text, tinymce, file upload simple example · Notes</title>
+  <title>Register WordPress theme settings for text, rich content and a logo · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/wordpress-settings-api-simplest-example/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="wordpress-settings-api-text-tinymce-file-upload-simple-example">WordPress Settings API, text, tinymce, file upload simple example</h1>
-<p>Here is example screenshot:</p>
-<p><img src="example.png" alt="screenshot" /></p>
-<pre><code class="language-php">&lt;?php
-// return array of default theme options
-function example_get_default_theme_options() {
-    $options = array(
-        'slogan' =&gt; 'Hello world!',
-        'contacts' =&gt; 'Provide your contact information here',
-        'copyright' =&gt; 'All rights reserverd.',
-        'logotype' =&gt; '',
-    );
-    return $options;
-}
-
-// simple helper functions to get option values in theme
-function get_example_option($name) {
-    $options = get_option('example_theme_options', example_get_default_theme_options());
-
-    return $options[$name];
-}
-function example_option($name) {
-    echo get_example_option($name);
-}
-
-// add theme settings page
-function example_menu_options() {
-    // page title, menu title, access rules, url slug, render callback function
-    $page = add_theme_page('Example Options', 'Example', 'edit_theme_options', 'theme_options', 'example_theme_options_render_page');
-    add_action('admin_print_scripts-' . $page, 'example_options_page_enqueue_assets');
-}
-add_action('admin_menu', 'example_menu_options');
-
-// enqueue needed assets (for tinymce actualy)
-function example_options_page_enqueue_assets() {
-    wp_enqueue_script('common');
-    wp_enqueue_script('jquery-color');
-    wp_print_scripts('editor');
-    if (function_exists('add_thickbox')) add_thickbox();
-    wp_print_scripts('media-upload');
-    if (function_exists('wp_tiny_mce')) wp_tiny_mce();
-    wp_admin_css();
-    wp_enqueue_script('utils');
-    do_action(&quot;admin_print_styles-post-php&quot;);
-    do_action('admin_print_styles');
-
-    // handling upload_button for logotype, copy-pasted from custom-metadata plugin
-    ?&gt;
-    &lt;script type=&quot;text/javascript&quot;&gt;
-    jQuery(document).ready(function($) {
-        var upload_field, upload_preview;
-        if ($('.upload_button').length) {
-            $('.upload_button').live('click', function(e) {
-                upload_field = $(this).closest('td').find('input.upload_field:first');
-                upload_preview = $(this).closest('td').find('img.upload_preview:first');
-                window.send_to_editor=window.send_to_editor_clone;
-                tb_show('','media-upload.php?TB_iframe=true');
-                return false;
-            });
-            window.original_send_to_editor = window.send_to_editor;
-            window.send_to_editor_clone = function(html){
-                file_url = jQuery('img',html).attr('src');
-                if (!file_url) { file_url = jQuery(html).attr('href'); }
-                tb_remove();
-                upload_field.val(file_url);
-                upload_preview.attr('src', file_url);
-            }
-        }
-
-        $('.upload_clear').live('click', function(e) {
-            $(this).closest('td').find('input.upload_field:first').val('');
-            $(this).closest('td').find('img.upload_preview:first').hide();
-            return false;
-        });
-    });
-    &lt;/script&gt;
-    &lt;?php
-}
-
-// register settings
-function example_settings_api_init() {
-    // retrieve settings, if settings not set, save default
-    if(false === get_option('example_theme_options', example_get_default_theme_options()))
-        add_option('example_theme_options', example_get_default_theme_options());
-
-    //group name (can be any, see settings_fields() call in example_theme_options_render_page()), option name (look at add_option, get_option), validate function callback
-    register_setting('example_options', 'example_theme_options', 'example_theme_options_validate');
-
-    // id, title, render callback function, url slug
-    add_settings_section('general', '', '__return_false', 'theme_options');
-    // $options[KEY], label, render callback function, url slug, settings_section id
-    add_settings_field('slogan', 'Slogan label', 'example_settings_field_slogan', 'theme_options', 'general');
-    add_settings_field('contacts', 'Contacts label', 'example_settings_field_contacts', 'theme_options', 'general');
-    add_settings_field('copyright', 'Copy label', 'example_settings_field_copyright', 'theme_options', 'general');
-    add_settings_field('logotype', 'Logotype label', 'example_settings_field_logotype', 'theme_options', 'general');
-}
-add_action('admin_init', 'example_settings_api_init');
-
-// render for $options['slogan'] field
-function example_settings_field_slogan() { $options = get_option('example_theme_options', example_get_default_theme_options()); ?&gt;
-    &lt;input type=&quot;text&quot; name=&quot;example_theme_options[slogan]&quot; id=&quot;slogan&quot; value=&quot;&lt;?php echo esc_attr($options['slogan']); ?&gt;&quot; /&gt;
-&lt;?php }
-
-function example_settings_field_contacts() { $options = get_option('example_theme_options', example_get_default_theme_options()); ?&gt;
-    &lt;?php the_editor($options['contacts'], 'example_theme_options[contacts]', '', true, 2); ?&gt;
-&lt;?php }
-
-function example_settings_field_copyright() { $options = get_option('example_theme_options', example_get_default_theme_options()); ?&gt;
-    &lt;?php the_editor($options['copyright'], 'example_theme_options[copyright]', '', true, 3); ?&gt;
-&lt;?php }
-
-function example_settings_field_logotype() { $options = get_option('example_theme_options', example_get_default_theme_options()); ?&gt;
-    &lt;?php if(!empty($options['logotype'])):?&gt;
-        &lt;div&gt;
-            &lt;img class=&quot;upload_preview&quot; src=&quot;&lt;?php echo esc_attr($options['logotype'])?&gt;&quot; /&gt;
-        &lt;/div&gt;
-    &lt;?php endif;?&gt;
-    &lt;input type=&quot;text&quot; class=&quot;upload_field&quot; name=&quot;example_theme_options[logotype]&quot; id=&quot;logotype&quot; value=&quot;&lt;?php echo esc_attr($options['logotype']); ?&gt;&quot; /&gt;
-    &lt;input type=&quot;button&quot; class=&quot;button upload_button&quot; value=&quot;Upload&quot; /&gt;
-    &lt;input type=&quot;button&quot; class=&quot;button upload_clear&quot; value=&quot;Remove&quot; /&gt;
-&lt;?php }
-
-// validation callback, gets array of $input, must retrieve the same array of $output, which will be saved to options
-function example_theme_options_validate($input) {
-    $output = $defaults = example_get_default_theme_options();
-
-    $output['slogan'] = empty($input['slogan']) ? $defaults['slogan'] : $input['slogan'];
-    $output['contacts'] = empty($input['contacts']) ? $defaults['contacts'] : $input['contacts'];
-    $output['copyright'] = empty($input['copyright']) ? $defaults['copyright'] : $input['copyright'];
-    $output['logotype'] = empty($input['logotype']) ? $defaults['logotype'] : $input['logotype'];
-
-    if(!empty($output['logotype'])) { // allow only jpg, png and gif logotypes
-        $output['logotype'] = in_array(strtolower(end(explode('.', $output['logotype']))), array('jpg', 'jpeg', 'png', 'gif')) ? $output['logotype'] : '';
-    }
-
-    if(!empty($output['logotype'])) { // try to get full image
-        if(0 === strpos($output['logotype'], home_url())) { // if it is local image
-            if(preg_match('/(.*?)\-\d+x\d+\.(jpg|jpeg|gif|png)$/usi', $output['logotype'], $match)) { //not full size
-                $upload_dir = wp_upload_dir();
-
-                if(file_exists($upload_dir['basedir'] . DIRECTORY_SEPARATOR . str_replace($upload_dir['baseurl'], '', $match[1] . '.' . $match[2]))) {
-                    $output['logotype'] = $match[1] . '.' . $match[2];
-                }
-            }
-        }
-    }
-
-    return $output;
-}
-
-// render page callback
-function example_theme_options_render_page() { ?&gt;
-    &lt;div class=&quot;wrap&quot;&gt;
-        &lt;?php screen_icon(); ?&gt;
-        &lt;h2&gt;Theme options&lt;/h2&gt;
-        &lt;?php settings_errors(); ?&gt;
-
-        &lt;form method=&quot;post&quot; action=&quot;options.php&quot;&gt;
-            &lt;?php
-                settings_fields('example_options');
-                do_settings_sections('theme_options');
-                submit_button();
-            ?&gt;
-        &lt;/form&gt;
-    &lt;/div&gt;
-&lt;?php }
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="register-wordpress-theme-settings-for-text-rich-content-and-a-logo">Register WordPress theme settings for text, rich content and a logo</h1>
+<p>The <a href="settings.php.txt">Settings API example</a> registers one option array, <code>example_theme_options</code>, under the group <code>example_options</code>. Use that group with <code>settings_fields</code>. The individual fields hold the slogan, contact details, copyright and logo.</p>
+<p><img src="example.png" alt="Theme settings with editor and image field" /></p>
+<p>The original theme snippet called a helper from another project. This version uses the getter defined by the example and filters the rendered rich text.</p>
+<pre><code class="language-php">&lt;?php echo wp_kses_post(apply_filters('the_content', get_example_option('copyright'))); ?&gt;
 </code></pre>
-<p>To display option in theme use helper functions like so:</p>
-<pre><code class="language-php">&lt;?php echo apply_filters('the_content', get_swickd_option('copyright')) ?&gt;
-</code></pre>
+<p>The validator fills defaults and checks filename extensions. A suffix alone cannot validate an uploaded image. Use WordPress media validation, keep an attachment ID and sanitize each field according to its type before storage.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

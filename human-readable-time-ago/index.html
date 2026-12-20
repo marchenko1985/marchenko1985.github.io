@@ -3,14 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Human readable time ago · Notes</title>
+  <title>Format Russian relative times in PHP, C# and JavaScript · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/human-readable-time-ago/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="human-readable-time-ago">Human readable time ago</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="format-russian-relative-times-in-php-c-and-javascript">Format Russian relative times in PHP, C# and JavaScript</h1>
+<p>Choose the unit before rounding. For 3,452 seconds, 57.53 minutes rounds to <code>58 минут назад</code> (58 minutes ago). Russian uses three forms. Compare 1, 2 and 5 minutes. The teens override the last digit, so 11 takes the same form as 5 while 21 follows 1.</p>
+<p>These approximations use 4.35 weeks per month. They can display 60 minutes just below the hour. I fixed two spellings and stopped the conversion loop at decades.</p>
+<h2 id="php-for-past-timestamps">PHP for past timestamps</h2>
 <pre><code class="language-php">&lt;?php
 
 echo ago(time() - 3452); // will return: 58 минут назад
@@ -18,19 +21,19 @@ echo ago(time() - 3452); // will return: 58 минут назад
 function ago($timestamp) {
     $difference = time() - $timestamp;
     $periods = array(
-        array('секунду', 'секурнды', 'секунд'),
+        array('секунду', 'секунды', 'секунд'),
         array('минуту', 'минуты', 'минут'),
         array('час', 'часа', 'часов'),
         array('день', 'дня', 'дней'),
         array('неделю', 'недели', 'недель'),
         array('месяц', 'месяца', 'месяцев'),
         array('год', 'года', 'лет'),
-        array('десятилетие', 'десятилетий', 'десятилетий'),
+        array('десятилетие', 'десятилетия', 'десятилетий'),
     );
 
     $lengths = array('60','60','24','7','4.35','12','10');
 
-    for($j = 0; $difference &gt;= $lengths[$j]; $j++)
+    for($j = 0; $j &lt; count($lengths) &amp;&amp; $difference &gt;= $lengths[$j]; $j++)
         $difference /= $lengths[$j];
 
     $difference = round($difference);
@@ -40,59 +43,60 @@ function ago($timestamp) {
     return $difference.' '.$text . ' назад';
 }
 </code></pre>
-<p>Реализация на .net</p>
+<h2 id="c-for-past-and-future-times">C# for past and future times</h2>
 <pre><code class="language-csharp">public static string timeAgo(DateTime date)
 {
-    if (date == DateTime.Now) return &quot;только что&quot;;
+    var now = DateTime.Now;
+    if (date == now) return &quot;только что&quot;;
 
-    double difference = Math.Abs( (DateTime.Now - date).TotalSeconds );
+    double difference = Math.Abs( (now - date).TotalSeconds );
 
     List&lt;string[]&gt; periods = new List&lt;string[]&gt;();
-    periods.Add(new string[] {&quot;секунду&quot;, &quot;секурнды&quot;, &quot;секунд&quot; });
+    periods.Add(new string[] {&quot;секунду&quot;, &quot;секунды&quot;, &quot;секунд&quot; });
     periods.Add(new string[] {&quot;минуту&quot;, &quot;минуты&quot;, &quot;минут&quot; });
     periods.Add(new string[] {&quot;час&quot;, &quot;часа&quot;, &quot;часов&quot; });
     periods.Add(new string[] {&quot;день&quot;, &quot;дня&quot;, &quot;дней&quot; });
     periods.Add(new string[] {&quot;неделю&quot;, &quot;недели&quot;, &quot;недель&quot; });
     periods.Add(new string[] {&quot;месяц&quot;, &quot;месяца&quot;, &quot;месяцев&quot; });
     periods.Add(new string[] {&quot;год&quot;, &quot;года&quot;, &quot;лет&quot; });
-    periods.Add(new string[] { &quot;десятилетие&quot;, &quot;десятилетий&quot;, &quot;десятилетий&quot; });
+    periods.Add(new string[] { &quot;десятилетие&quot;, &quot;десятилетия&quot;, &quot;десятилетий&quot; });
 
     double[] lengths = new double[] { 60, 60, 24, 7, 4.35, 12, 10 };
     int[] cases = new int[] { 2, 0, 1, 1, 1, 2 };
 
     int j = 0;
-    for (j = 0; difference &gt;= lengths[j]; j++)
+    for (j = 0; j &lt; lengths.Length &amp;&amp; difference &gt;= lengths[j]; j++)
     {
         difference = difference / lengths[j];
     }
 
-    difference = Math.Round(difference);
+    difference = Math.Round(difference, MidpointRounding.AwayFromZero);
 
     string text = periods[j][ ( difference%100 &gt; 4 &amp;&amp; difference%100 &lt; 20 ) ? 2 : cases[(int)Math.Min(difference%10, 5)] ];
 
-    string prefix = date &gt; DateTime.Now ? &quot;через &quot; : string.Empty;
-    string suffix = date &lt; DateTime.Now ? &quot; назад&quot; : string.Empty;
+    string prefix = date &gt; now ? &quot;через &quot; : string.Empty;
+    string suffix = date &lt; now ? &quot; назад&quot; : string.Empty;
 
     return string.Format(&quot;{0}{1} {2}{3}&quot;, prefix, difference, text, suffix);
 }
 </code></pre>
-<p>Реализация на javascript</p>
+<h2 id="javascript-for-past-times">JavaScript for past times</h2>
 <pre><code class="language-js">function ago(date) {
   var difference = (new Date().getTime() - date.getTime()) / 1000
   var periods = [
-    ['секунду', 'секурнды', 'секунд'],
+    ['секунду', 'секунды', 'секунд'],
     ['минуту', 'минуты', 'минут'],
     ['час', 'часа', 'часов'],
     ['день', 'дня', 'дней'],
     ['неделю', 'недели', 'недель'],
     ['месяц', 'месяца', 'месяцев'],
     ['год', 'года', 'лет'],
-    ['десятилетие', 'десятилетий', 'десятилетий']
+    ['десятилетие', 'десятилетия', 'десятилетий']
   ]
 
   var lengths = [60, 60, 24, 7, 4.35, 12, 10]
 
-  for (var i = 0; difference &gt;= lengths[i]; i++) {
+  for (var i = 0; i &lt; lengths.length &amp;&amp; difference &gt;= lengths[i]; i++) {
     difference = difference / lengths[i]
   }
 

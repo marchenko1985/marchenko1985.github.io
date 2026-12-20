@@ -3,23 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Nginx, php-fpm, wordpress multisite · Notes</title>
+  <title>Route a multilingual WordPress 3.3.1 network through nginx and PHP-FPM · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/nginx-php-fpm-wordpress-multisite/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="nginx-php-fpm-wordpress-multisite">Nginx, php-fpm, wordpress multisite</h1>
-<pre><code class="language-bash">apt-get install mysql-server mysql-client
-apt-get install nginx
-apt-get install php5-cli php5-common php5-mysql php5-suhosin php5-gd php5-dev php5-fpm php5-cgi php-pear php-apc
-touch /etc/nginx/sites-available/example.com
-ln -s /etc/nginx/sites-available/example.com
-</code></pre>
-<p><strong>/etc/nginx/sites-available/example.com</strong>:</p>
-<pre><code>server {
-    server_name *.example.com;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="route-a-multilingual-wordpress-3.3.1-network-through-nginx-and-php-fpm">Route a multilingual WordPress 3.3.1 network through nginx and PHP-FPM</h1>
+<p>I wanted one Multisite subdomain per language. All sites shared <code>/var/www</code> and a single PHP-FPM pool. The wildcard handled subdomains. I added the bare network hostname explicitly below.</p>
+<p>The original Debian installation used nginx, MySQL, PHP 5 FPM, GD, MySQL support and APC. This is the historical server block from <code>/etc/nginx/sites-available/example.com</code>. The <code>ms-files.php</code> and <code>ms-filemap</code> rules were specific to legacy media handling.</p>
+<pre><code class="language-nginx">server {
+    server_name example.com *.example.com;
     index  index.php index.html index.htm;
     charset utf-8;
     root /var/www;
@@ -65,25 +60,16 @@ ln -s /etc/nginx/sites-available/example.com
     }
 }
 </code></pre>
-<p>Пример взят от сюда: <a href="http://codex.wordpress.org/Nginx">http://codex.wordpress.org/Nginx</a> с той лиш разницей что этот будет работать из коробки.</p>
-<p>После этого, все по <a href="/wordpress-multisite/">мануалке</a></p>
-<p>Добавление еще одного языка:</p>
-<pre><code class="language-bash">cd /var/www/wp-content/languages/
-wget http://svn.automattic.com/wordpress-i18n/uk/tags/3.3.1/messages/uk.mo
-cd /var/www/wp-content/themes/twentyeleven/languages/
-wget http://svn.automattic.com/wordpress-i18n/uk/tags/3.3.1/messages/twentyeleven/uk.mo
+<p>Check that the pool listens on <code>127.0.0.1:9000</code> or change <code>fastcgi_pass</code> to its socket. Enable the site and verify the configuration before reloading. Create the database once and grant a dedicated WordPress account access.</p>
+<pre><code class="language-bash">ln -s /etc/nginx/sites-available/example.com /etc/nginx/sites-enabled/example.com
+nginx -t
+mysqladmin -u root -p -v create example
 </code></pre>
-<p>Нужно не забыть выставить права 777 на папки uploads и blogs.dir</p>
-<p>Создать базу для wordpress'а из консоли:</p>
-<pre><code class="language-bash">mysqladmin -u root -p -v create example
-</code></pre>
-<p>Идея была в том чтобы сделать многоязычный сайт на базе multisite.</p>
-<p>Ссылки по теме:</p>
-<p><a href="http://codex.wordpress.org/Multilingual_WordPress">http://codex.wordpress.org/Multilingual_WordPress</a></p>
-<p><a href="http://codex.wordpress.org/WordPress_in_Your_Language">http://codex.wordpress.org/WordPress_in_Your_Language</a></p>
-<p><a href="http://svn.automattic.com/wordpress-i18n/">http://svn.automattic.com/wordpress-i18n/</a></p>
-<p><a href="http://codex.wordpress.org/Installing_WordPress_in_Your_Language">http://codex.wordpress.org/Installing_WordPress_in_Your_Language</a></p>
+<p>Follow the <a href="/wordpress-multisite/">Multisite setup</a>. Give the PHP worker write access to <code>uploads</code> and the old <code>blogs.dir</code> without making them world-writable.</p>
+<p>For Ukrainian I installed separate <code>uk.mo</code> files for core in <code>wp-content/languages</code> and Twenty Eleven in <code>wp-content/themes/twentyeleven/languages</code>. Those catalogs translated UI strings. Each site still needed its own content.</p>
+<p>Historical references include <a href="https://codex.wordpress.org/Nginx">nginx</a> and <a href="https://codex.wordpress.org/Multilingual_WordPress">multilingual WordPress</a>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/nginx.min.js" integrity="sha384-CppArOy5YFkx1rJ0ZUWNnkF+CAV5OO9pHj3Fk7Kox4p/9H581UDmEck1buzehnjF" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

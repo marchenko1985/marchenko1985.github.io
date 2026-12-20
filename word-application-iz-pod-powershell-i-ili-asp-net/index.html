@@ -3,44 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Word.Application из под Powershell и/или Asp.Net · Notes</title>
+  <title>Why Word.Application worked in PowerShell but failed under ASP.NET · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/word-application-iz-pod-powershell-i-ili-asp-net/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="word.application-powershell-asp.net">Word.Application из под Powershell и/или Asp.Net</h1>
-<p>Если написать простенькую программку или скрипт которая будет что либо делать с word'ом или любым другим продуктом из пакета Microsoft Office - все будет работать ровно до тех пор пока мы не попытаемся вызвать труды нашей работы из под asp.net или другого скритпа, или триггера или шедаллера.</p>
-<p>Дело в том что все это добро работает нормально только если запущенно вручную из под вашей учетной записи, иначе просто напросто отваливается, по причине того что офис не может работать вне окружения пользователя.</p>
-<p>С горем по полам нашел следующие ссылки:</p>
-<p><a href="http://theether.net/download/Microsoft/kb/288368.html">http://theether.net/download/Microsoft/kb/288368.html</a></p>
-<p><a href="http://theether.net/download/Microsoft/kb/288366.html">http://theether.net/download/Microsoft/kb/288366.html</a></p>
-<p>Идея в следующем - нам необходимо подправить настройки com объекта word'а чтобы он всегда запускался с определенной учетной записью.</p>
-<p>Запускаем: <strong>DCOMCNFG.exe</strong></p>
-<p>Службы компонентов\Компьютеры\Мой компьютер\Настройка DCOM\ и тут самое интересное - ищем среди всего этого бардака нужный нам word.</p>
-<p><img src="128.png" alt="screenshot" /></p>
-<p>У меня на машине стоить Microsoft Office 2010 - но ворд нашел как: <strong>Документ Microsoft Word 97-2003</strong></p>
-<p>В англоязычной системе все может быть совсем наоборот, и что еще более важно - названия может не быть вообще - вместо него может быть соотв. guid.</p>
-<p>Для того чтобы наверняка вычислить тот ли объект мы редактируем идем в <strong>regedit.exe</strong> и ищем <strong>winword.exe</strong></p>
-<p><img src="215.png" alt="screenshot" /></p>
-<p><img src="37.png" alt="screenshot" /></p>
-<p>Ну и естественно в туле нет никаких фильтров либо возможности поиска, так что придеться все перелопачивать вручную.</p>
-<p>Теперь необходимо настроить свойства этого объекта.</p>
-<p>Первое что необходимо это разрешить доступ к объекту из нужной нам учетной записи (в моем случае это была сетевая служба)</p>
-<p><img src="46.png" alt="screenshot" /></p>
-<p>Далее необходимо настроить запуск объекта из под необходимой нам учетной записи</p>
-<p><img src="55.png" alt="screenshot" /></p>
-<p>Логично что запись должна существовать, так же было бы не плохо под ней залогиниться и запустить ворд чтобы тот в свою очередь проинициализировался и сделал все свои темные дела.</p>
-<p>Все, после этих манипуляций можно дергать ворд из asp.net или powershell да в принципе из чего угодно.</p>
-<p>Записи в реестре могут жить в таких местах:</p>
-<pre><code>HKEY_CLASSES_ROOT\AppID\WINWORD.EXE[@AppID]
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="why-word.application-worked-in-powershell-but-failed-under-asp.net">Why Word.Application worked in PowerShell but failed under ASP.NET</h1>
+<p>My Office 2010 automation worked when I ran it interactively. A scheduled task or ASP.NET worker could run under another identity without my initialized Word profile. The useful distinction was between the account allowed to activate the COM component and the identity running Word.</p>
+<p>In <code>DCOMCNFG.exe</code> I opened <strong>Component Services → Computers → My Computer → DCOM Config</strong>. The object appeared as <strong>Microsoft Word 97–2003 Document</strong> even though Office 2010 was installed. A localized installation may only show a GUID. I matched it to <code>WINWORD.EXE</code> using the AppID registry value.</p>
+<p><img src="128.png" alt="Word DCOM identification and identity settings, step 1" /></p>
+<p><img src="215.png" alt="Word DCOM identification and identity settings, step 2" /></p>
+<p><img src="37.png" alt="Word DCOM identification and identity settings, step 3" /></p>
+<p><img src="46.png" alt="Word DCOM identification and identity settings, step 4" /></p>
+<p><img src="55.png" alt="Word DCOM identification and identity settings, step 5" /></p>
+<p>These were the registry locations I checked across 32-bit and 64-bit views. <code>[@AppID]</code> denotes a value.</p>
+<pre><code class="language-text">HKEY_CLASSES_ROOT\AppID\WINWORD.EXE[@AppID]
 HKEY_CLASSES_ROOT\Wow6432Node\AppID\WINWORD.EXE[@AppID]
 HKEY_LOCAL_MACHINE\SOFTWARE\Classes\AppID\WINWORD.EXE[@AppID]
 HKEY_LOCAL_MACHINE\SOFTWARE\Classes\Wow6432Node\AppID\WINWORD.EXE[@AppID]
 HKEY_LOCAL_MACHINE\SOFTWARE\Wow6432Node\Classes\AppID\WINWORD.EXE[@AppID]
 </code></pre>
-</article>
+<p>In this installation I granted the caller (Network Service) access and configured a specific account for Word. I signed in as that account to complete first-run setup. This explained the local difference. Microsoft <a href="https://support.microsoft.com/help/257757">does not recommend unattended Office automation</a>. Modal prompts alone can leave an unattended job stuck.</p>
+<p>Historical references were <a href="http://theether.net/download/Microsoft/kb/288368.html">KB 288368</a> and <a href="http://theether.net/download/Microsoft/kb/288366.html">KB 288366</a>.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

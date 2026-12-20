@@ -3,177 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Resizeable iframe · Notes</title>
+  <title>Resize a cross-origin iframe when its content changes · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/resizeable-iframe/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="resizeable-iframe">Resizeable iframe</h1>
-<p><strong>In iframe</strong></p>
-<pre><code class="language-html">&lt;script type=&quot;text/javascript&quot; src=&quot;http://code.jquery.com/jquery-latest.min.js&quot;&gt;&lt;/script&gt;
-&lt;script type=&quot;text/javascript&quot;&gt;
-  //http://www.onlineaspect.com/2010/01/15/backwards-compatible-postmessage/
-  var RUAXD = (function () {
-    var interval_id,
-      last_hash,
-      cache_bust = 1,
-      attached_callback,
-      window = this
-
-    return {
-      postMessage: function (message, target_url, target) {
-        if (!target_url) {
-          return
-        }
-        target = target || parent // default to parent
-        if (window['postMessage']) {
-          // the browser supports window.postMessage, so call it with a targetOrigin
-          // set appropriately, based on the target_url parameter.
-          target['postMessage'](message, target_url.replace(/([^:]+:\/\/[^\/]+).*/, '$1'))
-        } else if (target_url) {
-          // the browser does not support window.postMessage, so use the window.location.hash fragment hack
-          target.location = target_url.replace(/#.*$/, '') + '#' + +new Date() + cache_bust++ + '&amp;' + message
-        }
-      },
-      receiveMessage: function (callback, source_origin) {
-        // browser supports window.postMessage
-        if (window['postMessage']) {
-          // bind the callback to the actual event associated with window.postMessage
-          if (callback) {
-            attached_callback = function (e) {
-              if (
-                (typeof source_origin === 'string' &amp;&amp; e.origin !== source_origin) ||
-                (Object.prototype.toString.call(source_origin) === '[object Function]' &amp;&amp; source_origin(e.origin) === !1)
-              ) {
-                return !1
-              }
-              callback(e)
-            }
-          }
-          if (window['addEventListener']) {
-            window[callback ? 'addEventListener' : 'removeEventListener']('message', attached_callback, !1)
-          } else {
-            window[callback ? 'attachEvent' : 'detachEvent']('onmessage', attached_callback)
-          }
-        } else {
-          // a polling loop is started &amp; callback is called whenever the location.hash changes
-          interval_id &amp;&amp; clearInterval(interval_id)
-          interval_id = null
-          if (callback) {
-            interval_id = setInterval(function () {
-              var hash = document.location.hash,
-                re = /^#?\d+&amp;/
-              if (hash !== last_hash &amp;&amp; re.test(hash)) {
-                last_hash = hash
-                callback({ data: hash.replace(re, '') })
-              }
-            }, 100)
-          }
-        }
-      }
-    }
-  })()
-&lt;/script&gt;
-&lt;script type=&quot;text/javascript&quot;&gt;
-  var parent_url = decodeURIComponent(document.location.hash.replace(/^#/, ''))
-  function send(msg) {
-    RUAXD.postMessage(msg, parent_url, parent)
-    return false
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="resize-a-cross-origin-iframe-when-its-content-changes">Resize a cross-origin iframe when its content changes</h1>
+<p>The parent cannot read the child document across origins. My <a href="child.txt">child page</a> measured its body and sent a height to the <a href="parent.txt">parent page</a>, which resized <code>RUAFRAME</code>. The old <a href="http://www.onlineaspect.com/2010/01/15/backwards-compatible-postmessage/">compatibility layer</a> used the URL fragment to pass the parent URL. The example only needed one direction. Native <code>postMessage</code> works in both.</p>
+<p>For a modern version, observe a wrapper that fits the content independently of the viewport. Remove body margins or include them in the measurement.</p>
+<pre><code class="language-js">const content = document.querySelector('#content')
+new ResizeObserver(() =&gt; {
+  parent.postMessage({ height: content.scrollHeight }, 'https://parent.example')
+}).observe(content)
+</code></pre>
+<p>Install the listener on the parent before loading the child. Verify both the sender and its origin.</p>
+<pre><code class="language-js">const frame = document.querySelector('#RUAFRAME')
+window.addEventListener('message', event =&gt; {
+  if (event.origin !== 'https://child.example' || event.source !== frame.contentWindow) return
+  const height = event.data?.height
+  if (Number.isInteger(height) &amp;&amp; height &gt; 0 &amp;&amp; height &lt;= 20000) {
+    frame.style.height = height + 'px'
   }
-&lt;/script&gt;
-&lt;script type=&quot;text/javascript&quot;&gt;
-  jQuery(document).ready(function ($) {
-    //alert($('body').height() + ' hash: ' + window.location.hash);
-    send($('body').height())
-  })
-&lt;/script&gt;
+})
 </code></pre>
-<p>Notice that jQuery is actualy not nessesary for this script.</p>
-<p><strong>Parent</strong></p>
-<pre><code class="language-html">&lt;iframe
-  id=&quot;RUAFRAME&quot;
-  allowTransparency=&quot;1&quot;
-  frameborder=&quot;0&quot;
-  scrolling=&quot;no&quot;
-  src=&quot;http://local.rabota.ua/export/context/company.aspx?ntid=1074&quot;
-  style=&quot;width:100%;border:none;&quot;
-&gt;&lt;/iframe&gt;
-&lt;script type=&quot;text/javascript&quot;&gt;
-  var RUAXD = (function () {
-    var interval_id,
-      last_hash,
-      cache_bust = 1,
-      attached_callback,
-      window = this
-
-    return {
-      postMessage: function (message, target_url, target) {
-        if (!target_url) {
-          return
-        }
-        target = target || parent // default to parent
-        if (window['postMessage']) {
-          // the browser supports window.postMessage, so call it with a targetOrigin
-          // set appropriately, based on the target_url parameter.
-          target['postMessage'](message, target_url.replace(/([^:]+:\/\/[^\/]+).*/, '$1'))
-        } else if (target_url) {
-          // the browser does not support window.postMessage, so use the window.location.hash fragment hack
-          target.location = target_url.replace(/#.*$/, '') + '#' + +new Date() + cache_bust++ + '&amp;' + message
-        }
-      },
-      receiveMessage: function (callback, source_origin) {
-        // browser supports window.postMessage
-        if (window['postMessage']) {
-          // bind the callback to the actual event associated with window.postMessage
-          if (callback) {
-            attached_callback = function (e) {
-              if (
-                (typeof source_origin === 'string' &amp;&amp; e.origin !== source_origin) ||
-                (Object.prototype.toString.call(source_origin) === '[object Function]' &amp;&amp; source_origin(e.origin) === !1)
-              ) {
-                return !1
-              }
-              callback(e)
-            }
-          }
-          if (window['addEventListener']) {
-            window[callback ? 'addEventListener' : 'removeEventListener']('message', attached_callback, !1)
-          } else {
-            window[callback ? 'attachEvent' : 'detachEvent']('onmessage', attached_callback)
-          }
-        } else {
-          // a polling loop is started &amp; callback is called whenever the location.hash changes
-          interval_id &amp;&amp; clearInterval(interval_id)
-          interval_id = null
-          if (callback) {
-            interval_id = setInterval(function () {
-              var hash = document.location.hash,
-                re = /^#?\d+&amp;/
-              if (hash !== last_hash &amp;&amp; re.test(hash)) {
-                last_hash = hash
-                callback({ data: hash.replace(re, '') })
-              }
-            }, 100)
-          }
-        }
-      }
-    }
-  })()
-
-  var RUADOMAIN = document.getElementById('RUAFRAME').src.replace('http://', '').split('/').shift()
-  document.getElementById('RUAFRAME').src = document.getElementById('RUAFRAME').src + '#' + encodeURIComponent(document.location.href)
-
-  RUAXD.receiveMessage(function (message) {
-    document.getElementById('RUAFRAME').style.height = parseInt(message.data) + 'px'
-    //alert(message.data + ' parent');
-  }, 'http://' + RUADOMAIN)
-&lt;/script&gt;
-</code></pre>
-<p>Script cant send messages in both directions, between differrent domains.</p>
-<p>Found at: <a href="http://www.onlineaspect.com/2010/01/15/backwards-compatible-postmessage/">http://www.onlineaspect.com/2010/01/15/backwards-compatible-postmessage/</a></p>
-<p>Example: <a href="http://onlineaspect.com/uploads/postmessage/parent.html">http://onlineaspect.com/uploads/postmessage/parent.html</a></p>
+<p>The height limit is an example. Test shrinking as well as growing. Measuring a body with a viewport-sized minimum height can keep the frame from shrinking.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

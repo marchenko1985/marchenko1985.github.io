@@ -3,21 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Asp.Net move all Javascript to page closure and css to head · Notes</title>
+  <title>Collect ASP.NET Web Forms control styles in the head and scripts at the end · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/asp-net-move-all-javascript-to-page-closure-and-css-to-head/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="asp.net-move-all-javascript-to-page-closure-and-css-to-head">Asp.Net move all Javascript to page closure and css to head</h1>
-<p>Here is my use case:</p>
-<p>In our project we have hungreds of controls, and each of them has some styles and javascripts.</p>
-<p>I's very convenient coz I can change things very fast, but it's very bad for page load speed.</p>
-<p>So we need ability to move all our code in special places.</p>
-<p>What I've done is create Custom Control that inherites from PlaceHolder, but rather than rendering itself inplace it renders into page closure (for js) or head (for css).</p>
-<p>Here is how its look like:</p>
-<pre><code class="language-csharp">&lt;%@ Page Language=&quot;C#&quot; AutoEventWireup=&quot;true&quot; CodeBehind=&quot;Default.aspx.cs&quot; Inherits=&quot;AssetsPlaceHolder._Default&quot; %&gt;
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="collect-asp.net-web-forms-control-styles-in-the-head-and-scripts-at-the-end">Collect ASP.NET Web Forms control styles in the head and scripts at the end</h1>
+<p>We had hundreds of user controls. Keeping CSS and JavaScript next to each control made editing easier, but scattered their output across the page. I derived two controls from <code>PlaceHolder</code>. <code>RenderControl</code> emits nothing at the original position. <code>OnPreRender</code> moves the content into a shared destination.</p>
+<h2 id="page-and-user-control">Page and user control</h2>
+<pre><code class="language-aspx">&lt;%@ Page Language=&quot;C#&quot; AutoEventWireup=&quot;true&quot; CodeBehind=&quot;Default.aspx.cs&quot; Inherits=&quot;AssetsPlaceHolder._Default&quot; %&gt;
 
 &lt;%@ Register Assembly=&quot;Rabota2.Controls&quot; Namespace=&quot;Rabota2.Controls&quot; TagPrefix=&quot;rua&quot; %&gt;
 &lt;%@ Register src=&quot;Control1.ascx&quot; tagname=&quot;Control1&quot; tagprefix=&quot;uc1&quot; %&gt;
@@ -41,8 +37,7 @@
 &lt;/body&gt;
 &lt;/html&gt;
 </code></pre>
-<p>And here is example of control code:</p>
-<pre><code class="language-csharp">&lt;%@ Control Language=&quot;C#&quot; AutoEventWireup=&quot;true&quot; CodeBehind=&quot;Control1.ascx.cs&quot; Inherits=&quot;AssetsPlaceHolder.Control1&quot; %&gt;
+<pre><code class="language-aspx">&lt;%@ Control Language=&quot;C#&quot; AutoEventWireup=&quot;true&quot; CodeBehind=&quot;Control1.ascx.cs&quot; Inherits=&quot;AssetsPlaceHolder.Control1&quot; %&gt;
 &lt;%@ Register Assembly=&quot;Rabota2.Controls&quot; Namespace=&quot;Rabota2.Controls&quot; TagPrefix=&quot;rua&quot; %&gt;
 
 &lt;p&gt;Hello From Control 1&lt;/p&gt;
@@ -52,7 +47,7 @@
 &lt;/script&gt;
 &lt;/rua:JavaScriptPlaceHolder&gt;
 </code></pre>
-<p>Without our custom placeholder styles and scripts will be rendrered in their places, but with our code they will be rendered in page closere and header, here is rendered html:</p>
+<h2 id="rendered-page">Rendered page</h2>
 <pre><code class="language-html">&lt;!DOCTYPE html&gt;
 
 &lt;html lang=&quot;ru&quot;&gt;
@@ -89,217 +84,8 @@
   &lt;/body&gt;
 &lt;/html&gt;
 </code></pre>
-<p>And here is how this will look like in VisualStudio:</p>
-<p><img src="assetsplaceholder.png" alt="screenshot" /></p>
-<p>And here is code doing all this:</p>
-<pre><code class="language-csharp">using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Drawing;
-using System.IO;
-using System.Linq;
-using System.Text;
-using System.Text.RegularExpressions;
-using System.Web.UI;
-using System.Web.UI.Design;
-using System.Web.UI.HtmlControls;
-using System.Web.UI.WebControls;
-
-namespace Rabota2.Controls
-{
-    [ToolboxData(&quot;&lt;{0}:JavaScriptPlaceHolder runat=\&quot;server\&quot;&gt;&lt;script type=\&quot;text/javascript\&quot;&gt;&lt;/script&gt;&lt;/{0}:JavaScriptPlaceHolder&gt;&quot;)]
-    [DefaultProperty(&quot;Holder&quot;)]
-    public class JavaScriptPlaceHolder : AssetsPlaceHolder
-    {
-        public enum AssetHolder
-        {
-            Header,
-            Closure
-        }
-        protected AssetHolder _holder = AssetHolder.Closure;
-        [Category(&quot;Appearance&quot;)]
-        public AssetHolder Holder
-        {
-            get { return _holder; }
-            set { _holder = value; }
-        }
-
-        protected override HtmlGenericControl GetHolder()
-        {
-            return Holder == AssetHolder.Header ? JS_HEAD : JS_CLOSURE;
-        }
-    }
-
-    [ToolboxData(&quot;&lt;{0}:CssPlaceHolder runat=\&quot;server\&quot;&gt;&lt;style type=\&quot;text/css\&quot;&gt;&lt;/style&gt;&lt;/{0}:CssPlaceHolder&gt;&quot;)]
-    public class CssPlaceHolder : AssetsPlaceHolder
-    {
-        protected override HtmlGenericControl GetHolder()
-        {
-            return CSS_HEAD;
-        }
-    }
-
-    #region Abstract AssetsPlaceHolder
-    [Designer(typeof(AssetsPlaceHolderDesigner))]
-    public abstract class AssetsPlaceHolder : PlaceHolder
-    {
-        /// &lt;summary&gt;
-        /// Element IDs, will be used to create elements only once, look into page_InitComplete
-        /// &lt;/summary&gt;
-        protected readonly string JS_HEAD_ID = &quot;rua-head-js&quot;;
-        protected readonly string JS_CLOSURE_ID = &quot;rua-closure-js&quot;;
-        protected readonly string CSS_HEAD_ID = &quot;rua-css-js&quot;;
-
-        /// &lt;summary&gt;
-        /// Elements that will contain all css and javascript from page
-        /// &lt;/summary&gt;
-        protected HtmlGenericControl JS_HEAD;
-        protected HtmlGenericControl JS_CLOSURE;
-        protected HtmlGenericControl CSS_HEAD;
-
-        /// &lt;summary&gt;
-        /// Abstract method to get one of elements defined above, look into implementation in JavaScriptPlaceHolder and CssPlaceHolder
-        /// &lt;/summary&gt;
-        /// &lt;returns&gt;HtmlGenericControl&lt;/returns&gt;
-        protected abstract HtmlGenericControl GetHolder();
-
-        /// &lt;summary&gt;
-        /// On constructor we're going to attach to page init complete event out custom handler that will create holders for code
-        /// &lt;/summary&gt;
-        public AssetsPlaceHolder()
-            : base()
-        {
-            //Run this code only if we have context (this will prevent visual studio desing mode errors)
-            if (Context != null)
-            {
-                Page page = (Page)System.Web.HttpContext.Current.Handler;
-                page.InitComplete += new EventHandler(page_InitComplete);
-            }
-        }
-
-        private void page_InitComplete(object sender, EventArgs e)
-        {
-            //Run this code only if we have context (this will prevent visual studio desing mode errors)
-            if (Context != null)
-            {
-                //Add css holder to head, if it already not here
-                CSS_HEAD = (HtmlGenericControl)Page.Header.FindControl(CSS_HEAD_ID);
-                if (CSS_HEAD == null)
-                {
-                    CSS_HEAD = new HtmlGenericControl(&quot;style&quot;);
-                    CSS_HEAD.ID = CSS_HEAD_ID;
-                    Page.Header.Controls.Add(CSS_HEAD);
-                }
-
-                //Add js holder to head, if it already not here
-                JS_HEAD = (HtmlGenericControl)Page.Header.FindControl(JS_HEAD_ID);
-                if (JS_HEAD == null)
-                {
-                    JS_HEAD = new HtmlGenericControl(&quot;script&quot;);
-                    JS_HEAD.ID = JS_HEAD_ID;
-                    Page.Header.Controls.Add(JS_HEAD);
-                }
-
-                //Add js holder to page closure, if it already not here
-                JS_CLOSURE = (HtmlGenericControl)Page.FindControl(JS_CLOSURE_ID);
-                if (JS_CLOSURE == null)
-                {
-                    JS_CLOSURE = new HtmlGenericControl(&quot;script&quot;);
-                    JS_CLOSURE.ID = JS_CLOSURE_ID;
-                    Page.Form.Controls.Add(JS_CLOSURE);
-                }
-            }
-        }
-
-        /// &lt;summary&gt;
-        /// Here is magic starts - override RenderControl to do nothing, so in place where out control lives will be print nothing
-        /// &lt;/summary&gt;
-        /// &lt;param name=&quot;writer&quot;&gt;&lt;/param&gt;
-        public override void RenderControl(HtmlTextWriter writer) { }
-
-        /// &lt;summary&gt;
-        /// Magic end - override OnPreRender event to move rendered control content to selected holder
-        /// &lt;/summary&gt;
-        /// &lt;param name=&quot;e&quot;&gt;&lt;/param&gt;
-        protected override void OnPreRender(EventArgs e)
-        {
-            HtmlGenericControl holder = GetHolder(); // GetHolder() must be implemented in child classes
-
-            //Run this code only if we have context (this will prevent visual studio desing mode errors)
-            if (Context != null)
-            {
-                if (holder != null)
-                {
-                    //We're using base.RenderControl() to render control into string rather than page
-                    string innerHtml = string.Empty;
-                    using (StringWriter stringWriter = new StringWriter())
-                    {
-                        using (HtmlTextWriter htmlTextWriter = new HtmlTextWriter(stringWriter))
-                        {
-                            base.RenderControl(htmlTextWriter);
-                            innerHtml = stringWriter.ToString();
-                        }
-                    }
-
-                    //For normal VisualStudio syntax highlighting we're using &lt;scrtip&gt;...&lt;/script&gt; and &lt;style&gt;...&lt;/style&gt; tags inside our placeholders, and must strip them here
-                    innerHtml = Regex.Replace(innerHtml, @&quot;&lt;\/?(script|style)[^&gt;]*&gt;&quot;, &quot;&quot;, RegexOptions.IgnoreCase | RegexOptions.Singleline);
-
-                    holder.InnerHtml += innerHtml;
-                }
-            }
-            base.OnPreRender(e);
-        }
-    }
-    #endregion
-
-    #region Designer
-    /// &lt;summary&gt;
-    /// Assets PlaceHolder ControlDesigner
-    ///
-    /// This designer simply renders label indicating which assets placeholder used
-    /// &lt;/summary&gt;
-    public class AssetsPlaceHolderDesigner : ControlDesigner
-    {
-        public override string GetDesignTimeHtml()
-        {
-            Label label = new Label();
-            label.Text = &quot;asset&quot;;
-
-            if (Component.GetType() == typeof(JavaScriptPlaceHolder)) label.Text = &quot;js&quot;;
-            else if (Component.GetType() == typeof(CssPlaceHolder)) label.Text = &quot;css&quot;;
-
-            label.BackColor = ColorTranslator.FromHtml(&quot;#444444&quot;);
-            if (Component.GetType() == typeof(JavaScriptPlaceHolder)) label.BackColor = ColorTranslator.FromHtml(&quot;#CC0000&quot;);
-            else if (Component.GetType() == typeof(CssPlaceHolder)) label.BackColor = ColorTranslator.FromHtml(&quot;#006E2E&quot;);
-
-            label.ForeColor = ColorTranslator.FromHtml(&quot;#EEEEEE&quot;);
-            if (Component.GetType() == typeof(JavaScriptPlaceHolder)) label.BackColor = ColorTranslator.FromHtml(&quot;#CC0000&quot;);
-            else if (Component.GetType() == typeof(CssPlaceHolder)) label.BackColor = ColorTranslator.FromHtml(&quot;#006E2E&quot;);
-
-            label.Style.Add(&quot;padding&quot;, &quot;0 0.5em&quot;);
-
-            string html = string.Empty;
-            using (StringWriter stringWriter = new StringWriter())
-            {
-                using (HtmlTextWriter htmlTextWriter = new HtmlTextWriter(stringWriter))
-                {
-                    label.RenderControl(htmlTextWriter);
-                    html = stringWriter.ToString();
-                }
-            }
-
-            return html;
-        }
-    }
-    #endregion
-}
-</code></pre>
-<p>TODO:</p>
-<ul>
-<li>Add AppSettings configuration option to turn on\off this feature</li>
-<li>Add public boolean option Minify</li>
-<li>Add ability to attach files by path</li>
-</ul>
+<p><img src="assetsplaceholder.png" alt="Placeholders in the Visual Studio designer" /></p>
+<p>The <a href="AssetsPlaceHolder.cs">implementation and designer</a> show how each subclass selects its destination. Check dependency order when moving scripts. The original TODOs were a configuration switch, minification and file references. Moving the markup alone did none of those.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

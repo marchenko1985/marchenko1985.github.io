@@ -3,34 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>nginx, php-cgi on windows · Notes</title>
+  <title>Run PHP FastCGI behind nginx on Windows · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/nginx-php-cgi-on-windows/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="nginx-php-cgi-on-windows">nginx, php-cgi on windows</h1>
-<p><a href="http://nginx.org/en/download.html">http://nginx.org/en/download.html</a></p>
-<p><a href="http://windows.php.net/download/">http://windows.php.net/download/</a></p>
-<p>Нужен VC9 (6-й нужен только если используем с апачем).  Будет ли это thread safe или not thread safe значения не имеет.</p>
-<p>Для запуска php-cgi.exe в фоновом режиме, использую <a href="RunHiddenConsole.zip">RunHiddenConsole</a>:</p>
-<p><strong>start.cmd</strong></p>
-<pre><code class="language-bash">@ECHO OFF
-start C:\nginx\nginx.exe
-start C:\nginx\RunHiddenConsole.exe C:\PHP\php-cgi.exe -b 127.0.0.1:9000 -c C:\PHP\php.ini
-EXIT
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="run-php-fastcgi-behind-nginx-on-windows">Run PHP FastCGI behind nginx on Windows</h1>
+<p>I used nginx on port 85 and <code>php-cgi.exe</code> on loopback port 9000. The old VC9 build choice was specific to 2011. For a current <a href="https://windows.php.net/download/">Windows PHP build</a> choose the non-thread-safe variant for FastCGI.</p>
+<p>Start PHP in one console. My original setup used <a href="RunHiddenConsole.zip">RunHiddenConsole</a> to hide it. The archived executable is unnecessary.</p>
+<pre><code class="language-bat">C:\PHP\php-cgi.exe -b 127.0.0.1:9000 -c C:\PHP\php.ini
 </code></pre>
-<p><strong>stop.cmd</strong></p>
-<pre><code class="language-bash">@ECHO OFF
-taskkill /f /IM nginx.exe
-taskkill /f /IM php-cgi.exe
-EXIT
+<p>In another console, start <a href="https://nginx.org/en/download.html">nginx</a> from its installation directory so that <code>html</code> and the include files resolve correctly.</p>
+<pre><code class="language-bat">cd /d C:\nginx
+nginx.exe -t &amp;&amp; start &quot;&quot; nginx.exe
 </code></pre>
-<p><a href="http://eksith.wordpress.com/2008/12/08/nginx-php-on-windows/">http://eksith.wordpress.com/2008/12/08/nginx-php-on-windows/</a></p>
-<p><a href="http://wiki.nginx.org/PHPFastCGIOnWindows">http://wiki.nginx.org/PHPFastCGIOnWindows</a></p>
-<p><strong>nginx.conf</strong></p>
-<pre><code>worker_processes  1;
+<h2 id="nginx.conf">nginx.conf</h2>
+<pre><code class="language-nginx">worker_processes  1;
 events {
     worker_connections  1024;
 }
@@ -43,7 +33,7 @@ http {
     gzip  on;
 
     server {
-        listen       85;
+        listen       127.0.0.1:85;
         server_name  localhost;
         charset utf-8;
         root   html;
@@ -59,7 +49,7 @@ http {
         #}
 
         location ~ \.php$ {
-            root           html;
+            try_files $uri =404;
             fastcgi_pass   127.0.0.1:9000;
             fastcgi_index  index.php;
             fastcgi_param  SCRIPT_FILENAME $document_root$fastcgi_script_name;
@@ -69,10 +59,10 @@ http {
     }
 }
 </code></pre>
-<p>Отличная статья на примере Wordpress'а показывающая как бороться с ЧПУ</p>
-<p><a href="http://wiki.nginx.org/WordPress">http://wiki.nginx.org/WordPress</a></p>
-<p><a href="http://wiki.nginx.org/Drupal">http://wiki.nginx.org/Drupal</a></p>
+<p>Test <code>http://127.0.0.1:85/</code> with a local <code>index.php</code>. The front controller receives the requested path in <code>q</code>. For a WordPress subdirectory, adjust the fallback as in the commented example. Stop nginx with <code>nginx.exe -s quit</code> and interrupt the PHP console. The old stop script killed every process with the same name.</p>
+<p><a href="https://eksith.wordpress.com/2008/12/08/nginx-php-on-windows/">Original Windows setup reference</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/nginx.min.js" integrity="sha384-CppArOy5YFkx1rJ0ZUWNnkF+CAV5OO9pHj3Fk7Kox4p/9H581UDmEck1buzehnjF" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

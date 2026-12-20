@@ -1,18 +1,12 @@
-# Nginx, php-fpm, wordpress multisite
+# Route a multilingual WordPress 3.3.1 network through nginx and PHP-FPM
 
-```bash
-apt-get install mysql-server mysql-client
-apt-get install nginx
-apt-get install php5-cli php5-common php5-mysql php5-suhosin php5-gd php5-dev php5-fpm php5-cgi php-pear php-apc
-touch /etc/nginx/sites-available/example.com
-ln -s /etc/nginx/sites-available/example.com
-```
+I wanted one Multisite subdomain per language. All sites shared `/var/www` and a single PHP-FPM pool. The wildcard handled subdomains. I added the bare network hostname explicitly below.
 
-**/etc/nginx/sites-available/example.com**:
+The original Debian installation used nginx, MySQL, PHP 5 FPM, GD, MySQL support and APC. This is the historical server block from `/etc/nginx/sites-available/example.com`. The `ms-files.php` and `ms-filemap` rules were specific to legacy media handling.
 
-```
+```nginx
 server {
-    server_name *.example.com;
+    server_name example.com *.example.com;
     index  index.php index.html index.htm;
     charset utf-8;
     root /var/www;
@@ -59,35 +53,16 @@ server {
 }
 ```
 
-Пример взят от сюда: http://codex.wordpress.org/Nginx с той лиш разницей что этот будет работать из коробки.
-
-После этого, все по [мануалке](../../../2011/07/wordpress-multisite/README.md)
-
-Добавление еще одного языка:
+Check that the pool listens on `127.0.0.1:9000` or change `fastcgi_pass` to its socket. Enable the site and verify the configuration before reloading. Create the database once and grant a dedicated WordPress account access.
 
 ```bash
-cd /var/www/wp-content/languages/
-wget http://svn.automattic.com/wordpress-i18n/uk/tags/3.3.1/messages/uk.mo
-cd /var/www/wp-content/themes/twentyeleven/languages/
-wget http://svn.automattic.com/wordpress-i18n/uk/tags/3.3.1/messages/twentyeleven/uk.mo
-```
-
-Нужно не забыть выставить права 777 на папки uploads и blogs.dir
-
-Создать базу для wordpress'а из консоли:
-
-```bash
+ln -s /etc/nginx/sites-available/example.com /etc/nginx/sites-enabled/example.com
+nginx -t
 mysqladmin -u root -p -v create example
 ```
 
-Идея была в том чтобы сделать многоязычный сайт на базе multisite.
+Follow the [Multisite setup](../../../2011/07/wordpress-multisite/README.md). Give the PHP worker write access to `uploads` and the old `blogs.dir` without making them world-writable.
 
-Ссылки по теме:
+For Ukrainian I installed separate `uk.mo` files for core in `wp-content/languages` and Twenty Eleven in `wp-content/themes/twentyeleven/languages`. Those catalogs translated UI strings. Each site still needed its own content.
 
-http://codex.wordpress.org/Multilingual_WordPress
-
-http://codex.wordpress.org/WordPress_in_Your_Language
-
-http://svn.automattic.com/wordpress-i18n/
-
-http://codex.wordpress.org/Installing_WordPress_in_Your_Language
+Historical references include [nginx](https://codex.wordpress.org/Nginx) and [multilingual WordPress](https://codex.wordpress.org/Multilingual_WordPress).

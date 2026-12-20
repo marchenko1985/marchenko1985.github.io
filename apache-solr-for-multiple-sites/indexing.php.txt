@@ -1,0 +1,111 @@
+<?php
+
+$_HOW_MUCH = 100000;
+
+header('Content-Type: text/html; charset=utf-8');
+require_once('Apache/Solr/Service.php');
+require_once 'Mac/Generator.php';
+
+$items = array();
+
+$solr = new Apache_Solr_Service('localhost', 8080, '/example1/');?><!DOCTYPE HTML>
+<html lang="en-US">
+<head>
+    <meta charset="UTF-8">
+    <title>Import</title>
+</head>
+<body>
+
+<?php
+// Index clearing omitted. Use an empty test index.
+
+$docs = array();
+for ($i = 0; $i < $_HOW_MUCH; $i++) {
+    $doc = new Apache_Solr_Document();
+
+    srand(make_seed());
+    $title = Mac_Generator::get(Mac_Generator::COMPANY_NAME);
+    srand(make_seed());
+    $contry = Mac_Generator::get(Mac_Generator::COUNTRY);
+    srand(make_seed());
+    $city = Mac_Generator::get(Mac_Generator::CITY);
+    srand(make_seed());
+    $auth = Mac_Generator::get(Mac_Generator::LOGIN);
+    srand(make_seed());
+    $text = Mac_Generator::get();
+    srand(make_seed());
+    $content_types = array('html', 'xml', 'txt', 'json', 'yml', 'css', 'js');
+    $content_type = $content_types[array_rand($content_types)];
+    srand(make_seed());
+    $weight = rand(1, 100);
+    srand(make_seed());
+    $price = rand(10, 1000);
+    srand(make_seed());
+    $popularity = rand(0, 5);
+    srand(make_seed());
+    $inStock = rand(0, 1000) > 500;
+    $categories = categories(array('blog', 'forum', 'post', 'product', 'video', 'photo', 'note', 'draft'));
+    $features = features();
+
+    $doc->addField('id', $i + 1);
+    $doc->addField('title', $title);
+    $doc->addField('country_s', $contry);
+    $doc->addField('city_s', $city);
+    $doc->addField('author', $auth);
+    $doc->addField('text', $text);
+    $doc->addField('content_type', $content_type);
+    $doc->addField('weight', $weight);
+    $doc->addField('price', $price);
+    $doc->addField('popularity', $popularity);
+    $doc->addField('inStock', $inStock);
+
+    foreach ($categories as $category) $doc->addField('cat', $category);
+    foreach ($features as $feature) $doc->addField('features', $feature);
+
+    $docs[] = $doc;
+}
+
+/*$doc->addField('id', 1);
+$doc->addField('title', 'tit1');
+$doc->addField('text', 'text1');
+$solr->addDocument($doc);*/
+
+$solr->addDocuments($docs);
+$solr->commit();
+
+echo 'done';
+?>
+
+</body>
+</html>
+<?php
+
+function make_seed()
+{
+    list($usec, $sec) = explode(' ', microtime());
+    return (float)$sec + ((float)$usec * 100000);
+}
+
+function categories($categories)
+{
+    $items = array();
+    srand(make_seed());
+    $categories_count = rand(1, 5);
+    for ($x = 0; $x < $categories_count; $x++) {
+        srand(make_seed());
+        $items[] = $categories[array_rand($categories)];
+    }
+    return array_unique($items);
+}
+
+function features()
+{
+    $features = array();
+    srand(make_seed());
+    $features_count = rand(1, 5);
+    for ($x = 0; $x < $features_count; $x++) {
+        srand(make_seed());
+        $features[] = Mac_Generator::get(Mac_Generator::WORD);
+    }
+    return array_unique($features);
+}
