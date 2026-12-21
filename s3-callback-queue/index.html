@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What happens when S3 callbacks finish signing documents out of order? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/s3-callback-queue/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="what-happens-when-s3-callbacks-finish-signing-documents-out-of-order">What happens when S3 callbacks finish signing documents out of order?</h1>
+<p>In the <a href="/kafka-client-order/">Kafka experiment</a> a worker could read one partition in order. I also wanted to see how far I could get on AWS with two S3 buckets, Lambda functions and object notifications. The buckets held the work. Looking at the keys showed which documents had reached each stage.</p>
+<p>The nicest part of the prototype was using deletion as a signal. The most important limitation was that the first signed document available might be the second document submitted.</p>
+<h2 id="follow-one-request">Follow one request</h2>
+<p>For a request like <code>{&quot;client&quot;:&quot;a&quot;,&quot;number&quot;:2,&quot;total&quot;:100}</code> the HTTP receiver generated the same key for both buckets.</p>
+<pre><code class="language-js">const num = data.number.toString().padStart(10, &quot;0&quot;);
+const key = `${data.client}/${num}.json`;
+</code></pre>
+<p>That gives <code>a/0000000002.json</code>. Fixed width makes lexicographic sorting useful within a client prefix. I'd validate a positive integer of at most ten digits and restrict the client identifier to a safe alphabet. Reusing a key for a different request would overwrite the previous object in an unversioned bucket.</p>
+<table>
+<thead>
+<tr>
+<th>Trigger</th>
+<th>Function</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HTTP POST</td>
+<td>Receiver</td>
+<td>Write the request to the incoming bucket</td>
+</tr>
+<tr>
+<td>Incoming object created</td>
+<td>Signer</td>
+<td>Read the request, sign it and write the same key in the signed bucket</td>
+</tr>
+<tr>
+<td>Signed object created</td>
+<td>Cleanup</td>
+<td>Delete the corresponding incoming object</td>
+</tr>
+<tr>
+<td>Incoming object deleted</td>
+<td>Sender</td>
+<td>Check the signed prefix, notify the external service and delete the signed object on success</td>
+</tr>
+</tbody>
+</table>
+<p>Why the extra cleanup function? The sender can run after the incoming object disappears because the signed copy should already exist. That assumption requires controlling who else can delete inputs. An administrative deletion can trigger the same event.</p>
+<h2 id="wire-both-incoming-notifications-together">Wire both incoming notifications together</h2>
+<p>The Terraform detail worth keeping is that one notification configuration owns both callbacks on the incoming bucket. These are abbreviated resource references.</p>
+<pre><code class="language-hcl">resource &quot;aws_s3_bucket_notification&quot; &quot;incoming&quot; {
+  bucket = aws_s3_bucket.incoming.id
+
+  lambda_function {
+    lambda_function_arn = aws_lambda_function.signer.arn
+    events              = [&quot;s3:ObjectCreated:*&quot;]
+  }
+  lambda_function {
+    lambda_function_arn = aws_lambda_function.sender.arn
+    events              = [&quot;s3:ObjectRemoved:Delete&quot;]
+  }
+
+  depends_on = [aws_lambda_permission.signer, aws_lambda_permission.sender]
+}
+</code></pre>
+<p>The signed bucket separately routes <code>s3:ObjectCreated:*</code> to cleanup. Grant S3 permission to invoke each function scoped to the source bucket and account before configuring notifications. The functions also need their own object permissions and the sender needs permission to list the signed prefix.</p>
+<p>The demo assumed ordinary unversioned buckets. A delete marker in a versioned bucket has a distinct event type. I'd test the exact event before depending on it.</p>
+<h2 id="what-the-first-key-check-actually-proves">What the first-key check actually proves</h2>
+<p>The sender used the equivalent of this JavaScript with the AWS SDK v2 interface.</p>
+<pre><code class="language-js">const prefix = key.split(&quot;/&quot;)[0] + &quot;/&quot;;
+const first = await s3.listObjectsV2({
+  Bucket: signedBucket, Prefix: prefix, MaxKeys: 1
+}).promise();
+
+if (first.Contents?.[0]?.Key !== key) {
+  throw new Error(&quot;This document is not first in the signed bucket&quot;);
+}
+</code></pre>
+<p>In a general purpose bucket that finds the lowest <strong>currently signed</strong> number for the client. A simple counterexample is enough to break strict ordering.</p>
+<ol>
+<li>Upload 1 and 2 for A. Delay the signer for 1.</li>
+<li>The signer for 2 writes its result. Cleanup deletes incoming 2.</li>
+<li>The sender lists the signed prefix. It sees only 2, passes the check and sends it.</li>
+<li>The signer for 1 finishes.</li>
+</ol>
+<p>Even a perfectly up-to-date listing gives the wrong business decision. The sender has no record of the next expected number. Two duplicate callbacks can also pass the same check before either deletes the signed object.</p>
+<p>The opposite failure is easy to miss. If 1 and 2 are already signed, the callback for 2 may run first and refuse to send. Deleting signed 1 later doesn't trigger another incoming deletion for 2. Something must wake it up again.</p>
+<h2 id="what-id-change-before-relying-on-it">What I'd change before relying on it</h2>
+<ul>
+<li><strong>Handle asynchronous failures correctly.</strong> The original handlers caught errors and returned an HTTP-style <code>{statusCode: 500}</code>. For an asynchronous S3 invocation that's a successful return. Throw or reject to signal failure, configure a failure destination and arrange recovery for stranded work.</li>
+<li><strong>Treat callbacks as wake-ups.</strong> Process the event records and decode S3 keys, including plus signs used for spaces. Expect duplicates and out-of-order events. S3 sequencers only help compare events for the same object key.</li>
+<li><strong>Track the next expected number per client.</strong> For strict order I'd use a durable per-client cursor with conditional ownership. One worker claims the client, reads the exact expected key, calls the destination with a stable idempotency key, advances the cursor durably and then cleans up. Continue draining consecutive keys. A missing number needs a retry or explicit gap policy.</li>
+<li><strong>Test a crash after delivery.</strong> If the external service accepted the request but the sender died before saving progress, replay must be safe. The remote service needs to recognize the same operation.</li>
+</ul>
+<p>The cursor and recovery protocol are proposed changes. The prototype demonstrated the callback chain and first-key check. I'd reuse that chain for independent documents. Strict per-client delivery needs the additional state.</p>
+<p>See <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-content-structure.html">S3 event ordering and object keys</a> and <a href="https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-error-handling.html">Lambda asynchronous failure handling</a>.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
