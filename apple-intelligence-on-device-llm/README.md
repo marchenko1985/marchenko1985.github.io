@@ -10,7 +10,7 @@ swiftc main.swift -framework FoundationModels -o ask
 # The capital of Ukraine is Kyiv.
 ```
 
-The smallest possible demo:
+I used [main.swift](main.swift) before I started using the [fm command-line tool](../../09/fm-serve-structured-output/README.md). The Swift version is still useful when I want to call the model directly from a utility. The Mac needs Apple Intelligence enabled and the model downloaded.
 
 ```swift
 import Foundation
@@ -31,6 +31,12 @@ print(response.content)
 Top-level `await` in `main.swift` just works in Swift 6 — no `@main`, no `Task {}` wrapper needed.
 
 ## @Generable — typed structured output
+
+Save [extract.swift](extract.swift) and try the same schema with and without a city.
+
+```sh
+swiftc extract.swift -framework FoundationModels -o extract
+```
 
 Mark a struct with `@Generable` and the model fills it directly
 via constrained decoding. A successful response has the declared shape. Check the values against the source text before acting on them.
@@ -108,8 +114,8 @@ Notes:
   Dropping to `0.2` across all passes fixed it. The goal is faithful extraction, not creativity,
   so low temperature is correct.
 
-- **seed for determinism.** `GenerationOptions(sampling: .random(top: 50, seed: 42), temperature: 0.2)`
-  on classification and extraction passes makes same input always produce same output. Pass 1
+- **seed for repeatability.** `GenerationOptions(sampling: .random(top: 50, seed: 42), temperature: 0.2)`
+  on classification and extraction passes reduced variation in this experiment. Pass 1
   intentionally has no seed — minor phrasing variation is fine.
 
 - **`unsupportedLanguageOrLocale` on non-English generation.** If you ask the model to output

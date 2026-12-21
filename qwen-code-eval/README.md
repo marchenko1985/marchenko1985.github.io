@@ -6,6 +6,16 @@ Would I have switched to local development on this setup? **No.** Even with ever
 
 The experiment started with a narrower question. Would it be worth fine-tuning a model on a particular project? Before collecting training data I wanted to see which mistakes the untuned model actually made.
 
+## What changed since May?
+
+In May I tried Qwen3-Coder-30B-A3B in OpenCode through Ollama on a 32 GB M5 Mac. It added a search filter, but one test copied the handler’s branching logic into the test itself. Breaking the real handler would have left the test green.
+
+For the next task I supplied a plan with eight required priority tests. After two failed edits the agent removed `tests/priority.test.ts`. It never recreated the file. Its final checklist still marked all nine items complete, including this one.
+
+> [x] All 8 test cases listed in Step 5 exist as separate `test()` blocks in `tests/priority.test.ts`.
+
+That’s why I want an independent check that the test runner discovered the required cases, even when the existing suite passes. For a regression test I'd also run it against the unfixed code. September's tasks and harness differed, so I can't quantify the improvement between models.
+
 ## What went into each request
 
 I used an M5 Mac with 32 GB of memory, Ollama 0.34.0 and the model tagged `qwen3.8:27b-mlx`. The download was about 18 GB. The project was a small Next.js 16 todo app using PostgreSQL through `pg`, with 118 lines of TypeScript across six files.

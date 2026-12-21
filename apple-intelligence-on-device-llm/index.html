@@ -18,7 +18,7 @@ file compiled with <code>swiftc</code> is enough.</p>
 ./ask &quot;what is the capital of Ukraine?&quot;
 # The capital of Ukraine is Kyiv.
 </code></pre>
-<p>The smallest possible demo:</p>
+<p>I used <a href="main.swift">main.swift</a> before I started using the <a href="/fm-serve-structured-output/">fm command-line tool</a>. The Swift version is still useful when I want to call the model directly from a utility. The Mac needs Apple Intelligence enabled and the model downloaded.</p>
 <pre><code class="language-swift">import Foundation
 import FoundationModels
 
@@ -35,6 +35,9 @@ print(response.content)
 </code></pre>
 <p>Top-level <code>await</code> in <code>main.swift</code> just works in Swift 6 — no <code>@main</code>, no <code>Task {}</code> wrapper needed.</p>
 <h2 id="generable-typed-structured-output">@Generable — typed structured output</h2>
+<p>Save <a href="extract.swift">extract.swift</a> and try the same schema with and without a city.</p>
+<pre><code class="language-sh">swiftc extract.swift -framework FoundationModels -o extract
+</code></pre>
 <p>Mark a struct with <code>@Generable</code> and the model fills it directly
 via constrained decoding. A successful response has the declared shape. Check the values against the source text before acting on them.</p>
 <pre><code class="language-swift">@Generable
@@ -101,8 +104,8 @@ Russian input — <code>&quot;Make today&quot;</code>, <code>&quot;Make a list o
 Dropping to <code>0.2</code> across all passes fixed it. The goal is faithful extraction, not creativity,
 so low temperature is correct.</p>
 </li>
-<li><p><strong>seed for determinism.</strong> <code>GenerationOptions(sampling: .random(top: 50, seed: 42), temperature: 0.2)</code>
-on classification and extraction passes makes same input always produce same output. Pass 1
+<li><p><strong>seed for repeatability.</strong> <code>GenerationOptions(sampling: .random(top: 50, seed: 42), temperature: 0.2)</code>
+on classification and extraction passes reduced variation in this experiment. Pass 1
 intentionally has no seed — minor phrasing variation is fine.</p>
 </li>
 <li><p><strong><code>unsupportedLanguageOrLocale</code> on non-English generation.</strong> If you ask the model to output
