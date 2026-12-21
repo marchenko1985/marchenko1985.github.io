@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Writing a Terraform provider in C# for a local REST API · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/dotnet-terraform-provider/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="writing-a-terraform-provider-in-c-for-a-local-rest-api">Writing a Terraform provider in C# for a local REST API</h1>
+<p>I wanted to see how far I could get with an ordinary HTTP API and a few C# classes. Could I write a post in a Terraform file, edit its title, change it behind Terraform's back and have the next plan notice?</p>
+<p>I used two small .NET 9 projects. The <a href="posts.cs">posts API</a> kept posts in a ConcurrentDictionary. The <a href="provider.cs">provider</a> used TerraformPluginDotNet 0.1.48-alpha. These are the December 2024 sources with the provider address and descriptions changed for the example. The interesting part is how a server-generated ID makes its way back into Terraform.</p>
+<h2 id="what-terraform-knows">What Terraform knows</h2>
+<p>Save this as <code>main.tf</code> in a fresh directory. Use disposable values only. The local toy API reads the username from Basic authentication to assign an author. It never verifies the password.</p>
+<pre><code class="language-hcl">terraform {
+  required_providers {
+    mactemp = {
+      source  = &quot;example.org/terraform/mactemp&quot;
+      version = &quot;1.0.0&quot;
+    }
+  }
+}
+
+provider &quot;mactemp&quot; {
+  username = &quot;demo&quot;
+  password = &quot;dummy&quot;
+}
+
+resource &quot;mactemp_post&quot; &quot;example&quot; {
+  title = &quot;First draft&quot;
+}
+
+output &quot;post_id&quot; {
+  value = mactemp_post.example.id
+}
+</code></pre>
+<p>There are three different identifiers here. The plugin address selects the executable. The resource type <code>mactemp_post</code> selects the registered C# handler. The local name <code>example</code> gives this instance an address in Terraform state. The API knows none of those names. It uses the integer ID it allocates on POST.</p>
+<p>The plugin host registers a configurator, the resource handler and the mapping between the type name and its MessagePack model.</p>
+<pre><code class="language-csharp">services.AddSingleton&lt;Configurator&gt;();
+services.AddTerraformProviderConfigurator&lt;Configuration, Configurator&gt;();
+services.AddSingleton&lt;IResourceProvider&lt;MactempPostResource&gt;, MactempPostResourceProvider&gt;();
+registry.RegisterResource&lt;MactempPostResource&gt;(&quot;mactemp_post&quot;);
+</code></pre>
+<p>The title is required. The ID starts out unknown, so the model uses the library's computed string formatter.</p>
+<pre><code class="language-csharp">[Key(&quot;id&quot;)]
+[Computed]
+[Description(&quot;Unique ID for this resource.&quot;)]
+[MessagePackFormatter(typeof(ComputedStringValueFormatter))]
+public string? Id { get; set; }
+</code></pre>
+<p>PlanAsync returns the proposed object without touching the API. CreateAsync posts just the title and copies the returned ID into that object before returning it. That last assignment is what lets subsequent operations target the same post.</p>
+<table id="">
+<thead>
+<tr>
+<th>Handler</th>
+<th>HTTP request</th>
+<th>What comes back to Terraform</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CreateAsync</td>
+<td>POST /v1/posts</td>
+<td>Title plus the new ID converted to a string</td>
+</tr>
+<tr>
+<td>ReadAsync</td>
+<td>GET /v1/posts/</td>
+<td>The actual title read from the API</td>
+</tr>
+<tr>
+<td>UpdateAsync</td>
+<td>PUT /v1/posts/</td>
+<td>The planned object, assuming its ID survived planning</td>
+</tr>
+<tr>
+<td>DeleteAsync</td>
+<td>DELETE /v1/posts/</td>
+<td>Completion</td>
+</tr>
+</tbody>
+</table>
+<h2 id="installing-the-local-plugin-on-apple-silicon">Installing the local plugin on Apple silicon</h2>
+<p>With the two linked files in the working directory, recreate the project files using the .NET 9 SDK. The provider also used the Web SDK. Run the API in its own terminal and keep it running throughout the test.</p>
+<pre><code class="language-bash">dotnet new web -n posts -f net9.0
+cp posts.cs posts/Program.cs
+dotnet run --project posts --no-launch-profile --urls http://localhost:5000
+</code></pre>
+<p>In another terminal, publish the provider. The local directory structure matters. Terraform calls Apple silicon <code>darwin_arm64</code> while .NET calls it <code>osx-arm64</code>. The version in this directory is the provider version from HCL, independent of the NuGet package version.</p>
+<pre><code class="language-bash">dotnet new web -n provider -f net9.0
+cp provider.cs provider/Program.cs
+dotnet add provider/provider.csproj package TerraformPluginDotNet --version 0.1.48-alpha
+dotnet publish provider/provider.csproj -c Release -r osx-arm64 --self-contained true -p:PublishSingleFile=true
+
+dest=&quot;$HOME/.terraform.d/plugins/example.org/terraform/mactemp/1.0.0/darwin_arm64&quot;
+mkdir -p &quot;$dest&quot;
+install -m 755 provider/bin/Release/net9.0/osx-arm64/publish/provider &quot;$dest/terraform-provider-mactemp&quot;
+</code></pre>
+<p>The experiment also copied a Serilog configuration beside the binary for diagnostics. Keep logs off the plugin protocol's standard output. With Terraform's default local mirror discovery, run <code>terraform init</code> from the directory containing main.tf. Check the address with <code>terraform providers</code>. When rebuilding, use a fresh version and update the constraint so a cached binary or checksum doesn't make the result confusing.</p>
+<h2 id="the-test-id-repeat">The test I'd repeat</h2>
+<p>Run <code>terraform plan</code>, then <code>terraform apply</code>. Inspect <code>terraform state show mactemp_post.example</code> and compare the ID with the API. Change the remote title without editing the configuration.</p>
+<pre><code class="language-bash">id=$(terraform output -raw post_id)
+url=&quot;http://localhost:5000/v1/posts/$id&quot;
+curl -fsS -u demo:dummy &quot;$url&quot;
+curl -fsS -u demo:dummy -X PUT &quot;$url&quot; -H 'Content-Type: application/json' -d '{&quot;title&quot;:&quot;Edited outside Terraform&quot;}'
+terraform plan
+</code></pre>
+<p>Look for an in-place change back to First draft. If the provider simply returned its previous state from ReadAsync, Terraform would have no way to see the edit. After applying, check that the ID stayed the same, the remote title changed back and another plan is empty. Finish with <code>terraform destroy</code> while the API is still running.</p>
+<p>The archive contained the implementation, without a saved run transcript. These are checks to run when rebuilding it. There are several ways the prototype can give a misleading result.</p>
+<ul>
+<li>PUT and DELETE ignore the HTTP status. A rejected write can look successful. Check the response and read back the persisted representation before reporting success.</li>
+<li>Restarting the API clears its dictionary. ReadAsync expects a JSON object even on 404. Handle a missing resource explicitly using the provider library's state removal mechanism. Treat authorization and transport errors separately.</li>
+<li>The API allocates the next ID from the current maximum. Concurrent creates can collide and deleted IDs can be reused. Use persistent storage with stable IDs before managing real objects.</li>
+<li>ImportAsync throws NotImplementedException. Starting with an existing post would require an import implementation that reads it by ID and returns the populated resource.</li>
+</ul>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
