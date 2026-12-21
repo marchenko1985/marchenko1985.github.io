@@ -256,6 +256,44 @@ async function salaries(pool: Pool, tenantId: string, verifiedUserId: string) {
 <li>A view can use its owner's rights to read underlying tables. Consider <code>security_invoker = true</code> when the caller's permissions should apply.</li>
 <li>Policy helpers sometimes need membership data that is itself protected by policies. Querying it as the caller can lead to recursion. The lab gives a dedicated non-login role, <code>authz_internal</code>, <code>BYPASSRLS</code> and specific underlying privileges. Its <code>SECURITY DEFINER</code> functions use qualified names and an empty search path. Review their execution grants and what callers can infer from their return values. Keep internal evaluators private.</li>
 </ul>
+<h2 id="rebuilding-the-permission-inspector">Rebuilding the permission inspector</h2>
+<p>The most useful click in the demo was opening a cell in a matrix of database roles and tables. Take <code>authenticated</code> and <code>app.users</code>. A table-wide SELECT check says <strong>false</strong>, yet Priya just read three columns. How would I show where that access came from?</p>
+<p><a href="inspect.sql">Download inspect.sql</a> alongside the other two files. I adapted the original UI queries for psql. Run it from the shell while the container is running.</p>
+<pre><code class="language-bash">docker exec -i &quot;$db&quot; psql -X -U postgres &lt; inspect.sql
+</code></pre>
+<h3 id="trace-a-grant-back-to-its-source">Trace a grant back to its source</h3>
+<p>Start with the effective answer. PostgreSQL already knows how to combine direct privileges, inherited roles and grants to PUBLIC.</p>
+<pre><code class="language-sql">SELECT attname,
+       has_column_privilege('authenticated', attrelid, attnum, 'SELECT') AS readable
+FROM pg_attribute
+WHERE attrelid = 'app.users'::regclass AND attnum &gt; 0 AND NOT attisdropped
+ORDER BY attnum;
+</code></pre>
+<p>Then expand the stored access control lists. The script uses <code>aclexplode(pg_attribute.attacl)</code> for explicit column grants. For table grants expand <code>pg_class.relacl</code>. An empty list of explicit column grants alone tells us very little about effective access.</p>
+<p>Here the grants for <code>id</code> and <code>display_name</code> belong to <code>directory_reader</code>. The email grant belongs directly to <code>authenticated</code>. To explain the first two, show the direct edges from <code>pg_auth_members</code> and ask <code>pg_has_role</code> about the entire path. <code>MEMBER</code> checks membership, <code>USAGE</code> checks whether the privileges are already available and <code>SET</code> checks whether the caller can switch roles. That distinction matters for <code>lab_runner</code>, which has to switch roles first.</p>
+<h3 id="show-the-policies-beside-the-matrix">Show the policies beside the matrix</h3>
+<p>The matrix query crosses five principal classes with the tables in <code>app</code> and <code>authz</code>. Change the operation in the <code>op</code> expression to compare SELECT, INSERT, UPDATE and DELETE. Keep schema usage, table privilege and any-column privilege separate. DELETE has no column privilege. An UPDATE that reads a column in its predicate can also require SELECT.</p>
+<pre><code class="language-sql">SELECT policyname, cmd, roles, permissive, qual, with_check
+FROM pg_policies
+WHERE schemaname = 'app' AND tablename = 'employee_compensations'
+ORDER BY policyname;
+</code></pre>
+<p>Show <code>qual</code> as the existing-row test and <code>with_check</code> as the proposed-row test. For an UPDATE or ALL policy with no explicit check, PostgreSQL reuses its USING expression. Include policies for ALL and PUBLIC as well as applicable inherited roles. Display the expressions as text. There's no reason to interpret SQL in the browser.</p>
+<p>A policy can exist while RLS is disabled. The matrix includes <code>relrowsecurity</code>, <code>relforcerowsecurity</code>, owner rights and bypass flags. To see what actually happens, the script switches to Priya's request context and runs this fixed probe.</p>
+<pre><code class="language-sql">SELECT current_user, row_security_active('app.employee_compensations') AS rls_active,
+       count(*) AS visible_salaries
+FROM app.employee_compensations;
+</code></pre>
+<p>Expect <code>authenticated</code>, true and four. Keep a permission error distinct from a successful count of zero. A zero cannot tell us whether the underlying table is empty.</p>
+<h3 id="explain-a-custom-field">Explain a custom field</h3>
+<p>Priya and Luis share a database role. No amount of inspecting <code>pg_roles</code> will explain why they see different fields. The configuration view joins <code>authz.role_field_grants</code> to the tenant's role and field names. The caller view asks the same function as the policy.</p>
+<pre><code class="language-sql">SELECT f.key, authz.employee_field_level(f.tenant_id, 4, f.id) AS access_level
+FROM app.employee_fields f
+WHERE f.tenant_id = 'northwind'
+ORDER BY f.id;
+</code></pre>
+<p>For Priya looking at Luis, cost center and shirt size return 1. Visa status returns 0. Try the direct-report grant from the checks and refresh. The field decision changes while the PostgreSQL column grants and the policy text stay identical.</p>
+<p>The original UI served read-only JSON from routes such as <code>/api/roles</code>, <code>/api/policies</code> and <code>/api/matrix?operation=select</code> with <code>Cache-Control: no-store</code>. I would keep the configuration queries behind a separate administrative connection. The demo's <code>lab_inspector</code> can read configuration across tenants. Its original teaching screen could even compare visible counts with hidden totals. I left those privileged totals out of the standalone lab. Run observations through the ordinary caller connection using fixed queries and a server-side role mapping. Never accept SQL or a role name from the browser.</p>
 <h2 id="what-id-carry-into-another-project">What I'd carry into another project</h2>
 <p>I'd start with a restricted application role, explicit column grants and a tenant policy. I'd split out data with a different audience as soon as the first example appeared. I'd wait for a real requirement before adding the reporting graph or a configurable role engine.</p>
 <p>The test I'd keep from day one is a deliberately broad query with a hand-written list of expected IDs. The checks also try single-record lookups, <code>EXISTS</code>, counts, joins and pagination. Comparing two queries that both rely on the same faulty permission function can give very reassuring results while leaking exactly the same rows.</p>

@@ -307,6 +307,70 @@ There are other ways to accidentally bypass the design.
 - A view can use its owner's rights to read underlying tables. Consider `security_invoker = true` when the caller's permissions should apply.
 - Policy helpers sometimes need membership data that is itself protected by policies. Querying it as the caller can lead to recursion. The lab gives a dedicated non-login role, `authz_internal`, `BYPASSRLS` and specific underlying privileges. Its `SECURITY DEFINER` functions use qualified names and an empty search path. Review their execution grants and what callers can infer from their return values. Keep internal evaluators private.
 
+## Rebuilding the permission inspector
+
+The most useful click in the demo was opening a cell in a matrix of database roles and tables. Take `authenticated` and `app.users`. A table-wide SELECT check says **false**, yet Priya just read three columns. How would I show where that access came from?
+
+[Download inspect.sql](inspect.sql) alongside the other two files. I adapted the original UI queries for psql. Run it from the shell while the container is running.
+
+```bash
+docker exec -i "$db" psql -X -U postgres < inspect.sql
+```
+
+### Trace a grant back to its source
+
+Start with the effective answer. PostgreSQL already knows how to combine direct privileges, inherited roles and grants to PUBLIC.
+
+```sql
+SELECT attname,
+       has_column_privilege('authenticated', attrelid, attnum, 'SELECT') AS readable
+FROM pg_attribute
+WHERE attrelid = 'app.users'::regclass AND attnum > 0 AND NOT attisdropped
+ORDER BY attnum;
+```
+
+Then expand the stored access control lists. The script uses `aclexplode(pg_attribute.attacl)` for explicit column grants. For table grants expand `pg_class.relacl`. An empty list of explicit column grants alone tells us very little about effective access.
+
+Here the grants for `id` and `display_name` belong to `directory_reader`. The email grant belongs directly to `authenticated`. To explain the first two, show the direct edges from `pg_auth_members` and ask `pg_has_role` about the entire path. `MEMBER` checks membership, `USAGE` checks whether the privileges are already available and `SET` checks whether the caller can switch roles. That distinction matters for `lab_runner`, which has to switch roles first.
+
+### Show the policies beside the matrix
+
+The matrix query crosses five principal classes with the tables in `app` and `authz`. Change the operation in the `op` expression to compare SELECT, INSERT, UPDATE and DELETE. Keep schema usage, table privilege and any-column privilege separate. DELETE has no column privilege. An UPDATE that reads a column in its predicate can also require SELECT.
+
+```sql
+SELECT policyname, cmd, roles, permissive, qual, with_check
+FROM pg_policies
+WHERE schemaname = 'app' AND tablename = 'employee_compensations'
+ORDER BY policyname;
+```
+
+Show `qual` as the existing-row test and `with_check` as the proposed-row test. For an UPDATE or ALL policy with no explicit check, PostgreSQL reuses its USING expression. Include policies for ALL and PUBLIC as well as applicable inherited roles. Display the expressions as text. There's no reason to interpret SQL in the browser.
+
+A policy can exist while RLS is disabled. The matrix includes `relrowsecurity`, `relforcerowsecurity`, owner rights and bypass flags. To see what actually happens, the script switches to Priya's request context and runs this fixed probe.
+
+```sql
+SELECT current_user, row_security_active('app.employee_compensations') AS rls_active,
+       count(*) AS visible_salaries
+FROM app.employee_compensations;
+```
+
+Expect `authenticated`, true and four. Keep a permission error distinct from a successful count of zero. A zero cannot tell us whether the underlying table is empty.
+
+### Explain a custom field
+
+Priya and Luis share a database role. No amount of inspecting `pg_roles` will explain why they see different fields. The configuration view joins `authz.role_field_grants` to the tenant's role and field names. The caller view asks the same function as the policy.
+
+```sql
+SELECT f.key, authz.employee_field_level(f.tenant_id, 4, f.id) AS access_level
+FROM app.employee_fields f
+WHERE f.tenant_id = 'northwind'
+ORDER BY f.id;
+```
+
+For Priya looking at Luis, cost center and shirt size return 1. Visa status returns 0. Try the direct-report grant from the checks and refresh. The field decision changes while the PostgreSQL column grants and the policy text stay identical.
+
+The original UI served read-only JSON from routes such as `/api/roles`, `/api/policies` and `/api/matrix?operation=select` with `Cache-Control: no-store`. I would keep the configuration queries behind a separate administrative connection. The demo's `lab_inspector` can read configuration across tenants. Its original teaching screen could even compare visible counts with hidden totals. I left those privileged totals out of the standalone lab. Run observations through the ordinary caller connection using fixed queries and a server-side role mapping. Never accept SQL or a role name from the browser.
+
 ## What I'd carry into another project
 
 I'd start with a restricted application role, explicit column grants and a tenant policy. I'd split out data with a different audience as soon as the first example appeared. I'd wait for a real requirement before adding the reporting graph or a configurable role engine.

@@ -2029,4 +2029,6 @@ INSERT INTO authz.role_capabilities (tenant_id, role_id, capability) VALUES
   ('atlas', 7, 'recruitment_manage'),
   ('atlas', 9, 'compensation_manage');
 
+-- The helper owner has received its functions. Drop temporary setup privileges.
+REVOKE CREATE ON SCHEMA app, authz FROM authz_internal;
 COMMIT;
