@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deriving a CSS palette from one OKLCH color · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/oklch-palette/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="deriving-a-css-palette-from-one-oklch-color">Deriving a CSS palette from one OKLCH color</h1>
+<p>I wanted to move a hue slider and watch the button, the tint behind it and the text change together. The useful CSS trick is to borrow just the hue from one color while choosing the lightness and chroma of each surface independently.</p>
+<p><img src="palette.png" alt="A palette with lightness, chroma and hue sliders and contrast ratios for the button" /></p>
+<p><a href="palette.html.txt">Save this example as palette.html</a> and open it in a browser with relative color support. It runs locally. Move the lightness slider down until the button label switches to white, then hover over it. The hover color can need a different label color.</p>
+<h2 id="borrow-one-channel">Borrow one channel</h2>
+<pre><code class="language-css">:root {
+  --accent: oklch(70% .14 265);
+  --paper: oklch(from var(--accent) 97% .015 h);
+  --ink: oklch(from var(--accent) 22% .04 h);
+  --wash: color-mix(in oklch, var(--accent) 18%, var(--paper));
+  --hover: oklch(from var(--accent) calc(l * 1.1) c h);
+  accent-color: var(--accent);
+}
+</code></pre>
+<p>In <code>oklch(L C H)</code>, L controls perceived lightness, C controls how colorful the result is and H is the angle around the hue wheel. In the relative form, <code>l</code>, <code>c</code> and <code>h</code> refer to the source channels.</p>
+<p>I gave the page and ink a small amount of chroma. They follow the accent hue without becoming as saturated as the button. The wash mixes two colors. The hover rule keeps chroma and hue, multiplying lightness by 1.1. At 70% that gives 77%.</p>
+<p>The slider handler only needs one write for the palette itself.</p>
+<pre><code class="language-js">document.documentElement.style.setProperty(
+  '--accent', `oklch(${lightness}% ${chroma} ${hue})`
+)
+</code></pre>
+<h2 id="a-hue-strip-without-a-list-of-stops">A hue strip without a list of stops</h2>
+<p>The original strip spelled out a color every 60 degrees. In a browser that supports hue interpolation, ask for the longer route between two almost identical hues. Otherwise a gradient from red back to red can look like a solid bar.</p>
+<pre><code class="language-css">.hue {
+  background: linear-gradient(to right in oklch longer hue,
+    oklch(72% .14 0), oklch(72% .14 1));
+}
+</code></pre>
+<p>That example runs almost a full turn in the decreasing direction. Swap the endpoints for increasing hue. A slider that has to match the hue exactly can use explicit stops.</p>
+<h2 id="picking-black-or-white">Picking black or white</h2>
+<p>My first attempt used a threshold on OKLCH lightness. That missed two details. Contrast depends on relative luminance, and some high-chroma colors fall outside sRGB.</p>
+<p>The example paints each opaque swatch into an sRGB canvas, reads one pixel and converts each normalized channel to linear light. From there the two contrast ratios are small enough to keep here.</p>
+<pre><code class="language-js">const linear = v =&gt; v &lt;= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4
+const y = .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b)
+const black = (y + .05) / .05
+const white = 1.05 / (y + .05)
+const ink = black &gt;= white ? 'black' : 'white'
+</code></pre>
+<p>Here <code>r</code>, <code>g</code> and <code>b</code> are bytes divided by 255. The initial button measured 7.74 to 1 against black in Chromium. This estimates contrast in sRGB. For a transparent surface, composite it over the actual background first.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

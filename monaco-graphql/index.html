@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Getting GraphQL validation and JSON variables working together in Monaco · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/monaco-graphql/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="getting-graphql-validation-and-json-variables-working-together-in-monaco">Getting GraphQL validation and JSON variables working together in Monaco</h1>
+<p>The interesting part of putting a VS Code-style query editor in a web page was making the second editor understand the first one. If the operation declares <code>$name: String!</code>, typing <code>{&quot;name&quot;:42}</code> in a separate JSON editor should produce an error without sending a request.</p>
+<p>The original React experiments used Monaco, a GraphQL worker and a schema fetched by introspection. I reduced them to two editors and a local schema so I could test diagnostics independently of an API.</p>
+<h2 id="rebuild-the-small-example">Rebuild the small example</h2>
+<p>Save <a href="main.js.txt">main.js</a> as <code>main.js</code> in an empty directory. I used Node 24 and these versions to reproduce the experiment.</p>
+<pre><code class="language-sh">npm init -y
+npm pkg set type=module
+npm install vite@7.0.4 monaco-editor@0.52.2 monaco-graphql@1.7.1 graphql@16.11.0
+</code></pre>
+<p>Create <code>index.html</code>. Both containers need a height before the editors mount.</p>
+<pre><code class="language-html">&lt;!doctype html&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;title&gt;GraphQL and variables&lt;/title&gt;
+&lt;div id=&quot;operation&quot; style=&quot;height: 45vh&quot;&gt;&lt;/div&gt;
+&lt;div id=&quot;variables&quot; style=&quot;height: 35vh&quot;&gt;&lt;/div&gt;
+&lt;script type=&quot;module&quot; src=&quot;/main.js&quot;&gt;&lt;/script&gt;
+</code></pre>
+<p>Add this line to <code>vite.config.js</code>.</p>
+<pre><code class="language-js">export default { worker: { format: 'es' } }
+</code></pre>
+<p>Then run <code>npx vite build</code> and <code>npx vite preview</code>. Open the local URL it prints. The sample only edits and validates. It never executes a query.</p>
+<h2 id="three-workers-and-two-stable-names">Three workers and two stable names</h2>
+<p>The saved Vite project used a plugin to register workers. In this reconstruction Vite's <code>?worker</code> imports supply constructors. Pick the constructor by Monaco's language label.</p>
+<pre><code class="language-js">self.MonacoEnvironment = {
+  getWorker(_, label) {
+    if (label === 'graphql') return new GraphQLWorker()
+    if (label === 'json') return new JsonWorker()
+    return new EditorWorker()
+  }
+}
+</code></pre>
+<p>My first production build stopped at the GraphQL worker with <code>UMD and IIFE output formats are not supported for code-splitting builds</code>. Setting the <strong>worker</strong> format to ES modules fixed it. Changing the main bundle's output format wouldn't address the failing worker build.</p>
+<p>An editor is a view. The model holds the text and has a URI. The URI is how the GraphQL integration finds the JSON document to validate. I use the same two URI objects when creating the models and when configuring diagnostics.</p>
+<pre><code class="language-js">const query = Uri.parse('file:///operation.graphql')
+const vars = Uri.parse('file:///variables.json')
+
+initializeMode({
+  schemas: [{
+    uri: 'file:///schema.graphql',
+    introspectionJSON: introspectionFromSchema(schema)
+  }],
+  diagnosticSettings: {
+    validateVariablesJSON: { [query.toString()]: [vars.toString()] },
+    jsonDiagnosticSettings: { validate: true, schemaValidation: 'error' }
+  }
+})
+</code></pre>
+<p>The local schema is <code>type Query { greeting(name: String!): String! }</code>. For a remote endpoint the original version sent <code>getIntrospectionQuery()</code>. Check the response for errors and pass the object containing <code>__schema</code> from <code>response.data</code> as <code>introspectionJSON</code>. A saved introspection result also works when interactive introspection is disabled.</p>
+<h2 id="check-both-directions">Check both directions</h2>
+<ol>
+<li>Start with <code>query Hello($name: String!) { greeting(name: $name) }</code> and <code>{&quot;name&quot;:&quot;Ada&quot;}</code>.</li>
+<li>Change Ada to the number 42. Chromium showed <code>Incorrect type. Expected &quot;string&quot;.</code> Restore the string and the error clears.</li>
+<li>Replace <code>greeting</code> with <code>unknown</code> while keeping the variable declaration and argument. The operation editor should flag the field. Restore it.</li>
+<li>Try <code>{ greeting(name: &quot;Ada&quot;) }</code>. The operation now declares no variables. The old JSON property can itself become an error. Clear the variables to <code>{}</code>.</li>
+</ol>
+<p>In React I'd initialize the language integration once, reuse models for the same document and dispose editor views on unmount. Give independent tabs different URI pairs. Otherwise typing in one tab can silently edit the model used by another.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

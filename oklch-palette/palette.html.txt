@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One hue, five colors</title>
+<style>
+  :root {
+    --accent: oklch(70% .14 265);
+    --paper: oklch(from var(--accent) 97% .015 h);
+    --ink: oklch(from var(--accent) 22% .04 h);
+    --wash: color-mix(in oklch, var(--accent) 18%, var(--paper));
+    --hover: oklch(from var(--accent) calc(l * 1.1) c h);
+  }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+         font: 1rem/1.5 system-ui; accent-color: var(--accent) }
+  main { max-width: 38rem; margin: 2rem auto; padding: 0 1.2rem }
+  h1 { margin: 0; font-size: clamp(1.6rem, 6vw, 2.5rem); letter-spacing: -.04em }
+  section { display: flex; margin: 1rem 0; border-radius: 1rem; overflow: hidden;
+            border: 1px solid color-mix(in oklch, var(--ink) 18%, transparent) }
+  section span { flex: 1; height: 6rem }
+  label { display: grid; grid-template-columns: 6rem 1fr 4rem; margin: .5rem 0 }
+  output { text-align: right; font-variant-numeric: tabular-nums }
+  input { min-width: 0 }
+  article { background: var(--wash); padding: 1rem; border-radius: 1rem; margin-top: 1rem }
+  button { background: var(--accent); padding: .65rem 1rem; border-radius: .5rem;
+           border: 0; font: inherit; font-weight: bold; color: var(--on) }
+  button:hover { background: var(--hover); color: var(--on-hover) }
+  code { font-size: 1rem }
+</style>
+<main>
+  <h1>One hue, five colors</h1>
+  <section aria-label="Paper, wash, accent, hover and ink">
+    <span style="background:var(--paper)"></span><span style="background:var(--wash)"></span>
+    <span style="background:var(--accent)"></span><span style="background:var(--hover)"></span>
+    <span style="background:var(--ink)"></span>
+  </section>
+  <label>Lightness<input type="range" min="20" max="90" value="70"><output></output></label>
+  <label>Chroma<input type="range" min="0" max=".3" step=".01" value=".14"><output></output></label>
+  <label>Hue<input type="range" min="0" max="360" value="265"><output></output></label>
+  <article>
+    <code></code>
+    <p><button type="button">Reset colors</button></p>
+    <div id="ratios"></div>
+  </article>
+</main>
+<script>
+const ctx = document.createElement('canvas').getContext('2d', {willReadFrequently:true})
+function contrast(element) {
+  ctx.fillStyle = getComputedStyle(element).backgroundColor
+  ctx.fillRect(0, 0, 1, 1)
+  const rgb = ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)
+  const [r,g,b] = Array.from(rgb, byte => {
+    const v = byte / 255
+    return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4
+  })
+  const y = .2126*r + .7152*g + .0722*b
+  const black = (y + .05) / .05
+  const white = 1.05 / (y + .05)
+  return { ink: black >= white ? 'black' : 'white', ratio: Math.max(black, white) }
+}
+const inputs = [...document.querySelectorAll('input')]
+function update() {
+  const [l,c,h] = inputs.map(i => i.value)
+  inputs.forEach(i => i.nextElementSibling.value = i.value)
+  const value = `oklch(${l}% ${c} ${h})`
+  const style = document.documentElement.style
+  style.setProperty('--accent', value)
+  document.querySelector('code').textContent = value
+  const colors = document.querySelectorAll('section span')
+  const base = contrast(colors[2]), hover = contrast(colors[3])
+  style.setProperty('--on', base.ink)
+  style.setProperty('--on-hover', hover.ink)
+  document.querySelector('#ratios').textContent =
+    `Button ${base.ratio.toFixed(2)}:1 · Hover ${hover.ratio.toFixed(2)}:1 (sRGB)`
+}
+document.addEventListener('input', update)
+document.querySelector('button').onclick = () => {
+  inputs.forEach(i => i.value = i.defaultValue)
+  update()
+}
+update()
+</script>
+</html>

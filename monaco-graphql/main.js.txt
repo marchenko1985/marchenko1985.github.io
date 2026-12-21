@@ -1,0 +1,37 @@
+import { editor, Uri } from 'monaco-editor'
+import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
+import JsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker'
+import GraphQLWorker from 'monaco-graphql/esm/graphql.worker?worker'
+import { initializeMode } from 'monaco-graphql/esm/initializeMode.js'
+import { buildSchema, introspectionFromSchema } from 'graphql'
+
+self.MonacoEnvironment = {
+  getWorker(_, label) {
+    if (label === 'graphql') return new GraphQLWorker()
+    if (label === 'json') return new JsonWorker()
+    return new EditorWorker()
+  }
+}
+
+const query = Uri.parse('file:///operation.graphql')
+const vars = Uri.parse('file:///variables.json')
+const schema = buildSchema('type Query { greeting(name: String!): String! }')
+initializeMode({
+  schemas: [{
+    uri: 'file:///schema.graphql',
+    introspectionJSON: introspectionFromSchema(schema)
+  }],
+  diagnosticSettings: {
+    validateVariablesJSON: { [query.toString()]: [vars.toString()] },
+    jsonDiagnosticSettings: { validate: true, schemaValidation: 'error' }
+  }
+})
+
+function mount(id, uri, language, source) {
+  const model = editor.getModel(uri) ?? editor.createModel(source, language, uri)
+  return editor.create(document.getElementById(id), {
+    model, automaticLayout: true, minimap: { enabled: false }
+  })
+}
+mount('operation', query, 'graphql', 'query Hello($name: String!) { greeting(name: $name) }')
+mount('variables', vars, 'json', '{"name":"Ada"}')
