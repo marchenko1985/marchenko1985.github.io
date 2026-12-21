@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>When Apple's fm serve returns valid JSON with missing fields · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/fm-serve-structured-output/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="when-apples-fm-serve-returns-valid-json-with-missing-fields">When Apple's fm serve returns valid JSON with missing fields</h1>
+<p>A local text classification demo needed a title, one to five tags and a sentiment. The first uncapped request ran for over three minutes and ended with <code>500 The session's transcript exceeded the model's context size.</code></p>
+<p>Setting <code>max_completion_tokens</code> to 600 brought all five browser requests down to about 9.5 seconds or less. Four hit the cap. Two of those four returned JSON that parsed successfully but lacked <code>title</code>, even though the schema required it.</p>
+<h2 id="isolating-the-schema-change">Isolating the schema change</h2>
+<p>I kept the prompt fixed and tried smaller schemas against <code>fm serve</code> on macOS 27.0 in September 2026. These probes had a 150-token cap.</p>
+<table>
+<thead>
+<tr>
+<th>Fields in order</th>
+<th style="text-align: right;">Completion tokens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>title, sentiment</td>
+<td style="text-align: right;">17</td>
+</tr>
+<tr>
+<td>title, tags</td>
+<td style="text-align: right;">37</td>
+</tr>
+<tr>
+<td>tags, sentiment</td>
+<td style="text-align: right;">31</td>
+</tr>
+<tr>
+<td>title, tags with one to five items, sentiment</td>
+<td style="text-align: right;">150</td>
+</tr>
+<tr>
+<td>sentiment, title, tags</td>
+<td style="text-align: right;">57</td>
+</tr>
+<tr>
+<td>title, tags without array bounds, sentiment</td>
+<td style="text-align: right;">45</td>
+</tr>
+</tbody>
+</table>
+<p>Removing <code>minItems</code> and <code>maxItems</code> gave a short answer while preserving the three fields in their original order. That's the first change I'd try again. The measurements don't establish a general rule about property order.</p>
+<h2 id="checks-to-keep-in-the-caller">Checks to keep in the caller</h2>
+<p>For this demo I'd ask for an array of strings and check the business rules after parsing. The example assumes a non-streaming response from <code>/v1/chat/completions</code> and the same token limit used in the request.</p>
+<pre><code class="language-js">function readClassification(response, limit) {
+  const choice = response.choices[0]
+  if (choice.finish_reason === &quot;length&quot; ||
+      response.usage?.completion_tokens &gt;= limit) {
+    throw new Error(&quot;Classification reached the token limit&quot;)
+  }
+
+  const result = JSON.parse(choice.message.content)
+  if (typeof result?.title !== &quot;string&quot; || !result.title.trim() ||
+      typeof result.sentiment !== &quot;string&quot; ||
+      !Array.isArray(result.tags) ||
+      result.tags.length &lt; 1 || result.tags.length &gt; 5 ||
+      !result.tags.every(tag =&gt; typeof tag === &quot;string&quot;)) {
+    throw new Error(&quot;Invalid classification&quot;)
+  }
+  return result
+}
+</code></pre>
+<p>Keep the generation limit even if the browser has a timeout. In this trial the server log showed generation continuing after the client disconnected.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
