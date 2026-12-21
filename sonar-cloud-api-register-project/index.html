@@ -41,7 +41,26 @@
 <p>An empty search and a failed request are different outcomes. I saw <code>The 'organization' parameter is missing</code> when the organization was omitted. If two builds race to create the project, read the exact key again before deciding what failed.</p>
 <p>My GitHub default was <code>main</code> while Sonar expected <code>master</code>. I originally deleted a conflicting branch before renaming. That can lose analysis history. Check the current main-branch controls and preserve existing analysis first. <code>git symbolic-ref --short refs/remotes/origin/HEAD</code> shows the local remote default when available. A shallow Actions checkout can lack that reference.</p>
 <p>The <a href="sonar.ts">TypeScript prototype</a> records the original API flow. Review its branch operations before use and supply credentials privately.</p>
-</article>
+<h2 id="finding-gaps-across-an-organization">Finding gaps across an organization</h2>
+<p>In June 2025 I came back to this from the opposite direction. Which active GitHub repositories still needed a Sonar project, and which archived repositories still had one? This was an inventory check. It didn't measure test coverage.</p>
+<p>The original script paged through GitHub but only fetched the first 500 Sonar projects. A missing second page could produce a convincing list of false positives. Fetch all pages from both services first and stop on API errors. For Sonar's projects search, use the same organization and increase <code>p</code> until the number of collected components reaches <code>paging.total</code>.</p>
+<p>With <code>$repos</code> holding GitHub repository objects and <code>$projects</code> holding the combined Sonar components, the comparison fits in a few lines.</p>
+<pre><code class="language-powershell">$keys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($project in $projects) { [void]$keys.Add($project.key) }
+foreach ($repo in $repos) {
+    $key = &quot;contoso_$($repo.name)&quot;
+    $exists = $keys.Contains($key)
+    if (!$repo.archived -and !$exists) {
+        [pscustomobject]@{ Key = $key; Review = 'Missing project' }
+    } elseif ($repo.archived -and $exists) {
+        [pscustomobject]@{ Key = $key; Review = 'Archived repository' }
+    }
+}
+</code></pre>
+<p>This assumes the original key convention. Check renamed repositories, monorepos and manually assigned keys before acting. An archived repository may still need its analysis history.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Catching an EF Core query at build time with Roslyn · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/roslyn-ef-projection/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="catching-an-ef-core-query-at-build-time-with-roslyn">Catching an EF Core query at build time with Roslyn</h1>
+<p>I wanted the compiler to flag an endpoint that accidentally returned every column of a blog post when the page only needed titles. In the same experiment I tried generating an enum from the properties of <code>Post</code> so references like <code>PostField.Title</code> would follow changes to the model.</p>
+<p>These are two different jobs. An analyzer can reject a call at its source location. A generator can add a new type to the compilation. Neither needs a running application or database.</p>
+<h2 id="two-ways-the-first-version-missed">Two ways the first version missed</h2>
+<p>The archived endpoint used <code>db.Posts.Select(p =&gt; new { title = p.Title }).ToList()</code>. I rebuilt the compiler extensions against a small fixture and changed one expression at a time.</p>
+<table>
+<thead>
+<tr>
+<th>Expression</th>
+<th>Original analyzer</th>
+<th>Revised analyzer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>return posts;</code> in a method body</td>
+<td>Error</td>
+<td>Error</td>
+</tr>
+<tr>
+<td><code>posts.ToList()</code></td>
+<td>Error</td>
+<td>Error</td>
+</tr>
+<tr>
+<td><code>posts.Where(p =&gt; p.Id &gt; 0).ToList()</code></td>
+<td>Passed</td>
+<td>Error</td>
+</tr>
+<tr>
+<td><code>posts.Select(p =&gt; p.Title).ToList()</code></td>
+<td>Passed</td>
+<td>Passed</td>
+</tr>
+</tbody>
+</table>
+<p>The old analyzer walked back through the calls looking for <code>Select</code>. Then it asked Roslyn for the type of the expression immediately before <code>ToList</code>. After <code>Where</code> that expression was an <code>IQueryable&lt;Post&gt;</code>. The analyzer had already walked back to the original <code>DbSet&lt;Post&gt;</code> and discarded that information.</p>
+<p>The generator had a separate problem. Its syntax filter looked for a <code>ClassDeclarationSyntax</code> named Post. The web app declared a <strong>record</strong>. Referencing the generated enum in my test produced <code>CS0103: The name 'PostField' does not exist in the current context</code>.</p>
+<h2 id="rebuild-the-smaller-example">Rebuild the smaller example</h2>
+<p>I used the .NET 10 SDK, Roslyn 4.14.0 and EF Core 10.0.7. The original web project used EF Core SQLite 9.0.5. This reconstruction puts both compiler extensions in one project. Create sibling directories named <code>Rules</code> and <code>Demo</code>.</p>
+<p>Save <a href="EnforceProjectionAnalyzer.cs">EnforceProjectionAnalyzer.cs</a> and <a href="PostFieldEnumGenerator.cs">PostFieldEnumGenerator.cs</a> in Rules. Use this for <code>Rules/Rules.csproj</code>.</p>
+<pre><code class="language-xml">&lt;Project Sdk=&quot;Microsoft.NET.Sdk&quot;&gt;
+  &lt;PropertyGroup&gt;
+    &lt;TargetFramework&gt;netstandard2.0&lt;/TargetFramework&gt;
+    &lt;LangVersion&gt;latest&lt;/LangVersion&gt;
+    &lt;EnforceExtendedAnalyzerRules&gt;true&lt;/EnforceExtendedAnalyzerRules&gt;
+    &lt;NoWarn&gt;$(NoWarn);RS2008&lt;/NoWarn&gt;
+  &lt;/PropertyGroup&gt;
+  &lt;ItemGroup&gt;
+    &lt;PackageReference Include=&quot;Microsoft.CodeAnalysis.CSharp&quot; Version=&quot;4.14.0&quot; PrivateAssets=&quot;all&quot; /&gt;
+  &lt;/ItemGroup&gt;
+&lt;/Project&gt;
+</code></pre>
+<p>The important part of <code>Demo/Demo.csproj</code> is the project reference. The compiler loads the output as an analyzer assembly. The application doesn't need to reference Roslyn at runtime.</p>
+<pre><code class="language-xml">&lt;Project Sdk=&quot;Microsoft.NET.Sdk&quot;&gt;
+  &lt;PropertyGroup&gt;
+    &lt;TargetFramework&gt;net10.0&lt;/TargetFramework&gt;
+    &lt;ImplicitUsings&gt;enable&lt;/ImplicitUsings&gt;
+  &lt;/PropertyGroup&gt;
+  &lt;ItemGroup&gt;
+    &lt;ProjectReference Include=&quot;../Rules/Rules.csproj&quot; OutputItemType=&quot;Analyzer&quot; ReferenceOutputAssembly=&quot;false&quot; /&gt;
+    &lt;PackageReference Include=&quot;Microsoft.EntityFrameworkCore&quot; Version=&quot;10.0.7&quot; /&gt;
+  &lt;/ItemGroup&gt;
+&lt;/Project&gt;
+</code></pre>
+<p>Start with a passing <code>Demo/Queries.cs</code>.</p>
+<pre><code class="language-csharp">using Microsoft.EntityFrameworkCore;
+
+public record Post(int Id, string Title);
+
+public class Queries
+{
+    public object Project(DbSet&lt;Post&gt; posts) =&gt;
+        posts.Select(p =&gt; p.Title).ToList();
+
+    public object Field() =&gt; PostField.Title;
+}
+</code></pre>
+<p>Run <code>dotnet build Demo</code> from the parent directory. Then add this method to Queries and build again.</p>
+<pre><code class="language-csharp">public object Filter(DbSet&lt;Post&gt; posts) =&gt;
+    posts.Where(p =&gt; p.Id &gt; 0).ToList();
+</code></pre>
+<p>I got <code>error EFProjection: Use Select before ToList</code> on the terminal call. Moving the projection before materialization fixes it. Filtering rows and selecting columns are independent operations.</p>
+<h2 id="what-changed-inside-the-compiler-extensions">What changed inside the compiler extensions?</h2>
+<p>The revised analyzer keeps the receiver it reached while walking the chain.</p>
+<pre><code class="language-csharp">var source = access.Expression;
+while (source is InvocationExpressionSyntax step &amp;&amp;
+       step.Expression is MemberAccessExpressionSyntax member)
+{
+    if (member.Name.Identifier.ValueText == &quot;Select&quot;) return;
+    source = member.Expression;
+}
+</code></pre>
+<p>It resolves the type of that final source and compares its original generic definition with the symbol for <code>Microsoft.EntityFrameworkCore.DbSet</code> of arity one. This avoids matching a type by a string prefix.</p>
+<p>The generator looks up the type by metadata name and asks for its public readable instance properties. That includes the properties synthesized for positional record parameters. It also avoids generating the same file once per partial declaration. The example deliberately uses a global <code>Post</code> type. For a namespaced model change the lookup to its fully qualified name, such as <code>Blog.Models.Post</code>.</p>
+<p>To see the enum on disk, run <code>dotnet build Demo -t:Rebuild -p:EmitCompilerGeneratedFiles=true</code> and look for <code>PostField.g.cs</code> under <code>Demo/obj</code>. The generated names are useful for compilation checks. Don't persist their implicit integer values because reordering properties can change them.</p>
+<h2 id="where-the-rule-stops">Where the rule stops</h2>
+<p>This is a narrow convention for read endpoints. A tracking query used to update an entity might legitimately need the full object. A rule applied to every project would also miss aliases typed as IQueryable, query syntax and calls through helpers. It accepts a method named Select, even <code>Select(p =&gt; p)</code>. It doesn't verify the resulting SQL or enforce access control.</p>
+<p>For a wider rollout I'd resolve method symbols, scope the rule to the read layer and test those counterexamples before making the diagnostic a build error.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

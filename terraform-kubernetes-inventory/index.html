@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Which Kubernetes objects does Terraform manage? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/terraform-kubernetes-inventory/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="which-kubernetes-objects-does-terraform-manage">Which Kubernetes objects does Terraform manage?</h1>
+<p>Before changing an object with kubectl I wanted to know which Terraform configuration might change it back. I had separate directories for development, test and production. Searching the source missed resources created by modules and names derived from variables.</p>
+<p>I started with <code>terraform state pull</code>. My script had to know the raw state's internal structure, including how the provider stored manifest values. This reconstruction uses the documented <a href="https://developer.hashicorp.com/terraform/internals/json-format">Terraform JSON representation</a> from <code>terraform show -json</code> instead.</p>
+<h2 id="read-one-state-at-a-time">Read one state at a time</h2>
+<p>Save <a href="Inventory.ps1">Inventory.ps1</a> beside the environment directories. Use PowerShell 7 with the intended backend already initialized and the correct workspace selected in each directory. Use the state form of the command without a plan filename.</p>
+<pre><code class="language-powershell">$inventory = (Resolve-Path ./Inventory.ps1).Path
+$rows = foreach ($environment in 'dev', 'test', 'prod') {
+    $json = terraform &quot;-chdir=$environment&quot; show -json
+    if ($LASTEXITCODE -ne 0) { throw &quot;Failed to read $environment&quot; }
+    $state = ($json -join &quot;`n&quot;) | ConvertFrom-Json -AsHashtable
+    &amp; $inventory -Environment $environment -State $state
+}
+$rows | Sort-Object Environment, Namespace, Kind, Name | Format-Table
+$rows | Where-Object NeedsReview
+</code></pre>
+<p>State JSON can include secret values in clear text. Keep it out of transcripts, build logs and shared files. The script emits only the object identity, Terraform address, environment and a review flag.</p>
+<h2 id="why-the-object-identity-matters">Why the object identity matters</h2>
+<p>An ordinary <code>kubernetes_deployment_v1</code> stores metadata as a block, so I read the first item in <code>values.metadata</code>. A <code>kubernetes_manifest</code> can describe a custom resource. I read the applied object's kind and metadata, falling back to the supplied manifest. Neither path needs a hardcoded namespace for cluster-scoped resources.</p>
+<p>The original version looked at <code>subject</code> before <code>metadata</code>. That's dangerous for a RoleBinding. A binding named <code>read-reports</code> might grant access to a ServiceAccount called <code>reporter</code>. Terraform manages the binding in that state entry. Reporting the subject would suggest it also manages the account.</p>
+<p>The script walks child modules, skips data sources and keeps the full resource address. For example, a row for a Deployment named <code>api</code> might point to <code>module.web.kubernetes_deployment_v1.api[0]</code>. That address is what I'd use to find the owning module.</p>
+<p>The kind map covers the types in the experiment plus RoleBinding. Unknown types stay visible for review. The report is limited to the official Kubernetes provider. Helm releases, other states and resources created by controllers need separate inspection. If an environment uses multiple clusters, record the cluster identity alongside the environment before comparing rows. A state entry alone doesn't prove the object still exists in the live cluster.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
