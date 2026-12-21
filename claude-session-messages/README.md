@@ -10,4 +10,4 @@ Claude Desktop had a built-in MCP server called `ccd_session_mgmt`. If I knew th
 
 The detail worth remembering was to keep the **sending session in Ask mode**. I used `Shift+Tab` to cycle modes. Once I approved the send, the message appeared as a new turn in the receiving session, labeled with the sender. That session already had the history of the bug, so all it needed was the new observation.
 
-Those tool names and permission controls describe the desktop app I used at the time. For messages originating outside Claude, I later tried [sending external events to Claude Code](../../08/claude-external-messages/README.md).
+Those tool names and permission controls describe the desktop app I used at the time. For messages originating outside Claude, I later tried [sending a message to Claude Desktop from a script](../../08/claude-external-messages/README.md).

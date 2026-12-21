@@ -18,7 +18,7 @@
 </blockquote>
 <p>Claude Desktop had a built-in MCP server called <code>ccd_session_mgmt</code>. If I knew the session name, Claude could use <code>list_sessions</code> to find its ID. For a request like the one above, it could use <code>search_session_transcripts</code> to find the conversation by topic, then call <code>send_message</code> with the destination ID and the message.</p>
 <p>The detail worth remembering was to keep the <strong>sending session in Ask mode</strong>. I used <code>Shift+Tab</code> to cycle modes. Once I approved the send, the message appeared as a new turn in the receiving session, labeled with the sender. That session already had the history of the bug, so all it needed was the new observation.</p>
-<p>Those tool names and permission controls describe the desktop app I used at the time. For messages originating outside Claude, I later tried <a href="/claude-external-messages/">sending external events to Claude Code</a>.</p>
+<p>Those tool names and permission controls describe the desktop app I used at the time. For messages originating outside Claude, I later tried <a href="/claude-external-messages/">sending a message to Claude Desktop from a script</a>.</p>
 </article>
   </main>
 </body>
