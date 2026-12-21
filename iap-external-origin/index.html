@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Can Google IAP protect a web app hosted outside Google Cloud? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/iap-external-origin/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="can-google-iap-protect-a-web-app-hosted-outside-google-cloud">Can Google IAP protect a web app hosted outside Google Cloud?</h1>
+<p>Yes. A teammate wanted every internal service behind Google Identity-Aware Proxy (IAP). Moving every service into Google Cloud wasn't always possible. What I wanted was the same sign-in experience someone might put in front of an app with oauth2-proxy, while keeping access policy in Google Cloud.</p>
+<p>The useful detail is <strong>where IAP sits</strong>. You can enable it on the load balancer's backend service. That Google Cloud resource can point to a web server running elsewhere through an <a href="https://docs.cloud.google.com/iap/docs/load-balancer-howto">internet network endpoint group (NEG)</a>.</p>
+<pre><code class="language-text">Browser → https://iap-test.example.com
+          Google global external Application Load Balancer
+          URL map → backend service with IAP → internet NEG
+                                                 ↓ HTTPS
+                                  https://origin.example.net
+                                  hosted outside Google Cloud
+</code></pre>
+<p>I found a supported configuration. I don't have a record of an end-to-end deployment, so these are the steps and acceptance tests I'd use.</p>
+<h2 id="start-with-the-second-way-in">Start with the second way in</h2>
+<p>If I can still open <code>https://origin.example.net</code> and read the app, the Google sign-in page protects only one of two entrances. I'd check whether I can enforce access at the origin before spending time on the load balancer.</p>
+<p>For this setup the origin needs a publicly resolvable name, a certificate valid for that name and an HTTPS listener reachable by Google's proxies. A private-only address needs another connectivity option, such as a hybrid NEG. For a first test I'd serve a harmless page with a recognizable marker and leave real data inaccessible.</p>
+<h2 id="point-a-google-backend-service-at-the-origin">Point a Google backend service at the origin</h2>
+<p>Use a billing-enabled test project, an authenticated gcloud CLI and a domain whose DNS you control. The load balancer and address can incur charges. Replace the first four values below. Keep the two names separate so the backend never resolves back to the frontend.</p>
+<pre><code class="language-bash">PROJECT_ID=&quot;my-project&quot;
+ORIGIN_FQDN=&quot;origin.example.net&quot;
+PUBLIC_DOMAIN=&quot;iap-test.example.com&quot;
+TEST_USER=&quot;user@example.com&quot;
+
+NEG_NAME=&quot;external-origin-neg&quot;
+BACKEND_SERVICE=&quot;external-origin-backend&quot;
+IP_NAME=&quot;iap-test-ip&quot;
+URL_MAP=&quot;iap-test-url-map&quot;
+CERT_NAME=&quot;iap-test-cert&quot;
+HTTPS_PROXY=&quot;iap-test-https-proxy&quot;
+FORWARDING_RULE=&quot;iap-test-https-rule&quot;
+</code></pre>
+<pre><code class="language-bash">gcloud config set project &quot;$PROJECT_ID&quot;
+gcloud services enable compute.googleapis.com iap.googleapis.com
+
+curl -i &quot;https://$ORIGIN_FQDN/&quot;
+curl -i &quot;https://$ORIGIN_FQDN/&quot; -H &quot;Host: $PUBLIC_DOMAIN&quot;
+</code></pre>
+<p>The second request keeps TLS pointed at the origin but sends the HTTP Host header the browser uses. If only the first request returns the marker, check virtual host routing. Configure the origin to accept the public name or <a href="https://docs.cloud.google.com/load-balancing/docs/https/setup-global-ext-https-external-backend">override Host on the backend service</a>. Check absolute redirects too. A redirect to the origin takes the browser away from IAP.</p>
+<pre><code class="language-bash">gcloud compute network-endpoint-groups create &quot;${NEG_NAME}&quot; \
+  --network-endpoint-type=internet-fqdn-port \
+  --global
+
+gcloud compute network-endpoint-groups update &quot;${NEG_NAME}&quot; \
+  --add-endpoint=&quot;fqdn=${ORIGIN_FQDN},port=443&quot; \
+  --global
+
+gcloud compute backend-services create &quot;${BACKEND_SERVICE}&quot; \
+  --protocol=HTTPS \
+  --load-balancing-scheme=EXTERNAL_MANAGED \
+  --global
+
+gcloud compute backend-services add-backend &quot;${BACKEND_SERVICE}&quot; \
+  --network-endpoint-group=&quot;${NEG_NAME}&quot; \
+  --global-network-endpoint-group \
+  --global
+</code></pre>
+<p>The <a href="https://docs.cloud.google.com/load-balancing/docs/negs/internet-neg-concepts">FQDN endpoint</a> gives the proxy a hostname for TLS SNI and certificate validation. Leave Cloud CDN disabled on this backend because it is incompatible with IAP.</p>
+<h2 id="enable-iap-before-opening-the-frontend">Enable IAP before opening the frontend</h2>
+<p>For users in the project's organization, use the <a href="https://docs.cloud.google.com/iap/docs/enabling-compute-howto">Google-managed OAuth client</a> with gcloud.</p>
+<pre><code class="language-bash">gcloud compute backend-services update &quot;${BACKEND_SERVICE}&quot; \
+  --global \
+  --iap=enabled
+</code></pre>
+<p>For an outside user, including a personal Gmail account, configure a <a href="https://docs.cloud.google.com/iap/docs/custom-oauth-configuration">custom OAuth client</a> instead. Set the external audience in Google Auth Platform, add test users if the app is in testing, create a web client and register this redirect URI with the actual client ID.</p>
+<pre><code class="language-text">https://iap.googleapis.com/v1/oauth/clientIds/CLIENT_ID:handleRedirect
+</code></pre>
+<p>Configure that client on the IAP backend through the console to keep the secret out of shell history. Whichever client handles sign-in, grant the user <strong>IAP-Secured Web App User</strong> on this service. Being an OAuth test user alone doesn't grant access.</p>
+<pre><code class="language-bash">gcloud iap web add-iam-policy-binding \
+  --project=&quot;${PROJECT_ID}&quot; \
+  --resource-type=backend-services \
+  --service=&quot;${BACKEND_SERVICE}&quot; \
+  --member=&quot;user:${TEST_USER}&quot; \
+  --role=&quot;roles/iap.httpsResourceAccessor&quot;
+</code></pre>
+<h2 id="check-the-signed-assertion-at-the-origin">Check the signed assertion at the origin</h2>
+<p>Restrict ingress to the <a href="https://docs.cloud.google.com/load-balancing/docs/negs/internet-neg-concepts">documented proxy egress ranges</a> where possible. Those ranges are shared. To tell which backend authorized a request, compute the expected audience from the two numeric IDs.</p>
+<pre><code class="language-bash">PROJECT_NUMBER=$(gcloud projects describe &quot;$PROJECT_ID&quot; --format='value(projectNumber)')
+BACKEND_ID=$(gcloud compute backend-services describe &quot;$BACKEND_SERVICE&quot; --global --format='value(id)')
+echo &quot;/projects/$PROJECT_NUMBER/global/backendServices/$BACKEND_ID&quot;
+</code></pre>
+<p>Configure that value at the app or a gateway that all requests must pass through. Follow <a href="https://docs.cloud.google.com/iap/docs/signed-headers-howto">Google's signed header verification example</a>. Read <code>X-Goog-IAP-JWT-Assertion</code>, verify its signature with IAP's public keys, check issuer <code>https://cloud.google.com/iap</code>, timestamps and the exact audience above. Reject missing or invalid assertions before serving protected content. Use the verified claims for identity. An email header by itself proves nothing.</p>
+<h2 id="attach-the-frontend-then-wait-for-tls">Attach the frontend, then wait for TLS</h2>
+<pre><code class="language-bash">gcloud compute addresses create &quot;${IP_NAME}&quot; \
+  --network-tier=PREMIUM \
+  --ip-version=IPV4 \
+  --global
+
+LB_IP=&quot;$(
+  gcloud compute addresses describe &quot;${IP_NAME}&quot; \
+    --global \
+    --format='value(address)'
+)&quot;
+
+echo &quot;${LB_IP}&quot;
+</code></pre>
+<p>Point the A record for <code>$PUBLIC_DOMAIN</code> at the printed IP. Create the URL map, certificate, proxy and forwarding rule in that order.</p>
+<pre><code class="language-bash">gcloud compute url-maps create &quot;${URL_MAP}&quot; \
+  --default-service=&quot;${BACKEND_SERVICE}&quot; \
+  --global
+
+gcloud compute ssl-certificates create &quot;${CERT_NAME}&quot; \
+  --domains=&quot;${PUBLIC_DOMAIN}&quot;
+
+gcloud compute target-https-proxies create &quot;${HTTPS_PROXY}&quot; \
+  --ssl-certificates=&quot;${CERT_NAME}&quot; \
+  --url-map=&quot;${URL_MAP}&quot; \
+  --global
+
+gcloud compute forwarding-rules create &quot;${FORWARDING_RULE}&quot; \
+  --load-balancing-scheme=EXTERNAL_MANAGED \
+  --network-tier=PREMIUM \
+  --address=&quot;${IP_NAME}&quot; \
+  --target-https-proxy=&quot;${HTTPS_PROXY}&quot; \
+  --global \
+  --ports=443
+</code></pre>
+<p>Now <a href="https://docs.cloud.google.com/load-balancing/docs/ssl-certificates/google-managed-certs">check the managed certificate</a>. Waiting before attaching it to the proxy can leave you waiting indefinitely. If it stays in provisioning, check DNS, including any stray AAAA record, and the port 443 forwarding rule.</p>
+<pre><code class="language-bash">gcloud compute ssl-certificates describe &quot;${CERT_NAME}&quot; \
+  --format='yaml(name,managed.status,managed.domainStatus)'
+</code></pre>
+<h2 id="what-would-convince-me-it-works">What would convince me it works?</h2>
+<p>Once the certificate is <code>ACTIVE</code>, make a browser-like request without following redirects.</p>
+<pre><code class="language-bash">curl -i -H 'Accept: text/html' &quot;https://$PUBLIC_DOMAIN/&quot;
+</code></pre>
+<ol>
+<li>With no session I expect a redirect to sign in. The response must contain no private content.</li>
+<li>In a browser with the granted account I expect the marker at the public URL.</li>
+<li>In a separate browser profile with an account allowed to sign in but lacking the IAM grant I expect access denied. This isolates authorization from OAuth audience restrictions.</li>
+<li>Repeat both direct origin requests from the beginning. Neither should return the marker after enforcement. A network refusal or a rejection by the assertion verifier is expected.</li>
+</ol>
+<p>That last test is the one I'd keep. A successful login alone would have told me very little about whether we'd actually protected the service.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
