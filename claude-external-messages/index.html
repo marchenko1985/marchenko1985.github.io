@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sending a message to Claude Desktop from a script · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/claude-external-messages/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sending-a-message-to-claude-desktop-from-a-script">Sending a message to Claude Desktop from a script</h1>
+<p>Could a script start a conversation with Claude, get the first answer while I'm away and leave the conversation in my sidebar so I can take over? A GitHub review or a Sentry issue could trigger it. I wanted to see how little I needed to wire up before involving either service.</p>
+<p>On macOS, opening this link got me halfway there.</p>
+<pre><code class="language-bash">open 'claude://code/new?q=Summarize%20the%20test%20failure'
+</code></pre>
+<p>It filled the composer. Nothing ran until I pressed Enter.</p>
+<h2 id="let-the-cli-take-the-first-turn">Let the CLI take the first turn</h2>
+<p>The trick was to choose the session ID myself. Run this from the project directory in a trusted checkout.</p>
+<pre><code class="language-bash">set -e
+id=$(uuidgen | tr 'A-Z' 'a-z')
+printf 'Session ID: %s\n' &quot;$id&quot;
+printf '%s\n' 'The pricing test expected 90 and got 100. What would you check first?' |
+  claude -p --session-id &quot;$id&quot;
+open -g &quot;claude://resume?session=$id&quot;
+</code></pre>
+<p>The CLI answered first. Desktop imported the transcript into the Code tab in the correct folder, and I could continue typing there. On my Mac, <code>-g</code> kept the window in the background but still changed the selected conversation inside Claude.</p>
+<p>For automation I'd save the lowercase UUID alongside the event or task ID. Picking the most recent conversation in a folder becomes ambiguous as soon as two tasks share a checkout.</p>
+<h2 id="send-another-message-later">Send another message later</h2>
+<p>I tested this with an archived conversation after Desktop had stopped running the session. In the same directory, with <code>id</code> set to the saved CLI UUID, I ran the equivalent of this.</p>
+<pre><code class="language-bash">printf '%s\n' 'The discount starts at exactly 100. Does that explain the failure?' |
+  claude -p --resume &quot;$id&quot; &amp;&amp;
+  open -g &quot;claude://resume?session=$id&quot;
+</code></pre>
+<p>The CLI appended a turn. Opening the link again brought the archived conversation back with its history and both follow-ups intact.</p>
+<p><strong>One writer at a time.</strong> A quiet Desktop window can still have a live process holding the session. Running a second writer against the same transcript risks divergent history. My wrapper deferred when the folder was busy, returning exit code <code>75</code> so a queue could retry. The snippets above assume you've already checked that the session is free.</p>
+<p>I tested this on August 16–18, 2026 with Claude Desktop 1.30096.5 and Claude Code CLI 2.1.223. The Desktop import behaviour was undocumented. I'd repeat the two-message test after an upgrade. A custom CLI system prompt didn't carry over into Desktop, either. For an actual webhook I'd verify the sender, keep tool permissions narrow and treat incoming text as untrusted data.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
