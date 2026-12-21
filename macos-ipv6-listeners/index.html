@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Find IPv6 addresses and listening TCP services on macOS · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/macos-ipv6-listeners/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="find-ipv6-addresses-and-listening-tcp-services-on-macos">Find IPv6 addresses and listening TCP services on macOS</h1>
+<p>I was checking which address to use for a Mac mini behind a UniFi Dream Router 7. There were two separate questions. Which address is likely to survive the next temporary address rotation? Which processes accept connections on it?</p>
+<pre><code class="language-bash">networksetup -listallhardwareports
+ifconfig en0 | grep 'inet6'
+ifconfig en0 | grep 'inet6.*autoconf secured'
+</code></pre>
+<p>Replace <code>en0</code> with the active interface. On my setup the last command picked out the auto-configured address marked <code>secured</code>. Prefer a non-temporary address over one marked <code>temporary</code> for a service. The network prefix can still change, so treat this as a snapshot. If the filter returns nothing, read the unfiltered list.</p>
+<pre><code class="language-bash">lsof -nP -i6TCP -sTCP:LISTEN
+</code></pre>
+<p>Read the local endpoint in the NAME column. <code>[::1]</code> is loopback. A link-local address is confined to its link. An IPv6 wildcard listener (<code>*:port</code> on an IPv6 row) can accept connections on multiple local addresses. Run with elevated privileges if you need visibility into other users’ processes.</p>
+<p>My original filter discarded lines containing <code>::1</code> or <code>fe80</code> and called the remainder globally reachable. That was too strong. A substring match can also discard an unrelated address like <code>2001:db8::123</code>. Even a global address with a listening socket tells you nothing conclusive about the router’s inbound policy or the Mac’s firewall. Check those separately before drawing conclusions about reachability.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

@@ -24,6 +24,40 @@
 <p>In <code>0:a:1</code> the first zero selects the input and the final one selects its second <strong>audio</strong> stream. That can be stream number 2 in the full file. Each output gets its own mapping and codec options. The MP4 is silent because only video was mapped. <code>-n</code> prevents overwriting existing files.</p>
 <p>The May 2021 command called the tracks <code>all</code>, <code>mic</code> and <code>desk</code>. Those names describe that recording. FFmpeg cannot separate a single mixed track this way. If the audio is Opus, for example, copy it to a compatible container such as <code>.mka</code> or encode it to AAC.</p>
 <p>I checked the adapted command on a synthetic MKV with three distinct tones. Each extracted file decoded to the same PCM samples as its corresponding input track.</p>
+<h2 id="why-another-recording-used-02-for-the-microphone">Why another recording used 0:2 for the microphone</h2>
+<p>A second command in my archive extracted video, microphone and desktop audio, skipping the mix. It used absolute stream indices. For the example above the two columns select the same streams.</p>
+<table>
+<thead>
+<tr>
+<th>Stream</th>
+<th>Absolute</th>
+<th>By type</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Video</td>
+<td><code>0:0</code></td>
+<td><code>0:v:0</code></td>
+</tr>
+<tr>
+<td>Mix</td>
+<td><code>0:1</code></td>
+<td><code>0:a:0</code></td>
+</tr>
+<tr>
+<td>Microphone</td>
+<td><code>0:2</code></td>
+<td><code>0:a:1</code></td>
+</tr>
+<tr>
+<td>Desktop</td>
+<td><code>0:3</code></td>
+<td><code>0:a:2</code></td>
+</tr>
+</tbody>
+</table>
+<p>Insert a subtitle track before the audio and the absolute indices shift. The audio ordinals stay the same. Neither convention tells you which source is the microphone if the recorder changes the audio order. The second command also omitted <code>-c copy</code>, so FFmpeg could re-encode the tracks even though the filenames matched.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

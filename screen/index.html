@@ -19,6 +19,17 @@ screen -r import
 </code></pre>
 <p>If <code>screen -ls</code> reports Attached because another terminal is still connected, <code>screen -d -r import</code> detaches that display and attaches here. Confirm the session first. Use the full PID.name if several names match. Inside Screen, <code>echo &quot;$STY&quot;</code> normally identifies the session.</p>
 <p>To finish, exit the shells after their jobs complete. <code>screen -S import -X quit</code> closes the entire session including its other windows and can terminate running jobs.</p>
+<h2 id="tell-sessions-apart-in-bash">Tell sessions apart in Bash</h2>
+<p>In a later setup I wanted to see which remote session I was typing in. GNU Screen set <code>STY</code> to a value like <code>1538.demo.test</code>. Strip only the first prefix so a dot in the session name survives. My older <code>cut -d. -f2</code> command lost the final <code>.test</code>.</p>
+<pre><code class="language-bash">if [[ -n ${STY:-} ]]; then
+  session=${STY#*.}
+  if [[ $session =~ ^[a-zA-Z0-9_.-]+$ ]]; then
+    PS1=&quot;($session) $PS1&quot;
+    printf '\033]2;REMOTE: [%s]\007' &quot;$session&quot;
+  fi
+fi
+</code></pre>
+<p>Put this after the prompt setup in <code>~/.bashrc</code> for interactive Bash shells. If you use a login shell, make sure <code>~/.bash_profile</code> sources that file. The prompt works even if the terminal ignores the title escape sequence. To detach from a second terminal without stopping the job, run <code>screen -d import</code>.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

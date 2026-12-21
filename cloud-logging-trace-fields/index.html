@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Why a trace ID in a Ruby log can be missing from Google Cloud Trace links · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/cloud-logging-trace-fields/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="why-a-trace-id-in-a-ruby-log-can-be-missing-from-google-cloud-trace-links">Why a trace ID in a Ruby log can be missing from Google Cloud Trace links</h1>
+<p>I could find a request in Logs Explorer by its trace ID. The entry still had no trace link. The clue was <strong>where</strong> the ID appeared. It was inside <code>jsonPayload.named_tags</code> alongside the application’s other tags. The Cloud Logging entry had no top-level <code>trace</code>, <code>spanId</code> or <code>traceSampled</code> fields.</p>
+<h2 id="check-the-stored-entry-first">Check the stored entry first</h2>
+<p>In Logs Explorer I looked for entries with the nested field and no promoted trace.</p>
+<pre><code class="language-text">resource.type=&quot;k8s_container&quot;
+jsonPayload.named_tags.trace_id:*
+NOT trace:*
+</code></pre>
+<p>A match tells me the application had an ID when it logged the request. It leaves two questions open. Did the formatter emit the fields that the logging agent recognizes? Did the tracing pipeline actually store a span with that ID?</p>
+<h2 id="a-guard-checked-the-wrong-tags">A guard checked the wrong tags</h2>
+<p>In the Ruby formatter the guard came before the local assignment. Here is the reduced example.</p>
+<pre><code class="language-ruby">class Formatter
+  def tags
+    [&quot;request&quot;]
+  end
+
+  def format_entry(entry)
+    return :skipped unless tags.is_a?(Hash)
+    tags = entry[:named_tags]
+    tags[:trace_id]
+  end
+end
+
+p Formatter.new.format_entry(named_tags: {trace_id: &quot;abc&quot;}) # :skipped
+</code></pre>
+<p>At the guard Ruby has yet to encounter the local assignment and calls the <code>tags</code> method. I checked Semantic Logger 6.0.0 during this review. In <code>lib/semantic_logger/formatters/raw.rb</code>, <code>tags</code> handles the ordinary tag list while <code>named_tags</code> populates <code>hash[:named_tags]</code>. The original deployed gem version was not recorded. The example reproduces the failure mechanism, but I never verified a production fix.</p>
+<h2 id="promote-a-copy-of-the-named-fields">Promote a copy of the named fields</h2>
+<p>For the symbol-keyed hash returned by this formatter, call this helper before JSON serialization. The example assumes validated trace and span IDs and a boolean sampling flag.</p>
+<pre><code class="language-ruby">def link_trace(entry, project)
+  named = entry[:named_tags]
+  return entry unless named.is_a?(Hash) &amp;&amp; !project.to_s.empty?
+  trace = named[:trace_id]
+  span = named[:span_id]
+  return entry if trace.to_s.empty? || span.to_s.empty?
+
+  result = entry.merge(
+    &quot;logging.googleapis.com/trace&quot; =&gt; &quot;projects/#{project}/traces/#{trace}&quot;,
+    &quot;logging.googleapis.com/spanId&quot; =&gt; span,
+    named_tags: named.except(:trace_id, :span_id, :trace_sampled)
+  )
+  if named.key?(:trace_sampled)
+    result[&quot;logging.googleapis.com/trace_sampled&quot;] = named[:trace_sampled]
+  end
+  result
+end
+</code></pre>
+<p>The key-presence check preserves <code>false</code>. Copying the tags avoids changing the data seen by another appender. Check the <a href="https://cloud.google.com/logging/docs/structured-logging">structured logging field names</a> against the emitted JSON, then inspect the stored log entry. The special input key ending in <code>trace_sampled</code> becomes <code>traceSampled</code> on the entry.</p>
+<h2 id="follow-one-sampled-request">Follow one sampled request</h2>
+<p>Every entry I checked had a false sampling flag. That observation alone cannot establish the sampling rate. The application used a generic OTLP exporter and I could not determine its destination from the repository.</p>
+<p>For a repeat investigation, follow a known sampled request. Verify the project ID in the trace resource name, the effective OpenTelemetry sampler and the collector’s export destination. Look up the same trace ID in the destination backend. A correctly formatted log can point at a trace that was never exported or was sent to a different project.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

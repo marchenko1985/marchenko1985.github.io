@@ -2,9 +2,11 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://marchenko1985.github.io/</loc></url>
   <url><loc>https://marchenko1985.github.io/systemone/</loc><lastmod>2026-12-21</lastmod></url>
+  <url><loc>https://marchenko1985.github.io/cloud-logging-trace-fields/</loc><lastmod>2026-12-21</lastmod></url>
   <url><loc>https://marchenko1985.github.io/postgrest-as-backend/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/claude-code-browser-tests/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/apple-intelligence-on-device-llm/</loc><lastmod>2026-12-20</lastmod></url>
+  <url><loc>https://marchenko1985.github.io/macos-ipv6-listeners/</loc><lastmod>2026-12-21</lastmod></url>
   <url><loc>https://marchenko1985.github.io/ibkr-api-oauth/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/graphql-like-batch-resolvers-react/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/qwen/</loc><lastmod>2026-12-20</lastmod></url>
@@ -56,7 +58,7 @@
   <url><loc>https://marchenko1985.github.io/nginx-ssi/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/google-sheets-youtube-playlist/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/algolia-powershell/</loc><lastmod>2026-12-20</lastmod></url>
-  <url><loc>https://marchenko1985.github.io/screen/</loc><lastmod>2026-12-20</lastmod></url>
+  <url><loc>https://marchenko1985.github.io/screen/</loc><lastmod>2026-12-21</lastmod></url>
   <url><loc>https://marchenko1985.github.io/postgres-python/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/interactive-brokers-google-sheets/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/ibkr-api/</loc><lastmod>2026-12-20</lastmod></url>
@@ -186,7 +188,7 @@
   <url><loc>https://marchenko1985.github.io/dotnet-profile-app-running-in-kubernetes/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/postgres-notes/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/microk8s-readding-node/</loc><lastmod>2026-12-20</lastmod></url>
-  <url><loc>https://marchenko1985.github.io/ffmpeg-separate-audio-tracks/</loc><lastmod>2026-12-20</lastmod></url>
+  <url><loc>https://marchenko1985.github.io/ffmpeg-separate-audio-tracks/</loc><lastmod>2026-12-21</lastmod></url>
   <url><loc>https://marchenko1985.github.io/dba2/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/dba1/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/microk8s-adding-new-node/</loc><lastmod>2026-12-20</lastmod></url>

@@ -21,3 +21,16 @@ In `0:a:1` the first zero selects the input and the final one selects its second
 The May 2021 command called the tracks `all`, `mic` and `desk`. Those names describe that recording. FFmpeg cannot separate a single mixed track this way. If the audio is Opus, for example, copy it to a compatible container such as `.mka` or encode it to AAC.
 
 I checked the adapted command on a synthetic MKV with three distinct tones. Each extracted file decoded to the same PCM samples as its corresponding input track.
+
+## Why another recording used 0:2 for the microphone
+
+A second command in my archive extracted video, microphone and desktop audio, skipping the mix. It used absolute stream indices. For the example above the two columns select the same streams.
+
+| Stream | Absolute | By type |
+|---|---|---|
+| Video | `0:0` | `0:v:0` |
+| Mix | `0:1` | `0:a:0` |
+| Microphone | `0:2` | `0:a:1` |
+| Desktop | `0:3` | `0:a:2` |
+
+Insert a subtitle track before the audio and the absolute indices shift. The audio ordinals stay the same. Neither convention tells you which source is the microphone if the recorder changes the audio order. The second command also omitted `-c copy`, so FFmpeg could re-encode the tracks even though the filenames matched.
