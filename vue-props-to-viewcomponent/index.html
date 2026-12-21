@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reading optional Vue props when generating Rails ViewComponents · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/vue-props-to-viewcomponent/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="reading-optional-vue-props-when-generating-rails-viewcomponents">Reading optional Vue props when generating Rails ViewComponents</h1>
+<p>The first surprise when extracting Vue prop types for Ruby was how often <code>vue-component-meta</code> returned <code>kind: &quot;enum&quot;</code>. Even a plain optional string could end up there. The extractor used that shape for TypeScript unions.</p>
+<p>For example, given this declaration,</p>
+<pre><code class="language-ts">type Tone = &quot;quiet&quot; | &quot;loud&quot;
+defineProps&lt;{ tone?: Tone }&gt;()
+</code></pre>
+<p>the member list looked like this in the metadata.</p>
+<pre><code class="language-json">[&quot;undefined&quot;, &quot;\&quot;quiet\&quot;&quot;, &quot;\&quot;loud\&quot;&quot;]
+</code></pre>
+<p>Keep the required flag separately. Remove the type marker <code>undefined</code> before deciding what the remaining members mean. Do this before stripping quotes, since <code>&quot;undefined&quot;</code> could itself be a valid string value.</p>
+<ul>
+<li>A lone <code>string</code> means the caller can supply arbitrary text.</li>
+<li>The pair <code>true</code> and <code>false</code> describes a boolean.</li>
+<li>Quoted strings like <code>&quot;quiet&quot;</code> and <code>&quot;loud&quot;</code> give a finite list of choices.</li>
+<li>For a mixed union, flag it for review before generating a Ruby inclusion check.</li>
+</ul>
+<h2 id="getting-examples-out-of-storybook">Getting examples out of Storybook</h2>
+<p>A story can point to a shared render function that draws an entire grid. Skipping every such story dropped nine out of ten examples for one component. Each story still had its own <code>args</code> describing a useful configuration.</p>
+<p>When <code>render</code> was just a function identifier, the extractor kept those arguments and left slots unknown. That gives a concrete example to test without guessing which markup the helper renders.</p>
+<h2 id="where-to-put-rails-behavior">Where to put Rails behavior</h2>
+<p>The proposed design put the prop mapping in a generated base class and form-builder integration or validation handling in a handwritten subclass. The practical test for that split is to delete and regenerate the base classes after a Vue upgrade. Any Rails customization that disappears belonged in the subclass.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

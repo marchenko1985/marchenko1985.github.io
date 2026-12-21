@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local text-to-speech on a Mac for narration and dialogue · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/local-speech-on-mac/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="local-text-to-speech-on-a-mac-for-narration-and-dialogue">Local text-to-speech on a Mac for narration and dialogue</h1>
+<p>For a quick draft I'd still start with Kokoro 82M. In the October trial, <code>af_heart</code> and <code>af_sarah</code> produced clean narration at roughly ten times real time. I switched models when I needed the same narrator to sound excited in one section and calm in the next.</p>
+<h2 id="keeping-one-narrator-across-takes">Keeping one narrator across takes</h2>
+<p>The best result in October came from Qwen3-TTS 1.7B via <code>mlx-audio</code> on MLX. I used VoiceDesign to invent a narrator from a description, picked one take and cut it into short clips by mood. Then I used the Base model with the matching clip for each new section. That let me change the script without asking VoiceDesign to invent the speaker again.</p>
+<p>The original takes and reference clips were discarded. To repeat this with a new voice, keep the chosen clips until the last script revision.</p>
+<h2 id="where-to-split-dialogue">Where to split dialogue</h2>
+<p>In November I tried expressive dialogue in English and Russian on an M5 MacBook with 32 GB of memory. Fish Audio Drama 3 ran at about real time once warm. To my ear it followed cues like <code>[whispers]</code> more convincingly than Fish S2 Pro or Higgs v3. A lively reference helped. Without a reference the voice could change between requests.</p>
+<p>Whole scenes sometimes lost sentences or jumped in volume. Rendering one line at a time made a failed take cheap to replace. A cue could affect the rest of its line, so even a single sentence in a book might need three renders.</p>
+<pre><code class="language-text">Alex      | [whispers] Is that the last train?
+Narrator  | Alex checked the clock.
+Alex      | We can still make it.
+</code></pre>
+<p>Use the same reference for both Alex lines. Insert pauses when joining the clips. Apply one gain adjustment per speaker across the scene. Normalizing every line independently made the whisper as loud as ordinary speech.</p>
+<p>An eight-minute scene worked this way. For another model trial I'd start with the three lines above and listen for voice consistency, a quieter first line and a return to normal delivery on the third.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
