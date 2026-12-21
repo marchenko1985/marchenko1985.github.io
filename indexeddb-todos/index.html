@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Why an IndexedDB index on a checkbox can look empty · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/indexeddb-todos/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="why-an-indexeddb-index-on-a-checkbox-can-look-empty">Why an IndexedDB index on a checkbox can look empty</h1>
+<p>My little todo database used the title as its primary key. By version 4 I wanted to add an index on <code>completed</code> without asking anyone to clear the database.</p>
+<p>The sample stored <code>completed: false</code>. That works as a property of a stored object. A boolean isn't a valid IndexedDB key, though. A record with that value gets no entry in the index, and passing false to <code>IDBKeyRange.only</code> raises DataError. A successful write and a successful store scan can hide the problem.</p>
+<p>Here's a reconstruction using 0 and 1 for the indexed field. It also upgrades old boolean rows. If version 4 already exists, opening version 4 again won't trigger the upgrade, so use 5.</p>
+<pre><code class="language-javascript">function openTodos() {
+  return new Promise((resolve, reject) =&gt; {
+    const request = indexedDB.open(&quot;MyDatabase&quot;, 5)
+    request.onblocked = () =&gt; console.warn(&quot;Close older tabs using MyDatabase&quot;)
+    request.onerror = () =&gt; reject(request.error)
+    request.onupgradeneeded = () =&gt; {
+      const db = request.result
+      const store = db.objectStoreNames.contains(&quot;todos&quot;)
+        ? request.transaction.objectStore(&quot;todos&quot;)
+        : db.createObjectStore(&quot;todos&quot;, { keyPath: &quot;title&quot; })
+
+      if (!store.indexNames.contains(&quot;todos_completed_idx&quot;)) {
+        store.createIndex(&quot;todos_completed_idx&quot;, &quot;completed&quot;)
+      }
+      const scan = store.openCursor()
+      scan.onsuccess = () =&gt; {
+        const cursor = scan.result
+        if (!cursor) return
+        const row = cursor.value
+        if (typeof row.completed === &quot;boolean&quot;) {
+          cursor.update({ ...row, completed: Number(row.completed) })
+        }
+        cursor.continue()
+      }
+    }
+    request.onsuccess = () =&gt; {
+      const db = request.result
+      db.onversionchange = () =&gt; db.close()
+      resolve(db)
+    }
+  })
+}
+
+function run(db, mode, operation) {
+  return new Promise((resolve, reject) =&gt; {
+    const tx = db.transaction(&quot;todos&quot;, mode)
+    tx.onabort = () =&gt; reject(tx.error)
+    const request = operation(tx.objectStore(&quot;todos&quot;))
+    tx.oncomplete = () =&gt; resolve(request.result)
+  })
+}
+
+const db = await openTodos()
+await run(db, &quot;readwrite&quot;, s =&gt; s.put({ title: &quot;Learn IndexedDB&quot;, completed: 0 }))
+const pending = await run(db, &quot;readonly&quot;, s =&gt; s.index(&quot;todos_completed_idx&quot;).getAll(0))
+console.log(pending)
+db.close()
+</code></pre>
+<p>Run this as a module on a test origin. The upgrade uses the transaction already open inside <code>onupgradeneeded</code>. The ordinary write waits for transaction completion because an individual request can succeed before the transaction aborts.</p>
+<p>With title as the key, repeating <code>put</code> replaces the same row. Use <code>add</code> to catch duplicate titles, or give tasks stable IDs if titles can change. At the UI boundary convert a checkbox with <code>Number(checkbox.checked)</code> on every write.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

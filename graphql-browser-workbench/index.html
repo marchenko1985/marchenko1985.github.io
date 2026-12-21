@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prototyping a GraphQL API entirely in the browser · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/graphql-browser-workbench/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="prototyping-a-graphql-api-entirely-in-the-browser">Prototyping a GraphQL API entirely in the browser</h1>
+<p>I wanted to try an API design before building a service for it. A schema diagram helped with relationships, but I also wanted to see what a client would have to ask for and what the response would look like. So I put the schema, mock resolvers and three example operations on one page.</p>
+<p>The useful shortcut was that GraphQL.js can execute a query against an in-memory schema. Even the diagram is just another query. I could change a field, press Cmd+S and see which examples broke, look at the new graph and copy the result into a design document.</p>
+<h2 id="a-small-version-of-the-experiment">A small version of the experiment</h2>
+<p>Install <code>graphql</code> and <code>@graphql-tools/schema</code> in a browser project. This reconstruction also runs in Node as an ES module. All data is local.</p>
+<pre><code class="language-javascript">import { makeExecutableSchema } from &quot;@graphql-tools/schema&quot;
+import { execute, getIntrospectionQuery, parse, validate, validateSchema } from &quot;graphql&quot;
+
+const typeDefs = `
+  type Query { book(id: ID!): Book }
+  type Book { id: ID!, title: String!, author: Author! }
+  type Author { name: String! }
+`
+const resolvers = {
+  Query: {
+    book: (_, { id }) =&gt; id === &quot;1&quot;
+      ? { id, title: &quot;Small experiments&quot;, authorId: &quot;a&quot; }
+      : null
+  },
+  Book: {
+    author: book =&gt; ({ name: book.authorId === &quot;a&quot; ? &quot;Ada&quot; : &quot;Unknown&quot; })
+  }
+}
+
+async function run(schema, source) {
+  try {
+    const document = parse(source)
+    const errors = validate(schema, document)
+    if (errors.length) return { errors }
+    return await execute({ schema, document })
+  } catch (error) {
+    return { errors: [error] }
+  }
+}
+
+const schema = makeExecutableSchema({ typeDefs, resolvers })
+const problems = validateSchema(schema)
+if (problems.length) throw problems[0]
+
+const queries = [
+  '{ book(id: &quot;1&quot;) { title author { name } } }',
+  '{ book(id: &quot;2&quot;) { title } }',
+  '{ book(id: &quot;1&quot;) { authorId } }'
+]
+const examples = []
+for (const source of queries) {
+  const result = await run(schema, source)
+  examples.push({ source, result })
+  console.log(JSON.stringify(result))
+}
+
+const graph = await run(schema, getIntrospectionQuery())
+</code></pre>
+<p>The first query returns a nested author. The second produces <code>{&quot;data&quot;:{&quot;book&quot;:null}}</code>, a valid answer for a missing book. The third fails validation because the resolver's internal object has an authorId but the public Book type doesn't expose it.</p>
+<p>Try changing Query.book to return <code>Book!</code>. The second query still validates, yet execution now reports a non-null violation and the null propagates to the root. This is the sort of change the diagram alone didn't tell me enough about.</p>
+<h2 id="wiring-the-editors-together">Wiring the editors together</h2>
+<p>The original page used Vite, Monaco, React, GraphQL Voyager and Showdown. Each editor had its own model. The readme and generated Markdown had live previews. Request and response panes shared a height so the next pair stayed aligned.</p>
+<p>On Ctrl+S or Cmd+S the page prevented the default browser save and did the following.</p>
+<ol>
+<li>Build the SDL alone first so a malformed schema gets an error beside the schema editor. Then build the executable schema with the mock resolvers. Clear the previous run's results if either step fails.</li>
+<li>Read each nonempty request model with <code>getValue()</code>. Parse, validate and execute against the same schema. Write formatted JSON with <code>setValue()</code> into the corresponding read-only response model. Keep errors local to the example so one broken query doesn't hide the other results.</li>
+<li>Execute Voyager's own introspection document against that same instance. Pass the full execution result to the component. No HTTP endpoint or separate introspection server is required.</li>
+<li>Regenerate the documentation from that run. The saved examples should reflect what the resolver actually returned.</li>
+</ol>
+<p>With the Voyager API used by the prototype, the diagram step looked like this. Create the React root once and import the Voyager stylesheet in the app.</p>
+<pre><code class="language-javascript">import { createElement } from &quot;react&quot;
+import { createRoot } from &quot;react-dom/client&quot;
+import { Voyager, voyagerIntrospectionQuery } from &quot;graphql-voyager&quot;
+
+const root = createRoot(document.getElementById(&quot;diagram&quot;))
+async function draw(schema) {
+  const introspection = await run(schema, voyagerIntrospectionQuery)
+  if (introspection.errors?.length) throw introspection.errors[0]
+  root.render(createElement(Voyager, { introspection }))
+}
+</code></pre>
+<h2 id="keeping-an-example-after-closing-the-tab">Keeping an example after closing the tab</h2>
+<p>The Markdown export was the feature I'd rebuild first. The original included the introduction, SDL, resolver source, each request paired with its response and a link back to the playground. This smaller version works with the example above.</p>
+<pre><code class="language-javascript">function block(language, text) {
+  const runs = text.match(/`+/g) ?? []
+  const fence = &quot;`&quot;.repeat(Math.max(3, ...runs.map(s =&gt; s.length + 1)))
+  return [fence + language, text, fence].join(&quot;\n&quot;)
+}
+const markdown = [
+  &quot;# Book lookup&quot;,
+  block(&quot;graphql&quot;, typeDefs),
+  ...examples.flatMap(({ source, result }) =&gt; [
+    block(&quot;graphql&quot;, source),
+    block(&quot;json&quot;, JSON.stringify(result, null, 2))
+  ])
+].join(&quot;\n\n&quot;)
+</code></pre>
+<p>The prototype stored the readme, schema, resolver JavaScript and three queries in URL parameters using history.pushState. It loaded the resolver editor as a JavaScript module through a temporary Blob URL, read its named <code>resolvers</code> export and revoked the URL in a finally block.</p>
+<p>That was convenient for my own code. Revoking a URL doesn't undo code that already ran. A shared link could supply executable JavaScript, and the entire design could land in browser history or server logs. For a shared version I'd keep the resolver code fixed, load example data as JSON and export a file. Treat rendered Markdown as untrusted too. For a local prototype, exporting the actual source text from the editor preserves functions that JSON serialization would silently drop.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

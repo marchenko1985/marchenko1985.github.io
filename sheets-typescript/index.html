@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sharing a TypeScript custom function between Google Sheets · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/sheets-typescript/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sharing-a-typescript-custom-function-between-google-sheets">Sharing a TypeScript custom function between Google Sheets</h1>
+<p>Writing the first function was easy. The surprise came when I tried to use it in a second spreadsheet. Adding an Apps Script library made the code available to the second <strong>script</strong>. I still needed a local function for the formula in the cell.</p>
+<h2 id="from-a-local-file-to-a-formula">From a local file to a formula</h2>
+<p>The January 2025 experiment used clasp 2.5 with built-in TypeScript transpilation. These commands follow that version. With a newer CLI check whether you need to compile to JavaScript before pushing.</p>
+<pre><code class="language-bash">npm init -y
+npm install --save-dev @google/clasp@2.5.0 @types/google-apps-script
+npx clasp login
+npx clasp create
+</code></pre>
+<p>Enable the Apps Script API in your account settings if prompted. Choose <strong>Sheets</strong> in the creation wizard. Save the two URLs it prints. One opens the spreadsheet and the other opens its bound script. The local project association is in <code>.clasp.json</code>.</p>
+<p>Put a top-level function in <code>index.ts</code>. The original example used ADD, which Sheets already provides. A distinctive name makes it obvious which implementation ran.</p>
+<pre><code class="language-typescript">/** @customfunction */
+function DEMO_SUM(a: number, b: number): number {
+  const result = a + b
+  Logger.log({ a, b, result })
+  return result
+}
+</code></pre>
+<p>Run <code>npx clasp status</code> to check the files, then <code>npx clasp push</code>. In a cell enter <code>=DEMO_SUM(2,3)</code>. Expect 5 and check the execution log for the arguments. The type annotations disappear during compilation. A range would still arrive as a two-dimensional array.</p>
+<h2 id="a-second-spreadsheet">A second spreadsheet</h2>
+<ol>
+<li>Open the source script with <code>npx clasp open</code>. Create a versioned library deployment and copy the <strong>Script ID</strong> from Project Settings. Anyone using the library needs access to it.</li>
+<li>Open Extensions → Apps Script in the second spreadsheet. Add a library with that ID, choose the version and set its identifier to <code>demo</code>.</li>
+<li>Save the following wrapper in the second bound script.</li>
+</ol>
+<pre><code class="language-javascript">/** @customfunction */
+function ACME_SUM(a, b) {
+  return demo.DEMO_SUM(a, b)
+}
+</code></pre>
+<p>Call <code>=ACME_SUM(2,3)</code> in the sheet. The library identifier belongs in JavaScript. When changing a pinned library, publish a new version and update the consumer's selection. Pushing source alone won't move the pin.</p>
+<h2 id="a-separate-versioning-trap-with-spreadsheet-data">A separate versioning trap with spreadsheet data</h2>
+<p>I also tried to read an old spreadsheet as XLSX. These are <strong>Drive file revisions</strong>, independent of the Apps Script versions above. The Node experiment listed revisions, sorted the returned page by modification time, picked its earliest entry and tried this call.</p>
+<pre><code class="language-javascript">// Failed experiment. This returned the current workbook.
+const response = await drive.files.export({ fileId, revisionId, mimeType })
+</code></pre>
+<p>The export opened successfully. Its contents were current. The <a href="https://developers.google.com/workspace/drive/api/reference/rest/v3/files/export">files.export endpoint</a> takes a file ID and MIME type. Passing another property didn't select a historical snapshot.</p>
+<p>For a repeat I'd request <code>id,modifiedTime,exportLinks</code> from <a href="https://developers.google.com/workspace/drive/api/reference/rest/v3/revisions/get">revisions.get</a> for the chosen revision, inspect the formats actually available and verify a known changed cell before trusting any download. I didn't establish a working historical export in this experiment. Also, the first revision returned on one page needn't be the original version.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
