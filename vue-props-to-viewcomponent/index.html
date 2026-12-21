@@ -26,6 +26,32 @@ defineProps&lt;{ tone?: Tone }&gt;()
 <li>Quoted strings like <code>&quot;quiet&quot;</code> and <code>&quot;loud&quot;</code> give a finite list of choices.</li>
 <li>For a mixed union, flag it for review before generating a Ruby inclusion check.</li>
 </ul>
+<h3 id="turning-the-metadata-into-a-decision">Turning the metadata into a decision</h3>
+<p>Here is a reduced JavaScript version for the flat member lists above. Preserve the prop's required flag from the metadata alongside this result. The generated Ruby wrapper can use a finite list for inclusion checks. An opaque result means inspect the original type.</p>
+<pre><code class="language-js">function classify(members) {
+  const types = members.filter(t =&gt; t !== &quot;undefined&quot;)
+  if (!types.length) return { kind: &quot;opaque&quot; }
+  if (types.every(t =&gt; t === &quot;true&quot; || t === &quot;false&quot;))
+    return { kind: &quot;primitive&quot;, type: &quot;boolean&quot; }
+  if (types.length === 1 &amp;&amp; [&quot;string&quot;, &quot;number&quot;, &quot;boolean&quot;].includes(types[0]))
+    return { kind: &quot;primitive&quot;, type: types[0] }
+
+  const values = []
+  for (const t of types) {
+    if (typeof t !== &quot;string&quot;) return { kind: &quot;opaque&quot; }
+    let value
+    try { value = JSON.parse(t) } catch { return { kind: &quot;opaque&quot; } }
+    if (typeof value !== &quot;string&quot; &amp;&amp; !Number.isFinite(value))
+      return { kind: &quot;opaque&quot; }
+    values.push(value)
+  }
+  return { kind: &quot;literal-union&quot;, values }
+}
+
+console.log(classify([&quot;undefined&quot;, '&quot;undefined&quot;', '&quot;quiet&quot;']))
+// { kind: 'literal-union', values: ['undefined', 'quiet'] }
+</code></pre>
+<p>The example accepts JSON-compatible literals. If a default is a TypeScript expression such as a factory call, leave it for review. Evaluating arbitrary source to find a Ruby default would run code during generation.</p>
 <h2 id="getting-examples-out-of-storybook">Getting examples out of Storybook</h2>
 <p>A story can point to a shared render function that draws an entire grid. Skipping every such story dropped nine out of ten examples for one component. Each story still had its own <code>args</code> describing a useful configuration.</p>
 <p>When <code>render</code> was just a function identifier, the extractor kept those arguments and left slots unknown. That gives a concrete example to test without guessing which markup the helper renders.</p>

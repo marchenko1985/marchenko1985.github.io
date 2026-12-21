@@ -24,6 +24,23 @@ fm respond --no-stream --tool ocr --image screenshot.png --text &quot;Transcribe
 fm respond --no-stream -i 'Summarize in three bullets. Keep dates, numbers and the root cause.' &lt; incident.md
 </code></pre>
 <p>Input and output shared an 8,192-token context. I split documents above roughly 6,000 input tokens to leave space for instructions and a response. Short prompts started producing text in about 0.2–0.5 seconds and streamed at roughly 42 tokens per second. Parallel requests queued in the browser experiment.</p>
+<h3 id="getting-a-constrained-label-on-the-command-line">Getting a constrained label on the command line</h3>
+<p>For a script I would replace the free-text label above with this reduced CLI schema. Save it as <code>ticket.json</code>. The order list names the properties to generate.</p>
+<pre><code class="language-json">{
+  &quot;title&quot;: &quot;Ticket&quot;,
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;properties&quot;: {&quot;label&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;enum&quot;: [&quot;bug&quot;, &quot;feature&quot;, &quot;question&quot;]}},
+  &quot;required&quot;: [&quot;label&quot;],
+  &quot;x-order&quot;: [&quot;label&quot;],
+  &quot;additionalProperties&quot;: false
+}
+</code></pre>
+<pre><code class="language-bash">set -o pipefail
+printf '%s\n' 'The export finished but the CSV has no rows.' |
+  fm respond --no-stream -g --schema ticket.json -i 'Classify this support ticket.' |
+  jq -er '.label | select(. == &quot;bug&quot; or . == &quot;feature&quot; or . == &quot;question&quot;)'
+</code></pre>
+<p>A response such as <code>{&quot;label&quot;:&quot;bug&quot;}</code> produces <code>bug</code>. Check the pipeline exit status before routing a ticket. A missing label leaves <code>jq -e</code> without a result and makes the pipeline fail.</p>
 <h2 id="which-tasks-worked">Which tasks worked?</h2>
 <table>
 <thead>

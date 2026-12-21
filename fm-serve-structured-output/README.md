@@ -22,6 +22,30 @@ fm respond --no-stream -i 'Summarize in three bullets. Keep dates, numbers and t
 
 Input and output shared an 8,192-token context. I split documents above roughly 6,000 input tokens to leave space for instructions and a response. Short prompts started producing text in about 0.2–0.5 seconds and streamed at roughly 42 tokens per second. Parallel requests queued in the browser experiment.
 
+### Getting a constrained label on the command line
+
+For a script I would replace the free-text label above with this reduced CLI schema. Save it as `ticket.json`. The order list names the properties to generate.
+
+```json
+{
+  "title": "Ticket",
+  "type": "object",
+  "properties": {"label": {"type": "string", "enum": ["bug", "feature", "question"]}},
+  "required": ["label"],
+  "x-order": ["label"],
+  "additionalProperties": false
+}
+```
+
+```bash
+set -o pipefail
+printf '%s\n' 'The export finished but the CSV has no rows.' |
+  fm respond --no-stream -g --schema ticket.json -i 'Classify this support ticket.' |
+  jq -er '.label | select(. == "bug" or . == "feature" or . == "question")'
+```
+
+A response such as `{"label":"bug"}` produces `bug`. Check the pipeline exit status before routing a ticket. A missing label leaves `jq -e` without a result and makes the pipeline fail.
+
 ## Which tasks worked?
 
 | Trial | What I would trust it to do |

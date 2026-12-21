@@ -15,6 +15,31 @@
 <h2 id="keeping-one-narrator-across-takes">Keeping one narrator across takes</h2>
 <p>The best result in October came from Qwen3-TTS 1.7B via <code>mlx-audio</code> on MLX. I used VoiceDesign to invent a narrator from a description, picked one take and cut it into short clips by mood. Then I used the Base model with the matching clip for each new section. That let me change the script without asking VoiceDesign to invent the speaker again.</p>
 <p>The original takes and reference clips were discarded. To repeat this with a new voice, keep the chosen clips until the last script revision.</p>
+<h3 id="reusing-a-take-with-qwen">Reusing a take with Qwen</h3>
+<p>Each mood needed a pair of files. <code>calm.wav</code> contains the selected synthetic narrator and <code>calm.txt</code> is the exact transcript of that clip. The new sentence goes in <code>text</code>. Mixing up the reference transcript and the new script changes the conditioning.</p>
+<p>This is the core of the October script, reduced to one section. I used Python 3.12, <code>mlx-audio</code> 0.6.0 and MLX 0.32.4. The public cloning path in that version imposed a minimum repetition penalty of 1.5. The preferred take used 1.1, which is why the script called a private method. Check that method's signature before reusing the code on another version.</p>
+<pre><code class="language-python">from pathlib import Path
+import numpy as np
+import soundfile as sf
+from mlx_audio.tts.utils import load_model
+from mlx_audio.utils import load_audio
+
+model = load_model(&quot;mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16&quot;)
+parts = []
+for result in model._generate_icl(
+    text=&quot;The first train leaves at sunrise.&quot;,
+    ref_audio=load_audio(&quot;calm.wav&quot;, sample_rate=model.sample_rate),
+    ref_text=Path(&quot;calm.txt&quot;).read_text(),
+    language=&quot;english&quot;, temperature=1.1, repetition_penalty=1.1,
+):
+    parts.append(np.asarray(result.audio, dtype=np.float32).reshape(-1))
+    rate = result.sample_rate
+
+if not parts:
+    raise RuntimeError(&quot;No audio returned&quot;)
+sf.write(&quot;line.wav&quot;, np.concatenate(parts), rate)
+</code></pre>
+<p>I kept the model loaded between sections and inserted 0.45 seconds of silence at the output sample rate between them.</p>
 <h2 id="where-to-split-dialogue">Where to split dialogue</h2>
 <p>In November I tried expressive dialogue in English and Russian on an M5 MacBook with 32 GB of memory. Fish Audio Drama 3 ran at about real time once warm. To my ear it followed cues like <code>[whispers]</code> more convincingly than Fish S2 Pro or Higgs v3. A lively reference helped. Without a reference the voice could change between requests.</p>
 <p>Whole scenes sometimes lost sentences or jumped in volume. Rendering one line at a time made a failed take cheap to replace. A cue could affect the rest of its line, so even a single sentence in a book might need three renders.</p>
@@ -24,6 +49,28 @@ Alex      | We can still make it.
 </code></pre>
 <p>Use the same reference for both Alex lines. Insert pauses when joining the clips. Apply one gain adjustment per speaker across the scene. Normalizing every line independently made the whisper as loud as ordinary speech.</p>
 <p>An eight-minute scene worked this way. For another model trial I'd start with the three lines above and listen for voice consistency, a quieter first line and a return to normal delivery on the third.</p>
+<h3 id="which-lines-to-render-again">Which lines to render again</h3>
+<p>In the November script I transcribed each take, stripped performance cues from the expected words and checked for missing words and gaps. This reduced version returns both the retry decision and the score used to choose between attempts.</p>
+<pre><code class="language-python">def evaluate_take(expected, heard, longest_silence):
+    matched = sum(word in heard for word in expected)
+    coverage = matched / len(expected) if expected else 1.0
+    long_gap = longest_silence &gt; 2.0
+    return coverage &gt;= 0.85 and not long_gap, coverage - int(long_gap)
+</code></pre>
+<p>Stop at the first passing take. Otherwise keep the higher score after two tries and flag it for listening. This is a cheap omission check. It misses changes in word order and repeated words. A sound-only cue has no words to compare.</p>
+<h3 id="preserving-a-whisper">Preserving a whisper</h3>
+<p>Measure RMS on speech frames only. The script used 50 ms frames and excluded frames more than about 40 dB below the loudest frame in that line. For each speaker, collect the resulting line levels in dBFS, then apply the same gain to each line before joining.</p>
+<pre><code class="language-python">from statistics import median
+
+def level_line(samples, speaker_levels, extra_db=0):
+    gain_db = -20.0 - median(speaker_levels) + extra_db
+    scale = 10 ** (gain_db / 20)
+    peak = max(map(abs, samples), default=0) * scale
+    if peak &gt; 0.95:
+        scale *= 0.95 / peak
+    return [x * scale for x in samples]
+</code></pre>
+<p>For levels of −34, −23 and −22 dBFS, the median is −23. Each line gains 3 dB unless the peak limit intervenes. The whisper stays 11 dB below the middle line. Insert 0.35 seconds between lines from one speaker and 0.5 seconds when the speaker changes. The original script logged start and end times per line so a suspect take could be found in the finished scene.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

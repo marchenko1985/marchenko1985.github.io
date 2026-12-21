@@ -45,7 +45,7 @@
 <p>The agents gave identical verdicts on 27 of 29 cases. On the other two they described the same behavior but labelled it differently. Agreement alone can't tell us what both missed. Some defects were confirmed independently, including an image upload limit of just 50 <strong>bytes</strong>.</p>
 <p>Claude still read the plans, reasoned about the results and wrote reports. That's why a roughly thirteenfold reduction in browser output translated to a twofold reduction overall. The aggregate times were close, but individual plans under normal load could take about twice as long with the local driver.</p>
 <h2 id="what-i-would-wire-up-again">What I would wire up again</h2>
-<p>The driver ran Playwright alongside <a href="/fm-serve-structured-output/">Apple's local fm command</a> on an M5 Mac running macOS 27.0 in September 2026. Claude saw a small set of operations. The accessibility tree stayed on the Mac unless the driver needed help.</p>
+<p>The driver ran Playwright alongside <a href="/fm-serve-structured-output/">Apple's local fm command</a> on an M5 Mac running macOS 27.0 in September 2026. Claude saw a small set of operations. The driver kept the full page snapshot local for routine steps.</p>
 <p>Here's an illustrative exchange using the driver's operations.</p>
 <pre><code class="language-text">Claude  → act(&quot;Edit Dune&quot;)
 Driver  → needs-help  [r7: Dune (1965), r9: Dune (2021)]
@@ -69,6 +69,58 @@ Driver  → yes
 <li>Resolve the selected row and button in code. After the click, check that the editor actually opened for Dune. Hand an ambiguous match back to the caller.</li>
 </ol>
 <p>A concrete reason to prefer labels emerged on a different page. The model could describe the Terms link in the footer, yet chose Privacy when asked to return an opaque ID.</p>
+<h3 id="replay-a-picker-call">Replay a picker call</h3>
+<p>Save <a href="picker.js.txt">the two-stage picker</a> as <code>picker.js</code>. It contains the original system prompts, how the driver assembled both user messages and how it grouped rows. I reduced the transport to the HTTP path and substituted a small synthetic snapshot. The final driver defaulted to <code>fm respond</code>. The <code>fm serve</code> backend makes the requests easier to inspect.</p>
+<pre><code class="language-bash">node picker.js          # print both requests with canned replies
+# For a real run, start fm serve in another terminal on the Mac.
+node picker.js --live
+</code></pre>
+<p>This example only returns a candidate. It never clicks. An unavailable server or invalid JSON stops the run. The canned replies illustrate the protocol and aren't a recording of a model run.</p>
+<p>The driver built one line per control from its reference, role and label. It added state such as <code>disabled</code>, the surrounding row and the enclosing section when present. Keep row text out of the first choice. For <code>Edit Dune from 1965</code> the first user message looks like this.</p>
+<pre><code class="language-text">Controls:
+- Search (textbox)
+- Edit (button) ×2
+
+Task: Edit Dune from 1965
+Which control?
+</code></pre>
+<p>The driver used this system prompt.</p>
+<pre><code class="language-text">You are a precise web automation assistant. You get the distinct controls on a page (label, role, and where they are). Pick the control the task needs. Navigation links open other pages or areas; buttons act on the current page; row buttons (Edit, Delete…) act on one record. If nothing fits, answer none.
+</code></pre>
+<p>Here is the schema inside <code>response_format.json_schema.schema</code>. The multiplication sign and count are display hints. They don't belong in the returned label.</p>
+<pre><code class="language-json">{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [&quot;control&quot;],
+  &quot;properties&quot;: {
+    &quot;control&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;enum&quot;: [&quot;Search (textbox)&quot;, &quot;Edit (button)&quot;, &quot;none&quot;]}
+  }
+}
+</code></pre>
+<p>Parse <code>choices[0].message.content</code> as JSON. The sample reply <code>{&quot;control&quot;:&quot;Edit (button)&quot;}</code> leaves two candidates. A unique match would have skipped the second call.</p>
+<pre><code class="language-text">Elements:
+r7 button &quot;Edit&quot; | row: &quot;Dune 1965&quot;
+r9 button &quot;Edit&quot; | row: &quot;Dune 2021&quot;
+
+Task: Edit Dune from 1965
+Which element id?
+</code></pre>
+<p>The second schema asks for <code>id</code> in <code>[&quot;r7&quot;,&quot;r9&quot;,&quot;none&quot;]</code>. The sample reply is <code>{&quot;id&quot;:&quot;r7&quot;}</code>. Validate membership against this subset, even if the returned ID exists elsewhere on the page. A legal ID can still be the wrong choice.</p>
+<h3 id="when-the-picker-disagreed-with-itself">When the picker disagreed with itself</h3>
+<p>The driver tried label then row, the same strategy with shuffled candidates, and a direct ID choice. Unanimous votes saved two more proposals. Otherwise it rewrote the instruction and tried two more picks. Repeating the same constrained request gave the same answer in these trials.</p>
+<p>For more than 80 labels or 40 matching rows the original driver compared groups and then their winners. The example stops at those limits. A separate shortcut grouped unique labels inside rows as record links. That's a heuristic worth checking on a new site because a button can also appear in only one row.</p>
+<p>For an ambiguous request such as “Edit Dune”, the driver could return a result like this to Claude.</p>
+<pre><code class="language-json">{
+  &quot;status&quot;: &quot;needs-help&quot;,
+  &quot;instruction&quot;: &quot;Edit Dune&quot;,
+  &quot;candidates&quot;: [
+    {&quot;ref&quot;:&quot;r7&quot;,&quot;element&quot;:&quot;Edit · Dune 1965&quot;},
+    {&quot;ref&quot;:&quot;r9&quot;,&quot;element&quot;:&quot;Edit · Dune 2021&quot;}
+  ],
+  &quot;note&quot;: &quot;local model unsure: call actOn(ref) or rephrase&quot;
+}
+</code></pre>
+<p>On <code>actOn</code> the driver took a fresh snapshot, rejected missing references and compared role and label with the stored values. It also refused disabled controls. Both Edit buttons have the same role and label, so for a sortable table I'd additionally verify the record key before acting. After opening the editor, read the year back from the form independently of the picker.</p>
 <h3 id="testing-the-selection-method">Testing the selection method</h3>
 <p>The 36 instructions used a synthetic application and included synonyms, Ukrainian and Polish instructions, and three requests for controls that weren't there.</p>
 <table>

@@ -1,0 +1,99 @@
+// Run with Node 20+. No browser actions. Pass --live to query a local fm serve.
+const live = process.argv.includes("--live")
+const fixture = { control: "Edit (button)", id: "r7" }
+
+async function choose({ system, user, options, field, temperature = 0 }) {
+  const body = {
+    model: "system", stream: false, temperature, max_completion_tokens: 60,
+    messages: [{ role: "system", content: system }, { role: "user", content: user }],
+    response_format: {
+      type: "json_schema",
+      json_schema: { name: "Out", schema: {
+        type: "object", additionalProperties: false, required: [field],
+        properties: { [field]: { type: "string", enum: options } }
+      } }
+    }
+  }
+  console.log(JSON.stringify(body, null, 2))
+  let value = fixture[field]
+  if (live) {
+    const res = await fetch("http://127.0.0.1:1976/v1/chat/completions", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(15000)
+    })
+    if (!res.ok) throw new Error("HTTP " + res.status)
+    const reply = await res.json()
+    const choice = reply.choices[0]
+    if (choice.finish_reason === "length" || reply.usage?.completion_tokens >= 60) return null
+    value = JSON.parse(choice.message.content)?.[field]
+  }
+  console.log(live ? "Local model" : "Fixture", { [field]: value })
+  return options.includes(value) ? value : null
+}
+
+const PICK_SYSTEM =
+  "You are a precise web automation assistant. You get a list of page elements, one per line: " +
+  'id, role, "label", then optional state, row (surrounding table row or card text) and in (section). ' +
+  "Pick the single element that the user's task refers to. If none fits, answer none.";
+
+const fmt = (els) => els.map((e) => e.line).join("\n");
+const chunk = (arr, n) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
+
+async function pickOnce(elements, task, { temperature = 0 } = {}) {
+  const ids = elements.map((e) => e.id);
+  const v = await choose({
+    system: PICK_SYSTEM,
+    user: `Elements:\n${fmt(elements)}\n\nTask: ${task}\nWhich element id?`,
+    options: [...ids, "none"],
+    field: "id",
+    temperature,
+  });
+  return v === "none" ? null : v;
+}
+
+async function pickLabelThenRow(elements, task) {
+  const byLabel = new Map();
+  const rowOf = (e) => e.line.match(/\| row: "([^"]*)"/)?.[1];
+  const labelCount = new Map();
+  for (const e of elements) if (rowOf(e)) labelCount.set(e.label, (labelCount.get(e.label) ?? 0) + 1);
+  for (const e of elements) {
+    // A row control whose label is unique to its row (a person's name link) is the record itself:
+    // collapse all of those into one "open a record" choice and let step B pick the row.
+    const recordLink = rowOf(e) && labelCount.get(e.label) === 1;
+    const key = recordLink ? `(record name) ${e.role} — opens one record from the table` : `${e.label || "(no label)"} (${e.role})`;
+    if (!byLabel.has(key)) byLabel.set(key, []);
+    byLabel.get(key).push(e);
+  }
+  const keys = [...byLabel.keys()];
+  const line = (k) => {
+    const els = byLabel.get(k);
+    const where = [...new Set(els.map((e) => e.line.match(/\| in: "([^"]*)"/)?.[1]).filter(Boolean))].slice(0, 3).join(", ");
+    const href = els[0].line.match(/\| href="([^"]*)"/)?.[1];
+    return `- ${k}${els.length > 1 ? ` ×${els.length}` : ""}${where ? ` — in ${where}` : ""}${href ? ` → ${href}${els.length > 1 ? " …" : ""}` : ""}`;
+  };
+  const chooseLabel = (ks) =>
+    choose({
+      system:
+        "You are a precise web automation assistant. You get the distinct controls on a page (label, role, and where they are). " +
+        "Pick the control the task needs. Navigation links open other pages or areas; buttons act on the current page; " +
+        "row buttons (Edit, Delete…) act on one record. If nothing fits, answer none.",
+      user: `Controls:\n${ks.map(line).join("\n")}\n\nTask: ${task}\nWhich control?`,
+      options: [...ks, "none"],
+      field: "control",
+    });
+  if (keys.length > 80) throw new Error("Shortlist controls first")
+  const label = await chooseLabel(keys)
+  if (!label || label === "none") return null
+  const matches = byLabel.get(label)
+  if (matches.length > 40) throw new Error("Shortlist rows first")
+  return matches.length === 1 ? matches[0].id : pickOnce(matches, task)
+}
+
+const elements = [
+  { id: "r1", role: "textbox", label: "Search", line: 'r1 textbox "Search"' },
+  { id: "r7", role: "button", label: "Edit", line: 'r7 button "Edit" | row: "Dune 1965"' },
+  { id: "r9", role: "button", label: "Edit", line: 'r9 button "Edit" | row: "Dune 2021"' }
+]
+pickLabelThenRow(elements, "Edit Dune from 1965")
+  .then(id => console.log("Candidate:", id ?? "needs-help"))
+  .catch(error => { console.error(error.message); process.exitCode = 1 })

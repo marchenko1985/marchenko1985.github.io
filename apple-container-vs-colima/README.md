@@ -19,6 +19,23 @@ Inside Colima, `free -m` reported 8,919 MiB used. Guest accounting and the RSS o
 
 The useful result was how much the answer changed with sampling time. In the allocation test, RSS stayed high for at least 25 seconds. That observation cannot tell me whether memory would eventually return. For a repeat I would run the same workload on each runtime in isolation, record host memory pressure and swap, then wait through a second build and an idle period.
 
+### Repeating the sampling
+
+On the Mac, identify the VM process before starting the timed workload. A container CLI process or the Colima launcher will give a different measurement. This adaptation takes the five host samples used above. Replace the example PID with the current VM PID.
+
+```bash
+ps -axo pid,rss,command | grep -Ei 'Virtualization|VirtualMachine|qemu'
+vm_pid=2382
+for sample in 1 2 3 4 5; do
+  date +%T
+  ps -o pid=,rss= -p "$vm_pid" || break
+  sleep 2
+done
+docker run --rm alpine free -m
+```
+
+The macOS RSS column is in KiB. Divide by 1024 for MiB. For the Apple run, sample all five VM PIDs together and sum their RSS at each timestamp. Repeat after the idle interval. The final Docker command is a guest reading when the Docker context points at Colima.
+
 ## Check how services find one another
 
 ```bash
