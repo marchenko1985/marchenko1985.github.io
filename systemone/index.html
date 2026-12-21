@@ -3,44 +3,59 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Classifying pull requests locally with Ollama System One · Notes</title>
+  <title>When to use Ollama System One for local classification · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/systemone/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="classifying-pull-requests-locally-with-ollama-system-one">Classifying pull requests locally with Ollama System One</h1>
-<p>I wanted to know when a dedicated decision model was worth keeping on a 32 GB Mac. My best reason was having several questions about the same long document. For a single routing decision I would still ask one direct question.</p>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="when-to-use-ollama-system-one-for-local-classification">When to use Ollama System One for local classification</h1>
+<p>I used pull requests and tickets because I had realistic text to test with and could derive labels from other records. The question was broader. Given a document on a 32 GB Mac, when would I use a dedicated decision model instead of prompting a general language model?</p>
+<p>D1 was most useful when I wanted several independent facts about the same input. When I needed one category, I got better results asking for that category directly than asking a yes/no question for each candidate.</p>
 <p>On 54 pull requests, <code>d1:2b-nvfp4</code> and <code>qwen3.8:27b-nvfp4</code> both picked the expected area 44 times. D1 took a median of 412 ms and occupied about 1.8 GB. Qwen took 6.7 seconds and occupied about 20 GB. With an IDE and containers already running, that difference mattered more to me than the score alone.</p>
-<p>These are December 2026 measurements on an Apple M5 with 32 GB, macOS 27.2.1 and Ollama 0.40.19. The <a href="measurements.txt">benchmark tables</a> preserve the aggregate results. The original pull requests and CI logs are private.</p>
+<p>These are December 2026 measurements on an Apple M5 with 32 GB, macOS 27.2.1 and Ollama 0.40.19. The <a href="measurements.txt">benchmark tables</a> preserve the aggregate results. The examples below use synthetic data. The private inputs are excluded.</p>
 <h2 id="ask-for-a-decision">Ask for a decision</h2>
-<p><code>POST /v1/systemone</code> takes one shared <code>state</code> and named questions. Here is a synthetic example with a change that touches two areas.</p>
+<p>In <code>POST /v1/systemone</code>, <code>state</code> is the evidence and <code>questions</code> defines what to extract. The state can be text, a JSON object or an array. Up to 64 questions share it. If a question depends on an earlier answer, make a second call.</p>
 <pre><code class="language-bash">ollama pull d1:2b-nvfp4
 ollama show d1:2b-nvfp4
-curl -sS http://localhost:11434/v1/systemone \
-  -H 'Content-Type: application/json' -d '{
-    &quot;model&quot;: &quot;d1:2b-nvfp4&quot;,
-    &quot;state&quot;: &quot;Add a refund reason column to payments and show it on invoices.&quot;,
-    &quot;questions&quot;: {
-      &quot;migration&quot;: {
-        &quot;type&quot;: &quot;noul&quot;,
-        &quot;instructions&quot;: &quot;Does this change require a database schema change?&quot;
-      },
-      &quot;area&quot;: {
-        &quot;type&quot;: &quot;choice&quot;,
-        &quot;instructions&quot;: &quot;Which area owns the main change?&quot;,
-        &quot;criteria&quot;: {
-          &quot;payments&quot;: &quot;Charging and refunding transactions&quot;,
-          &quot;invoices&quot;: &quot;Generating and displaying invoices&quot;
-        }
-      }
-    }
-  }'
 </code></pre>
-<p>The spelling <code>noul</code> is intentional. Read <code>answers.migration.noul</code> as the model’s probability of true and <code>answers.area.choice</code> as the selected key. A <code>score</code> question instead takes an ordered array of criteria and returns a weighted average of their indices. For a numeric alert threshold, use a comparison in code.</p>
+<p>Here is the part of the Python harness I would reuse. This example sorts incoming repair messages and flags possible safety issues. Change the state and question definitions together when trying another task.</p>
+<pre><code class="language-python">import json
+from time import perf_counter
+from urllib.request import Request, urlopen
+
+def decide(state, questions, model=&quot;d1:2b-nvfp4&quot;):
+    payload = dict(model=model, state=state, questions=questions, keep_alive=&quot;10m&quot;)
+    request = Request(&quot;http://localhost:11434/v1/systemone&quot;,
+                      data=json.dumps(payload).encode(),
+                      headers={&quot;Content-Type&quot;: &quot;application/json&quot;})
+    start = perf_counter()
+    with urlopen(request, timeout=120) as response:
+        answers = json.load(response)[&quot;answers&quot;]
+    return answers, round((perf_counter() - start) * 1000)
+
+questions = {
+    &quot;trade&quot;: {
+        &quot;type&quot;: &quot;choice&quot;,
+        &quot;instructions&quot;: &quot;Which trade should inspect this first?&quot;,
+        &quot;criteria&quot;: {&quot;plumbing&quot;: &quot;Water and drains&quot;, &quot;electrical&quot;: &quot;Power and wiring&quot;,
+                     &quot;other&quot;: &quot;Another trade or insufficient information&quot;},
+    },
+    &quot;hazard&quot;: {&quot;type&quot;: &quot;noul&quot;, &quot;instructions&quot;: &quot;Does the report mention smoke or sparks?&quot;},
+    &quot;impact&quot;: {&quot;type&quot;: &quot;score&quot;, &quot;instructions&quot;: &quot;How much use has been lost?&quot;,
+               &quot;criteria&quot;: [&quot;Still usable&quot;, &quot;Partly usable&quot;, &quot;Unusable&quot;]},
+}
+answers, ms = decide({&quot;message&quot;: &quot;Half the sockets stopped working after a spark.&quot;}, questions)
+print(answers[&quot;trade&quot;][&quot;choice&quot;], answers[&quot;hazard&quot;][&quot;noul&quot;], answers[&quot;impact&quot;][&quot;score&quot;], ms)
+</code></pre>
+<p><code>choice</code> picks an option. The spelling <code>noul</code> is intentional. Its value is a probability, so treating any nonzero number as true would turn even 0.01 into a yes. <code>score</code> returns the weighted mean of the zero-based rubric indices. A score of 1 can mean certainty about the middle option or an even split between the extremes. Inspect <code>probabilities</code> to distinguish them. Use code for exact numerical rules.</p>
+<p>For screenshots, keep a text <code>state</code> and add <code>images</code> to the payload with a list of raw base64 strings for PNG, JPEG or WebP. Omit the data URL prefix. All questions see the same images. The tested API limited the whole encoded request to 32 MiB.</p>
 <p>Check the loaded context before debugging the prompt. D1 loaded at 32,768 tokens despite a 128,000-token architectural limit. Another model, <code>tev1</code>, shipped with <code>num_ctx 2048</code> and rejected large inputs with HTTP 400. A derived model can raise that limit. The API separately rejected text and schema over 64 KiB with HTTP 413. Raising the context cannot fix that.</p>
-<h2 id="measure-the-task-you-actually-have">Measure the task you actually have</h2>
+<h2 id="repeat-the-experiment-on-a-new-task">Repeat the experiment on a new task</h2>
+<p>Pick examples where the outcome can be checked independently. For repair messages, the trade that eventually fixed the problem might be a useful label. Keep the resolution and assignment history out of the input. Include ambiguous cases, compare with always picking the commonest trade and inspect the costliest mistakes individually.</p>
+<p>Run the same examples through both models. Compare one batched request with a single structured chat response as well as separate calls. Record cold starts separately from warm latency. Count refused or oversized inputs so a model cannot win by skipping hard cases.</p>
+<h2 id="what-the-original-benchmarks-showed">What the original benchmarks showed</h2>
 <p>I gave the models PR titles and descriptions and used changed paths to assign labels. A path under <code>db/migrate/</code> counted as a migration. The dominant domain directory supplied one of eight routing labels. These are proxies. A PR can require a migration that the author forgot to include.</p>
 <table>
 <thead>

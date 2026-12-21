@@ -1,44 +1,67 @@
-# Classifying pull requests locally with Ollama System One
+# When to use Ollama System One for local classification
 
-I wanted to know when a dedicated decision model was worth keeping on a 32 GB Mac. My best reason was having several questions about the same long document. For a single routing decision I would still ask one direct question.
+I used pull requests and tickets because I had realistic text to test with and could derive labels from other records. The question was broader. Given a document on a 32 GB Mac, when would I use a dedicated decision model instead of prompting a general language model?
+
+D1 was most useful when I wanted several independent facts about the same input. When I needed one category, I got better results asking for that category directly than asking a yes/no question for each candidate.
 
 On 54 pull requests, `d1:2b-nvfp4` and `qwen3.8:27b-nvfp4` both picked the expected area 44 times. D1 took a median of 412 ms and occupied about 1.8 GB. Qwen took 6.7 seconds and occupied about 20 GB. With an IDE and containers already running, that difference mattered more to me than the score alone.
 
-These are December 2026 measurements on an Apple M5 with 32 GB, macOS 27.2.1 and Ollama 0.40.19. The [benchmark tables](measurements.txt) preserve the aggregate results. The original pull requests and CI logs are private.
+These are December 2026 measurements on an Apple M5 with 32 GB, macOS 27.2.1 and Ollama 0.40.19. The [benchmark tables](measurements.txt) preserve the aggregate results. The examples below use synthetic data. The private inputs are excluded.
 
 ## Ask for a decision
 
-`POST /v1/systemone` takes one shared `state` and named questions. Here is a synthetic example with a change that touches two areas.
+In `POST /v1/systemone`, `state` is the evidence and `questions` defines what to extract. The state can be text, a JSON object or an array. Up to 64 questions share it. If a question depends on an earlier answer, make a second call.
 
 ```bash
 ollama pull d1:2b-nvfp4
 ollama show d1:2b-nvfp4
-curl -sS http://localhost:11434/v1/systemone \
-  -H 'Content-Type: application/json' -d '{
-    "model": "d1:2b-nvfp4",
-    "state": "Add a refund reason column to payments and show it on invoices.",
-    "questions": {
-      "migration": {
-        "type": "noul",
-        "instructions": "Does this change require a database schema change?"
-      },
-      "area": {
-        "type": "choice",
-        "instructions": "Which area owns the main change?",
-        "criteria": {
-          "payments": "Charging and refunding transactions",
-          "invoices": "Generating and displaying invoices"
-        }
-      }
-    }
-  }'
 ```
 
-The spelling `noul` is intentional. Read `answers.migration.noul` as the model’s probability of true and `answers.area.choice` as the selected key. A `score` question instead takes an ordered array of criteria and returns a weighted average of their indices. For a numeric alert threshold, use a comparison in code.
+Here is the part of the Python harness I would reuse. This example sorts incoming repair messages and flags possible safety issues. Change the state and question definitions together when trying another task.
+
+```python
+import json
+from time import perf_counter
+from urllib.request import Request, urlopen
+
+def decide(state, questions, model="d1:2b-nvfp4"):
+    payload = dict(model=model, state=state, questions=questions, keep_alive="10m")
+    request = Request("http://localhost:11434/v1/systemone",
+                      data=json.dumps(payload).encode(),
+                      headers={"Content-Type": "application/json"})
+    start = perf_counter()
+    with urlopen(request, timeout=120) as response:
+        answers = json.load(response)["answers"]
+    return answers, round((perf_counter() - start) * 1000)
+
+questions = {
+    "trade": {
+        "type": "choice",
+        "instructions": "Which trade should inspect this first?",
+        "criteria": {"plumbing": "Water and drains", "electrical": "Power and wiring",
+                     "other": "Another trade or insufficient information"},
+    },
+    "hazard": {"type": "noul", "instructions": "Does the report mention smoke or sparks?"},
+    "impact": {"type": "score", "instructions": "How much use has been lost?",
+               "criteria": ["Still usable", "Partly usable", "Unusable"]},
+}
+answers, ms = decide({"message": "Half the sockets stopped working after a spark."}, questions)
+print(answers["trade"]["choice"], answers["hazard"]["noul"], answers["impact"]["score"], ms)
+```
+
+`choice` picks an option. The spelling `noul` is intentional. Its value is a probability, so treating any nonzero number as true would turn even 0.01 into a yes. `score` returns the weighted mean of the zero-based rubric indices. A score of 1 can mean certainty about the middle option or an even split between the extremes. Inspect `probabilities` to distinguish them. Use code for exact numerical rules.
+
+For screenshots, keep a text `state` and add `images` to the payload with a list of raw base64 strings for PNG, JPEG or WebP. Omit the data URL prefix. All questions see the same images. The tested API limited the whole encoded request to 32 MiB.
 
 Check the loaded context before debugging the prompt. D1 loaded at 32,768 tokens despite a 128,000-token architectural limit. Another model, `tev1`, shipped with `num_ctx 2048` and rejected large inputs with HTTP 400. A derived model can raise that limit. The API separately rejected text and schema over 64 KiB with HTTP 413. Raising the context cannot fix that.
 
-## Measure the task you actually have
+## Repeat the experiment on a new task
+
+Pick examples where the outcome can be checked independently. For repair messages, the trade that eventually fixed the problem might be a useful label. Keep the resolution and assignment history out of the input. Include ambiguous cases, compare with always picking the commonest trade and inspect the costliest mistakes individually.
+
+Run the same examples through both models. Compare one batched request with a single structured chat response as well as separate calls. Record cold starts separately from warm latency. Count refused or oversized inputs so a model cannot win by skipping hard cases.
+
+## What the original benchmarks showed
 
 I gave the models PR titles and descriptions and used changed paths to assign labels. A path under `db/migrate/` counted as a migration. The dominant domain directory supplied one of eight routing labels. These are proxies. A PR can require a migration that the author forgot to include.
 
