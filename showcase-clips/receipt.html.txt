@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>One payment, two deliveries</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0; background:#f5f2e9; color:#192e2c; font:24px Arial,sans-serif}
+main {width:1280px;height:720px;padding:44px 68px}
+header, footer {display:flex;align-items:center;justify-content:space-between}
+header, .label, small {font:bold 17px monospace;letter-spacing:2px}
+header {border-bottom:2px solid;padding-bottom:17px}
+h1 {font-size:62px;letter-spacing:-2.8px;margin:30px 0}
+section {display:flex; gap:24px}
+article {width:560px;background:#fffefa;border:1px solid #d8d5cb;border-radius:20px;padding:28px;height:338px}
+.label {color:var(--accent)}
+.count {margin:14px 0 20px;font-size:36px;font-weight:bold;letter-spacing:-1px}
+.mail {display:flex;align-items:center;gap:18px;padding:14px 18px;margin-bottom:12px;
+background:var(--paper);border-radius:10px;font-size:22px;font-weight:bold}
+svg {width:42px;stroke:var(--accent);stroke-width:2.4;fill:none}
+small {display:block;font-size:14px;letter-spacing:1px;margin-top:4px;font-weight:400}
+#skip {font-size:21px;color:#116650;padding:21px 8px;font-weight:bold}
+footer {margin-top:34px; font-size:27px;font-weight:500}
+#event {border-radius:8px;background:#192e2c;color:white;padding:13px 19px;font:20px monospace}
+#progress {height:5px;background:#dcd9ce;margin-top:32px}
+#bar {height:100%;background:#167a62}
+</style>
+<main>
+<header><span>ENGINEERING &nbsp; / &nbsp; RECEIPT EMAILS</span><span>DEMO &nbsp; · &nbsp; PAYMENT 482</span></header>
+<h1>One payment. Two deliveries.</h1>
+<section>
+<article style="--accent:#b6462c;--paper:#ffebe1">
+<div class="label">BEFORE &nbsp; / &nbsp; SEND ON EVERY DELIVERY</div>
+<div class="count"></div><div class="first"></div><div id="again"></div>
+</article>
+<article style="--accent:#116650;--paper:#def3e8">
+<div class="label">AFTER &nbsp; / &nbsp; CHECK THE EVENT ID</div>
+<div class="count"></div><div class="first"></div>
+<div id="skip">✓ &nbsp; Already handled. No second email.</div>
+</article>
+</section>
+<footer><span id="event"></span><span id="caption"></span></footer>
+<div id="progress"><div id="bar"></div></div>
+</main>
+<script>
+const byId = id => document.getElementById(id)
+for (const row of document.querySelectorAll('.first, #again')) {
+  row.innerHTML = '<div class="mail"><svg viewBox="0 0 44 34"><rect x="2" y="2" width="40" height="30" rx="4"/><path d="M3 5L22 20L41 5"/></svg><div>Your receipt<small>PAYMENT 482</small></div></div>'
+}
+function reveal(el, t, start) {
+  const p = Math.min(1, Math.max(0, (t - start) / 0.32))
+  el.style.opacity = p
+  el.style.transform = 'translateY(' + 15 * (1 - p) ** 3 + 'px)'
+}
+window.renderAt = t => {
+  const retryAt = 4
+  const retry = t >= retryAt
+  const counts = document.querySelectorAll('.count')
+  counts[0].textContent = retry ? '2 emails' : '1 email'
+  counts[1].textContent = '1 email'
+  for (const el of document.querySelectorAll('.first')) reveal(el, t, 0.1)
+  reveal(byId('again'), t, retryAt)
+  reveal(byId('skip'), t, retryAt)
+  byId('event').textContent = retry ? '02  RETRY    evt_42' : '01  RECEIVE  evt_42'
+  byId('caption').textContent = !retry ? 'The first delivery sends a receipt in both versions.'
+    : t < 7 ? 'The sender retries the same event.' : 'Only the old version sends a duplicate.'
+  byId('bar').style.width = Math.min(100, t * 10) + '%'
+}
+window.renderAt(0)
+</script>
