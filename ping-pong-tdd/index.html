@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ping Pong TDD with Claude Code while the conversation stays open · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/ping-pong-tdd/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="ping-pong-tdd-with-claude-code-while-the-conversation-stays-open">Ping Pong TDD with Claude Code while the conversation stays open</h1>
+<p>One of my favourite early experiments with coding agents was being able to keep talking to Claude while another agent wrote a failing test.</p>
+<p>I'd agree on one piece of behaviour with Claude in the main session. Claude would send a tester off to write an example. While that was happening, we could keep talking about the feature. By the time the test came back, we might have settled the next question or even realised we'd asked for the wrong thing.</p>
+<p>The distinction that made this work was <strong>what could happen at the same time</strong>. The conversation and the work could overlap. The agents editing the same checkout still took turns.</p>
+<h2 id="two-versions-of-the-experiment">Two versions of the experiment</h2>
+<p>In May I tried this in a fresh Rails 8.1 app with SQLite and Minitest. I had a <code>/pingpong</code> skill and three jobs to hand out. RED wrote one failing test. GREEN made it pass. BLUE looked for a useful refactoring every two or three cycles. I kept the main session responsible for deciding what to do next with me, reviewing each change and committing it.</p>
+<p>In June I adapted the idea to an existing Rails app with RSpec. The coordinator instructions now explicitly asked Claude Code to launch subagents with <code>run_in_background: true</code>. Claude Code notified the coordinator when an agent finished. That left the main session available without making me watch a terminal and relay results between agents.</p>
+<p>Here is a condensed version of the instructions I would start with again. The first block belongs in the coordinator skill. The role descriptions below it belong with the individual agents.</p>
+<pre><code class="language-text">/pingpong
+
+Agree on one observable behaviour with me. If a requirements document
+already settles a question, use it. Ask about unresolved trade-offs.
+
+Keep one editing agent active at a time. Dispatch it in the background.
+Tell me what it is working on and stay available for discussion.
+Record new decisions as they arrive.
+
+On completion, read the diff and compare it with the latest decisions.
+Run the relevant tests yourself. If the result is wrong, send the
+evidence back to the responsible agent. Otherwise commit only the
+reviewed files and record the next step. Do not write the fix yourself.
+</code></pre>
+<pre><code class="language-text">tdd-tester (RED)
+Write one example for the agreed behaviour. Change only tests and any
+necessary test data. Run it. Return the path, command and failure.
+
+tdd-implementer (GREEN)
+Read the accepted example and its failure. Make the smallest production
+change that satisfies it. Leave the test alone. Report the files changed
+and test results. Flag any contradiction instead of relaxing the assertion.
+
+tdd-blue (BLUE)
+Start from passing tests. Improve the structure without changing behaviour.
+Run the same tests again. If there is nothing worth changing, say so.
+</code></pre>
+<p>Those were instructions to agents that shared a working tree. The coordinator still had to check the diff. The role descriptions gave me a rule to review against. They didn’t enforce filesystem isolation.</p>
+<h2 id="a-change-of-mind-during-red">A change of mind during RED</h2>
+<p>Here is a reconstructed example using plain Ruby and Minitest so the handoff is easy to reproduce. Suppose shipping costs 500 cents and becomes free on orders <em>over</em> 5,000 cents. The current implementation already charges the flat rate.</p>
+<pre><code class="language-ruby"># shipping.rb
+def shipping_cents(subtotal)
+  500
+end
+</code></pre>
+<p>I ask the coordinator to start with a qualifying order. It sends the tester a concrete case, 5,001 cents. While the tester works, we discuss what the checkout promises a customer whose basket is exactly 5,000 cents. We decide that order should qualify too.</p>
+<p>The tester is already working from the earlier wording. In this version of the workflow we let it finish. The coordinator writes down the new decision immediately. When the result arrives it has to answer a surprisingly useful question. <strong>Is this test still true?</strong></p>
+<p>If the tester wrote an example for 5,001, yes. Keep it and queue the boundary case. If it wrote an example charging 500 at exactly 5,000, send it back to RED with the corrected decision. Otherwise GREEN would be doing its job perfectly by implementing a rule we had just abandoned.</p>
+<p>Here is the first case.</p>
+<pre><code class="language-ruby"># shipping_test.rb
+require &quot;minitest/autorun&quot;
+require_relative &quot;shipping&quot;
+
+class ShippingTest &lt; Minitest::Test
+  def test_above_threshold
+    assert_equal 0, shipping_cents(5_001)
+  end
+end
+</code></pre>
+<p>Run <code>ruby shipping_test.rb</code>. The expected failure is 0 versus 500. A missing file or broken fixture is also red on the screen, but neither demonstrates that shipping is calculated incorrectly. If the new test already passes, find out what behaviour it actually exercised before commissioning any production code.</p>
+<p>Once the coordinator verifies the failure it commits RED locally and hands GREEN the actual assertion, failure and current implementation. Here is an example of that handoff.</p>
+<pre><code class="language-text">shipping_test.rb, test_above_threshold
+assert_equal 0, shipping_cents(5_001)
+Expected 0, actual 500. shipping.rb currently returns a flat 500.
+Free shipping starts at 5,000 inclusive. Change shipping.rb only.
+Run ruby shipping_test.rb and report the result.
+</code></pre>
+<pre><code class="language-ruby"># shipping.rb
+def shipping_cents(subtotal)
+  subtotal &gt;= 5_000 ? 0 : 500
+end
+</code></pre>
+<p>The next two examples belong inside <code>ShippingTest</code>.</p>
+<pre><code class="language-ruby">def test_at_threshold
+  assert_equal 0, shipping_cents(5_000)
+end
+
+def test_below_threshold
+  assert_equal 500, shipping_cents(4_999)
+end
+</code></pre>
+<p>Both already pass. This is a case where I'd refine my original coordinator instructions. They said to reject a passing RED test. I'd keep a valuable boundary example as regression coverage and record that it passed on arrival. There's no reason to break working code to manufacture another RED turn.</p>
+<p>To see what the boundary example buys us, temporarily replace <code>&gt;=</code> with <code>&gt;</code>. The first example stays green. Only <code>test_at_threshold</code> fails. Restore <code>&gt;=</code> and run the three again. I'd skip BLUE here. A single comparison doesn't need an abstraction just because the refactoring agent is available.</p>
+<h2 id="what-the-coordinator-needed-to-remember">What the coordinator needed to remember</h2>
+<p>I kept a Markdown file per session under <code>docs/sessions/</code>. The coordinator updated it after each turn. A small record like this was enough to keep the two timelines straight.</p>
+<pre><code class="language-text">Goal       Free shipping for qualifying baskets
+In flight  RED #1, above threshold, tester owns shipping_test.rb
+Decision   Exactly 5,000 qualifies. Confirmed after RED #1 started.
+On return Check the assertion against the inclusive threshold.
+Next       Verify 5,000 and 4,999 explicitly.
+</code></pre>
+<p>After accepting a turn, replace the in-flight entry with the phase, changed paths, commit and test result. On resume, compare that record with the working tree before dispatching another agent. If the user changes a rule after it has already been implemented, discuss the correction and keep a record of what changed.</p>
+<p>The agent that wrote the test didn't need the entire conversation. The coordinator did need to reread the test before handing it off. That was the point where a new decision could still change the direction of the work.</p>
+<h2 id="what-changed-in-a-larger-rails-app">What changed in a larger Rails app</h2>
+<ul>
+<li><strong>Test commands mattered.</strong> The project's bare test wrapper could reset a database and write an HTML report while the terminal looked idle. We supplied an explicit spec path for RED. After GREEN the coordinator ran the same file and then the surrounding spec directory. The broader suite, lint and Brakeman came before opening a pull request.</li>
+<li><strong>Commits needed boundaries.</strong> The first experiment used <code>git add -A</code>. In a busy checkout that could sweep in unrelated changes. The later coordinator staged explicit paths and reviewed the staged diff. RED commits were local checkpoints. I'd keep a deliberately failing checkpoint off a shared branch.</li>
+<li><strong>The watcher was optional.</strong> A second Claude Code session could follow the first session's JSONL log and show dispatches, tool calls and messages. That was useful for demonstrating what was happening. Completion notifications drove the handoffs, so the workflow still worked without the watcher.</li>
+</ul>
+<p>I didn't measure whether this produced better code or saved tokens. What worked for me was being able to stay in the design conversation. We could settle the next example while the current one was being written, and the coordinator had a specific moment to apply that decision before anyone started implementing it.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
