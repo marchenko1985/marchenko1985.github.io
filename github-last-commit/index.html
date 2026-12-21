@@ -74,6 +74,22 @@ $report | Group-Object Year | Sort-Object Name | Select-Object Name, Count
 <p>There are two independent pagination problems here. Getting the next hundred repositories does nothing for a project whose last 20 commits came from a bot. For rows marked <code>Check older commits</code>, query that repository separately and paginate its commit history until a matching author appears or history runs out.</p>
 <p>This is a shortlist for review. An unknown bot still counts, a human using a shared identity may disappear, and work on other branches isn't represented. I wouldn't archive a repository based on this report alone.</p>
 <p>For a different inventory using the same API, see <a href="/powershell-github-branch-protection-rules/">auditing branch protection</a>.</p>
+<h2 id="how-many-lines-changed-over-the-last-year">How many lines changed over the last year?</h2>
+<p>An earlier PowerShell experiment used <code>git log --numstat</code> after cloning each repository. The column I had labeled additions actually subtracted deletions. I'd keep all three numbers. Run this in a clone with the full history of the branch you want to inspect.</p>
+<pre><code class="language-powershell">$since = (Get-Date).AddYears(-1).ToString('o')
+$added = $removed = 0L
+git log --since=$since --no-merges --numstat --pretty=tformat: HEAD -- '*.cs' '*.ts' '*.tsx' |
+    ForEach-Object {
+        if ($_ -match '^(\d+)\t(\d+)\t') {
+            $added += [long]$Matches[1]
+            $removed += [long]$Matches[2]
+        }
+    }
+if ($LASTEXITCODE -ne 0) { throw 'git log failed' }
+[pscustomobject]@{ Added = $added; Removed = $removed; Net = $added - $removed }
+</code></pre>
+<p>Choose the path filters for the project. Binary rows with dashes are skipped. A line added and deleted a week later contributes one to each count and zero to net. This sums the diffs of reachable non-merge commits, including side branches. Merge resolutions are excluded.</p>
+<p>I also tried finding the last commit before the cutoff with GraphQL <code>history(until: $since, first: 1)</code> and comparing it with the branch tip. That answers a different question. A diff between snapshots can't show a change that was reverted in between. Neither measure is a productivity score.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

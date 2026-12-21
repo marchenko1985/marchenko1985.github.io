@@ -43,6 +43,41 @@ foreach ($w in $workloads) {
 }
 </code></pre>
 <p>Both reports read the current namespace. Verify the label key, alternative terms and available <code>svc</code> capacity before editing workload definitions. Changing a CronJob template only affects future Jobs.</p>
+<h2 id="can-a-node-selector-replace-the-affinity-rule">Can a node selector replace the affinity rule?</h2>
+<p>In May 2025 I tried simplifying the manifests with yq. The quick script copied the first pool value into a new node selector and removed node affinity. That's only equivalent in a narrow case. For example, this single equality can move.</p>
+<pre><code class="language-yaml">affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: poolDestination
+              operator: In
+              values: [svc]
+</code></pre>
+<pre><code class="language-yaml">nodeSelector:
+  poolDestination: svc
+</code></pre>
+<p>Check all of the following before editing the pod spec.</p>
+<ul>
+<li>Multiple terms are alternatives. Multiple expressions in one term are cumulative. A plain selector requires every label to match and can't express several acceptable pools.</li>
+<li>Preserve other node affinity rules, including preferences and matchFields. Keep pod affinity and anti-affinity intact. Merge existing selector keys and stop on conflicting values.</li>
+<li>The script also added Linux and amd64 constraints. Those narrow the eligible nodes. Only include them when required by the workload.</li>
+</ul>
+<p>I would render the final manifests and use <code>kubectl diff -k path/to/overlay</code> for Kustomize or <code>kubectl diff -f manifest.yml</code> for a plain manifest. Inspect the resulting pod spec before applying changes.</p>
+<h2 id="cronjob-history-and-retries-are-separate">CronJob history and retries are separate</h2>
+<p>A companion script changed three different levels of a CronJob. This fragment shows where the fields belong.</p>
+<pre><code class="language-yaml">spec:
+  successfulJobsHistoryLimit: 0
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      ttlSecondsAfterFinished: 3600
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+</code></pre>
+<p>With these example settings the CronJob controller can remove a successful Job immediately. The TTL controller can remove even the last failed Job after an hour. Keeping one failure in the history limit doesn't guarantee it will still be there tomorrow. Export logs before choosing short retention. A failed container won't restart in the same pod with Never, but the Job controller can still create a replacement pod subject to its retry limit.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

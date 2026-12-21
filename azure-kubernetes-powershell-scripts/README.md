@@ -39,3 +39,50 @@ foreach ($w in $workloads) {
 ```
 
 Both reports read the current namespace. Verify the label key, alternative terms and available `svc` capacity before editing workload definitions. Changing a CronJob template only affects future Jobs.
+
+## Can a node selector replace the affinity rule?
+
+In May 2025 I tried simplifying the manifests with yq. The quick script copied the first pool value into a new node selector and removed node affinity. That's only equivalent in a narrow case. For example, this single equality can move.
+
+```yaml
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: poolDestination
+              operator: In
+              values: [svc]
+```
+
+```yaml
+nodeSelector:
+  poolDestination: svc
+```
+
+Check all of the following before editing the pod spec.
+
+- Multiple terms are alternatives. Multiple expressions in one term are cumulative. A plain selector requires every label to match and can't express several acceptable pools.
+- Preserve other node affinity rules, including preferences and matchFields. Keep pod affinity and anti-affinity intact. Merge existing selector keys and stop on conflicting values.
+- The script also added Linux and amd64 constraints. Those narrow the eligible nodes. Only include them when required by the workload.
+
+I would render the final manifests and use `kubectl diff -k path/to/overlay` for Kustomize or `kubectl diff -f manifest.yml` for a plain manifest. Inspect the resulting pod spec before applying changes.
+
+## CronJob history and retries are separate
+
+A companion script changed three different levels of a CronJob. This fragment shows where the fields belong.
+
+```yaml
+spec:
+  successfulJobsHistoryLimit: 0
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      ttlSecondsAfterFinished: 3600
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+```
+
+With these example settings the CronJob controller can remove a successful Job immediately. The TTL controller can remove even the last failed Job after an hour. Keeping one failure in the history limit doesn't guarantee it will still be there tomorrow. Export logs before choosing short retention. A failed container won't restart in the same pod with Never, but the Job controller can still create a replacement pod subject to its retry limit.

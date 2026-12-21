@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict'
+import { buildSchema, graphql } from 'graphql'
+
+const schema = buildSchema(`
+  type Resume { title: String!, email: Email! }
+  type EmailAllowed { value: String! }
+  type EmailRestricted { reason: String! }
+  union Email = EmailAllowed | EmailRestricted
+  type Query { resume: Resume! }
+`)
+
+const row = { owner: 'alice', title: 'Developer', email: 'alice@example.org' }
+const rootValue = {
+  resume: {
+    title: row.title,
+    email(_, viewer) {
+      return viewer.id === row.owner || viewer.canReadContact === true
+        ? { __typename: 'EmailAllowed', value: row.email }
+        : { __typename: 'EmailRestricted', reason: 'Contact hidden' }
+    }
+  }
+}
+const source = `{
+  resume {
+    title
+    email {
+      __typename
+      ... on EmailAllowed { value }
+      ... on EmailRestricted { reason }
+    }
+  }
+}`
+for (const [contextValue, allowed] of [
+  [{}, false],
+  [{ id: 'bob' }, false],
+  [{ id: 'alice' }, true],
+  [{ id: 'bob', canReadContact: true }, true]
+]) {
+  const result = await graphql({ schema, rootValue, source, contextValue })
+  assert.equal(result.errors, undefined)
+  const field = result.data.resume.email
+  assert.equal(field.__typename, allowed ? 'EmailAllowed' : 'EmailRestricted')
+  assert.equal(field.value, allowed ? row.email : undefined)
+  assert.equal(JSON.stringify(result).includes(row.email), allowed)
+  console.log(field.__typename)
+}

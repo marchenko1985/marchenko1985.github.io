@@ -69,3 +69,25 @@ There are two independent pagination problems here. Getting the next hundred rep
 This is a shortlist for review. An unknown bot still counts, a human using a shared identity may disappear, and work on other branches isn't represented. I wouldn't archive a repository based on this report alone.
 
 For a different inventory using the same API, see [auditing branch protection](../../../2021/09/powershell-github-branch-protection-rules/README.md).
+
+## How many lines changed over the last year?
+
+An earlier PowerShell experiment used `git log --numstat` after cloning each repository. The column I had labeled additions actually subtracted deletions. I'd keep all three numbers. Run this in a clone with the full history of the branch you want to inspect.
+
+```powershell
+$since = (Get-Date).AddYears(-1).ToString('o')
+$added = $removed = 0L
+git log --since=$since --no-merges --numstat --pretty=tformat: HEAD -- '*.cs' '*.ts' '*.tsx' |
+    ForEach-Object {
+        if ($_ -match '^(\d+)\t(\d+)\t') {
+            $added += [long]$Matches[1]
+            $removed += [long]$Matches[2]
+        }
+    }
+if ($LASTEXITCODE -ne 0) { throw 'git log failed' }
+[pscustomobject]@{ Added = $added; Removed = $removed; Net = $added - $removed }
+```
+
+Choose the path filters for the project. Binary rows with dashes are skipped. A line added and deleted a week later contributes one to each count and zero to net. This sums the diffs of reachable non-merge commits, including side branches. Merge resolutions are excluded.
+
+I also tried finding the last commit before the cutoff with GraphQL `history(until: $since, first: 1)` and comparing it with the branch tip. That answers a different question. A diff between snapshots can't show a change that was reverted in between. Neither measure is a productivity score.

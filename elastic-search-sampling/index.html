@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Which Elasticsearch searches keep showing up while the cluster is busy? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/elastic-search-sampling/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="which-elasticsearch-searches-keep-showing-up-while-the-cluster-is-busy">Which Elasticsearch searches keep showing up while the cluster is busy?</h1>
+<p>During a CPU spike I wanted a quick answer to two questions. Which indices are involved, and are we running the same kind of query over and over with different parameters?</p>
+<p>The little dashboard I called escpu sampled the Tasks API and grouped active searches by index names and query shape. A search that appears in many samples is worth investigating. It could be waiting on I/O, another node or a queue. <strong>The API gives us elapsed time, not CPU usage per index.</strong></p>
+<h2 id="take-a-short-sample">Take a short sample</h2>
+<p>With an authorized monitoring client, inspect one response first.</p>
+<pre><code class="language-http">GET /_tasks?actions=indices:data/read/search&amp;detailed=true&amp;group_by=none
+</code></pre>
+<p>The action filter targets the main search tasks. Adding a wildcard can include shard-level work and change what counts as one search. The original script made three requests in a row, waited 50 ms and repeated. That's a lot of monitoring traffic for an already busy cluster. I'd start with ten snapshots a second apart.</p>
+<p><a href="summarize.ts">Save summarize.ts</a> locally. This version takes one compact response per line on standard input. I used Node 24. Set ES_URL to the cluster base URL and use your usual curl authentication configuration.</p>
+<pre><code class="language-bash">set -o pipefail
+for i in {1..10}; do
+  curl -fsS &quot;$ES_URL/_tasks?actions=indices:data/read/search&amp;detailed=true&amp;group_by=none&quot; |
+    jq -c . || break
+  sleep 1
+done | node summarize.ts
+</code></pre>
+<p>Check that the snapshot count is what you expected. The script fails on reported node or task failures. It counts descriptions it couldn't parse as skipped. The description is human-readable text and its format can change. Check a redacted sample if the skip count is high.</p>
+<h2 id="group-the-work-then-count-it-twice">Group the work, then count it twice</h2>
+<p>For this synthetic task description the useful parts are the index list and the JSON after <code>source[</code>.</p>
+<pre><code class="language-text">indices[orders-2025.05], search_type[QUERY_THEN_FETCH], source[{&quot;term&quot;:{&quot;shop&quot;:17}}]
+</code></pre>
+<p>The original replaced runs of digits in index names with zero, turned primitive values into their types and kept only the first element of each array. This groups shops 17 and 23 under <code>orders-0.0</code> and <code>{&quot;term&quot;:{&quot;shop&quot;:&quot;number&quot;}}</code>. Remove the digit replacement when the number identifies a particular tenant or shard of your application.</p>
+<p>I changed the reconstruction to sort object keys and retain distinct shapes within each array. Otherwise a bool filter starting with a term clause could hide a later range clause. This still loses repetition, values and array order. Field names and index names survive, so keep the report private.</p>
+<p>The original report averaged <code>running_time_in_nanos / 1_000_000</code> across observations. That's the average age of tasks when sampled. It can't tell us how long completed searches took.</p>
+<p>For example, I sampled one synthetic task at ages 100 and 1,100 ms, then supplied a different task with the same shape at age 50 ms. The report gave three sightings, two distinct task identities and a maximum observed age of 1,100 ms. Counting sightings alone would make one stuck search look like repeated requests. Short searches can escape sampling entirely.</p>
+<h2 id="check-the-lead">Check the lead</h2>
+<p>When one shape dominates, I'd compare the same time window with node CPU, search thread-pool queues, hot threads and index search statistics. A multi-index task contributes one observation for its whole target list. To narrow it further, check shard slow logs or profile a representative query in a controlled environment. Sampling helps choose that query.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
