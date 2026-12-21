@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sending a message from one Claude Desktop session to another · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/claude-session-messages/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sending-a-message-from-one-claude-desktop-session-to-another">Sending a message from one Claude Desktop session to another</h1>
+<p>I used to ask one Claude session to write its findings to a Markdown file, switch to the other session and ask it to read the file. In June 2026 I discovered I could ask the first session to deliver the message directly.</p>
+<p>I didn't even have to remember what I'd called the other session. For example, I could describe the conversation and include the update in the same prompt.</p>
+<blockquote>
+<p>Find the session where we discussed the missing assets. Tell it that the CSS loads now, but the font still returns a 404. Ask it to check the font URL in the generated CSS.</p>
+</blockquote>
+<p>Claude Desktop had a built-in MCP server called <code>ccd_session_mgmt</code>. If I knew the session name, Claude could use <code>list_sessions</code> to find its ID. For a request like the one above, it could use <code>search_session_transcripts</code> to find the conversation by topic, then call <code>send_message</code> with the destination ID and the message.</p>
+<p>The detail worth remembering was to keep the <strong>sending session in Ask mode</strong>. I used <code>Shift+Tab</code> to cycle modes. Once I approved the send, the message appeared as a new turn in the receiving session, labeled with the sender. That session already had the history of the bug, so all it needed was the new observation.</p>
+<p>Those tool names and permission controls describe the desktop app I used at the time. For messages originating outside Claude, I later tried <a href="/claude-external-messages/">sending external events to Claude Code</a>.</p>
+</article>
+  </main>
+</body>
+</html>
+
