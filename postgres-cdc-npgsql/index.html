@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Using a .NET application as a PostgreSQL logical replication client · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/postgres-cdc-npgsql/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="using-a.net-application-as-a-postgresql-logical-replication-client">Using a .NET application as a PostgreSQL logical replication client</h1>
+<p>Suppose a request saves an order in PostgreSQL and publishes an event to Kafka. The database commits, the process dies and nobody gets the message. Reversing the calls gives us a different failure. Someone can receive an event for an order that never committed.</p>
+<p>What surprised me was how little I needed to start consuming changes directly. Npgsql speaks PostgreSQL's replication protocol. A .NET console application can connect as a logical replication client, read committed changes and tell PostgreSQL how far it got. I can use the rows to update a report, feed a search index or publish events.</p>
+<p>The interesting part is deciding <strong>when it is safe to acknowledge a transaction</strong>.</p>
+<h2 id="the-experiment">The experiment</h2>
+<p>We wanted a report ready around midnight without scanning the entire day at midnight. Inserts had to stay cheap. An exchange-rate lookup on every insert was out of the question. The architecture notes favored a background SQL worker for simplicity. I built the change data capture (CDC) version to see what else a replication client could do.</p>
+<p>The demo compressed hours into minutes. It grouped incoming rows by UTC ingestion minute and currency, accumulated the count, amount and sum of <code>amount * price</code>, then used a simulated FX lookup when a later minute appeared. A second connection wrote the results back to PostgreSQL. Only the input table was published, so writing the report didn't feed the consumer its own output.</p>
+<p>That was enough to demonstrate the stream. It also exposed two independent problems.</p>
+<ul>
+<li>The consumer acknowledged each commit while the open minute was still in memory. A hard crash could lose rows PostgreSQL already considered processed.</li>
+<li>Seeing a later minute doesn't prove that the earlier one is complete. One transaction can start before midnight and commit after another transaction that started later. PostgreSQL's <code>now()</code> records transaction start. If traffic stops, the next minute might never arrive to trigger a flush.</li>
+</ul>
+<p>I'd keep accumulating native totals durably and run FX conversion separately with a defined cutoff and a policy for late commits. Here's a smaller reconstruction that tackles the first problem and accepts late additions to an existing bucket.</p>
+<h2 id="run-the-consumer">Run the consumer</h2>
+<p>I tested <a href="Consumer.cs">Consumer.cs</a> with .NET 10, Npgsql 10.0.2 and PostgreSQL 16.4. Use a disposable database. The account setting this up needs permission to create the tables, publication and logical slot. The reader needs replication access, and the writer needs access to the output tables. The sample uses one connection string for both.</p>
+<p>Check <code>SHOW wal_level;</code> first. It must be <code>logical</code>, which requires a server restart if changed. The server also needs a free replication slot and WAL sender. Set <code>DEMO_DB</code> to an Npgsql connection string for the same database you use with psql.</p>
+<p>Save <a href="setup.sql">setup.sql</a> and Consumer.cs in a working directory. Run the script once with psql's default autocommit. Creating the slot inside a transaction that already wrote the schema failed in my test.</p>
+<pre><code class="language-sh">psql -v ON_ERROR_STOP=1 -f setup.sql
+dotnet new console -o reader --framework net10.0
+cp Consumer.cs reader/Program.cs
+cd reader
+dotnet add package Npgsql --version 10.0.2
+dotnet run
+</code></pre>
+<p>The two lines that matter most in the SQL are these.</p>
+<pre><code class="language-sql">CREATE PUBLICATION demo_pub FOR TABLE public.events WITH (publish = 'insert');
+SELECT * FROM pg_create_logical_replication_slot('demo_slot', 'pgoutput');
+</code></pre>
+<p>The publication selects the table and operations. The persistent slot tracks progress and keeps required write-ahead log (WAL) available while the client is offline. The built-in pgoutput plugin encodes changes. The slot can start accumulating changes before the first client connects. It won't send a copy of rows that already existed when it was created.</p>
+<h2 id="read-the-stream">Read the stream</h2>
+<pre><code class="language-csharp">await using var stream = new LogicalReplicationConnection(cs);
+await stream.Open(ct);
+var slot = new PgOutputReplicationSlot(&quot;demo_slot&quot;);
+var options = new PgOutputReplicationOptions(
+    &quot;demo_pub&quot;, PgOutputProtocolVersion.V1, binary: true);
+
+await foreach (var message in stream.StartReplication(slot, options, ct))
+{
+    // Consume each tuple here. Keep application values for the batch.
+}
+</code></pre>
+<p>Constructing the slot object refers to the server-side slot by name. Reuse it across restarts. Silently creating a new slot when the old one disappears would leave an unexplained gap.</p>
+<p>I initially left out <code>binary: true</code> and got an <code>InvalidCastException</code> casting the ID to <code>long</code>. With text output, <code>field.Get(ct)</code> returned a string. The original demo parsed values. Binary output gave me the expected CLR types for this schema.</p>
+<p>For protocol version 1, the consumer clears a small batch on Begin, uses relation metadata to identify the source and reads each insert before advancing the stream. All columns here are required.</p>
+<pre><code class="language-csharp">var row = new Dictionary&lt;string, object&gt;();
+await foreach (var field in insert.NewRow.WithCancellation(ct))
+    row[field.GetFieldName()] = await field.Get(ct);
+</code></pre>
+<p>At Commit, the order is deliberate.</p>
+<pre><code class="language-csharp">await Apply(batch, writer, ct);
+stream.SetReplicationStatus(commit.TransactionEndLsn);
+await stream.SendStatusUpdate(ct);
+</code></pre>
+<p>The log sequence number (LSN) identifies a position in the WAL. I report the end of the transaction I just applied. A later server WAL position could cover work I haven't done yet.</p>
+<h2 id="make-replay-harmless">Make replay harmless</h2>
+<p>The writer opens one database transaction per source transaction. Each source event has an immutable, unique ID. The receipt and increment happen together.</p>
+<pre><code class="language-sql">WITH fresh AS (
+  INSERT INTO public.applied_events VALUES ($1)
+  ON CONFLICT DO NOTHING RETURNING id
+)
+INSERT INTO public.minute_totals AS t (bucket, currency, n, native_value)
+SELECT date_trunc('minute', $2::timestamptz, 'UTC'), $3, 1, $4 FROM fresh
+ON CONFLICT (bucket, currency) DO UPDATE
+SET n = t.n + 1, native_value = t.native_value + excluded.native_value;
+</code></pre>
+<p>The parameters are event ID, ingestion time, currency and amount times price. On replay the receipt already exists. The CTE returns zero rows, so the increment never runs. An upsert on the minute alone would happily count the same event twice.</p>
+<p>Try this from a second session.</p>
+<pre><code class="language-sql">BEGIN;
+INSERT INTO events (ingested_at, amount, price, currency) VALUES
+  ('2026-04-21 12:00:10+00', 2, 10, 'EUR'),
+  ('2026-04-21 12:00:40+00', 3, 4, 'EUR');
+COMMIT;
+BEGIN;
+INSERT INTO events (amount, price, currency) VALUES (1, 999, 'EUR');
+ROLLBACK;
+</code></pre>
+<p>Once the consumer acknowledges the batch, run <code>SELECT * FROM minute_totals;</code>. I got two events and a native total of 32. The rolled-back row contributed nothing.</p>
+<p>For the failure test I stopped the reader, temporarily inserted <code>return;</code> immediately after <code>await Apply(batch, writer, ct);</code> and started it again. Then I sent a late row.</p>
+<pre><code class="language-sql">INSERT INTO events (ingested_at, amount, price, currency)
+VALUES ('2026-04-21 12:00:02+00', 1, 5, 'EUR');
+</code></pre>
+<p>The reader committed the result and exited before acknowledgement. The total was 37. I removed the temporary return and restarted. The reader acknowledged one replayed insert. The count stayed at three and the total stayed at 37.</p>
+<p>This example assumes small transactions, stable IDs and append-only events. It keeps every receipt. A production version needs a retention policy tied to how far replay can go.</p>
+<h2 id="where-id-use-this-next">Where I'd use this next</h2>
+<p><strong>Kafka.</strong> If the event means “order placed”, I'd insert an outbox row with an event ID, order ID, event type and payload in the same transaction as the order. Publish inserts on that table. The .NET reader sends each event keyed by order ID and waits for broker acknowledgements for the entire batch before advancing the slot. A crash after Kafka accepts the event can still cause redelivery. Pass the event ID through and make downstream processing idempotent. Writing a local receipt before sending to Kafka would recreate the original failure window.</p>
+<p><strong>Elasticsearch.</strong> For a search projection I'd publish inserts, updates and deletes on the source table. Use the primary key as the document ID, preserve ordering per document and check every bulk response item before acknowledging. Deletes require a usable replica identity, normally the primary key. For updates, handle unchanged TOAST values explicitly or rebuild the document from current state. For an existing index build, coordinate a consistent initial snapshot with the start of replication so changes during the backfill aren't lost.</p>
+<p>Those are applications of the pattern. The tested destination here was PostgreSQL.</p>
+<h2 id="dont-forget-the-slot">Don't forget the slot</h2>
+<pre><code class="language-sql">SELECT slot_name, active, confirmed_flush_lsn,
+       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) AS wal_span
+FROM pg_replication_slots WHERE slot_name = 'demo_slot';
+</code></pre>
+<p>A disconnected reader can keep WAL on disk. Monitor the span and free space. If a retention limit invalidates a slot, plan for a rebuild. After the experiment stop the reader and remove its dedicated slot and publication.</p>
+<pre><code class="language-sql">SELECT pg_drop_replication_slot('demo_slot');
+DROP PUBLICATION demo_pub;
+</code></pre>
+<p>References I would reopen are <a href="https://www.npgsql.org/doc/replication.html">Npgsql replication</a> and <a href="https://www.postgresql.org/docs/current/logicaldecoding-explanation.html">PostgreSQL logical decoding concepts</a>.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
