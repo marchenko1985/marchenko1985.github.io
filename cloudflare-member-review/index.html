@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reviewing Cloudflare members against an Entra directory · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/cloudflare-member-review/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="reviewing-cloudflare-members-against-an-entra-directory">Reviewing Cloudflare members against an Entra directory</h1>
+<p>The awkward part of offboarding was that some people still had their old company email domain in one system. A direct set difference would put active colleagues on the removal list.</p>
+<p>The original PowerShell job took enabled Entra users, mapped a known domain rename, excluded exceptions and ignored external collaborators. It stopped if more than three accounts were about to be removed. That's a useful signal that an upstream lookup might have failed.</p>
+<p>I'd keep the comparison independent of the API calls. This version accepts email addresses and only prints candidates.</p>
+<pre><code class="language-powershell">function Get-MemberReview($enabled, $members, $exceptions) {
+    $active = @{}
+    foreach ($address in $enabled) {
+        if ([string]::IsNullOrWhiteSpace($address)) { continue }
+        $key = $address.Trim() -replace '@old\.example$', '@new.example'
+        $active[$key] = $true
+    }
+    if (!$active.Count) { throw 'No enabled addresses returned' }
+
+    $review = foreach ($address in $members) {
+        if ([string]::IsNullOrWhiteSpace($address)) { continue }
+        $key = $address.Trim() -replace '@old\.example$', '@new.example'
+        if ($key -notmatch '@new\.example$') { continue }
+        if ($key -in $exceptions -or $active.ContainsKey($key)) { continue }
+        $address
+    }
+    if (@($review).Count -gt 3) { throw 'Unexpected number of candidates' }
+    $review
+}
+
+Get-MemberReview -enabled @('alex@old.example') -members @(
+    'Alex@new.example', 'guest@outside.example',
+    'service@new.example', 'former@new.example'
+) -exceptions @('service@new.example')
+</code></pre>
+<p>Only <code>former@new.example</code> should appear. Supply exceptions in the current domain. Only map domains if the organization really preserved the local part of every address.</p>
+<p>For the live inputs, the directory query was <code>az ad user list --filter &quot;accountEnabled eq true&quot; --query &quot;[].mail&quot; -o json</code>. Check its exit status and resolve missing mail values separately. On Cloudflare, request <code>GET /accounts/{account_id}/members</code> and collect the user email from each membership. The old script asked for page 1 with 50 results. Follow the pagination metadata through the last page and stop on any failed response.</p>
+<p>A short list can still be wrong. Check aliases, invitations, account ownership and emergency access before deciding what to revoke. Keep the original membership ID alongside the email for that review.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

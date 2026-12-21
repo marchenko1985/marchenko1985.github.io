@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A Go-style value and error pair in TypeScript · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/typescript-maybe/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="a-go-style-value-and-error-pair-in-typescript">A Go-style value and error pair in TypeScript</h1>
+<p>I wanted the little pause you get after calling a Go function. Get the result, check the error and decide what to do right there. In TypeScript I wanted the same call site for JSON parsing, a promise already in flight and an async function I hadn't called yet.</p>
+<p>I tried both <code>const [value, err] = await maybe(work)</code> and <code>const { data, error } = await maybe(work)</code>. The tuple was closer to Go and easier to rename when there were several operations in a row. The object made it clearer which field meant success.</p>
+<p>Here's a revised version of the tuple experiment.</p>
+<pre><code class="language-typescript">type Result&lt;T&gt; = [T, null] | [null, Error]
+
+async function maybe&lt;T&gt;(
+  work: PromiseLike&lt;T&gt; | (() =&gt; T | PromiseLike&lt;T&gt;)
+): Promise&lt;Result&lt;T&gt;&gt; {
+  try {
+    const value = await (typeof work === &quot;function&quot; ? work() : work)
+    return [value, null]
+  } catch (reason) {
+    return [null, reason instanceof Error
+      ? reason
+      : new Error(&quot;Operation failed&quot;, { cause: reason })]
+  }
+}
+
+const [count, err] = await maybe(() =&gt; 0)
+if (err !== null) {
+  console.warn(err.message)
+} else {
+  console.log(count.toFixed())
+}
+
+const [parsed, parseErr] = await maybe(() =&gt; JSON.parse(&quot;foo&quot;))
+const [id, loadErr] = await maybe(Promise.resolve(42))
+const [name, lookupErr] = await maybe(async () =&gt; &quot;Ada&quot;)
+</code></pre>
+<p>The parentheses matter. In <code>maybe(JSON.parse(&quot;foo&quot;))</code> the parser throws while evaluating the argument. The helper never gets control. Passing a function moves that evaluation inside the try block. The same applies to a function that might throw before it returns a promise.</p>
+<p>My first version tested <code>instanceof Promise</code> twice and cast the caught value to a caller-selected error type. Await already handles ordinary values and thenables. The cast promised something JavaScript couldn't guarantee. Even <code>throw null</code> is legal and would have produced the ambiguous pair <code>[null, null]</code>. Wrapping non-errors preserves the reason in <code>cause</code> and leaves one reliable test for failure.</p>
+<p>A trade-off I still notice is that even a synchronous parse now needs await. I'd use this where a caller has an actual recovery decision. For a chain of operations that all fail together, a single try block is simpler. Also remember that fetch resolves on HTTP 404. Throw on an unwanted response status inside the callback if that's a failure for your caller.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
