@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adding one Cloudflare Bulk Redirect with PowerShell · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/cloudflare-bulk-redirects/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="adding-one-cloudflare-bulk-redirect-with-powershell">Adding one Cloudflare Bulk Redirect with PowerShell</h1>
+<p>The part I wanted to remember was the JSON shape. Even when adding one URL, the list items endpoint takes an array. Each item wraps its settings in a <code>redirect</code> object.</p>
+<p>My script listed the account's lists, read the items in one redirect list and appended a permanent redirect. This reconstruction prints the request body locally.</p>
+<pre><code class="language-powershell">$items = @(
+    @{
+        redirect = @{
+            source_url  = 'https://old.example.org/guide'
+            target_url  = 'https://new.example.org/docs/'
+            status_code = 301
+        }
+    }
+)
+$body = ConvertTo-Json -InputObject $items -Depth 5
+$body
+</code></pre>
+<p>Passing the array through the pipeline enumerates it. With one item that can leave a bare object. Passing the whole array to <code>-InputObject</code> preserves the outer brackets.</p>
+<p>For an existing redirect list, set the account and list IDs and supply a scoped Cloudflare API token through the environment. The final POST appends the item and can change live traffic if a rule already uses the list.</p>
+<pre><code class="language-powershell">$base = &quot;https://api.cloudflare.com/client/v4/accounts/$accountId/rules/lists&quot;
+$headers = @{ Authorization = &quot;Bearer $env:CLOUDFLARE_API_TOKEN&quot; }
+$lists = Invoke-RestMethod $base -Headers $headers
+$lists.result | Select-Object id, name, kind
+
+$uri = &quot;$base/$listId/items&quot;
+$current = Invoke-RestMethod $uri -Headers $headers
+$current.result | Select-Object id, created_on, redirect
+</code></pre>
+<p>Check that the list kind is <code>redirect</code> and inspect subsequent pages using the returned cursor before deciding a source URL is missing. After replacing the example URLs and rebuilding the body, submit the change.</p>
+<pre><code class="language-powershell">$job = Invoke-RestMethod $uri -Method Post -Headers $headers -ContentType 'application/json' -Body $body
+$operation = $job.result.operation_id
+$status = Invoke-RestMethod &quot;$base/bulk_operations/$operation&quot; -Headers $headers
+$status.result
+</code></pre>
+<p>List writes are asynchronous. Repeat the status GET until the job completes or fails. Read the list back and verify that an enabled Bulk Redirect Rule references it. A successful list update alone doesn't activate a new list. Test the source URL with <code>curl -I</code> and inspect the status and Location before relying on a browser that might have cached a 301.</p>
+<p>The experiment also selected item IDs older than five hours. That was useful for inspecting a temporary list. Age alone doesn't tell me which redirects are safe to remove from a shared list.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
