@@ -29,7 +29,22 @@ kubectl rollout history deployment/acme
 kubectl rollout undo deployment/acme
 </code></pre>
 <p>Rollback restores an earlier pod template. It does not undo manual scaling. For a temporary shell in the current namespace run <code>kubectl run my-shell --rm -it --restart=Never --image=ubuntu -- bash</code>. <a href="https://kubernetes.io/docs/reference/kubectl/quick-reference/">kubectl reference</a></p>
+<h2 id="restart-deployments-one-at-a-time">Restart deployments one at a time</h2>
+<p>When several services needed to pick up new configuration, I waited for each rollout both before and after the restart. The first wait catches a deployment already in trouble. The second stops the batch if the new pods never become ready.</p>
+<p>This PowerShell adaptation takes an explicit list in rollout order. Check the current context and replace the example namespace and names before running it.</p>
+<pre><code class="language-powershell">$namespace = 'demo'
+foreach ($name in 'api', 'worker') {
+    $resource = &quot;deployment/$name&quot;
+    kubectl -n $namespace rollout status $resource --timeout=10m
+    if ($LASTEXITCODE) { throw &quot;$name was not ready&quot; }
+    kubectl -n $namespace rollout restart $resource
+    if ($LASTEXITCODE) { throw &quot;Could not restart $name&quot; }
+    kubectl -n $namespace rollout status $resource --timeout=10m
+    if ($LASTEXITCODE) { throw &quot;$name did not recover&quot; }
+}
+</code></pre>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>

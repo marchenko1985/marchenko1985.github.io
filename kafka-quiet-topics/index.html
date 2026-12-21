@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Which Kafka topics have gone quiet? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/kafka-quiet-topics/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="which-kafka-topics-have-gone-quiet">Which Kafka topics have gone quiet?</h1>
+<p>I wanted a list I could take to the people who owned the producers. A cluster full of topics with zero consumer lag looked healthy, but a producer that stopped writing months ago could give me exactly the same graph.</p>
+<p>The first pass in the cleanup scripts was this PromQL query against Kafka exporter.</p>
+<pre><code class="language-promql">max(increase(kafka_topic_partition_current_offset[1w])) by (topic) == 0
+</code></pre>
+<p>The order matters. Calculate movement separately for each partition, then take the largest movement for the topic. Suppose partition 0 stays at offset 50,000 while partition 1 goes from 4 to 12. Taking the maximum offset first hides all eight increments. Taking the maximum afterwards keeps the topic off the quiet list.</p>
+<p>There are two assumptions I'd check before using that report again.</p>
+<ul>
+<li>The exporter exposes the current offset as a gauge. Prometheus treats decreases as counter resets in <code>increase</code>. For the question &quot;did any observed offset change?&quot; I'd use <code>changes</code>, so a truncation also sends the topic for investigation.</li>
+<li>The original query assumed a single cluster. Keep a cluster label if several clusters feed the same Prometheus. Substitute the label your exporter actually uses.</li>
+</ul>
+<pre><code class="language-promql">max by (cluster, topic) (
+  changes(kafka_topic_partition_current_offset[1w])
+) == 0
+</code></pre>
+<p>A missing partition contributes nothing. Even one sample can look perfectly flat. Compare the partitions with the broker inventory and inspect <code>count_over_time(kafka_topic_partition_current_offset[1w])</code> for gaps. At a one-minute interval I expect roughly 10,080 samples per continuously scraped series.</p>
+<p>I joined the resulting names to owners. For each candidate I'd ask when the next write is expected and who still reads the retained data. A monthly job, a compacted lookup table and an abandoned producer can all look identical for a week. I also separate Streams changelog and repartition topics before sending the list around.</p>
+<h2 id="what-happens-to-the-schemas">What happens to the schemas?</h2>
+<p>The second part of the experiment was moving to a self-hosted Confluent Schema Registry. That made an easy cleanup mistake concrete. A consumer replaying yesterday's events may need a schema version that no producer uses today.</p>
+<p>In the classic Confluent wire format the first byte is the magic byte and the next four bytes hold the schema ID in big-endian order. If an old record starts with <code>00 00 00 00 2A</code>, the reader asks the registry for ID 42. Re-registering the latest schema under the same subject doesn't guarantee that 42 means the same thing.</p>
+<p>The first import hit an existing-subjects error. For a repeat run I'd start with a fresh destination, keep writers from changing the source during the copy, switch the destination to <code>IMPORT</code>, and transfer each subject's versions in order with their original IDs. Import referenced schemas before their dependants. The script checked the returned IDs, restored <code>READWRITE</code> and compared version lists.</p>
+<p>Here's a read-only reconstruction of the check I'd run before switching a deployment. It also catches the case where version numbers match but the definitions differ.</p>
+<pre><code class="language-powershell">function Compare-Subject($source, $target, $subject) {
+    $name = [uri]::EscapeDataString($subject)
+    $path = &quot;subjects/$name/versions&quot;
+    $versions = Invoke-RestMethod &quot;$source/$path&quot; -ErrorAction Stop
+    foreach ($version in $versions) {
+        $old = Invoke-RestMethod &quot;$source/$path/$version&quot; -ErrorAction Stop
+        $new = Invoke-RestMethod &quot;$target/$path/$version&quot; -ErrorAction Stop
+        foreach ($field in 'id', 'schemaType', 'schema', 'references') {
+            $before = ConvertTo-Json -InputObject $old.$field -Depth 30 -Compress
+            $after = ConvertTo-Json -InputObject $new.$field -Depth 30 -Compress
+            if ($before -cne $after) {
+                throw &quot;$subject v$version differs in $field&quot;
+            }
+        }
+    }
+}
+Compare-Subject 'http://localhost:8081' 'http://localhost:8082' 'orders-value'
+</code></pre>
+<p>This checks source versions in one direction and is deliberately strict about serialization. Review formatting differences and omitted defaults manually. Check subject compatibility settings separately. Finally replay a retained record using the new registry with a cold client cache. That exercises the lookup the consumer actually makes. Only then would I roll out the endpoint change across repositories.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
