@@ -3,54 +3,795 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Can a visual workflow editor use TypeScript as its file format? · Notes</title>
+  <title>Building an n8n-style workflow editor around TypeScript · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/typescript-workflow-editor/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="can-a-visual-workflow-editor-use-typescript-as-its-file-format">Can a visual workflow editor use TypeScript as its file format?</h1>
-<p>I wanted an editor like n8n where I could also rename an action across dozens of workflows with ordinary TypeScript tooling, review the diff and run a script directly. Saving a graph as JSON would mean inventing another language for expressions and passing data between steps.</p>
-<p>The September 2026 prototype let me edit a workflow on a diagram or in code. <strong>The TypeScript file was the only definition I had to keep in sync.</strong> The price was a restricted language. If somebody writes a perfectly valid program the editor doesn't understand, the editor has to refuse to change it.</p>
-<h2 id="one-workflow-two-kinds-of-arrows">One workflow, two kinds of arrows</h2>
-<p>Here is a simplified version of a workflow that emails a list of open pull requests. The action implementations are omitted.</p>
-<pre><code class="language-ts">const pulls = await github.listPullRequests({ state: &quot;open&quot; });
-if (pulls.error) { throw pulls.error; }
-const ready = await array.filter({ list: pulls.data, where: (pull) =&gt; !pull.draft });
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="building-an-n8n-style-workflow-editor-around-typescript">Building an n8n-style workflow editor around TypeScript</h1>
+<p>I wanted to change the same thing in twenty workflows without opening twenty diagrams. Suppose every automation that sends an email needs a new sender policy. I'd like to find all the calls, change them together, let the compiler tell me which ones I missed, and review the diff. I'd also like someone to be able to open one of those workflows visually and move the email into a branch.</p>
+<p>Those two ways of working were the point of this experiment. An agent can already read examples, write TypeScript, run ESLint and fix compiler errors. A person who wants to change the recipient of one message should be able to click the mail step. I wanted them to edit the same thing.</p>
+<p>In September 2026 I built a local prototype where <strong>the workflow is an executable TypeScript file</strong>. The editor derives the diagram from it. A visual edit changes the source, and the next diagram comes from parsing that source again. The prototype had real integrations, an action catalog, a code editor, a visual editor, an agent and recorded test runs. I started runs manually. Scheduling and durable execution remained open.</p>
+<p>The part I'd keep is the agreement between three pieces of the system. The workflow author agrees to use a subset of TypeScript. The parser tells both ESLint and the visual editor what that subset means. The action author can use ordinary implementation code behind a typed interface that the workflow can call and the editor can display.</p>
+<h2 id="where-to-start">Where to start</h2>
+<ul>
+<li><a href="#read-a-workflow-before-looking-at-the-engine">Read the pull request digest and run the project</a></li>
+<li><a href="#make-eslint-and-the-editor-agree">Enforce the subset in ESLint</a> and <a href="#ask-typescript-what-can-go-in-a-field">ask TypeScript what is in scope</a></li>
+<li><a href="#conditions-values-and-schemas-are-small-languages-too">Build conditions and merge branches</a></li>
+<li><a href="#helpers-that-made-real-workflows-practical">Iterate over lists</a> and <a href="#where-parallelism-belongs">design parallel reads</a></li>
+<li><a href="#a-calendar-is-a-better-test-than-a-toy-branch">Combine calendars and update a focus block</a></li>
+<li><a href="#treat-a-local-language-model-like-another-integration">Classify messages and suggest replies with a local model</a></li>
+<li><a href="#extending-the-engine-with-an-action">Add an action, its UI and error handling</a></li>
+<li><a href="#editing-the-graph-means-editing-source">Edit a graph through source changes</a> or <a href="#try-changing-several-workflows-at-once">try a bulk rename</a></li>
+<li><a href="#what-running-and-replaying-actually-meant">Inspect historical runs</a> and <a href="#let-an-agent-author-the-workflow">give a failed run to an agent</a></li>
+<li><a href="#where-i-would-restart">Pick up the project again</a></li>
+</ul>
+<h2 id="why-use-a-programming-language-if-were-going-to-restrict-it">Why use a programming language if we're going to restrict it?</h2>
+<p>JSON is perfectly capable of storing a graph. The problem I kept hitting was what to put <strong>inside</strong> the nodes. How do I take the output of a previous step, filter its rows, handle a missing value, or choose a branch based on a vendor error? Once the answer includes expressions in strings, the engine needs rules about names, scope, types, refactoring and error messages. An agent also has to learn those rules.</p>
+<p>TypeScript already has names, scopes, narrowing, modules, a language service and tools for renaming symbols. Git can show a change to an expression in the same place a reviewer sees the action using it. I can use the same abstractions when there are three workflows and when there are hundreds.</p>
+<p>There is a catch. Given an arbitrary JavaScript program, I cannot reliably show a useful, editable graph of what will run. A function can pick another function from a map at runtime. A loop can build an array of promises before awaiting any of them. A helper can hide three network calls. All three are reasonable implementation techniques. None gives a visual editor a simple answer to “which card do I edit to change this request?”</p>
+<p>I drew the boundary at the workflow file. Give each visible operation a recognizable call site. Keep branching visible. Put unrelated complexity in the action implementation. When the language grows, add an example of reading the construct, drawing it, editing it and writing it back. A parser that can read a construct is only part of that work.</p>
+<h2 id="read-a-workflow-before-looking-at-the-engine">Read a workflow before looking at the engine</h2>
+<p>The first useful example was a digest of open pull requests. This version follows <code>workflows/open-pulls.ts</code> with the defaults replaced. It is a project file, so the relative imports refer to the prototype. The account is illustrative. The final step really sends mail if connected.</p>
+<pre><code class="language-ts">import { z } from &quot;zod&quot;;
+import * as array from &quot;../actions/array/index.ts&quot;;
+import * as github from &quot;../actions/github/index.ts&quot;;
+import * as google from &quot;../actions/google/index.ts&quot;;
+import * as manual from &quot;../actions/manual/index.ts&quot;;
+import * as mustache from &quot;../actions/mustache/index.ts&quot;;
+
+const input = await manual.trigger({
+  schema: z.object({
+    owner: z.string(),
+    repo: z.string(),
+    to: z.string(),
+  }),
+});
+
+const pulls = await github.listPullRequests({
+  owner: input.owner,
+  repo: input.repo,
+  state: &quot;open&quot;,
+  sort: &quot;updated&quot;,
+  direction: &quot;asc&quot;,
+});
+if (pulls.error) {
+  throw pulls.error;
+}
+
+const ready = await array.filter({
+  list: pulls.data,
+  where: (pull) =&gt; !pull.draft,
+});
+
 if (ready.length &gt; 0) {
-  const sent = await mail.send({ items: ready });
-  if (sent.error) { throw sent.error; }
+  const message = await mustache.render({
+    data: { repo: input.repo, pulls: ready },
+    template: &quot;Open in {{repo}}:\n{{#pulls}}#{{number}} {{title}}\n{{/pulls}}&quot;,
+  });
+  const sent = await google.sendEmail({
+    account: &quot;personal&quot;,
+    to: input.to,
+    subject: `Open pull requests in ${input.repo}`,
+    text: message,
+  });
+  if (sent.error) {
+    throw sent.error;
+  }
 }
 </code></pre>
-<p>The order of statements and the two branches tell me <strong>what can run next</strong>. The expression <code>pulls.data</code> tells me <strong>which result the filter consumes</strong>. I need both. Dragging the filter above the request would leave it without an input. Deleting the request should also remove its own error check, but the filter's reference should block the deletion.</p>
-<p>The parser resolved imported actions and identified references by scope. The callback parameter <code>pull</code> belongs to the predicate. Drawing it as another step would be a mistake.</p>
-<h2 id="what-the-diagram-needs-from-the-parser">What the diagram needs from the parser</h2>
-<p>One 1.4 KB script produced 262 syntax nodes, about 42 KB of JSON with locations. The awkward part was that the UI would have to interpret all those nodes again. Instead the parser kept statements as a small tree and retained the original expressions with their source spans and references.</p>
-<pre><code class="language-ts">type Expr = { source: string, refs: string[], start: number, end: number }
-type Item =
-  | { step: string, action: string, input: Expr }
-  | { condition: Expr, then: Item[], otherwise?: Item[] }
-  | { error: Expr }
+<p>Read that once as code and once as an editor. The trigger's schema describes the run form. Each imported namespace identifies an action family. The name on the left of a declaration becomes a useful handle for the result. <code>ready</code> means something to the next author. “Output of node 4” would require looking it up.</p>
+<p>The main path is short. A failed list request stops the workflow. A successful request can return an empty array. A nonempty array can still contain only drafts. The check for whether to send belongs after filtering. Moving it earlier would send empty digests. This is the sort of behavior I want to be able to see in a diff.</p>
+<pre class="mermaid">flowchart TD
+  I[Read input] --> P[List open pull requests]
+  P --> E{Request failed?}
+  E -->|Yes| X[Throw request error]
+  E -->|No| F[Exclude drafts]
+  F --> R{Any ready?}
+  R -->|No| D[Done]
+  R -->|Yes| M[Render digest]
+  M --> S[Send email]
+  S --> B{Send failed?}
+  B -->|Yes| Y[Throw send error]
+  B -->|No| D
+</pre>
+<p>There are two kinds of relationships here. The diagram shows <strong>what can run next</strong>. The references in the source show <strong>which earlier results a step needs</strong>. The mail action reads <code>input.to</code> and <code>message</code>. It doesn't need a direct data connection to the filter even though the filter controls whether it runs. Moving a step requires checking both relationships.</p>
+<h3 id="how-to-pick-up-the-original-project">How to pick up the original project</h3>
+<p>The prototype used Node 26 or later to run TypeScript directly. The archived package scripts are more useful than a list of individual development tools.</p>
+<pre><code class="language-bash">npm install
+npm run check
+npm run workflow -- graph workflows/open-pulls.ts
+npm run ui
 </code></pre>
-<p>This simplified type leaves out switch branches. Keeping a branch as a nested list gives it an obvious join point at the next statement. For the filter, the action is <code>array.filter</code> and the input references <code>pulls</code>. A property editor can use the action's schema to offer fields and the source spans to change just one value.</p>
-<h2 id="try-a-diagram-edit-without-building-a-ui">Try a diagram edit without building a UI</h2>
-<p>Download <a href="tree.ts">tree.ts</a> into an empty directory. This reconstruction uses the TypeScript compiler API in place of the prototype's ESTree parser. It reads the example as text. It never contacts GitHub or sends mail.</p>
+<p><code>npm run check</code> runs lint, formatting checks, TypeScript checks for both the project and UI, then Vitest. The graph command is a good first check before connecting any vendors. The development UI used <code>http://localhost:5190</code>. The installation also has a Lefthook prepare script.</p>
+<p>The ordinary script entry point took JSON through <code>WORKFLOW_INPUT</code>. This is how I would supply the values for a controlled test with a test repository and a test mailbox. Replace the placeholders and inspect the selected account before running it.</p>
+<pre><code class="language-bash">WORKFLOW_INPUT='{&quot;owner&quot;:&quot;example&quot;,&quot;repo&quot;:&quot;demo&quot;,&quot;to&quot;:&quot;tester@example.invalid&quot;}' \
+  node workflows/open-pulls.ts
+</code></pre>
+<p>Running that command executes the actions. Drawing the graph doesn't. This distinction becomes important when an agent wants to find out whether its change works.</p>
+<p>If the project isn't available, jump to the <a href="tree.ts">standalone parser example</a>. It embeds a smaller version as plain text and requires no provider accounts. The examples below that import project modules are excerpts, not packages to install from npm.</p>
+<h2 id="the-subset-is-a-product-decision">The subset is a product decision</h2>
+<p>A useful way to design the subset was to ask what somebody would see after typing a line into the code pane. Start with a declaration, a direct call to an imported action and a named options object. The editor can offer a list of actions, show a field per option and refer to the result later.</p>
+<pre><code class="language-ts">const both = await array.concat({ list: personal.data, with: work.data });
+</code></pre>
+<p>The two inputs have names. A form can show where each comes from. If I introduce a third option later, a workflow that supplies arguments by name doesn't need to remember a new position.</p>
+<p>Compare that with an expression like this.</p>
+<pre><code class="language-ts">const send = providers[input.channel];
+await send(buildMessage(await loadEvents()));
+</code></pre>
+<p>This could be fine inside an action. A static editor now has to determine which provider to display, whether the inner call needs its own error path and where to put a breakpoint between loading and sending. I'd extract the load and render operations, then use an explicit branch for the channels or define one action that owns the routing decision. The choice depends on which decisions the workflow author needs to see and change.</p>
+<p>That gives a practical test for introducing another helper. If authors repeatedly put a transformation inside a vendor action just to get past the editor, the language is probably missing something. If every workflow inlines a vendor's pagination protocol, the integration is probably missing something.</p>
+<h2 id="make-eslint-and-the-editor-agree">Make ESLint and the editor agree</h2>
+<p>The most important file for remembering how this worked is <code>lint/workflow-shape.ts</code>. I could have implemented a list of banned constructs in ESLint and written a separate parser for the diagram. Every extension would then have needed two implementations. Worse, lint could go green on a file that lost a step when opened visually.</p>
+<p>Instead, the ESLint rule passes the program it receives to <code>analyzeProgram</code> from <code>parser/index.ts</code>. Here is the central part of the rule as a function inside the ESLint rule factory.</p>
+<pre><code class="language-ts">function Program(program) {
+  const { problems } = analyzeProgram(program, context.sourceCode.text, {
+    filename: path.resolve(context.cwd, context.filename),
+    root: context.cwd,
+  });
+  for (const { loc, messageId, data } of problems) {
+    context.report({ loc, messageId, ...(data &amp;&amp; { data }) });
+  }
+}
+</code></pre>
+<p>The parser can give a source location and a reason for a refusal. This matters for agents. “Unsupported syntax” is an invitation to try random alternatives. A diagnostic that identifies a native list operation and points to an action gives the author something to do.</p>
+<p>There is a second check in the same rule. With TypeScript parser services available, <code>droppedResults</code> looks for an unbound action whose result has a value. A bare <code>await array.forEach(...)</code> is intentional. A bare <code>await google.sendEmail(...)</code> that discards the result also discards the chance to see the vendor error. Looking only at the call syntax cannot distinguish them. Without type information this additional check is skipped.</p>
+<p>The workflow-specific part of the ESLint configuration was small.</p>
+<pre><code class="language-ts">const workflowConfig = {
+  files: [&quot;workflows/**/*.ts&quot;],
+  plugins: { workflows },
+  rules: {
+    &quot;workflows/workflow-shape&quot;: &quot;error&quot;,
+    &quot;@typescript-eslint/no-unused-vars&quot;: &quot;off&quot;,
+    &quot;no-empty&quot;: &quot;off&quot;,
+    &quot;@typescript-eslint/require-await&quot;: &quot;off&quot;,
+  },
+};
+</code></pre>
+<p>Each exception tells a little of the history of the language.</p>
+<ul>
+<li>A step can have a name even if no later step consumes its result. It is still a useful location in the diagram and run log.</li>
+<li>An empty branch is a valid intermediate state when inserting a condition and then adding its first step. An empty error handler is also possible. Review whether ignoring that failure is intentional.</li>
+<li>The body of a list operation is async even when this particular version only returns a field. Adding an awaited step later doesn't change the callback convention.</li>
+</ul>
+<p>These exceptions apply to workflow files. I still want ordinary implementation checks on the rest of the application.</p>
+<h3 id="what-the-parser-has-to-recognize">What the parser has to recognize</h3>
+<p>The useful distinction when debugging a failure is whether the editor can represent the expression or the expression has the right type. They fail for different reasons.</p>
+<table>
+<thead>
+<tr>
+<th>Source shape</th>
+<th>What the editor can do with it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Named result of an awaited action</td>
+<td>Resolve the import, draw a step, display its options and expose its result.</td>
+</tr>
+<tr>
+<td><code>if</code> with a block, <code>switch</code>, <code>throw</code></td>
+<td>Draw explicit control flow, including a branch that stops.</td>
+</tr>
+<tr>
+<td>A field path, literal, object or supported template</td>
+<td>Load the value into the corresponding field editor.</td>
+</tr>
+<tr>
+<td><code>where: (item) =&gt; !item.draft</code></td>
+<td>Open a condition builder with the item in scope.</td>
+</tr>
+<tr>
+<td><code>each: async (item) =&gt; { ... }</code></td>
+<td>Open a nested workflow with its own statements and returns.</td>
+</tr>
+<tr>
+<td>A spread in the action options</td>
+<td>Refuse it. A field might have come from the spread or been overridden later.</td>
+</tr>
+<tr>
+<td>Native <code>for</code>, <code>for...of</code>, <code>while</code>, <code>try/catch</code>, local function or class declarations</td>
+<td>Refuse them in workflows. Use a supported operation or implement the behavior inside an action.</td>
+</tr>
+</tbody>
+</table>
+<p>A concrete example is <code>const labels = pulls.data.map(p =&gt; p.title)</code>. That can type-check perfectly. The workflow editor needs to know how to open the mapping and what belongs in its body. The supported equivalent is an <code>array.map</code> step, shown below.</p>
+<p>Conversely, <code>google.sendEmail({ to: ready.length, ... })</code> can have an entirely recognizable step and field shape while passing a number to a text field. That is a type problem. Keeping the graph available makes it possible to correct the recipient in the form.</p>
+<p>I wouldn't describe this as a proof that a workflow is safe or correct. The rule covers files matched by the config, and a person can run a TypeScript file without linting it. A correctly typed call can still send an email to the wrong person. The subset is a contract for authoring and editing trusted code.</p>
+<h3 id="where-the-checks-live">Where the checks live</h3>
+<p>When adding a feature, these are the places I would look before creating another abstraction.</p>
+<table>
+<thead>
+<tr>
+<th>Change</th>
+<th>Starting point</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>New statement or branch</td>
+<td><code>parser/statements.ts</code> and the workflow tree types</td>
+</tr>
+<tr>
+<td>New kind of action input</td>
+<td><code>parser/steps.ts</code>, then the appropriate value, condition or schema parser</td>
+</tr>
+<tr>
+<td>New expression or reference rule</td>
+<td><code>parser/expressions.ts</code> and the import and scope logic</td>
+</tr>
+<tr>
+<td>New diagnostic</td>
+<td><code>parser/messages.ts</code>, the corresponding parser test and <code>lint/workflow-shape.spec.ts</code></td>
+</tr>
+<tr>
+<td>A step whose return value can be ignored</td>
+<td>The action signature and <code>analyzer/results.ts</code></td>
+</tr>
+<tr>
+<td>A provider implementation that doesn't fit the conventions</td>
+<td><code>lint/action-shape.ts</code>, <code>lint/action-errors.ts</code> and <code>lint/action-index.ts</code></td>
+</tr>
+</tbody>
+</table>
+<p>The last three rules apply to action implementations and their indexes. They are a separate concern from the subset accepted in a workflow. A new provider shouldn't require changes to <code>parser/statements.ts</code> just because it calls a new API.</p>
+<h2 id="give-the-diagram-a-small-tree-and-keep-the-original-expressions">Give the diagram a small tree and keep the original expressions</h2>
+<p>In one early measurement a 1.4 KB workflow gave me 262 syntax nodes. Serializing the raw tree took about 19 KB, or 42 KB with locations. The size was manageable. The problem was that a UI receiving this tree would still need to resolve imports, recognize which calls are steps, decide which names are data dependencies and work out where branches rejoin.</p>
+<p>The parser already knew those answers. I kept the structure of the allowed statements and attached the source expression, its references and location where needed. This shortened type illustrates the split. It leaves out switch cases, assignments, schemas and body fields.</p>
+<pre><code class="language-ts">type Expr = {
+  source: string;
+  refs: string[];
+  start: number;
+  end: number;
+};
+
+type Item =
+  | { step: string; action: string; input: Expr }
+  | { condition: Expr; then: Item[]; otherwise?: Item[] }
+  | { error: Expr };
+</code></pre>
+<p>For the pull request filter, the action is <code>array.filter</code>. The list expression is <code>pulls.data</code>. It refers to <code>pulls</code>. The predicate parameter <code>pull</code> has its own scope. A search for identifiers would also find <code>data</code>, <code>pull</code> and <code>draft</code>. None of those is a preceding step.</p>
+<p>Keeping each branch as a nested list made the join straightforward. If the branch finishes normally, continue with the next statement in its enclosing list. A <code>throw</code> ends that path. There is no extra join node to keep synchronized with a closing brace. When somebody inserts an <code>else</code> the editor can create the missing block as part of the insertion.</p>
+<h3 id="ask-typescript-what-can-go-in-a-field">Ask TypeScript what can go in a field</h3>
+<p>This was one of the more reusable ideas in the project. Suppose the user clicks the list field of the filter. The editor needs to know which earlier results are available <strong>here</strong>, including whether a particular error check has already succeeded.</p>
+<p>Before this check, <code>pulls.data</code> can be undefined.</p>
+<pre><code class="language-ts">if (pulls.error) {
+  throw pulls.error;
+}
+</code></pre>
+<p>After it, execution can only continue through the success case. A field picker that just reads the declared return type of <code>listPullRequests</code> misses that narrowing. A picker that lists every declaration in the file will also offer results from a sibling branch or a later step.</p>
+<p>The analyzer kept a TypeScript language service alive over the project's <code>tsconfig.json</code>. To ask about one position, it made an in-memory copy with a probe statement at that position. Here is the idea using three candidate names.</p>
+<pre><code class="language-ts">void [input, pulls, ready] /*@scope*/;
+</code></pre>
+<p>The checker can answer questions about each identifier at the probe. Drop names declared later and those outside the block, ask for the type at that location, then discard the temporary text. No probe goes to disk. This is an analyzer technique, so the generated statement doesn't need to be legal workflow syntax.</p>
+<p>For an insertion, the analyzer used the editor's own insertion logic. If the operation would create a new <code>else</code> block, the probe goes inside that same new block. Otherwise autocomplete would describe the scope before the condition and the author would only discover the mistake after clicking Apply.</p>
+<p>The first measurements were around half a second for a cold check and a tenth of a second for an incremental one. Real API types made a difference. The pull request list produced roughly 480 paths even with a depth limit of five, a response around 400 KB and about 1.2 seconds cold versus 0.2 seconds warm. If I revisit performance, I would start by showing direct fields first and expanding nested paths on demand.</p>
+<p>For diagnostics the reverse lookup was useful. Find the innermost node whose span contains the diagnostic. A mistake in the condition belongs on the branch. A mistake in the mail recipient inside the branch belongs on the mail card. Both may be inside the same outer source range.</p>
+<h2 id="conditions-values-and-schemas-are-small-languages-too">Conditions, values and schemas are small languages too</h2>
+<p>A visual editor is only partly useful if every text field ends with “write a JavaScript expression here”. It also becomes frustrating if typing an ordinary expression closes the door to visual editing. I needed a way to read a supported expression into a model, edit it and print valid code again.</p>
+<p>For conditions the model groups rules with <code>all</code> or <code>any</code>. The UI chooses the operators from the type on the left. The parser and printer live under <code>conditions/</code>. A few examples show why the type information matters.</p>
+<table>
+<thead>
+<tr>
+<th>What I want in the form</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>There are results</td>
+<td><code>ready.length &gt; 0</code></td>
+</tr>
+<tr>
+<td>This is not a draft</td>
+<td><code>!pull.draft</code></td>
+</tr>
+<tr>
+<td>The subject contains a word</td>
+<td><code>subject.includes(&quot;invoice&quot;)</code></td>
+</tr>
+<tr>
+<td>The record has an ID</td>
+<td><code>record.id !== undefined</code></td>
+</tr>
+<tr>
+<td>The action failed</td>
+<td><code>sent.error</code></td>
+</tr>
+<tr>
+<td>The action failed for a particular reason</td>
+<td><code>sent.error?.code === &quot;not_connected&quot;</code></td>
+</tr>
+</tbody>
+</table>
+<p>The last two checks have different effects. Handling only <code>not_connected</code> leaves every other error possible. If I use <code>sent.data</code> afterwards, TypeScript is right to complain. Nor does the presence of a visible error branch tell me it stops execution. A branch containing a logging call can fall through.</p>
+<p>The same distinction applies to empty values. A missing field, an empty string and a boolean false are different states. If the UI offers “is set”, print an explicit test for the intended missing value. A truthiness check would change the meaning of a valid zero or false.</p>
+<h3 id="the-triggers-schema-doubles-as-settings">The trigger's schema doubles as settings</h3>
+<p>The manual trigger takes a Zod object. I can put the usual values in defaults and override them for an individual run. That avoids maintaining a separate form definition alongside the script.</p>
+<pre><code class="language-ts">const input = await manual.trigger({
+  schema: z.object({
+    zone: z.string().default(&quot;Europe/Kyiv&quot;),
+    account: z.string().default(&quot;personal&quot;),
+  }),
+});
+</code></pre>
+<p>The workflow schema builder only accepts shapes it can edit. The trigger's top level has to be an object because the run input is an object. The code under <code>schemas/</code> reads a supported Zod expression and prints modifiers in a stable order. Types used in the implementation of an action are a different matter. Restricting a trigger form doesn't mean the provider must express its whole response using the form builder.</p>
+<p>An early design exposed several ways of naming a value. In practice an expression assigned to a <code>const</code> and a variable with a starting value looked like the same thing to a person inserting a step. The visual menu settled on defining a variable and setting a variable. Existing value declarations remained readable. It's fine for the editor to understand more source shapes than it offers as new menu choices.</p>
+<h3 id="merging-paths-without-duplicating-the-remaining-workflow">Merging paths without duplicating the remaining workflow</h3>
+<p>Suppose I want to find a user, create one if missing, then continue with the same ID. Keeping the result inside each branch would force me to duplicate every later step. This is the motivating example from the variable design, with an illustrative CRM integration.</p>
+<pre><code class="language-ts">import { variable } from &quot;../runtime/variable.ts&quot;;
+
+const userId = variable(z.string());
+if (lookup.error?.code === &quot;not_found&quot;) {
+  const created = await crm.createUser({ email: input.email });
+  if (created.error) {
+    throw created.error;
+  }
+  userId.set(created.data.id);
+} else if (lookup.error) {
+  throw lookup.error;
+} else {
+  userId.set(lookup.data.id);
+}
+
+const tagged = await crm.tagUser({ id: userId.value, tag: &quot;vip&quot; });
+if (tagged.error) {
+  throw tagged.error;
+}
+</code></pre>
+<p>The variable object itself is a <code>const</code>. Its schema checks the assigned value at runtime. Its <code>.value</code> is an ordinary path for the field picker. The interesting analysis is whether all paths reaching the read have assigned it. A path that throws doesn't reach the read. An <code>if</code> without an <code>else</code> might do so. A loop that sets a value on every iteration can still run zero times.</p>
+<p>That last example is why I would test a branch merge with missing input and empty collections before testing the happy path. A single successful execution tells me very little about definite assignment.</p>
+<p>The project initially rejected an edit that left an assignment missing. That made it impossible to add the eventual read first and fill in the branches afterwards. The check moved to a warning displayed alongside type issues. I would keep the distinction. A dangling data requirement in a diagram the editor still understands can be shown to the author. A statement that would disappear from the diagram can't be treated that way.</p>
+<h2 id="helpers-that-made-real-workflows-practical">Helpers that made real workflows practical</h2>
+<p>It was tempting to support arbitrary JavaScript expressions in a field and call the editor finished. Working through actual examples forced a better question. Which operations need their own step, which fit in a condition, and which are just a way of presenting data?</p>
+<h3 id="predicates-and-nested-workflows">Predicates and nested workflows</h3>
+<p>Filtering out drafts requires a predicate. The editor can use the condition builder with one extra name in scope. Fetching each message and then running a model on it requires a sequence of steps. That needs a body.</p>
+<p>The final list helpers are actions under <code>actions/array</code>. Some earlier sketches had a special loop statement. When reading the project, start with the action files and <code>parser/steps.ts</code>. The earlier <code>runtime/lists.ts</code> design was superseded.</p>
+<p>Take a search result from Gmail. One API wants a list of IDs. Another wants an individual message ID. The tidy-inbox example used both shapes. Here is the ID extraction followed by a batch call.</p>
+<pre><code class="language-ts">const ids = await array.map({
+  list: found.data,
+  each: async (message) =&gt; {
+    return message.id;
+  },
+});
+const read = await google.modifyMessages({
+  account: input.account,
+  ids: ids,
+  removeLabelIds: [&quot;UNREAD&quot;],
+});
+if (read.error) {
+  throw read.error;
+}
+</code></pre>
+<p>The caller has already checked <code>found.error</code> and that the result is nonempty. Removing the <code>UNREAD</code> label changes real mail. If the goal is just to collect IDs, stop after the first step.</p>
+<p>For a per-message operation the body can contain its own calls, checks and branches. This excerpt from the other inbox workflow reads a small selection of fields.</p>
+<pre><code class="language-ts">await array.forEach({
+  list: unread.data,
+  each: async (item) =&gt; {
+    const message = await google.getMessage({
+      account: input.account,
+      id: item.id,
+      format: &quot;metadata&quot;,
+      metadataHeaders: [&quot;Subject&quot;, &quot;From&quot;],
+    });
+    if (message.error) {
+      throw message.error;
+    }
+    // The classification and routing steps go here.
+  },
+});
+</code></pre>
+<p><code>map</code> returns a list in order. The signature constrains the result of the callback so a path accidentally returning <code>undefined</code> can't quietly add a hole. <code>forEach</code> ignores the body result. Both delegate to <code>inOrder</code>. The body is a nested workflow with the surrounding scope and an item name. A two-parameter body can also represent an accumulator and item for a reduction.</p>
+<p>The parser declares the parameters as workflow names. The project deliberately asked for unique names across the workflow, including nested items. That costs an occasional longer name but avoids ambiguity when a visual rename reaches into another body. A <code>return</code> inside the body finishes that item. A thrown failure can stop the enclosing operation. If the first five iterations have changed mail already, a failure on the sixth doesn't roll them back.</p>
+<table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Building block I would look for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Keep a subset, find a record, test membership by condition</td>
+<td><code>array.filter</code>, <code>find</code>, <code>findIndex</code>, <code>some</code>, <code>every</code> with a predicate</td>
+</tr>
+<tr>
+<td>Compute one result for each input</td>
+<td><code>array.map</code> with a body that returns a value on every completing path</td>
+</tr>
+<tr>
+<td>Perform an effect per item</td>
+<td><code>array.forEach</code>, with explicit error handling in the body</td>
+</tr>
+<tr>
+<td>Combine lists or order records</td>
+<td><code>array.concat</code> and <code>array.sortBy</code></td>
+</tr>
+<tr>
+<td>Calculate one value across items</td>
+<td>A reduction with a named running total and item</td>
+</tr>
+<tr>
+<td>Build a digest with repeated sections</td>
+<td><code>mustache.render</code> with an object of named values</td>
+</tr>
+<tr>
+<td>Convert between text and lists</td>
+<td><code>text.split</code> and <code>array.join</code></td>
+</tr>
+<tr>
+<td>Narrow an unknown value in a branch</td>
+<td>A synchronous type guard such as <code>is.number(x)</code> in the condition</td>
+</tr>
+</tbody>
+</table>
+<p>The condition operator <code>.includes(...)</code> was allowed in the right context. That didn't give the author permission to call any native method in any field. A rejected method was also a useful record of a missing building block. Before adding a special case to the parser, try expressing it as a reusable action with a form.</p>
+<h3 id="where-parallelism-belongs">Where parallelism belongs</h3>
+<p>The calendar example makes this concrete. Reading two calendars for the same time window is independent. Producing the digest depends on both reads. In the archived file the second read waits for the first and its error check. The list helpers also processed items in sequence. I found parallelism in the design discussions, but no general parallel workflow primitive in this snapshot.</p>
+<p>If I pick this up again I would start with two named read branches and a join. This diagram is a proposed change to the agenda workflow.</p>
+<pre class="mermaid">flowchart LR
+  W[Compute time window] --> P[Read personal]
+  W --> B[Read work]
+  P --> J[Join results]
+  B --> J
+  J --> C{Both succeeded?}
+  C -->|Yes| S[Sort and render]
+  C -->|No| E[Report incomplete agenda]
+</pre>
+<p>Before choosing syntax I would settle the following with tests.</p>
+<ol>
+<li>If the work calendar fails, is an incomplete digest acceptable? If it is, show which source is missing. Returning an empty array makes an outage look like a free day.</li>
+<li>If the first branch fails while the second is running, do we wait for both? Cancelling a local wait doesn't undo an external effect.</li>
+<li>Are results ordered by branch declaration, by input index or by completion time? A delayed response should not randomly reorder the next step's input.</li>
+<li>How many calls may run at once? Two calendars and a thousand messages should have different limits. The API rate limit and the local model's actual throughput matter.</li>
+<li>How will two simultaneous calls appear on the diagram? The trace needs to identify the branch or item as well as the action name.</li>
+</ol>
+<p>A dedicated operation would give those decisions a place to live. The fact that the action implementation can use <code>Promise.all</code> doesn't make arbitrary promise graphs editable in a workflow. For the email example I would still prefer one batch API call where that already expresses the desired effect.</p>
+<h2 id="a-calendar-is-a-better-test-than-a-toy-branch">A calendar is a better test than a toy branch</h2>
+<h3 id="build-an-agenda-from-two-accounts">Build an agenda from two accounts</h3>
+<p>The small detail I would otherwise forget is to calculate the window once. If each calendar independently asks for “today”, two calls around midnight can disagree. The workflow accepts a zone, derives one start and end, and passes the same values to both list operations.</p>
+<pre><code class="language-ts">const now = await datetime.now({ zone: input.zone });
+const from = await datetime.startOf({ date: now, unit: &quot;day&quot; });
+const to = await datetime.endOf({ date: now, unit: &quot;day&quot; });
+
+const personal = await google.listEvents({
+  account: &quot;personal&quot;, timeMin: from, timeMax: to,
+  singleEvents: true, orderBy: &quot;startTime&quot;,
+});
+if (personal.error) {
+  throw personal.error;
+}
+const work = await google.listEvents({
+  account: &quot;work&quot;, timeMin: from, timeMax: to,
+  singleEvents: true, orderBy: &quot;startTime&quot;,
+});
+if (work.error) {
+  throw work.error;
+}
+const both = await array.concat({ list: personal.data, with: work.data });
+const agenda = await array.sortBy({
+  list: both,
+  by: (event) =&gt; event.start?.dateTime,
+});
+</code></pre>
+<p>Each response can already be sorted. Concatenating two sorted lists doesn't give a sorted agenda. The final sort is why a 09:00 work meeting precedes a 16:00 personal appointment.</p>
+<p>For a first test add one timed event to each test calendar and reverse the order of the accounts. For a second test add an all-day event. Calendar can give that event a <code>date</code> without a <code>dateTime</code>. The original sort key and template used <code>dateTime</code>. I would decide where all-day events belong and normalize offsets before relying on that order across zones. The sample also deserves a test across a daylight-saving transition.</p>
+<p>Rendering the message took one extra action.</p>
+<pre><code class="language-ts">const message = await mustache.render({
+  data: { events: agenda },
+  template: &quot;Today:\n{{#events}}• {{start.dateTime}} {{summary}}\n{{/events}}{{^events}}Nothing on the calendar.\n{{/events}}&quot;,
+});
+</code></pre>
+<p>The positive section repeats for the list. The inverted section covers an empty day. The earlier alternative required mapping entries to lines, keeping an intermediate result and joining the lines. The template made both the normal and empty cases visible in one field.</p>
+<p>The template editor could suggest fields from the current item inside a section and from the outer data object elsewhere. The renderer in this project was for unescaped text. If this output goes into HTML, handle escaping for that destination explicitly.</p>
+<h3 id="create-tomorrows-focus-block-without-duplicating-it-on-every-run">Create tomorrow's focus block without duplicating it on every run</h3>
+<p>A more interesting test was writing a calendar event. The sample computed tomorrow in a chosen zone, derived a start and end and formatted the day as <code>yyyy-MM-dd</code>. The first instinct was to find the existing event by title or time. Both can change. I wanted the second run to find the event even if I changed the hours in the workflow.</p>
+<pre><code class="language-ts">const key = `focus-${day}`;
+const found = await google.listEvents({
+  account: input.account,
+  privateExtendedProperty: [`workflowKey=${key}`],
+  singleEvents: true,
+  orderBy: &quot;startTime&quot;,
+});
+if (found.error) {
+  throw found.error;
+}
+const existing = await array.at({ list: found.data, index: 0 });
+if (existing?.id) {
+  const moved = await google.updateEvent({
+    account: input.account,
+    eventId: existing.id,
+    event: {
+      summary: &quot;Focus time&quot;,
+      start: { dateTime: start },
+      end: { dateTime: end },
+    },
+  });
+  if (moved.error) {
+    throw moved.error;
+  }
+} else {
+  const created = await google.createEvent({
+    account: input.account,
+    event: {
+      summary: &quot;Focus time&quot;,
+      start: { dateTime: start },
+      end: { dateTime: end },
+      transparency: &quot;opaque&quot;,
+      extendedProperties: { private: { workflowKey: key } },
+    },
+  });
+  if (created.error) {
+    throw created.error;
+  }
+}
+</code></pre>
+<p>The reusable piece is the distinction between <strong>how the provider stores a key</strong> and <strong>what makes two events the same for this automation</strong>. The Google module exposes list, create and update. The workflow owns the decision that there should be one focus block per day. A second automation could choose a project and date, or a source record ID, without changing the provider.</p>
+<p>This is a useful sequential rerun pattern. It doesn't make the lookup and create atomic. Two runs can both see no result and create duplicates. Taking the first match also hides existing duplicates. Before putting this on a schedule I'd check for multiple matches, define which calendar owns the key and test what happens when the create succeeds remotely but the caller doesn't get a response.</p>
+<h2 id="treat-a-local-language-model-like-another-integration">Treat a local language model like another integration</h2>
+<p>I wanted to know whether using a model would force a new kind of workflow. The two operations I needed initially were quite different. Classification chooses which branch to take. Generation produces text for another step. Both fit the ordinary action interface.</p>
+<p>This was the same local Apple model I explored in <a href="/fm-serve-structured-output/">the fm experiments</a>. The model runs locally. A workflow that retrieves mail or sends a suggestion still talks to the mail provider, and the run recorder can still store the text. Local inference describes one step.</p>
+<h3 id="give-the-model-a-choice-the-rest-of-the-program-understands">Give the model a choice the rest of the program understands</h3>
+<p>The pull request triage example classified a title and description before deciding whether to add a label. This is the decision inside the loop.</p>
+<pre><code class="language-ts">const kind = await apple.classify({
+  inputs: { title: pull.title, body: pull.body },
+  labels: [&quot;bug fix&quot;, &quot;not a bug fix&quot;],
+  instructions: &quot;Classify whether this pull request is a bug fix.&quot;,
+});
+if (kind.error) {
+  throw kind.error;
+}
+if (kind.data === &quot;bug fix&quot;) {
+  const labeled = await github.addLabels({
+    owner: input.owner,
+    repo: input.repo,
+    number: pull.number,
+    labels: [&quot;Bug&quot;],
+  });
+  if (labeled.error) {
+    throw labeled.error;
+  }
+}
+</code></pre>
+<p>The decision label <code>bug fix</code> and the GitHub label <code>Bug</code> serve different purposes. Mapping one to the other in the workflow avoids having the model invent a vendor payload. I would start a new classification workflow by recording proposed labels against a small set of known examples before enabling any writes.</p>
+<p>The implementation of <code>apple.classify</code> reused the same label list three times. Its TypeScript signature captures a generic string union. The CLI receives an enum built from the list. After decoding, the action checks that the returned label is actually a member.</p>
+<pre><code class="language-ts">const schema = {
+  title: &quot;Classification&quot;,
+  type: &quot;object&quot;,
+  additionalProperties: false,
+  required: [&quot;label&quot;],
+  &quot;x-order&quot;: [&quot;label&quot;],
+  properties: { label: { type: &quot;string&quot;, enum: labels } },
+};
+const told = [
+  `Classify the input into exactly one of these labels: ${labels.join(&quot;, &quot;)}.`,
+  instructions,
+].filter(Boolean).join(&quot;\n&quot;);
+</code></pre>
+<p>The action writes the schema to a temporary file, invokes <code>fm respond --no-stream --greedy --schema &lt;file&gt; -i &lt;instructions&gt;</code> with the named input sections and removes the file. Non-text values are formatted as JSON under their input names. The transport can be substituted in tests. After a successful process exit, the essential validation is this.</p>
+<pre><code class="language-ts">const parsed = JSON.parse(answer.stdout) as { label?: unknown };
+const label = parsed.label;
+if (typeof label !== &quot;string&quot; || !labels.includes(label)) {
+  throw fail(&quot;unhandled&quot;, &quot;Unexpected classification result&quot;);
+}
+return label;
+</code></pre>
+<p>The actual action also caught malformed JSON. A constrained response helps with the shape. It still takes a real evaluation to know whether the model picked the right label. In particular, a compulsory two-way choice has no way to express “the input is too vague”. Adding a review label and handling it explicitly is often cheaper than undoing a bad decision.</p>
+<h3 id="the-inbox-example-used-both-classification-and-generation">The inbox example used both classification and generation</h3>
+<p>For each unread message the experiment fetched selected headers and a snippet, then used these inputs.</p>
+<pre><code class="language-ts">const kind = await apple.classify({
+  inputs: {
+    headers: message.data.payload?.headers,
+    text: message.data.snippet,
+  },
+  labels: [&quot;needs a reply&quot;, &quot;newsletter&quot;, &quot;notification&quot;, &quot;personal&quot;],
+  instructions: &quot;Classify this email for a busy software developer.&quot;,
+});
+if (kind.error) {
+  throw kind.error;
+}
+</code></pre>
+<p>A switch on <code>kind.data</code> routed newsletters to an operation removing the <code>UNREAD</code> and <code>INBOX</code> labels. The “needs a reply” branch took another step.</p>
+<pre><code class="language-ts">const draft = await apple.generate({
+  prompt: &quot;Draft a short, polite reply to this email.&quot;,
+  inputs: {
+    headers: message.data.payload?.headers,
+    text: message.data.snippet,
+  },
+  instructions: &quot;2–3 sentences, in the email's language.&quot;,
+});
+if (draft.error) {
+  throw draft.error;
+}
+const suggested = await google.sendEmail({
+  account: input.account,
+  to: input.me,
+  subject: &quot;Suggested reply&quot;,
+  text: draft.data,
+});
+if (suggested.error) {
+  throw suggested.error;
+}
+</code></pre>
+<p>The recipient was the person reviewing the suggestion. The model never selected the destination. A snippet can omit the question at the bottom of the thread. I would be quite happy to receive an incomplete suggestion and very unhappy to have that suggestion sent automatically to somebody else.</p>
+<p>There were two distinct tests in the archive. The standalone classification trial included an extra <code>invoice</code> label. It classified six synthetic messages correctly in 0.7–2.4 seconds per message. One draft agreeing to a new call time took 1.5 seconds. The actual workflow above has four labels. It would be a mistake to quote the six results as an accuracy figure for that four-way routing policy on a real mailbox.</p>
+<p>The provider distinguished an unavailable model, context overflow and refusal. A free-text answer saying it won't do the task can still arrive as successful text. Check how that looks to a reviewer. Also test a very long thread, a missing subject, and a request that belongs to two categories. A newsletter that asks a direct question is a better routing test than another obvious newsletter.</p>
+<h2 id="extending-the-engine-with-an-action">Extending the engine with an action</h2>
+<p>The first version of “add an action” sounded like exporting a function. That is enough for a script. For an editor I also need to know what input to offer, what comes out, how it can fail, how to draw it and which credentials it uses.</p>
+<p>The runtime in <code>runtime/action.ts</code> attaches the input and output schemas to the callable function. It validates the raw input, calls the implementation with the parsed value, then validates the returned value. That last check matters even if the implementation is written in TypeScript. A provider can change its response without changing my source code.</p>
+<h3 id="two-calling-conventions">Two calling conventions</h3>
+<p>The digest had both of them. <code>array.filter</code> produced a list directly. <code>github.listPullRequests</code> produced an object whose success case held the list. The action definition determines the convention.</p>
+<pre><code class="language-ts">type Result&lt;T, E&gt; =
+  | { data: T; error: undefined }
+  | { data: undefined; error: E };
+</code></pre>
+<p>An action with a declared <code>errors</code> map returns this kind of result. The runtime adds <code>invalid_input</code> and <code>invalid_output</code>. The definition supplies an <code>unhandled</code> case and can add specific codes. A plain action has no such map. It returns its value and throws on failure.</p>
+<p>I would use a declared error when there is something useful the workflow can do about it. “No record found” can lead to creating one. “Provider unavailable” might lead to deferring the run. An invalid internal template is usually a reason to stop and fix the workflow. Making every string operation require a visible error branch would bury the useful decisions.</p>
+<p>Here is a small action I would use to illustrate the interface. It is an example for extension, separate from the archived catalog. Assume the input contains a provider status and the workflow needs a normalized priority. A new provider value should be visible to the author.</p>
+<pre><code class="language-ts">import { z } from &quot;zod&quot;;
+import { action } from &quot;../../../runtime/action.ts&quot;;
+
+export const priority = action({
+  input: z.object({ status: z.string() }),
+  output: z.enum([&quot;normal&quot;, &quot;urgent&quot;]),
+  errors: {
+    unknown_status: &quot;No priority rule for this status&quot;,
+    unhandled: &quot;Could not classify priority&quot;,
+  },
+  run: async ({ status }, { fail }) =&gt; {
+    if (status === &quot;open&quot;) return &quot;normal&quot;;
+    if (status === &quot;escalated&quot;) return &quot;urgent&quot;;
+    throw fail(&quot;unknown_status&quot;, &quot;Unrecognized provider status&quot;);
+  },
+});
+</code></pre>
+<p>Throwing from the implementation and checking a returned error in the workflow may look inconsistent. The adapter in between is the reason. The implementation uses the typed <code>fail</code> helper. The runtime turns the failure into a declared result. The workflow can choose to handle it or deliberately <code>throw</code> it to stop the run.</p>
+<h3 id="what-files-have-to-travel-together">What files have to travel together?</h3>
+<p>For the example I would start with this layout.</p>
+<pre><code class="language-text">actions/support/
+  index.ts
+  icon.svg
+  priority/
+    action.ts
+    card.tsx
+    editor.tsx
+    playground.tsx
+</code></pre>
+<ul>
+<li><code>action-shape</code> checks for the named action export and corresponding card, editor and icon. The module can supply a shared icon. Private implementation helpers can stay in the file.</li>
+<li><code>action-index</code> keeps the public surface predictable. The entry in <code>index.ts</code> is <code>export { priority } from &quot;./priority/action.ts&quot;;</code>. No unrelated exports or aliases in that index.</li>
+<li><code>action-errors</code> directs explicit failures through <code>fail</code>. Misspelling a declared error code then becomes a type error.</li>
+<li>The playground is optional. It lets somebody exercise the action by itself before wiring it into a longer workflow.</li>
+</ul>
+<p>There was a change of direction here that's easy to miss in the design notes. An early plan was to derive most of the UI from schemas and add field metadata for special cases. The final layout gave each action its own React card and editor built from a shared kit. The core owns the meaning of a branch, a variable and a workflow. The template action owns the experience of inserting a field inside a Mustache section.</p>
+<p>The card and editor solve different problems. A collapsed mail step should tell me where the message goes and roughly what it says. The editor needs account selection, recipient fields, subject, body and a way to choose prior results. A generic dump of every schema field would be a poor card even if it made an acceptable starting form.</p>
+<p>The playground uses fixed values from the workflow as initial inputs. A field referring to a previous step may need a sample value because that step hasn't run. For a classifier, try a known message and inspect its label. For a calendar write or mail action, a playground invocation can still change real data. The original UI warned about real calls and labelled the run button accordingly.</p>
+<h3 id="keep-the-vendor-boundary-small">Keep the vendor boundary small</h3>
+<p>The Google integration supported several accounts. A step stores an account selection. The vendor code resolves it to a client. Keeping tokens out of the step's options means the workflow source can be reviewed without copying a credential. It doesn't make the inputs and outputs public. A calendar response or a message body can be sensitive by itself.</p>
+<p>I would keep list, create and update operations close to the underlying API. Put “make tomorrow's focus block” in a workflow that composes them. That gives an agent something small it can change when the definition of tomorrow, the time window or the duplicate policy changes.</p>
+<h3 id="wrappers-and-the-difference-between-timing-out-and-stopping">Wrappers and the difference between timing out and stopping</h3>
+<p><code>runtime/wrappers.ts</code> contained retry, timeout and fallback wrappers for actions that return a result with an error. These are runtime helpers. Their existence doesn't mean the visual workflow parser accepts arbitrary nested wrapper calls.</p>
+<p>The retry settings count the initial call in <code>attempts</code>. An optional <code>on</code> list selects which codes to retry. Without that filter it retries every returned error. Retrying an invalid input with the same arguments is wasted work. Falling back to an empty list when a calendar cannot be reached can be worse than an explicit failure.</p>
+<p>The timeout wrapper races an action against a timer. The action itself keeps running. If sending mail times out, the message can still arrive. Retrying immediately could send it twice. The calendar key helps with some sequential reruns but doesn't solve the general problem of two requests in flight. I would set retry policy per effect, even if the wrapper can technically be applied to many actions.</p>
+<h2 id="editing-the-graph-means-editing-source">Editing the graph means editing source</h2>
+<p>Consider changing the digest to send only when there are more than two ready pull requests. I want one small change in Git.</p>
+<pre><code class="language-diff">-if (ready.length &gt; 0) {
++if (ready.length &gt; 2) {
+</code></pre>
+<p>The prototype's editing operations worked from source positions. An insertion, deletion or rename first checked whether the current file could be parsed. The operation computed a set of minimal text edits, cleaned up unused imports and parsed the result again. Then it checked a postcondition specific to the operation. Valid TypeScript with the wrong number in a different branch is still a failed edit.</p>
+<p>When inserting the first action from a vendor, the editor might have to add an import. If the module was already imported under another name, reuse that binding. If an action is deleted, check what still reads it. In the common case the immediately following error check belongs to that action. An author may have changed the check to do real work. Deleting it silently would lose that work.</p>
+<p>A step rename has a particularly good test case. Suppose the input contains <code>{ ready }</code> and the result variable is renamed to <code>reviewable</code>. The correct value is <code>{ ready: reviewable }</code>. Renaming the property as well changes the receiving action's input. The same rule protects <code>object.ready</code> and label text containing the word “ready”.</p>
+<h3 id="try-a-single-edit-without-the-project">Try a single edit without the project</h3>
+<p>Download <a href="tree.ts">tree.ts</a> and <a href="rename.ts">rename.ts</a> into an empty directory. These are small reconstructions I tested with Node 24.22.3 and TypeScript 5.9.3. The full project used a different toolchain and an ESTree-based workflow parser. Neither demonstration needs a token, browser or vendor library.</p>
 <pre><code class="language-bash">npm install typescript@5.9.3
 node tree.ts
+node rename.ts
 </code></pre>
-<p>I tested it with Node 24.22.3. It prints the statement tree and then changes <code>ready.length &gt; 0</code> to <code>ready.length &gt; 2</code>. The example recognizes a single guard shape and preserves raw input expressions. It doesn't resolve imports or check types.</p>
-<p>The useful part is the boundary around a visual edit. Parse the current file, find exactly one matching guard, take the numeric literal's offsets and splice only that range.</p>
+<p><code>tree.ts</code> parses an embedded script as text. It recognizes a narrow set of statements, prints a tree and changes the numeric guard. The key is to take the offsets of the numeric literal from the freshly parsed file.</p>
 <pre><code class="language-ts">const updated = text.slice(0, literal.getStart()) + minimum + text.slice(literal.end);
 </code></pre>
-<p>Reparse and check for the intended condition before accepting the edit. I checked that the rest of the text stayed byte-for-byte identical. A missing guard, an unfinished declaration and an unsupported top-level loop all failed instead of producing a partial graph.</p>
-<p>Renaming a step needs more care. If <code>ready</code> becomes <code>reviewable</code>, the shorthand argument <code>{ ready }</code> must become <code>{ ready: reviewable }</code> to keep the action's input key. A global replacement would silently change the contract.</p>
-<h2 id="what-happens-when-the-file-changes">What happens when the file changes?</h2>
-<p>A bug in the prototype came from treating the last saved file as the last good diagram. A person can save half an expression. Keep showing the last valid diagram, indicate that it's stale and refuse visual edits until the current source parses.</p>
-<p>Test runs need a different snapshot. The prototype stored the source under its content hash, recorded the Git commit and dirty flag, and associated action spans with call sites. Opening an old run after a rename showed the diagram from that run's source, read-only. Otherwise an old failure could appear beside the wrong step.</p>
-<p>This was an editor and a manually started runner. Viewing a recorded run did not repeat the actions. Scheduling, crash recovery and safely retrying a partially completed email workflow remained separate problems.</p>
+<p>I checked that everything outside the intended change stayed identical. A missing guard, a half-written declaration and an unsupported top-level loop were rejected. The small example doesn't resolve provider imports or type-check the workflow. It also expects one specific form of the condition. Those limits make it easy to see where the project parser and printer would take over.</p>
+<h3 id="try-changing-several-workflows-at-once">Try changing several workflows at once</h3>
+<p><code>rename.ts</code> addresses the original reason for doing this. It builds a TypeScript language service over four in-memory files. One module declares <code>sendEmail</code>. Two workflows refer to it using different namespace names. A fourth file has an unrelated method and a string with the same spelling.</p>
+<p>The interesting call is made at the declaration.</p>
+<pre><code class="language-ts">const changes = service.findRenameLocations(declaration, start, false, false);
+</code></pre>
+<p>The last two flags exclude strings and comments. For each file, apply replacements from the greatest offset down so a longer name doesn't invalidate the later offsets. The example asserts that exactly three locations changed.</p>
+<pre><code class="language-diff">-export declare function sendEmail(input: { to: string }): void;
++export declare function deliverEmail(input: { to: string }): void;
+-google.sendEmail({ to: &quot;demo@example.invalid&quot; });
++google.deliverEmail({ to: &quot;demo@example.invalid&quot; });
+-mail.sendEmail({ to: &quot;demo@example.invalid&quot; });
++mail.deliverEmail({ to: &quot;demo@example.invalid&quot; });
+</code></pre>
+<p><code>other.sendEmail()</code> and the string <code>&quot;sendEmail&quot;</code> remain untouched. Searching only for <code>google.sendEmail</code> would miss the second workflow. Replacing all occurrences of <code>sendEmail</code> would damage the fourth file.</p>
+<p>The example deliberately uses a direct export and simple namespace references. The real project also has filesystem conventions, re-exports and UI registration. A compiler rename doesn't move the action folder or know that an old run still refers to the previous name. For a real migration I'd use this order.</p>
+<ol>
+<li>Find the declaration and enumerate affected workflows, including aliases and imports through the vendor index. Record the expected set before changing anything.</li>
+<li>Change the implementation and its public export together. If the action name changes, align the folder, index path, card, editor, tests and any optional playground.</li>
+<li>Apply symbol edits to callers. For a change to the options object, inspect each call and decide what value belongs there. An added required sender is a policy decision. A rename tool cannot infer the right account.</li>
+<li>Run the subset checks and both TypeScript builds. Review changes in Git. Look for unexpected changes to templates, unrelated actions and comments.</li>
+<li>Reopen representative workflow diagrams. Check that field pickers and action cards still identify the correct provider. Compare the generated graph before and after when a change is supposed to preserve behavior.</li>
+<li>Exercise a controlled example with the intended effects disabled or pointed at test accounts. A clean type check doesn't establish that the correct person will receive mail.</li>
+</ol>
+<p>This is where having a source language pays off. I can make one reviewed change across a directory. The visual UI can still be the most convenient place to check that a recipient, a condition or an error branch is right.</p>
+<h2 id="keeping-two-editing-surfaces-usable">Keeping two editing surfaces usable</h2>
+<p>The difficult states are the ones between valid programs. A person selects a node, starts typing, deletes half the file, switches tabs and comes back. Meanwhile an agent or an external editor may save a different version.</p>
+<p>I would keep four things distinct in the UI.</p>
+<table>
+<thead>
+<tr>
+<th>State</th>
+<th>What it is for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Current editor buffer</td>
+<td>Preserve what the person is typing, including incomplete text.</td>
+</tr>
+<tr>
+<td>Current saved source</td>
+<td>Check whether a visual edit still refers to the version on disk.</td>
+</tr>
+<tr>
+<td>Last source that parsed</td>
+<td>Keep a meaningful diagram visible while the new text has a syntax problem.</td>
+</tr>
+<tr>
+<td>Source captured by an earlier run</td>
+<td>Explain what actually executed, even after several edits.</td>
+</tr>
+</tbody>
+</table>
+<p>A save can succeed on disk even when parsing fails. The project had a bug where that save became the new “last good” document. Another bug came from applying marker ranges for the saved text to the live editor buffer. With a node selected, select all and delete. A marker could now point past the end of the document and bring down the UI. The fix cleared stale markers while the text differed and dropped the selected-line decoration on an edit.</p>
+<p>This suggests a good regression test for every new feature that stores source positions. Open a valid workflow, select a nested step, erase the buffer, restore the text, change the file externally and try to apply the old form. The source version should be checked before using the old offsets. The UI should offer a way to recover the draft even if the diagram can't update.</p>
+<p>A second practical issue had nothing to do with TypeScript. The UI used separate event streams for catalog changes, files, runs and connections. With four long-lived streams per tab, the browser's six-connection limit in the tested setup was enough to prevent another tab loading. One shared <code>/api/events</code> stream per app instance with listeners for each kind of event fixed it. I would test a development server restart with several tabs open too.</p>
+<h2 id="what-running-and-replaying-actually-meant">What running and replaying actually meant</h2>
+<p>A workflow is a module. Its top-level statements execute when imported. Re-importing it in the same process can hit the module cache. The recorder used one run per process and installed OpenTelemetry before importing the workflow. The run became a root span, each action invocation a child span, and logs were associated with the active execution.</p>
+<p><code>runtime/telemetry.ts</code> looked for the first call site outside the runtime. The recorder matched the location to the innermost step containing it. A named result gave the step its name. An unnamed operation could use the vendor and action name. The source location matters when the same vendor action appears twice in one file.</p>
+<p>A reduced view of the storage layout is enough to understand why it could show an old run.</p>
+<pre><code class="language-text">.runs/
+  &lt;workflow&gt;/
+    &lt;run&gt;.jsonl
+    sources/
+      &lt;version&gt;.ts
+</code></pre>
+<p>The version was derived from the source text. The recorder also captured the Git revision and dirty flag where available. Git alone would be insufficient for a test run that included uncommitted changes. A source snapshot preserves the workflow file. It doesn't freeze every imported action, dependency, model version or external account.</p>
+<p>One detail worth copying is <code>workflow.step.started</code>. A span exporter normally sees a completed span. If I stop a run during a slow request, the most interesting step hasn't completed. Recording the input at the start lets me see which call was in flight. I still can't conclude that the remote effect didn't happen.</p>
+<p>For a loop, a single source location can account for many calls. Keep their order and individual results when inspecting the run. If message six fails, the diagram should let me distinguish the first five successes from a sixth attempt and the messages that were never attempted.</p>
+<p><strong>Replay in this prototype means inspecting recorded activity against the source it ran.</strong> It can show an old diagram without sending the mail again. Recovering an interrupted process and continuing exactly once would need a separate design for persisted state, effects and reconciliation.</p>
+<p>The project also kept a bounded history of files that parsed, with up to 50 versions per workflow in the recorded design. Run history served a different purpose and had no rotation policy at the time of review. The local run files can include real message text and outputs. Before turning this into a shared service I would decide what to omit, how long to retain it, and who may read an old run.</p>
+<h2 id="let-an-agent-author-the-workflow">Let an agent author the workflow</h2>
+<p>The agent was useful because the deliverable already looked like ordinary source. It could inspect a nearby workflow, read an action's signature, edit a file and ask the same tools a person would use what was wrong. I didn't need to describe a canvas or teach it a sequence of mouse gestures.</p>
+<p>There were two versions of the integration. The first asked for a complete file in the reply. The later version let the agent edit on disk so that it could actually run type checking and ESLint in the repository. The application still parsed and checked the result and could show problems. Version history mattered because a proposed edit could be saved with issues.</p>
+<p>The prototype used Claude through a CLI adapter. Asking for an explanation used read-only tools. A change request supplied the workflow and, when relevant, a selection or a run report. A session ID allowed a follow-up. The implementation deliberately kept the agent adapter separate from the parser and editor. I would want another coding agent to work against exactly the same repository contract.</p>
+<p>Here is a request I would use to test that contract today. This is an example instruction, not a transcript.</p>
+<pre><code class="language-text">Change the digest workflows so drafts never count towards the send threshold.
+Reuse the existing list helpers. Check every caller of the digest action.
+Keep the current recipient, provider account and send behavior otherwise.
+Show which workflows changed and explain what happens with zero ready items.
+Run the parser, ESLint and type checks. Do not run vendor workflows.
+</code></pre>
+<p>The last line follows the division of responsibility in the prototype. The person starts a real run. The agent gets the recorded inputs, results, timings, errors, logs and an indication of whether the source has changed. It can diagnose a failed step without repeating all preceding side effects. In a production integration I would also minimize what part of a recorded mail or calendar response goes into the agent's context.</p>
+<p>The tool list in the prototype wasn't a filesystem sandbox. If that boundary matters, enforce it outside the prompt. Being able to recover a source file from Git doesn't undo an external call.</p>
+<h2 id="where-i-would-restart">Where I would restart</h2>
+<p>I'd keep this project because a lot of the work is in the interaction between the pieces. Reading the small parser demo alone would make the project look like an exercise in drawing boxes. The interesting question is how far a real automation can go before the editor and code stop agreeing.</p>
+<p>My first session back would be a small end-to-end exercise.</p>
+<ol>
+<li>Open <code>workflows/open-pulls.ts</code> in both views. Change the threshold visually and inspect the source diff. Change it back in code and check the diagram.</li>
+<li>Follow <code>workflow-shape</code> into <code>analyzeProgram</code>. Try a deliberately unsupported construct and a separate type error. Make sure they have different diagnostics and that the type error remains editable.</li>
+<li>Inspect <code>agenda.ts</code> and <code>focus-time.ts</code> for the distinction between composing reads and reconciling a write. Use a disposable calendar before exercising the second example.</li>
+<li>Follow <code>triage-inbox.ts</code> into the Apple classifier. Substitute the model transport and try an invalid label, an unavailable model and a successful response. Verify which branches would run without sending anything.</li>
+<li>Open an old recorded run after changing the workflow. Locate the step by its original source. Check what survives if a run stops before the last action returns.</li>
+<li>Try a change across several workflows in a branch. Count the files the agent found, the call sites the compiler found and the diagrams that still open.</li>
+</ol>
+<p>The next design question I would take up is bounded parallel reads with a visible join and explicit failure behavior. The two-calendar example is small enough to specify completely. It would exercise the parser, the editor, the runtime and the trace together. A scheduler can wait until the behavior of a manual rerun is clear.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.12.2/dist/mermaid.min.js" integrity="sha384-1ggI9FC3CkghppRD/XCR4aD+jp4DxwXlJIW0wxhyTLNKuiZEW3c4BwcjKXl0iVAJ" crossorigin="anonymous"></script>
   </main>
 </body>
 </html>
