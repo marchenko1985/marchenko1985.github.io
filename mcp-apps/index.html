@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bringing a reviewer picker into Claude with MCP Apps · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/mcp-apps/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="bringing-a-reviewer-picker-into-claude-with-mcp-apps">Bringing a reviewer picker into Claude with MCP Apps</h1>
+<p>How many chat windows do I want? Every website seems to be getting one. If I already have a conversation open with Claude about a design review, I'd like to pick reviewers there and carry on with the discussion.</p>
+<p>I could ask Claude to list everyone, read the names, type a few back, ask for people in another department and try to remember who I had already picked. A search box and a handful of checkboxes do that job very well. Then I want to ask a question that actually benefits from the conversation. <strong>Who am I missing?</strong></p>
+<p>In September 2026 I tried putting those controls inside Claude with <a href="https://apps.extensions.modelcontextprotocol.io/">MCP Apps</a>. One server supplied four views. I used a fake roster for a dashboard, a reviewer picker and time-off approvals. A stock chart exercised the same idea against a live API.</p>
+<p>The most revealing test was to tell Claude I'd picked <strong>two</strong> people when the screen showed <strong>three</strong>. In the Claude Code tab, the widget context contained the three names on screen. How they got there was the interesting part.</p>
+<h2 id="what-claude-could-see">What Claude could see</h2>
+<p>First I asked for the team dashboard. Claude called <code>show_team_dashboard</code> and the host displayed the result inline. I clicked Engineering. The dashboard called the very same tool with a department filter and redrew itself. Nothing appeared in the conversation. When I asked which department I was looking at, Claude didn't know.</p>
+<p>Then I tried the reviewer picker. Typing in the search box also called the server without a model turn. This time, ticking a checkbox updated the context available to Claude. I could ask who I'd picked without typing a single name.</p>
+<p>The difference was one deliberate decision in the view.</p>
+<table>
+<thead>
+<tr>
+<th>What I wanted</th>
+<th>What the view called</th>
+<th>What happened in the tested host</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Filter the roster</td>
+<td><code>callServerTool</code></td>
+<td>The result came back to the view. Claude didn't have to process each search.</td>
+</tr>
+<tr>
+<td>Make the selection available for a follow-up</td>
+<td><code>updateModelContext</code></td>
+<td>The host stored a snapshot Claude could read later. No reply started.</td>
+</tr>
+<tr>
+<td>Ask Claude to review the selection</td>
+<td><code>sendMessage</code></td>
+<td>The host filled the message box. I could edit the draft and send it.</td>
+</tr>
+</tbody>
+</table>
+<p>The host mediates these calls. The model doesn't automatically see the DOM, the click history or every result returned to the iframe. Even when the view and the model can call the same tool, they can have different information about its most recent use.</p>
+<h2 id="how-a-tool-acquired-a-ui">How a tool acquired a UI</h2>
+<p>The UI was a small HTML page in a sandboxed iframe. I bundled each view's HTML, CSS, JavaScript and dependencies into one file with Vite and <code>vite-plugin-singlefile</code>. The MCP server exposed the file as a resource. The tool pointed to that resource using the same <code>ui://</code> URI.</p>
+<p>Here is a reduced version of the registration using the <code>@modelcontextprotocol/ext-apps</code> 2.x API from the experiment. Assume an existing MCP server, a roster lookup and a built HTML file.</p>
+<pre><code class="language-js">import { readFile } from &quot;node:fs/promises&quot;
+import {
+  registerAppResource, registerAppTool, RESOURCE_MIME_TYPE
+} from &quot;@modelcontextprotocol/ext-apps/server&quot;
+
+const uri = &quot;ui://mcp-app-demo/picker.html&quot;
+
+registerAppResource(server, uri, uri, {
+  mimeType: RESOURCE_MIME_TYPE
+}, async () =&gt; ({
+  contents: [{
+    uri,
+    mimeType: RESOURCE_MIME_TYPE,
+    text: await readFile(&quot;dist/picker.html&quot;, &quot;utf8&quot;)
+  }]
+}))
+
+registerAppTool(server, &quot;pick_reviewers&quot;, {
+  description: &quot;Choose reviewers for a design review&quot;,
+  _meta: { ui: { resourceUri: uri } }
+}, async () =&gt; {
+  const candidates = searchPeople(&quot;&quot;)
+  const names = candidates.map(p =&gt; p.name).join(&quot;, &quot;)
+  return {
+    structuredContent: { purpose: &quot;design review&quot;, candidates },
+    content: [{ type: &quot;text&quot;, text: &quot;Available reviewers include &quot; + names }]
+  }
+})
+</code></pre>
+<p>I made the fallback in this example list names so someone without a widget can still choose by typing. The demo originally returned a count. A client that understands ordinary MCP tools can use the text even if it can't render the app. Some clients show the structured result instead. In Claude Code the model itself received <code>structuredContent</code>, so I would put only information suitable for the model there.</p>
+<p>The HTML was reusable. I saw two dashboard calls fetch it only once and still display different results. Keep the current user's data out of the cached HTML. The host supplies the result for each invocation after the iframe connects.</p>
+<pre><code class="language-js">import { App } from &quot;@modelcontextprotocol/ext-apps&quot;
+
+const app = new App({ name: &quot;Reviewer picker&quot;, version: &quot;1.0.0&quot; })
+
+app.ontoolresult = result =&gt; {
+  const { purpose, candidates } = result.structuredContent
+  renderPicker(purpose, candidates)
+}
+
+await app.connect()
+</code></pre>
+<p>That order matters. The first result can arrive during the handshake. Installing the handler after <code>await app.connect()</code> can leave a perfectly good view empty. I also ran into <code>Cannot access 'app' before initialization</code> when a callback used an outer <code>const app = await startApp(...)</code> before the helper returned. Constructing the app first avoids that trap. For calls that need a completed connection, wait for readiness as well.</p>
+<h2 id="what-happens-after-the-first-render">What happens after the first render</h2>
+<p>The picker waited 150 ms after the last keystroke before searching. The view called <code>search_people</code> on its own server through the host. It kept selected people in a separate map keyed by ID, so narrowing the list didn't lose earlier selections.</p>
+<p>Here are the essential handlers, shortened to show where each piece of information goes. The rendering code calls <code>setChecked</code> on checkbox changes and <code>askClaude</code> only when the user presses the corresponding button.</p>
+<pre><code class="language-js">const selected = new Map()
+
+async function search(query) {
+  const result = await app.callServerTool({
+    name: &quot;search_people&quot;,
+    arguments: { query, limit: 20 }
+  })
+  return result.structuredContent.results
+}
+
+async function shareSelection() {
+  const people = Array.from(selected.values(), p =&gt; ({
+    name: p.name, role: p.role, department: p.department
+  }))
+  const text = JSON.stringify({
+    purpose: &quot;design review&quot;,
+    updated: new Date().toISOString(),
+    selected: people
+  })
+  await app.updateModelContext({ content: [{ type: &quot;text&quot;, text }] })
+}
+
+async function setChecked(person, checked) {
+  if (checked) selected.set(person.id, person)
+  else selected.delete(person.id)
+  await shareSelection()
+}
+
+async function askClaude() {
+  await shareSelection()
+  await app.sendMessage({
+    role: &quot;user&quot;,
+    content: [{
+      type: &quot;text&quot;,
+      text: &quot;Summarise my selected reviewers and flag any gaps.&quot;
+    }]
+  })
+}
+</code></pre>
+<p>The demo used a short text description with a timestamp. JSON above serves the same purpose. Send the whole current selection, including an empty list when the last person is removed. Otherwise Claude can confidently discuss people who are no longer selected. Keep the message readable by putting the details in context first.</p>
+<p>In the host I tried, <code>sendMessage</code> needed <code>role: &quot;user&quot;</code> and prefilled the composer. The user still pressed Send. I'd check that behaviour in each host before designing a workflow around it.</p>
+<h2 id="two-more-things-i-wanted-to-know">Two more things I wanted to know</h2>
+<p><strong>Could a click change something outside the conversation?</strong> I approved one time-off request and denied another in the widget. The view called <code>decide_timeoff</code> with the request ID and decision. A subsequent <code>list_timeoff</code> call from Claude returned the new statuses. This was a useful independent check. Updating a badge on screen alone would have proved very little.</p>
+<p>The demo marked the write tool with <code>_meta: { ui: { visibility: [&quot;app&quot;] } }</code> so a supporting host offered it to the view only. In one configuration I saw app-only tools appear in the model's tool list. For a real approval I'd enforce authorization on the server and require a verifiable user confirmation for sensitive writes. I'd also handle a failed save separately from a successful save followed by a failed context update. Retrying those two operations has very different consequences.</p>
+<p><strong>Could I reuse an existing API without filling the conversation with data?</strong> The stock chart bundled <code>lightweight-charts</code> into the page. <code>show_stock_chart</code> returned a small summary with the symbol, price, change and range. The view fetched the price history through <code>get_price_history</code>. The chart could draw 250 bars without including them all in the opening tool result. When I changed the symbol or period, the view shared the new selection so a follow-up question referred to the chart I was actually looking at.</p>
+<h2 id="what-id-check-first-if-the-tool-works-but-the-view-is-missing">What I'd check first if the tool works but the view is missing</h2>
+<p>These were observations from the Claude Code tab in Claude Desktop on September 12, 2026. I'd retest host support before copying the setup.</p>
+<ol>
+<li><strong>Did the host request the resource?</strong> With only the project's <code>.mcp.json</code> entry, tools worked but I got plain JSON. With the local server registered in both <code>claude_desktop_config.json</code> and <code>.mcp.json</code>, the views rendered. The logs showed two server processes. Desktop fetched the HTML and the Code session handled tool calls. In-memory state wasn't shared between those processes.</li>
+<li><strong>Which build did it fetch?</strong> I logged the URI and HTML modification time to server stderr on every resource read. Rebuilding and calling the tool again could still show a cached view. Restarting Desktop forced a fresh read in this setup.</li>
+<li><strong>Did the iframe connect?</strong> A blocked CDN import prevented the script from reaching <code>app.connect()</code>. Inspect the built file for external scripts and styles. Bundling the chart library worked even when loading it at runtime didn't.</li>
+<li><strong>What reached the model?</strong> Change something visible without describing it in chat. Ask about it. Repeat after publishing the selection with <code>updateModelContext</code>. That small test tells you much more than a screenshot of a working picker.</li>
+</ol>
+<p>If I revisit this, I'd start with the <a href="https://github.com/modelcontextprotocol/ext-apps">SDK examples and reference host</a> and rebuild just the picker. It captures what I wanted from the whole experiment. I can search, compare and change my mind with ordinary controls, then continue the conversation I already have open.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
