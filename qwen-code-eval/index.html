@@ -167,6 +167,11 @@ app/api/todos/[id]/tags/route.ts  ../../../../../lib/db
 Return the corrected files, same &lt;file&gt; format, complete contents.
 </code></pre>
 <p>After another 71 seconds Qwen returned just the file with the broken import. The compiler and tests passed. That's one successful repair of a particularly informative error. I wouldn't extrapolate a repair rate from it.</p>
+<h2 id="how-long-did-an-edit-take-in-opencode">How long did an edit take in OpenCode?</h2>
+<p>I also let the same local model edit the todo app through OpenCode. This time the task was to fix title validation on <code>POST /api/todos</code>. The earlier scripted exercise covered PUT.</p>
+<p>OpenCode reported <strong>14 minutes 7 seconds</strong> for the run and seven passing tests across two files. The new tests called the POST handler with a mocked database. For an invalid title they checked both the HTTP 400 response and that the handler never called <code>pool.query</code>.</p>
+<p><img src="opencode.png" alt="OpenCode showing Qwen3.8-27B through Ollama, the POST validation changes and the test results" /></p>
+<p>That single run gives me a better feel for the wait at the keyboard. The timings above measure individual model replies, so I wouldn't compare the two directly.</p>
 <h2 id="what-id-keep-for-the-next-model">What I'd keep for the next model</h2>
 <p>The untuned model picked up the ten house conventions I checked from the surrounding code. I didn't see a reason to train it on those conventions. I never trained a competing model in this experiment.</p>
 <p>I'd keep the raw answers and the checks. The first style checker even flagged the semicolon in <code>&amp;nbsp;</code> and SQL statement terminators. Running the checker against the unchanged project exposed that mistake. Keeping the replies let me correct the grading without waiting for another 24 generations.</p>

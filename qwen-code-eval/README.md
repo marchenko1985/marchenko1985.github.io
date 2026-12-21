@@ -147,6 +147,16 @@ Return the corrected files, same <file> format, complete contents.
 
 After another 71 seconds Qwen returned just the file with the broken import. The compiler and tests passed. That's one successful repair of a particularly informative error. I wouldn't extrapolate a repair rate from it.
 
+## How long did an edit take in OpenCode?
+
+I also let the same local model edit the todo app through OpenCode. This time the task was to fix title validation on `POST /api/todos`. The earlier scripted exercise covered PUT.
+
+OpenCode reported **14 minutes 7 seconds** for the run and seven passing tests across two files. The new tests called the POST handler with a mocked database. For an invalid title they checked both the HTTP 400 response and that the handler never called `pool.query`.
+
+![OpenCode showing Qwen3.8-27B through Ollama, the POST validation changes and the test results](opencode.png)
+
+That single run gives me a better feel for the wait at the keyboard. The timings above measure individual model replies, so I wouldn't compare the two directly.
+
 ## What I'd keep for the next model
 
 The untuned model picked up the ten house conventions I checked from the surrounding code. I didn't see a reason to train it on those conventions. I never trained a competing model in this experiment.
