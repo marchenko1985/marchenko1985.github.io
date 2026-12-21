@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PostgreSQL 14 to 18 on Homebrew when data checksums don't match · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/homebrew-pg-upgrade/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="postgresql-14-to-18-on-homebrew-when-data-checksums-dont-match">PostgreSQL 14 to 18 on Homebrew when data checksums don't match</h1>
+<p>My first PostgreSQL 18 upgrade check stopped here.</p>
+<pre><code class="language-text">old cluster does not use data checksums but the new one does
+</code></pre>
+<p>PostgreSQL 18 enables checksums by default for new clusters. My Homebrew installation had already initialized a new data directory. The existing PostgreSQL 14 cluster had checksums disabled. Installing both versions side by side was fine. The two data directories needed matching settings for <code>pg_upgrade</code>.</p>
+<h2 id="check-the-directories-before-changing-either-one">Check the directories before changing either one</h2>
+<p>These are the commands I'd keep from the Mac upgrade. Run the blocks separately in Bash as the cluster owner. Before stopping the old server, verify the backup can be restored, stop application writes and record the actual paths and extensions.</p>
+<pre><code class="language-sh">psql -d postgres -c 'SHOW data_directory' -c 'SHOW config_file' -c 'SHOW hba_file'
+psql -d postgres -c 'SELECT extname, extversion FROM pg_extension'
+</code></pre>
+<p>Check extensions in each application database too. Install any required PostgreSQL 18 builds of shared libraries before upgrading. An extension's catalog entries can migrate while its compiled library still belongs to the old server.</p>
+<pre><code class="language-bash">brew install postgresql@18
+brew services stop postgresql@14
+brew services stop postgresql@18
+
+oldbin=&quot;$(brew --prefix postgresql@14)/bin&quot;
+newbin=&quot;$(brew --prefix postgresql@18)/bin&quot;
+olddata=&quot;$(brew --prefix)/var/postgresql@14&quot;
+newdata=&quot;$(brew --prefix)/var/postgresql@18&quot;
+
+&quot;$oldbin/pg_controldata&quot; &quot;$olddata&quot; | grep -Ei 'cluster state|checksum'
+&quot;$newbin/pg_controldata&quot; &quot;$newdata&quot; | grep -Ei 'cluster state|checksum'
+</code></pre>
+<p>The paths assume Homebrew defaults. Check that both clusters shut down cleanly and that the target is a fresh cluster with no application data. I ran the <strong>new</strong> upgrade binary from a writable working directory.</p>
+<pre><code class="language-bash">upgrade() {
+  &quot;$newbin/pg_upgrade&quot; -b &quot;$oldbin&quot; -B &quot;$newbin&quot; \
+    -d &quot;$olddata&quot; -D &quot;$newdata&quot; &quot;$@&quot;
+}
+upgrade --check
+</code></pre>
+<p>Lowercase flags refer to the old installation and uppercase flags to the new one. Using a function kept the check and the actual invocation identical.</p>
+<h2 id="resolve-the-mismatch">Resolve the mismatch</h2>
+<p>I chose to enable checksums on the old cluster. This modifies the source files and takes time proportional to the data that has to be processed. Allow for that downtime and use the old installation's utility while the server is stopped.</p>
+<pre><code class="language-bash">&quot;$oldbin/pg_checksums&quot; --enable -D &quot;$olddata&quot;
+upgrade --check
+</code></pre>
+<p>The alternative I considered was initializing a fresh target with PostgreSQL 18's <code>initdb --no-data-checksums</code>. That keeps checksums disabled. Use a new empty directory and match the source locale and encoding. If using a custom target, make sure the service will actually start that directory.</p>
+<p>Only after the check reports compatible clusters, run the upgrade. I used the default copy mode, which needs space for another copy of the data.</p>
+<pre><code class="language-bash">upgrade
+</code></pre>
+<h2 id="the-server-started-but-could-the-other-mac-connect">The server started, but could the other Mac connect?</h2>
+<p>My other surprise was configuration. The new cluster still had its own <code>postgresql.conf</code> and <code>pg_hba.conf</code>. The settings worth recovering in my case were the listening address and access from another Mac.</p>
+<pre><code class="language-bash">active_settings() {
+  grep -Ev '^[[:space:]]*(#|$)' &quot;$1&quot;
+}
+diff -u &lt;(active_settings &quot;$olddata/postgresql.conf&quot;) \
+        &lt;(active_settings &quot;$newdata/postgresql.conf&quot;)
+diff -u &lt;(active_settings &quot;$olddata/pg_hba.conf&quot;) \
+        &lt;(active_settings &quot;$newdata/pg_hba.conf&quot;)
+</code></pre>
+<p>Keep the order. PostgreSQL uses the first matching HBA rule. Review includes and <code>postgresql.auto.conf</code> separately. I'd restrict listening to the required interfaces and use a database-specific, role-specific rule with password authentication for the client. The original lab used trust authentication, which I wouldn't carry forward.</p>
+<p>After reviewing the upgrade output and configuration, start the new service and follow the generated maintenance instructions. My run included these two passes.</p>
+<pre><code class="language-bash">brew services start postgresql@18
+&quot;$newbin/vacuumdb&quot; --all --analyze-in-stages --missing-stats-only
+&quot;$newbin/vacuumdb&quot; --all --analyze-only
+&quot;$newbin/psql&quot; -d postgres -c 'SELECT version()' -c 'SHOW data_directory'
+</code></pre>
+<p>Repeat the connection test from the other machine with the application role, then exercise a query that uses each required extension. A local socket connection won't test the network rules. Keep the old installation and backup until those checks pass. Once applications write to the new cluster, the old copy no longer contains all the data.</p>
+<p>References for the version-specific details are <a href="https://www.postgresql.org/docs/18/pgupgrade.html">pg_upgrade</a> and <a href="https://www.postgresql.org/docs/14/app-pgchecksums.html">PostgreSQL 14 pg_checksums</a>.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

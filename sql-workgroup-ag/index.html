@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Two Windows nodes were up. Why couldn't SQL Server create an availability group? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/sql-workgroup-ag/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="two-windows-nodes-were-up.why-couldnt-sql-server-create-an-availability-group">Two Windows nodes were up. Why couldn't SQL Server create an availability group?</h1>
+<p>I had two SQL Server 2019 Standard instances on Windows Server 2022 VMs in Azure. Both Windows cluster nodes reported <code>Up</code>. SQL Server reported <code>IsHadrEnabled = 1</code> and <code>HadrManagerStatus = 1</code>. The database mirroring endpoint was started on TCP 5022. Then <code>CREATE AVAILABILITY GROUP</code> failed.</p>
+<blockquote>
+<p>An attempt to fail over or create an availability group failed. This operation is not supported when Always On Availability Groups is running under a remote Windows Server Failover Clustering (WSFC) cluster context.</p>
+</blockquote>
+<p>I kept this failure because I would otherwise repeat the same checks, see the same green lights and wonder what I missed. The lab ended here. I didn't establish a root cause or demonstrate failover.</p>
+<h2 id="from-one-vm-to-two">From one VM to two</h2>
+<p>The first experiment provisioned a single VM, attached a data disk and restored an existing database. Two details from that setup matter when making a second copy.</p>
+<ul>
+<li>The application depended on server local time. The initialization script explicitly set the Windows time zone. A replica with a different zone can change what <code>GETDATE()</code> returns after failover.</li>
+<li>Azure attached the disk, then a guest script initialized every RAW disk and assigned the next free drive letter. I'd match the intended disk to its Azure LUN and verify paths on each host before formatting anything. An automatically assigned drive letter on one VM tells me nothing about the other.</li>
+</ul>
+<p>For the second experiment each node had its own storage. The idea was to replicate the database between SQL Server instances, so the Windows cluster was created with <code>-NoStorage</code>.</p>
+<h2 id="which-part-of-the-setup-did-each-check-prove">Which part of the setup did each check prove?</h2>
+<p>We used a workgroup cluster with a DNS administrative access point and certificate authentication between SQL Server endpoints. One early planning note concluded we needed Active Directory. Microsoft documents <a href="https://learn.microsoft.com/en-us/sql/database-engine/availability-groups/windows/domain-independent-availability-groups?view=sql-server-ver15">domain-independent availability groups</a>, including a workgroup configuration. A common primary DNS suffix and working name resolution on every node are part of that setup.</p>
+<p>I'd run these checks from <strong>both</strong> nodes, substituting the peer's fully qualified name.</p>
+<pre><code class="language-powershell">Get-TimeZone
+Get-Disk | Select-Object Number, FriendlyName, Location, PartitionStyle
+Get-ClusterNode | Select-Object Name, State
+Get-ClusterQuorum
+Resolve-DnsName sql2.lab.example
+Test-NetConnection sql2.lab.example -Port 5022
+</code></pre>
+<p>The lab used node majority with no witness. I'd configure a suitable witness before testing loss of either node in a two-node cluster. Both nodes being up only describes the current state. A successful TCP connection also leaves a question open. Can the peer authenticate with its certificate and does its mapped login have CONNECT on the endpoint?</p>
+<h2 id="ask-sql-server-which-cluster-it-sees">Ask SQL Server which cluster it sees</h2>
+<p>The scripts enabled Always On during initial machine setup, before the later script created the Windows cluster. The availability-group script included <code>ALTER SERVER CONFIGURATION SET HADR CLUSTER CONTEXT = LOCAL</code> and still recorded the remote-context error. There's no captured result proving that the context change took effect on both nodes.</p>
+<p>On a rebuild I'd create and validate WSFC first, then enable Always On on each instance, restart the services as required and capture these results on both connections before creating a database.</p>
+<pre><code class="language-sql">SELECT @@SERVERNAME AS instance_name,
+       SERVERPROPERTY('Edition') AS edition,
+       SERVERPROPERTY('IsHadrEnabled') AS enabled,
+       SERVERPROPERTY('HadrManagerStatus') AS manager_status;
+
+SELECT cluster_name, quorum_type_desc, quorum_state_desc
+FROM sys.dm_hadr_cluster;
+
+SELECT member_name, member_state_desc, number_of_quorum_votes
+FROM sys.dm_hadr_cluster_members;
+
+SELECT name, state_desc, port
+FROM sys.tcp_endpoints
+WHERE type_desc = 'DATABASE_MIRRORING';
+</code></pre>
+<p>Compare the cluster name and membership with PowerShell. <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-hadr-cluster-transact-sql?view=sql-server-ver15">sys.dm_hadr_cluster</a> returns no row when the node lacks quorum. If either instance can't see the expected cluster, I'd stop here and inspect the SQL Server error log around service startup and the Windows cluster log. Recreating the endpoint or changing the backup sequence won't explain that discrepancy.</p>
+<h2 id="a-second-issue-in-the-saved-sql">A second issue in the saved SQL</h2>
+<p>The test database had a full backup and a log backup. The script requested two synchronous replicas with manual failover. It also omitted <code>BASIC</code> from the group options despite using Standard Edition. That's a separate issue from the observed cluster-context error.</p>
+<p>For <a href="https://learn.microsoft.com/en-us/sql/database-engine/availability-groups/windows/basic-availability-groups-always-on-availability-groups?view=sql-server-ver15">SQL Server 2019 Standard</a> I'd start with one database and two replicas. The intended shape of the statement is below. The replica names must match the actual instances.</p>
+<pre><code class="language-sql">CREATE AVAILABILITY GROUP [DemoAG]
+WITH (BASIC)
+FOR DATABASE [Demo]
+REPLICA ON
+  N'SQL1' WITH (
+    ENDPOINT_URL = N'TCP://sql1.lab.example:5022',
+    AVAILABILITY_MODE = SYNCHRONOUS_COMMIT,
+    FAILOVER_MODE = MANUAL),
+  N'SQL2' WITH (
+    ENDPOINT_URL = N'TCP://sql2.lab.example:5022',
+    AVAILABILITY_MODE = SYNCHRONOUS_COMMIT,
+    FAILOVER_MODE = MANUAL);
+</code></pre>
+<p>This is a proposed correction. The remaining test would be to join the secondary, restore the required backup chain with NORECOVERY for manual seeding, join the database and wait for synchronization. Then commit a recognizable row, perform a planned failover and read it through the application's normal connection. That last step also exercises the listener and Azure networking, which none of the original health checks covered.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
