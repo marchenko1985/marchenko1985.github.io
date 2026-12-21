@@ -3,16 +3,65 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Picking browser controls with Apple's on-device model · Notes</title>
+  <title>Can Claude delegate browser automation to Apple's on-device model? · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/apple-model-browser-controls/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="picking-browser-controls-with-apples-on-device-model">Picking browser controls with Apple's on-device model</h1>
-<p>On a page with an Edit button in every row, asking the model for a DOM element ID gave it two jobs at once. It had to recognize the action and locate the right record. Splitting those decisions improved the result from 26 to 33 correct picks on the same 36 instructions.</p>
-<h2 id="pick-a-label-then-a-row">Pick a label, then a row</h2>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="can-claude-delegate-browser-automation-to-apples-on-device-model">Can Claude delegate browser automation to Apple's on-device model?</h1>
+<p>I wanted to keep Claude running browser tests for hours without spending its token budget reading a fresh page after every click. My Mac could run Apple's model locally without a per-token bill. Could it do enough of the work to make that worthwhile?</p>
+<p><strong>Yes, if Claude keeps the plan.</strong> On five pull requests, delegating routine browser work cut total token use roughly in half. I would use it for long, repetitive test plans. It still took Claude calls to decide what to test, resolve ambiguity and interpret failures, so it didn't give me unlimited automation.</p>
+<h2 id="where-the-tokens-went">Where the tokens went</h2>
+<p>I first measured what the browser sent back to Claude. Across 14 application flows the local driver returned about 4,600 tokens, including requests for help. Sending an accessibility snapshot after every step would have returned about 62,000. That comparison only covers browser output.</p>
+<p>Then a separate agent wrote test plans without knowing about the driver. Two agents ran the same plans, one reading snapshots and one using the local driver. The five pull requests covered 29 cases and 172 steps.</p>
+<table>
+<thead>
+<tr>
+<th>Whole test runs</th>
+<th style="text-align: right;">Snapshots</th>
+<th style="text-align: right;">Local driver</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Total tokens</td>
+<td style="text-align: right;">~1.22 million</td>
+<td style="text-align: right;">~590,000</td>
+</tr>
+<tr>
+<td>Tool calls</td>
+<td style="text-align: right;">~1,010</td>
+<td style="text-align: right;">~395</td>
+</tr>
+<tr>
+<td>Elapsed time across runs</td>
+<td style="text-align: right;">~62 min</td>
+<td style="text-align: right;">~66 min</td>
+</tr>
+</tbody>
+</table>
+<p>The agents gave identical verdicts on 27 of 29 cases. On the other two they described the same behavior but labelled it differently. Agreement alone can't tell us what both missed. Some defects were confirmed independently, including an image upload limit of just 50 <strong>bytes</strong>.</p>
+<p>Claude still read the plans, reasoned about the results and wrote reports. That's why a roughly thirteenfold reduction in browser output translated to a twofold reduction overall. The aggregate times were close, but individual plans under normal load could take about twice as long with the local driver.</p>
+<h2 id="what-i-would-wire-up-again">What I would wire up again</h2>
+<p>The driver ran Playwright alongside <a href="/fm-serve-structured-output/">Apple's local fm command</a> on an M5 Mac running macOS 27.0 in September 2026. Claude saw a small set of operations. The accessibility tree stayed on the Mac unless the driver needed help.</p>
+<p>Here's an illustrative exchange using the driver's operations.</p>
+<pre><code class="language-text">Claude  → act(&quot;Edit Dune&quot;)
+Driver  → needs-help  [r7: Dune (1965), r9: Dune (2021)]
+Claude  → actOn(r7)
+Driver  → opened editor for Dune (1965)
+Claude  → check(&quot;The year field contains 1965&quot;)
+Driver  → yes
+</code></pre>
+<ul>
+<li>Match unambiguous labels in code first. For ambiguous wording, ask the local model to choose from the visible controls.</li>
+<li>Return a short description of what changed. If uncertain, send two or three candidates back to Claude. Recheck that a reference still identifies the same control before clicking.</li>
+<li>Wait for pending updates and animations to settle. Read back filled values and check the result before retrying a click. A slow save can otherwise turn into two saves.</li>
+<li>Give Claude a way to inspect the page when a short answer leaves out the evidence it needs.</li>
+</ul>
+<p>The handoff mattered even in a scripted demo. A 19-step session completed all 19 steps with two decisions handed back. Giving the local model an open-ended goal and asking it to navigate on its own produced only two to four successes in seven tasks across runs.</p>
+<h2 id="how-the-local-model-chose-a-control">How the local model chose a control</h2>
 <p>Suppose the instruction is “Change the title of Dune.” The page has a search field and a table of books. Each row has Edit and Remove buttons.</p>
 <ol>
 <li>Collect the distinct control labels from the page. Ask the model to choose among Search, Edit, Remove and no match.</li>
@@ -20,8 +69,8 @@
 <li>Resolve the selected row and button in code. After the click, check that the editor actually opened for Dune. Hand an ambiguous match back to the caller.</li>
 </ol>
 <p>A concrete reason to prefer labels emerged on a different page. The model could describe the Terms link in the footer, yet chose Privacy when asked to return an opaque ID.</p>
-<h2 id="what-the-tests-measured">What the tests measured</h2>
-<p>The September 2026 tests ran on an M5 Mac with macOS 27.0. The 36 instructions used a synthetic application and included synonyms, Ukrainian and Polish instructions, and three requests for controls that weren't there.</p>
+<h3 id="testing-the-selection-method">Testing the selection method</h3>
+<p>The 36 instructions used a synthetic application and included synonyms, Ukrainian and Polish instructions, and three requests for controls that weren't there.</p>
 <table>
 <thead>
 <tr>
@@ -45,10 +94,9 @@
 </tbody>
 </table>
 <p>Voting across multiple attempts helped on a separate set of 56 commands, from 49 to 53 correct. It took about ten calls and nine seconds per command. I'd reserve that for difficult steps.</p>
-<h2 id="who-decides-what-to-do-next">Who decides what to do next?</h2>
-<p>The model extracted all 20 books and their prices from a category page, then said there were 32 books. Count the returned rows in code. The same division of work helped with navigation. Left to plan and navigate on its own, the model completed only two to four of seven tasks across runs.</p>
-<p>In a later comparison, a larger agent kept the test plan and delegated individual browser operations to the local model. On five pull requests this reached the same verdicts as a tester that read page snapshots directly. It cost roughly a third to half as much and took about twice as long per plan. Five matching verdicts are encouraging, but both testers could still miss the same defect.</p>
-</article>
+<p>I would also keep counting and comparisons in code. The model extracted all 20 books and prices on a category page correctly, then said there were 32 books.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
   </main>
 </body>
 </html>

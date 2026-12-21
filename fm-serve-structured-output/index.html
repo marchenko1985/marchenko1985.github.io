@@ -3,17 +3,96 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>When Apple's fm serve returns valid JSON with missing fields · Notes</title>
+  <title>What can I automate locally with Apple's fm command? · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/fm-serve-structured-output/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="when-apples-fm-serve-returns-valid-json-with-missing-fields">When Apple's fm serve returns valid JSON with missing fields</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="what-can-i-automate-locally-with-apples-fm-command">What can I automate locally with Apple's fm command?</h1>
+<p>For a new automation I start with a handful of real inputs and a shell command. If I can describe the job as choosing a label, extracting fields or rewriting a short passage, Apple's on-device model is worth trying. For exact counts, calculations or a sequence of decisions, I keep those parts in code or give the plan to a stronger model.</p>
+<p>I tested <code>/usr/bin/fm</code> on an M5 Mac with 32 GB of memory and macOS 27.0 in September 2026. It exposed AFM 3 Core Advanced through the Foundation Models framework. These results describe that build and small synthetic test sets. For a native app, see <a href="/apple-intelligence-on-device-llm/">calling Foundation Models from Swift</a>.</p>
+<h2 id="try-one-input">Try one input</h2>
+<pre><code class="language-bash">fm available
+printf '%s\n' 'The export finished but the CSV has no rows.' |
+  fm respond --no-stream -g -i 'Choose one label. Reply only with bug, feature or question.'
+</code></pre>
+<p><code>-g</code> selects greedy decoding. With <code>--no-stream</code> the script can wait for a complete response and check the exit status before using it. Reject a label outside the allowed set.</p>
+<pre><code class="language-bash">fm count-tokens &lt; incident.md
+fm respond --no-stream --tool ocr --image screenshot.png --text &quot;Transcribe the file path line exactly.&quot;
+fm respond --no-stream -i 'Summarize in three bullets. Keep dates, numbers and the root cause.' &lt; incident.md
+</code></pre>
+<p>Input and output shared an 8,192-token context. I split documents above roughly 6,000 input tokens to leave space for instructions and a response. Short prompts started producing text in about 0.2–0.5 seconds and streamed at roughly 42 tokens per second. Parallel requests queued in the browser experiment.</p>
+<h2 id="which-tasks-worked">Which tasks worked?</h2>
+<table>
+<thead>
+<tr>
+<th>Trial</th>
+<th>What I would trust it to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Classification</td>
+<td>It labelled 8/8 commit types and roughly 7/8 ticket categories correctly. Let it suggest a queue. It tended to overstate priority.</td>
+</tr>
+<tr>
+<td>Summaries</td>
+<td>It kept the important numbers in a 1,100-token incident report. For logs, count and group failures first, then ask for an explanation.</td>
+</tr>
+<tr>
+<td>Editing</td>
+<td>Formal and casual rewrites preserved 61/61 facts. Asking for shorter text kept only 54/61. Check names, dates and amounts after shortening.</td>
+</tr>
+<tr>
+<td>Languages</td>
+<td>It understood Ukrainian and Russian in these tests. Proofreading fixed 21/26 planted English errors but only 5/10 across Ukrainian and Russian.</td>
+</tr>
+<tr>
+<td>Titles and filenames</td>
+<td>16/18 titles were useful. Only 1/18 filenames met the initial kebab-case request. Ask for a title and generate the slug in code.</td>
+</tr>
+<tr>
+<td>Images</td>
+<td>It could read an error screenshot but also invented a plausible URL for a QR code. Use a barcode decoder for exact payloads.</td>
+</tr>
+<tr>
+<td>Code</td>
+<td>Simple one-liners worked. A duration parser failed even with the regex supplied. Run tests before using generated logic.</td>
+</tr>
+</tbody>
+</table>
+<p>A larger experiment used the same model to <a href="/apple-model-browser-controls/">handle browser actions for Claude</a>. Picking a control from a short list worked much better than deciding where to navigate next.</p>
+<h2 id="call-it-from-another-program">Call it from another program</h2>
+<p>Run <code>fm serve</code> in one terminal. It listens on loopback at port 1976 by default. In another terminal, check availability and send an OpenAI-style Chat Completions request.</p>
+<pre><code class="language-bash">curl -fsS http://127.0.0.1:1976/health
+curl -fsS http://127.0.0.1:1976/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{
+    &quot;model&quot;: &quot;system&quot;,
+    &quot;messages&quot;: [{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Classify this ticket. The CSV export is empty.&quot;}],
+    &quot;max_completion_tokens&quot;: 100,
+    &quot;response_format&quot;: {
+      &quot;type&quot;: &quot;json_schema&quot;,
+      &quot;json_schema&quot;: {
+        &quot;name&quot;: &quot;Ticket&quot;,
+        &quot;schema&quot;: {
+          &quot;type&quot;: &quot;object&quot;,
+          &quot;properties&quot;: {&quot;label&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;bug&quot;,&quot;feature&quot;,&quot;question&quot;]}},
+          &quot;required&quot;: [&quot;label&quot;],
+          &quot;additionalProperties&quot;: false
+        }
+      }
+    }
+  }' | jq -er '.choices[0].message.content | fromjson | .label'
+</code></pre>
+<p>The server rejected <code>json_object</code> with HTTP 400. It accepted ordinary schemas with <code>json_schema</code>. The CLI's <code>fm respond --schema file.json</code> had stricter requirements. Each object needed <code>title</code>, <code>x-order</code>, <code>required</code> and <code>additionalProperties</code>. Nested objects needed <code>$defs</code> and <code>$ref</code>.</p>
+<p>For a browser UI, a page on port 8000 and the API on port 1976 are different origins. Chrome's preflight succeeded with 204 but the POST returned 403. I served the page and proxied <code>/v1/</code> and <code>/health</code> through the same loopback-only web server, then used relative URLs in the page.</p>
+<h2 id="why-i-cap-generation-and-validate-every-response">Why I cap generation and validate every response</h2>
 <p>A local text classification demo needed a title, one to five tags and a sentiment. The first uncapped request ran for over three minutes and ended with <code>500 The session's transcript exceeded the model's context size.</code></p>
 <p>Setting <code>max_completion_tokens</code> to 600 brought all five browser requests down to about 9.5 seconds or less. Four hit the cap. Two of those four returned JSON that parsed successfully but lacked <code>title</code>, even though the schema required it.</p>
-<h2 id="isolating-the-schema-change">Isolating the schema change</h2>
+<h3 id="isolating-the-schema-change">Isolating the schema change</h3>
 <p>I kept the prompt fixed and tried smaller schemas against <code>fm serve</code> on macOS 27.0 in September 2026. These probes had a 150-token cap.</p>
 <table>
 <thead>
@@ -50,7 +129,7 @@
 </tbody>
 </table>
 <p>Removing <code>minItems</code> and <code>maxItems</code> gave a short answer while preserving the three fields in their original order. That's the first change I'd try again. The measurements don't establish a general rule about property order.</p>
-<h2 id="checks-to-keep-in-the-caller">Checks to keep in the caller</h2>
+<h3 id="checks-to-keep-in-the-caller">Checks to keep in the caller</h3>
 <p>For this demo I'd ask for an array of strings and check the business rules after parsing. The example assumes a non-streaming response from <code>/v1/chat/completions</code> and the same token limit used in the request.</p>
 <pre><code class="language-js">function readClassification(response, limit) {
   const choice = response.choices[0]
