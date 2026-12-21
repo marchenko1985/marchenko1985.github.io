@@ -1,5 +1,7 @@
 # Approving a GitHub pull request in Minecraft
 
+[Watch PR Village on YouTube](https://youtu.be/uiQCkh7dc4M)
+
 To approve a pull request, walk into the village, find the right shop and take a book and quill out of the barrel. Write your review, title the book `approve`, sign it and put it back. Pull the lever.
 
 It takes a little longer than clicking a button.

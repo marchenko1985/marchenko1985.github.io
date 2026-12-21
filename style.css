@@ -35,3 +35,4 @@ td, th { border: 1px solid var(--line); padding: .3rem .6rem; }
 .hljs-number, .hljs-literal, .hljs-variable, .hljs-deletion { color: light-dark(#993818, #ffab91); }
 .hljs-title, .hljs-name, .hljs-attr, .hljs-attribute, .hljs-built_in,
 .hljs-type, .hljs-section, .hljs-selector-class { color: var(--accent); }
+iframe.video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border: 0; }
