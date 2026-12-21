@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trying Blazor and Aspire on a small music catalog · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/blazor-aspire/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="trying-blazor-and-aspire-on-a-small-music-catalog">Trying Blazor and Aspire on a small music catalog</h1>
+<p>In May 2026 I wanted to see what building an app with Blazor and Aspire felt like. I used Chinook, a sample music database, so I could try two ways of building ordinary list and edit pages against the same PostgreSQL database.</p>
+<p>The question I'd ask next time is <strong>what should happen after the first HTML response?</strong> For Artists, following a link to an edit form was fine. For Tracks, I wanted to change a genre filter, page through results and edit a row in a dialog without leaving the list. That one difference changed where the C# ran, which services I needed and where I checked permissions.</p>
+<p>This was a demo using .NET 10, Aspire's PostgreSQL integration 13.2.3 and MudBlazor 9.4.0. I never took it into production. The snippets below are excerpts from that setup with unrelated registrations omitted.</p>
+<h2 id="starting-a-useful-app-from-an-empty-database">Starting a useful app from an empty database</h2>
+<p>I wanted to open the catalog and see music on the first run. A healthy PostgreSQL process only told me it could accept connections. I still needed the schema and sample rows.</p>
+<p>Aspire let me register the same Operations project twice. Each invocation had its own name, arguments, logs and exit status in the dashboard.</p>
+<pre><code class="language-csharp">var builder = DistributedApplication.CreateBuilder(args);
+var postgres = builder.AddPostgres(&quot;postgres&quot;).WithDataVolume().WithPgWeb();
+var chinook = postgres.AddDatabase(&quot;chinook&quot;);
+var mailpit = builder.AddMailPit(&quot;mailpit&quot;);
+
+var migrator = builder.AddProject&lt;Projects.Operations&gt;(&quot;operations-migrator&quot;)
+    .WithArgs(&quot;migrate&quot;)
+    .WithReference(chinook)
+    .WaitFor(chinook);
+
+var seeder = builder.AddProject&lt;Projects.Operations&gt;(&quot;operations-seeder&quot;)
+    .WithArgs(&quot;seed&quot;)
+    .WithReference(chinook)
+    .WaitForCompletion(migrator);
+
+builder.AddProject&lt;Projects.Server&gt;(&quot;server&quot;)
+    .WithReference(chinook)
+    .WithReference(mailpit)
+    .WithEnvironment(&quot;Smtp__Host&quot;,
+        mailpit.GetEndpoint(&quot;smtp&quot;).Property(EndpointProperty.Host))
+    .WithEnvironment(&quot;Smtp__Port&quot;,
+        mailpit.GetEndpoint(&quot;smtp&quot;).Property(EndpointProperty.Port))
+    .WaitForCompletion(seeder)
+    .WaitFor(mailpit);
+
+builder.Build().Run();
+</code></pre>
+<p>Three calls do different jobs here. <code>WithReference</code> supplies connection information. <code>WaitFor</code> waits for a long-running dependency to become ready. <code>WaitForCompletion</code> lets a one-off job finish successfully before its dependent starts. When the app doesn't start, I can tell whether to look at the database, migration or seed logs.</p>
+<p>Mailpit caught the Identity confirmation and password reset emails locally. The Community Toolkit MailPit integration provided the SMTP endpoint. Mapping its host and port to <code>Smtp__Host</code> and <code>Smtp__Port</code> let the server keep reading its ordinary <code>Smtp</code> configuration section even as the host port changed.</p>
+<p>I'd test a second startup with the same volume. The seed command runs again, so make it safe to repeat and check that the catalog hasn't doubled.</p>
+<h2 id="two-pages-in-the-same-client-project">Two pages in the same Client project</h2>
+<p>The folder name was misleading. Both Razor pages lived under Client, but only one needed the browser to run its C#.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Artists</th>
+<th>Tracks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Page</td>
+<td>Static server rendering</td>
+<td>Interactive WebAssembly with prerendering</td>
+</tr>
+<tr>
+<td>First direct request</td>
+<td>Server queries EF Core</td>
+<td>Server queries EF Core</td>
+</tr>
+<tr>
+<td>Next interaction</td>
+<td>Navigate or post a form to the server</td>
+<td>Browser calls an HTTP API</td>
+</tr>
+<tr>
+<td>Write protection</td>
+<td>Authorize the edit and delete pages</td>
+<td>Require authorization on write endpoints</td>
+</tr>
+</tbody>
+</table>
+<p>In this app the Artists page inherited static rendering. It had no <code>@rendermode</code> directive. Its edit and delete forms worked with server-side posts. I could have a client registration for the artist service and still never use it on that page.</p>
+<p>Tracks had a more interesting failure mode. On a fresh visit the server has to construct the component before the browser has downloaded WebAssembly. Registering a service only in the browser leaves the server unable to inject it. Registering it only on the server can give you convincing initial HTML followed by a broken page.</p>
+<pre><code class="language-razor">@page &quot;/tracks&quot;
+@rendermode InteractiveWebAssembly
+@inject ITrackService TrackService
+@inject IGenreService GenreService
+</code></pre>
+<p>The shared project held the interfaces and data models. Here are the two registrations for the same track interface, each in its own process.</p>
+<pre><code class="language-csharp">// Server, including the first render
+services.AddScoped&lt;ITrackService, ServerTrackService&gt;();
+
+// Browser, after WebAssembly starts
+services.AddHttpClient&lt;ITrackService, ClientTrackService&gt;(
+    http =&gt; http.BaseAddress = baseAddress)
+    .AddHttpMessageHandler&lt;CookieHandler&gt;();
+</code></pre>
+<p>The server implementation queried PostgreSQL through EF Core. The browser implementation called the app's API. The API resolved the server implementation again. That kept the database query in one place and avoided a server-to-itself HTTP request during prerendering.</p>
+<h2 id="why-the-genre-dropdown-and-the-table-behaved-differently">Why the genre dropdown and the table behaved differently</h2>
+<p>The component initializes once during prerendering and again in the browser. I wanted the genre list in the first response, but fetching it again immediately made little sense.</p>
+<pre><code class="language-razor">@code {
+    [PersistentState]
+    public IReadOnlyList&lt;GenreModel&gt;? Genres { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Genres is null)
+            Genres = await GenreService.GetAllAsync();
+    }
+}
+</code></pre>
+<p>The server put the list into the response and Blazor restored it on the browser instance. The null check matters. An empty list is a valid answer. Initializing the property to an empty collection would skip the first load. Only put data here that the browser is allowed to see.</p>
+<p>The track rows followed a different path. MudTable invoked <code>ServerData=&quot;LoadPageAsync&quot;</code> with its current page and sort settings. It invoked that callback again when the interactive table started. Persisting <code>Genres</code> didn't cache the callback result. I accepted that second read.</p>
+<p>An earlier version used <code>InteractiveWebAssemblyRenderMode(prerender: false)</code>. That simplified service registration at the cost of waiting for WebAssembly before seeing the list. I'd make that trade deliberately. For this page I preferred an immediate first render.</p>
+<h2 id="check-the-boundary-with-a-browser-and-an-http-client">Check the boundary with a browser and an HTTP client</h2>
+<p>The demo let anonymous users browse. It used ASP.NET Core Identity cookies for writes. The server serialized authentication state and the browser deserialized it so <code>AuthorizeView</code> could show the right buttons. The API enforced the rule with <code>RequireAuthorization()</code>. Hiding a button alone would still leave the write endpoint open.</p>
+<p>One detail worth copying is how the app handled missing records. Re-executing an API request for a missing album against a GET-only error page could turn a useful 404 into a confusing 405. The server limited that middleware to page requests.</p>
+<pre><code class="language-csharp">app.UseWhen(
+    ctx =&gt; !ctx.Request.Path.StartsWithSegments(&quot;/api&quot;),
+    branch =&gt; branch.UseStatusCodePagesWithReExecute(
+        &quot;/not-found&quot;, createScopeForStatusCodePages: true));
+</code></pre>
+<p>If I picked this up again, I'd start with four checks.</p>
+<ol>
+<li>Boot the Aspire host with an empty volume. Check both jobs finish, the server becomes healthy and a known seeded artist appears.</li>
+<li>Hard-refresh <code>/tracks</code>. Inspect the initial HTML and browser network log separately. Expect the genres in the first render and a possible second table read.</li>
+<li>Change the genre after WebAssembly starts. Confirm the browser calls the API and the list changes. Seeing the first page of tracks only exercises half the design.</li>
+<li>Check an anonymous write returns 401. Then sign in and delete a missing album in the test database. Expect 404 without an HTML error page.</li>
+</ol>
+<p>For a new project I'd build one page of each kind before committing to a render mode for the whole app. The extra client service, endpoint and state transfer earned their place on the interactive list. A simple edit form gave me little reason to repeat that work.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
