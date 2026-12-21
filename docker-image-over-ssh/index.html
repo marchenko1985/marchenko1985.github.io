@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Transfer a Docker image over SSH without a registry · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/docker-image-over-ssh/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="transfer-a-docker-image-over-ssh-without-a-registry">Transfer a Docker image over SSH without a registry</h1>
+<p>For a one-off deployment I only need the tagged image on the other Docker daemon. In Bash I can stream the archive straight into it.</p>
+<pre><code class="language-bash">set -o pipefail
+image=myapp:demo
+docker image inspect &quot;$image&quot; --format '{{.Os}}/{{.Architecture}} {{.Id}}'
+docker image save &quot;$image&quot; | gzip -1 | ssh user@server 'docker image load'
+ssh user@server 'docker image inspect myapp:demo --format &quot;{{.Os}}/{{.Architecture}} {{.Id}}&quot;'
+</code></pre>
+<p>Docker can read the compressed archive directly. The remote user needs Docker access. If the link is fast, skip <code>gzip</code>. If the transfer needs to be resumable, save the compressed stream to a file and transfer it with <code>rsync --partial</code> instead.</p>
+<p>Compare the IDs for the same single-platform build. A successful load does not guarantee the server can run the image. When building on an ARM Mac for an AMD64 server, <a href="/docker-buildx/">choose the platform at build time</a> and load it into the local image store first.</p>
+<p>Use <code>save</code> and <code>load</code> for an image with its layers and tags. Neither transfers the contents of mounted volumes or replaces a running container. I checked the compressed pipeline locally with a Linux AMD64 image. The SSH hop depends on the remote setup.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

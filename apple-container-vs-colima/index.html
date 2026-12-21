@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Apple container or Colima for a multi-service development stack? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/apple-container-vs-colima/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="apple-container-or-colima-for-a-multi-service-development-stack">Apple container or Colima for a multi-service development stack?</h1>
+<p>I expected to save memory by replacing one 16 GiB Colima VM with a small VM per container. On my Mac, the configured limit was a poor estimate of resident memory. The more immediate obstacle was getting an existing Compose application to start and find its services.</p>
+<p>I tested Apple <code>container</code> 1.4.1 on an M5 Mac with 32 GB and macOS 27.0 in September 2026. Colima used Virtualization.framework, six CPUs, virtiofs and Docker CLI 29.8.1. Colima was already running fourteen containers during the measurements.</p>
+<h2 id="measure-the-host-and-the-guest-separately">Measure the host and the guest separately</h2>
+<table>
+<thead>
+<tr>
+<th>Observation</th>
+<th style="text-align: right;">Host process RSS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Colima VM, five samples two seconds apart</td>
+<td style="text-align: right;">2.51–2.55 GB</td>
+</tr>
+<tr>
+<td>Five fresh Apple VMs running Alpine sleep</td>
+<td style="text-align: right;">1,890 MB total</td>
+</tr>
+<tr>
+<td>Same five after about two idle minutes</td>
+<td style="text-align: right;">326 MB total</td>
+</tr>
+<tr>
+<td>One Apple VM limited to 8 GB, initially idle</td>
+<td style="text-align: right;">538 MB</td>
+</tr>
+<tr>
+<td>That VM after allocating 4 GB inside</td>
+<td style="text-align: right;">6,774 MB</td>
+</tr>
+<tr>
+<td>25 seconds after releasing the allocation</td>
+<td style="text-align: right;">6,296 MB</td>
+</tr>
+</tbody>
+</table>
+<p>Inside Colima, <code>free -m</code> reported 8,919 MiB used. Guest accounting and the RSS of a host process measure different things. Neither the configured limit nor RSS alone tells me the total cost to macOS. The idle and loaded cases also ran different workloads.</p>
+<p>The useful result was how much the answer changed with sampling time. In the allocation test, RSS stayed high for at least 25 seconds. That observation cannot tell me whether memory would eventually return. For a repeat I would run the same workload on each runtime in isolation, record host memory pressure and swap, then wait through a second build and an idle period.</p>
+<h2 id="check-how-services-find-one-another">Check how services find one another</h2>
+<pre><code class="language-bash">container system start
+container run -d --name web -p 8099:80 nginx:alpine
+container list
+curl -I http://localhost:8099
+container run --rm alpine wget -O- http://web/
+container stop web
+container delete web
+</code></pre>
+<p>In my tests, published ports, direct connections by container IP and access to the Mac through the gateway worked. Bare service names on the tested network failed. A successful host request only verifies the published port. Try the service name from a second container and compare with its IP. I did not install the optional system DNS resolver.</p>
+<p>Bidirectional bind mounts worked, including writes as a non-root user. Reading 5,000 small files took 0.31–0.47 seconds with Apple and 0.47–0.48 with Colima. There was little reason to switch for file sharing alone.</p>
+<h2 id="where-i-would-use-each">Where I would use each</h2>
+<p>I kept Colima for the application. The Apple version I tested lacked a Docker-compatible socket and a built-in equivalent for our Compose workflow. Replacing command names would still leave service discovery, startup dependencies and Docker-aware tools to solve.</p>
+<p>For a disposable Linux process, <code>container run --rm alpine true</code> took 0.65–0.68 seconds in three runs. That is the case I would try first. Before migrating a whole stack, repeat the networking checks with the current runtime and your actual service names.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

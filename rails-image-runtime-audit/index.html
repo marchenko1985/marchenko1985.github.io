@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What a Rails image still needs after the assets are built · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/rails-image-runtime-audit/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="what-a-rails-image-still-needs-after-the-assets-are-built">What a Rails image still needs after the assets are built</h1>
+<p>I nearly put all of Node in the build stage. Server-side rendering was disabled and the browser assets were already compiled. Then I followed a PDF request. Rails called Grover, which launched Node, Puppeteer and Chromium. Removing Node would have broken a feature that had nothing to do with serving JavaScript.</p>
+<h2 id="check-which-executable-actually-runs">Check which executable actually runs</h2>
+<p>The production image measured 2.37 GB of compressed content on ARM64. I used directory sizes inside the image to choose what to investigate. Those sizes cannot be subtracted directly from the compressed total.</p>
+<table>
+<thead>
+<tr>
+<th>Candidate</th>
+<th style="text-align: right;">Installed size</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Production <code>node_modules</code></td>
+<td style="text-align: right;">1.2 GB</td>
+<td>Even after pruning development dependencies, PDFs and email still needed packages at runtime.</td>
+</tr>
+<tr>
+<td><code>wkhtmltopdf-binary</code></td>
+<td style="text-align: right;">436 MB</td>
+<td>No application calls found. The exercised PDF path launched Chromium.</td>
+</tr>
+<tr>
+<td>Global MJML 4.18.0</td>
+<td style="text-align: right;">27 MB</td>
+<td>The Rails integration required version 5 and selected the project-local 5.2.2 binary.</td>
+</tr>
+<tr>
+<td>Specs and tests</td>
+<td style="text-align: right;">44 MB</td>
+<td>The image included test sources because the ignore rule covered only a temporary directory.</td>
+</tr>
+</tbody>
+</table>
+<p>For a similar audit, start inside the final image in the application working directory.</p>
+<pre><code class="language-bash">du -sh node_modules /usr/local/bundle spec test
+command -v node
+command -v mjml
+node -p 'require.resolve(&quot;puppeteer&quot;)'
+node -p 'require.resolve(&quot;mjml&quot;)'
+</code></pre>
+<p>Shell lookup and module resolution answer different questions. Trace the actual Ruby wrapper too. I would remove one candidate per change and render a representative PDF and email from the resulting image.</p>
+<h2 id="rebuild-the-unchanged-image-first">Rebuild the unchanged image first</h2>
+<p>The local control build already failed. An unpinned Chromium install picked up version 148 while Puppeteer stayed at 15.3.0. The browser connected, then <code>Target.createTarget</code> failed with a closed target. That confirmed the active PDF path and exposed a version mismatch to investigate before attributing failures to a smaller image. I did not verify a working replacement pair.</p>
+<h2 id="would-skipping-the-image-make-tests-faster">Would skipping the image make tests faster?</h2>
+<p>A separate proposal was to run RSpec directly on runners with cached dependencies. In one baseline run the image build took 3.93 minutes. The five parallel shards took 4.68, 4.58, 4.26, 4.73 and 4.20 minutes. The critical path was about <strong>8.66 minutes</strong> before scheduling overhead.</p>
+<p>If each shard installs dependencies itself, time the slowest complete shard including setup. Compare warm and cold caches, and verify native gems load against the runner’s system libraries. A faster warm run can hide an expensive cache miss on every shard. The archive contains the proposal and baseline only. It establishes neither a speedup nor a final image size.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
