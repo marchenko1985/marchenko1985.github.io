@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Designing Azure Table keys for parallel reads · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/azure-table-partitions/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="designing-azure-table-keys-for-parallel-reads">Designing Azure Table keys for parallel reads</h1>
+<p>I wanted to answer two questions about device registrations. Which devices belong to a user? Which users have a given device? In a relational database I'd probably start with one association table and two indexes. In Azure Table Storage the first decision was which requests I wanted to make independently.</p>
+<p>The experiment used Azure.Data.Tables and Azurite. It tried storing the association twice, then adding entries for platform, application and vendor. The tests also explored repeated row keys, batch failures and concurrent writers.</p>
+<h2 id="write-down-the-reads-first">Write down the reads first</h2>
+<table>
+<thead>
+<tr>
+<th>PartitionKey</th>
+<th>RowKey</th>
+<th>What a partition query returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>user:7</td>
+<td>device:a</td>
+<td>Devices for user 7</td>
+</tr>
+<tr>
+<td>user:7</td>
+<td>device:b</td>
+<td>Another device for user 7</td>
+</tr>
+<tr>
+<td>user:9</td>
+<td>device:a</td>
+<td>Devices for user 9</td>
+</tr>
+<tr>
+<td>device:a</td>
+<td>user:7</td>
+<td>Users of device A</td>
+</tr>
+<tr>
+<td>device:a</td>
+<td>user:9</td>
+<td>Another user of device A</td>
+</tr>
+</tbody>
+</table>
+<p>These are synthetic IDs. In a real registration system I'd keep any delivery credential out of the keys. RowKey only needs to be unique within its partition. A partition query gives all devices for one user, and knowing both keys gives a point read.</p>
+<p>If I need registrations for 200 users, I already know 200 partition keys. I can overlap the requests instead of waiting for the previous user's last page before starting the next. Here's a reconstruction of that read path with bounded concurrency.</p>
+<pre><code class="language-csharp">using Azure.Data.Tables;
+using System.Collections.Concurrent;
+
+static async Task&lt;ConcurrentDictionary&lt;int, string[]&gt;&gt; DevicesByUser(
+    TableClient table, IEnumerable&lt;int&gt; users, CancellationToken cancellation)
+{
+    var results = new ConcurrentDictionary&lt;int, string[]&gt;();
+    var options = new ParallelOptions {
+        MaxDegreeOfParallelism = 8,
+        CancellationToken = cancellation
+    };
+    await Parallel.ForEachAsync(users.Distinct(), options, async (user, ct) =&gt;
+    {
+        var key = $&quot;user:{user}&quot;;
+        var devices = new List&lt;string&gt;();
+        await foreach (var row in table.QueryAsync&lt;TableEntity&gt;(
+            filter: TableClient.CreateQueryFilter($&quot;PartitionKey eq {key}&quot;),
+            select: new[] { &quot;RowKey&quot; }, cancellationToken: ct))
+        {
+            devices.Add(row.RowKey);
+        }
+        results[user] = devices.ToArray();
+    });
+    return results;
+}
+</code></pre>
+<p>Reuse the client. Each worker follows the continuation pages for its own partition. The dictionary includes empty arrays for users without devices. This layout assumes every row in a user partition represents a device. If the partition also contains metadata, restrict the row-key range or filter by prefix.</p>
+<p>Eight is a starting point for measurement. I found no saved timing comparison. I'd run the same representative set at 1, 4, 8 and 16 concurrent requests, compare the returned pairs, then record elapsed time, tail latency, retries and throttling against the actual storage account. An emulator is useful for correctness. It can't tell me how Azure distributes the workload.</p>
+<h2 id="the-transaction-boundary-i-missed">The transaction boundary I missed</h2>
+<p>One draft built a single SubmitTransactionAsync batch for the forward and reverse entries. That crosses partition keys. An Azure Table entity group transaction is restricted to one table and one partition, with at most 100 operations and a 4 MiB payload. A failed action rolls back its transaction. Splitting the batch by key lets independent partitions progress concurrently but loses atomicity across the two directions.</p>
+<p>For a rebuild I'd choose one authoritative direction. Write that association and a pending index update in the same partition transaction, then have a worker idempotently update the reverse row. Keep pending work discoverable and retryable. A deletion also needs a durable instruction to remove the reverse entry. If both directions must always agree immediately, reconsider the storage choice.</p>
+<p>A broad index like platform:mobile can concentrate most writes on one key. More concurrent clients won't fix that. Sharding that index spreads the writes at the cost of querying all its shards when reading.</p>
+<h2 id="two-clients-editing-one-row">Two clients editing one row</h2>
+<p>The PowerShell experiment read a row twice, saved both ETags, let the second client write with If-Match and then sent the first client's stale ETag. The expected result was HTTP 412, UpdateConditionNotSatisfied. Here's the equivalent check against an existing row with the .NET SDK.</p>
+<pre><code class="language-csharp">var first = (await table.GetEntityAsync&lt;TableEntity&gt;(&quot;user:7&quot;, &quot;device:a&quot;)).Value;
+var second = (await table.GetEntityAsync&lt;TableEntity&gt;(&quot;user:7&quot;, &quot;device:a&quot;)).Value;
+second[&quot;Label&quot;] = &quot;tablet&quot;;
+await table.UpdateEntityAsync(second, second.ETag, TableUpdateMode.Merge);
+
+first[&quot;Label&quot;] = &quot;phone&quot;;
+try {
+    await table.UpdateEntityAsync(first, first.ETag, TableUpdateMode.Merge);
+    throw new InvalidOperationException(&quot;Expected a stale write to fail&quot;);
+}
+catch (Azure.RequestFailedException ex) when (ex.Status == 412) {
+    // Read again and decide whether the change still makes sense.
+}
+</code></pre>
+<p>The basic CRUD example used ETag.All. That explicitly accepts any current version, so it would defeat this test. Parallelize independent work and preserve the version check where two writers can touch the same entity.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

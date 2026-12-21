@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Following a Git commit through two Flux controllers · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/flux-two-controllers/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="following-a-git-commit-through-two-flux-controllers">Following a Git commit through two Flux controllers</h1>
+<p>I wanted to understand how much had to be running for a change under <code>dev/app1</code> to reach Kubernetes. Instead of bootstrapping everything at once, I installed the two controllers separately in a test cluster and watched what each one produced.</p>
+<p>The experiment used source-controller v1.4.1 and kustomize-controller v1.4.0. For a new cluster I'd use the <a href="https://fluxcd.io/flux/installation/">supported Flux installation</a> and its matching CRDs and permissions. The part worth repeating is the pause between creating the two resources.</p>
+<h2 id="first-get-a-revision-into-the-cluster">First, get a revision into the cluster</h2>
+<p>Assume Flux is already installed in flux-system. Substitute a public test repository with a main branch and a dev/app1 directory. For private repositories configure authentication on the GitRepository.</p>
+<pre><code class="language-yaml">apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: demo
+  namespace: flux-system
+spec:
+  interval: 1m
+  url: https://github.com/example/demo
+  ref:
+    branch: main
+</code></pre>
+<p>Save this as source.yaml and apply it. No application is supposed to appear yet.</p>
+<pre><code class="language-bash">kubectl apply -f source.yaml
+kubectl -n flux-system wait gitrepository/demo --for=condition=ready --timeout=2m
+kubectl -n flux-system get gitrepository demo -o jsonpath='{.status.artifact.revision}{&quot;\n&quot;}{.status.artifact.url}{&quot;\n&quot;}'
+</code></pre>
+<p>The source controller resolves the branch, fetches the repository and makes an artifact available inside the cluster. The revision tells me which commit it fetched. The URL explains why the original manual installation included a Service for the source controller. A second controller needs to retrieve the archive.</p>
+<h2 id="then-apply-one-path-from-that-revision">Then, apply one path from that revision</h2>
+<pre><code class="language-yaml">apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: app1
+  namespace: flux-system
+spec:
+  interval: 5m
+  sourceRef:
+    kind: GitRepository
+    name: demo
+  path: ./dev/app1
+  prune: true
+</code></pre>
+<p>Save this as app.yaml. Use only a trusted repository and an isolated test namespace for the workload manifests. With pruning enabled, removing an object from the desired set can remove it from the cluster. Restrict the reconciler's permissions before allowing other people to write to the source.</p>
+<pre><code class="language-bash">kubectl apply -f app.yaml
+kubectl -n flux-system get kustomization app1 -o jsonpath='{.status.lastAppliedRevision}{&quot;\n&quot;}'
+kubectl -n flux-system describe kustomization app1
+</code></pre>
+<p>The Flux Kustomization is a live resource watched by the controller. A kustomization.yaml inside dev/app1 is a build recipe in the repository. They have similar names and different jobs. Several Flux Kustomizations can consume different paths in the same source artifact.</p>
+<h2 id="what-i-check-when-a-change-doesnt-show-up">What I check when a change doesn't show up</h2>
+<ul>
+<li>If the artifact revision is old, inspect the GitRepository conditions, credentials and branch. Changing the workload manifest won't fix a failed fetch.</li>
+<li>If the artifact is current but lastAppliedRevision is old, inspect the Kustomization conditions. Check artifact access, the path, build errors and permission to apply the objects.</li>
+<li>If both revisions match, check the rendered workload and pod rollout. A successful apply by itself doesn't establish application health. Add explicit health checks or wait behavior where needed.</li>
+</ul>
+<p>The one-minute and five-minute intervals aren't two timers that must both expire in sequence. A new artifact can trigger reconciliation immediately. The periodic reconciliation is also useful when somebody edits an object directly in the cluster without changing Git.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
