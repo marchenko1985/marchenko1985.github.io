@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Implementing a LINQ provider and finding where Take disappears · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/linq-provider/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="implementing-a-linq-provider-and-finding-where-take-disappears">Implementing a LINQ provider and finding where Take disappears</h1>
+<p>I wanted to understand how a call to <code>Where</code> on a C# object can turn into a query that runs in SQLite. The part that finally made it click was watching two calls on exactly the same query produce different SQL.</p>
+<pre><code class="language-csharp">var tracks = SqliteQueryable.From&lt;Track&gt;(path);
+int min = 200_000;
+var q = tracks.Where(t =&gt; t.GenreId == 1 &amp;&amp; t.Milliseconds &gt; min)
+              .OrderByDescending(t =&gt; t.Milliseconds).Take(5);
+
+var rows = q.ToList();
+Console.WriteLine(rows.Count); // 5
+Console.WriteLine(q.Count());  // 6 in our provider
+</code></pre>
+<p>Six tracks matched. The first call returned IDs 7, 6, 5, 4 and 3 in that order. The second answer is a bug. Both counts should be five.</p>
+<p><a href="Demo.cs">Demo.cs</a> combines the SQLite provider from the experiment into one file with a new eight-row fixture. I kept the bug so it's easy to reproduce. The <a href="/dotnet-query-provider/">earlier Dapper experiment</a> is a smaller introduction to translating a predicate.</p>
+<h2 id="run-it">Run it</h2>
+<p>I used the .NET 10 SDK on Linux with the system SQLite library. The original project pulled in a bundled native SQLite with a security advisory. This version uses Microsoft.Data.Sqlite.Core and the system provider instead. On Debian the development package supplies the unversioned library name.</p>
+<pre><code class="language-sh">sudo apt install libsqlite3-dev
+dotnet run --file Demo.cs
+</code></pre>
+<p>The program creates a temporary database and removes it on exit. These are the two statements it logged, wrapped for readability.</p>
+<pre><code class="language-sql">SELECT * FROM [Track]
+WHERE (([GenreId] = @p0) AND ([Milliseconds] &gt; @p1))
+ORDER BY [Milliseconds] DESC LIMIT 5;
+
+SELECT COUNT(*) FROM [Track]
+WHERE (([GenreId] = @p0) AND ([Milliseconds] &gt; @p1));
+</code></pre>
+<h2 id="who-owns-the-expression">Who owns the expression?</h2>
+<p>The two interfaces I needed were <code>IQueryable&lt;T&gt;</code> and <code>IQueryProvider</code>. The query holds an expression and a reference to the provider. The provider builds more queries and eventually executes one.</p>
+<p>The root query starts with <code>Expression.Constant(this)</code>. Because the source is an <code>IQueryable&lt;Track&gt;</code>, the compiler can supply the predicate to <code>Queryable.Where</code> as an expression tree. Each operator wraps the previous expression in another method call. The provider's generic factory is tiny.</p>
+<pre><code class="language-csharp">public IQueryable&lt;TElement&gt; CreateQuery&lt;TElement&gt;(Expression expression)
+    =&gt; new Query&lt;TElement&gt;(this, expression);
+</code></pre>
+<p>The wrapper implements <code>IOrderedQueryable&lt;T&gt;</code> so that <code>OrderByDescending</code> can return an ordered query and <code>ThenBy</code> can accept it. The tree carries the actual sort instructions. No database connection is needed to build it.</p>
+<pre><code class="language-text">Take
+  OrderByDescending
+    Where
+      Constant(root)
+      Quote(t =&gt; t.GenreId == 1 &amp;&amp; t.Milliseconds &gt; closure.min)
+    Quote(t =&gt; t.Milliseconds)
+  5
+</code></pre>
+<p>Now the paths split. <code>ToList()</code> enumerates the wrapper. Its <code>GetEnumerator()</code> calls <code>Provider.Execute&lt;IEnumerable&lt;T&gt;&gt;(Expression)</code>. Calling <code>q.Count()</code> builds another method call around the whole tree and invokes <code>Execute&lt;int&gt;</code> directly. It never sees the list we just materialized.</p>
+<h2 id="turning-the-tree-into-rows">Turning the tree into rows</h2>
+<p>Follow these four pieces in the sample if you want to implement another backend.</p>
+<ol>
+<li><strong>PartialEvaluator</strong> evaluates subtrees independent of the row. The captured variable appears as a field on a compiler-generated closure. Reading it produces 200000. The expression involving <code>t.Milliseconds</code> has to survive for translation. This step can execute application code, so I would only use it with trusted expressions.</li>
+<li><strong>QueryPlan</strong> walks the source argument first, unquotes the lambdas and collects predicates, ordering, offset, limit and terminal operation. A fresh <code>OrderBy</code> starts a new ordering. <code>ThenBy</code> appends to it.</li>
+<li><strong>SqlEmitter</strong> translates member access to columns and binds values separately. Here <code>@p0</code> is 1 and <code>@p1</code> is 200000. Equality against null needs <code>IS NULL</code>. String patterns need escaping so a literal percent sign doesn't turn into a wildcard.</li>
+<li><strong>RecordMaterializer</strong> looks up the single public constructor and matches its parameter names to reader ordinals. For <code>record Track(int TrackId, int GenreId, int Milliseconds)</code> it builds a constructor call with typed reader calls for those three columns. It compiles that function once per execution and reuses it for each row.</li>
+</ol>
+<p>Moving the predicate into a <code>Func&lt;Track, bool&gt;</code> changes the experiment. The compiler can then pick <code>Enumerable.Where</code>, which reads the source and filters in memory. I check the emitted SQL whenever I'm unsure where the work happened.</p>
+<h2 id="why-the-flat-plan-fails">Why the flat plan fails</h2>
+<p>The emitter recognized a count and discarded the ordering and pagination together. Removing ordering alone would be harmless here. Removing the limit changes the input to the aggregate. A correct translation can preserve the inner query.</p>
+<pre><code class="language-sql">SELECT COUNT(*) FROM (
+    SELECT 1 FROM [Track]
+    WHERE [GenreId] = @p0 AND [Milliseconds] &gt; @p1
+    ORDER BY [Milliseconds] DESC LIMIT 5
+) AS page;
+</code></pre>
+<p>A second test I'd add is <code>tracks.OrderBy(t =&gt; t.TrackId).Take(2).Where(t =&gt; t.GenreId == 2)</code>. The first two tracks belong to genre 1, so the answer is empty. Moving the filter before the limit incorrectly returns track 8.</p>
+<p>For a small provider I'd reject compositions that need a second query level until I could represent that boundary explicitly. A list of supported method names is insufficient. Their order matters too.</p>
+<h2 id="how-much-can-be-shared">How much can be shared?</h2>
+<p>The archived CSV version rewrote query operators to their Enumerable equivalents and compiled lambdas over local rows. That made projections straightforward. The Elasticsearch version translated predicates into term and range queries and used <code>from</code> and <code>size</code> for paging. The SQLite and search experiments covered a small single-table subset without arbitrary projections.</p>
+<p>If the problem is simply giving people SQL access to a new source, I'd start with <a href="/calcite-sql/">the Calcite experiment</a>. Here the interesting part was learning what we take responsibility for when the public API accepts ordinary LINQ.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

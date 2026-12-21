@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Putting SQL on top of your own storage with Apache Calcite · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/calcite-sql/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="putting-sql-on-top-of-your-own-storage-with-apache-calcite">Putting SQL on top of your own storage with Apache Calcite</h1>
+<iframe class="video" src="https://www.youtube-nocookie.com/embed/vyEJsjIJuq0" title="the original CSV demo" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture" allowfullscreen></iframe><p><a href="https://youtu.be/vyEJsjIJuq0">Watch the original CSV demo on YouTube</a></p>
+<p>Suppose I can list my movies and read their genres. How much code do I have to write before someone can join those two lists, group the result and sort by the count?</p>
+<p>With Apache Calcite I only had to describe the columns and supply rows. I tried this twice. In <a href="https://github.com/marchenko1985/apache-calcite-csv-demo">the 2021 demo</a> I wrote the CSV reader. When I came back to it in May 2026 I could skip even that. The earlier version is still the one I'd open to see how to plug in a new storage layer.</p>
+<h2 id="follow-a-query-through-the-first-demo">Follow a query through the first demo</h2>
+<p>The original HTTP sample sent raw SQL to Spring Boot.</p>
+<pre><code class="language-sh">curl -H 'Content-Type: text/plain' --data 'select * from movies where id = 2' http://localhost:8080/query
+</code></pre>
+<p>The service opened a JDBC connection with <code>jdbc:calcite:model=inline:</code> followed by <a href="https://github.com/marchenko1985/apache-calcite-csv-demo/blob/main/src/main/resources/model.json">model.json</a>. The model named DEMO as the default schema and pointed to our Java factory.</p>
+<p>The interesting part fits in <a href="https://github.com/marchenko1985/apache-calcite-csv-demo/tree/main/src/main/java/ua/net/marchenko/csv/calcite">four classes</a>.</p>
+<ol>
+<li><code>CsvSchemaFactory</code> located the directory of resources.</li>
+<li><code>CsvSchema.getTableMap()</code> registered one table per file. Uppercasing names let Calcite resolve the unquoted identifier <code>movies</code> to <code>MOVIES</code>.</li>
+<li><code>CsvTable.getRowType()</code> paired the header names with types inferred from the first data row. Calcite could now resolve <code>id</code> and check the comparison before reading the result.</li>
+<li><code>CsvTable.scan()</code> returned an enumerable. Each <code>CsvEnumerator</code> opened the file, skipped the header and advanced one row at a time. It had no idea anyone had asked for movie 2. Calcite applied the predicate.</li>
+</ol>
+<p>That last detail makes a useful test. Change the predicate or add a join. If all the inputs are already tables, the reader can stay exactly as it is.</p>
+<p>The old reader splits lines on commas and treats digit strings as longs. A quoted movie title containing a comma breaks it. A column starting with a numeric value and later containing text can also disagree with its declared type. I'd keep the adapter interface and replace both guesses with a CSV parser and explicit column types.</p>
+<h2 id="replace-just-one-table">Replace just one table</h2>
+<p><a href="Demo.java">Demo.java</a> is a smaller reconstruction with a new test. First read two CSV files using the built-in file adapter. Then keep the movie associations on disk and provide genres from Java. Both runs execute this query.</p>
+<pre><code class="language-sql">SELECT g.name, COUNT(*) AS total
+FROM movie_genres mg JOIN genres g ON g.id = mg.genre_id
+GROUP BY g.name ORDER BY total DESC, g.name
+</code></pre>
+<p>Save this as <code>pom.xml</code> beside the Java file. I used JDK 21 and Maven.</p>
+<pre><code class="language-xml">&lt;project&gt;
+  &lt;modelVersion&gt;4.0.0&lt;/modelVersion&gt;
+  &lt;groupId&gt;example&lt;/groupId&gt;
+  &lt;artifactId&gt;demo&lt;/artifactId&gt;
+  &lt;version&gt;1&lt;/version&gt;
+  &lt;dependencies&gt;
+    &lt;dependency&gt;
+      &lt;groupId&gt;org.apache.calcite&lt;/groupId&gt;
+      &lt;artifactId&gt;calcite-file&lt;/artifactId&gt;
+      &lt;version&gt;1.41.0&lt;/version&gt;
+    &lt;/dependency&gt;
+  &lt;/dependencies&gt;
+&lt;/project&gt;
+</code></pre>
+<p>Start in an empty directory with those two files. The second directory deliberately has no genres file.</p>
+<pre><code class="language-sh">mkdir -p data mixed
+printf 'id:int,name:string\n1,Drama\n2,Comedy\n' &gt; data/genres.csv
+printf 'movie_id:int,genre_id:int\n10,1\n11,1\n11,2\n' &gt; data/movie_genres.csv
+cp data/movie_genres.csv mixed/
+mvn dependency:build-classpath -Dmdep.outputFile=cp
+java -cp &quot;$(cat cp)&quot; Demo.java
+java -cp &quot;$(cat cp)&quot; Demo.java mixed
+</code></pre>
+<p>Both runs printed the same counts. Movie 11 contributes to both groups.</p>
+<pre><code class="language-text">Drama 2
+Comedy 1
+</code></pre>
+<p>The connection uses <code>jdbc:calcite:lex=JAVA;caseSensitive=false</code>. We register a real directory with <code>FileSchemaFactory</code>, make that schema the default and in the second run call <code>data.add(&quot;genres&quot;, new Genres())</code>. Here's the entire replacement table.</p>
+<pre><code class="language-java">static class Genres extends AbstractTable implements ScannableTable {
+    public RelDataType getRowType(RelDataTypeFactory types) {
+        return types.builder()
+            .add(&quot;id&quot;, SqlTypeName.INTEGER)
+            .add(&quot;name&quot;, SqlTypeName.VARCHAR)
+            .build();
+    }
+
+    public Enumerable&lt;Object[]&gt; scan(DataContext context) {
+        return Linq4j.asEnumerable(List.of(
+            new Object[] {1, &quot;Drama&quot;},
+            new Object[] {2, &quot;Comedy&quot;}));
+    }
+}
+</code></pre>
+<p>Each array has to match the declared column order and Java types. If I were adapting a remote service, I'd fetch pages lazily as the enumerator advances and release resources on close. A query returning two groups could still read every page. For a service with server-side filtering I'd try <code>FilterableTable</code> and remove only the predicates the service actually enforced from the list Calcite passes in. Calcite evaluates the remaining filters.</p>
+<h2 id="how-does-a-caller-discover-the-joins">How does a caller discover the joins?</h2>
+<p>The May application exposed a CLI, <code>GET /api/catalog</code> and <code>POST /api/query</code>. The latter took JSON such as <code>{&quot;sql&quot;:&quot;SELECT * FROM metadata.relations&quot;}</code> and returned column descriptions and rows. I particularly liked making discovery available over the same SQL interface.</p>
+<pre><code class="language-sql">SELECT * FROM metadata.tables;
+SELECT * FROM metadata.columns WHERE table_name = 'movies';
+SELECT * FROM metadata.relations;
+</code></pre>
+<p>A second schema used <code>ReflectiveSchema</code> to expose arrays on a Java object as tables. We declared the relationships in YAML because the files themselves never said which columns were foreign keys. That gives a caller enough information to construct a join without guessing from the names. It doesn't enforce referential integrity.</p>
+<p>Google Sheets was a proposed next adapter. The experiment verified local files and the Java example above. It left the cost and consistency of scanning a changing remote sheet open.</p>
+<p><a href="/linq-provider/">Going in the other direction with a LINQ provider</a> shows what happens when we take a language expression and have to produce SQL ourselves.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
