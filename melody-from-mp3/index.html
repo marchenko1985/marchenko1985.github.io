@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Extracting a vocal melody from an MP3, one word at a time · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/melody-from-mp3/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="extracting-a-vocal-melody-from-an-mp3-one-word-at-a-time">Extracting a vocal melody from an MP3, one word at a time</h1>
+<p>I wanted a list of notes I could play back, with a start time and duration for each one. A pitch tracker gave me 3,501 measurements for a 35-second chorus. The hard part was deciding how many notes the singer meant to sing.</p>
+<p>I tried three ways of cutting up the same phrase. Starting with words gave me 35 notes. Using syllables and allowing smaller pitch changes gave me 68. Going back to words but allowing a singer to hold several pitches on one word gave me 46. I kept the last version because it makes the decisions easy to inspect.</p>
+<p>This is a <strong>guided transcription</strong>. I supplied the sung words and a chord chart. The pipeline estimates the vocal pitch and the beat. It doesn't infer the lyrics or the chords from the recording.</p>
+<h2 id="keep-the-voice-and-the-backing-track">Keep the voice and the backing track</h2>
+<p>I cut out the chorus first so that every timestamp, including the chord changes, could use the beginning of the clip as zero.</p>
+<pre><code class="language-sh">ffmpeg -ss 70 -to 105 -i song.mp3 -vn -ac 1 -ar 44100 chorus.wav
+demucs --two-stems=vocals chorus.wav -o separated
+python detect_bpm.py
+python extract_pitch_v2.py
+</code></pre>
+<p><a href="detect_bpm.py">detect_bpm.py</a> uses librosa on <code>separated/htdemucs/chorus/no_vocals.wav</code>. The accompaniment gives the beat tracker a steady pulse even when the singer holds a note. The estimate was 110 BPM. In 4/4 a sixteenth note lasts about <code>60 / 110 / 4 = 0.136</code> seconds. The script saves the beat positions and subdivisions in <code>beat_info.json</code>. The first detected beat can be well after zero.</p>
+<p><a href="extract_pitch_v2.py">extract_pitch_v2.py</a> runs CREPE on the matching <code>vocals.wav</code> with Viterbi decoding and a 10 ms step. It uses NumPy and SciPy to smooth the pitch over 50 ms within voiced runs. It keeps the raw and smoothed frequencies in <code>pitch_contour_v2.csv</code>. Keep both if you want to check how much later corrections move the notes.</p>
+<h2 id="give-the-pitch-tracker-word-boundaries">Give the pitch tracker word boundaries</h2>
+<p>I put just the sung words in UTF-8 text, including repetitions in the order performed. The chord symbols stayed out of this file. Montreal Forced Aligner (MFA) needs matching base names for the recording and transcript. I used the Russian models for this clip. Use models matching the language being sung.</p>
+<pre><code class="language-sh">mkdir -p alignment_input
+cp separated/htdemucs/chorus/vocals.wav alignment_input/chorus.wav
+cp lyrics.txt alignment_input/chorus.txt
+mfa model download acoustic russian_mfa
+mfa model download dictionary russian_mfa
+mfa align alignment_input russian_mfa russian_mfa alignment_output
+</code></pre>
+<p>The file to inspect is <code>alignment_output/chorus.TextGrid</code>. The parser expects the long TextGrid format with an interval tier named <code>words</code>. If it finds zero words, check the tier name and format before tuning any pitch thresholds.</p>
+<h2 id="how-many-notes-fit-in-a-word">How many notes fit in a word?</h2>
+<p><a href="segment_notes_v3.py">segment_notes_v3.py</a> looks inside each word for frames above 50 Hz with confidence greater than 0.5. Working in semitones makes a pitch change comparable in different registers.</p>
+<pre><code class="language-python">midi = 69 + 12 * np.log2(frequency_hz / 440)
+minimum = beat_info[&quot;sixteenth_note_duration_sec&quot;]
+max_notes = min(3, max(1, int(word_duration / minimum)))
+</code></pre>
+<p>A 200 ms word at this tempo gets one note. A long word can get up to three. A movement of more than three semitones from the running median is a candidate split. The script checks the length of the surrounding segments and keeps the longest ones if there are too many. That cap can throw away a real vocal run. It's a useful parameter to relax if the playback sounds too simple.</p>
+<p><a href="quantize_notes.py">quantize_notes.py</a> then snaps boundaries to the sixteenth-note grid with a tolerance of half a subdivision. This step explained a discrepancy when I replayed the experiment. The first note started at 0.680 seconds in the pitch analysis and at 0.612 seconds in the saved transcription.</p>
+<h2 id="rebuild-the-note-list">Rebuild the note list</h2>
+<p>I used a tab-separated <code>chord_timing_v2.txt</code> with times in seconds relative to the clip. Here's a synthetic example. Replace it with the actual chord changes aligned to the backing track.</p>
+<pre><code class="language-text">start	end	chord
+0.000	2.182	Am
+2.182	4.364	F
+</code></pre>
+<p><a href="apply_chords_v2.py">apply_chords_v2.py</a> compares each note with nearby chord tones. Keep the uncorrected version. A passing note can be intentional, and snapping it to the harmony changes the melody. <a href="generate_output_v3.py">generate_output_v3.py</a> writes time, note, duration, chord and lyric. Several scripts default to earlier experiments, so the filenames matter.</p>
+<pre><code class="language-sh">python segment_notes_v3.py
+python quantize_notes.py -n raw_notes_v3.txt -o quantized_notes_v3.txt
+python apply_chords_v2.py -n quantized_notes_v3.txt -c chord_timing_v2.txt -o filtered_notes_v3.txt
+python generate_output_v3.py -n filtered_notes_v3.txt -o melody_notes_v3.txt
+python verify_accuracy.py pitch_contour_v2.csv melody_notes_v3.txt
+</code></pre>
+<p>I reran these steps from the saved intermediate files. The raw, quantized, chord-adjusted and final v3 files all matched the archived outputs byte for byte. I didn't rerun source separation, alignment or pitch detection. The scripts are snapshots of the experiment. The recording, lyrics and song-specific data aren't included.</p>
+<h2 id="what-did-the-accuracy-number-measure">What did the accuracy number measure?</h2>
+<p><a href="verify_accuracy.py">verify_accuracy.py</a> takes the median raw frequency among confident frames inside each output note. It compares that with the frequency of the named note. A semitone is 100 cents.</p>
+<table>
+<thead>
+<tr>
+<th>Version</th>
+<th style="text-align: right;">Notes with usable frames</th>
+<th style="text-align: right;">Within 50 cents</th>
+<th style="text-align: right;">Median absolute error</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Syllable-based v2</td>
+<td style="text-align: right;">66 of 68</td>
+<td style="text-align: right;">49 of 66 (74%)</td>
+<td style="text-align: right;">31.0 cents</td>
+</tr>
+<tr>
+<td>Word-based v3</td>
+<td style="text-align: right;">46 of 46</td>
+<td style="text-align: right;">33 of 46 (72%)</td>
+<td style="text-align: right;">23.1 cents</td>
+</tr>
+</tbody>
+</table>
+<p>The 74% in my original notes was agreement with the same pitch tracker that supplied the input. A missed note never gets scored. A sustained note split into three identical pitches could score perfectly. Even the smaller median error in v3 tells me little about rhythm.</p>
+<p>If I tried this again, I'd play the quantized notes against the backing track before applying chord corrections. Then I'd listen to the corrected version at the same tempo. That would help me tell a bad word boundary from a bad pitch estimate or an overenthusiastic correction.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
