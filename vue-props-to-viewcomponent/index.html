@@ -3,14 +3,75 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Reading optional Vue props when generating Rails ViewComponents · Notes</title>
+  <title>Checking Vue props and slots that TypeScript can't see in Rails · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/vue-props-to-viewcomponent/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="reading-optional-vue-props-when-generating-rails-viewcomponents">Reading optional Vue props when generating Rails ViewComponents</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="checking-vue-props-and-slots-that-typescript-cant-see-in-rails">Checking Vue props and slots that TypeScript can't see in Rails</h1>
+<p>After we introduced TypeScript into a Rails app, we started looking for mistakes that could still slip through. Suppose we rename a prop in a Vue component and update every TypeScript caller. The type checker is happy. A Rails ViewComponent can still be building a Ruby hash with the old key and handing it to Vue at runtime.</p>
+<p>We tried two ways to catch more of these mistakes. For existing handwritten wrappers we compared what Ruby sends with what Vue declares. For new wrappers we explored generating the repetitive mapping from the same Vue metadata.</p>
+<h2 id="what-a-green-typescript-build-can-miss">What a green TypeScript build can miss</h2>
+<p>Here's a small example of the Vue side.</p>
+<pre><code class="language-vue">&lt;script setup lang=&quot;ts&quot;&gt;
+defineProps&lt;{
+  label: string
+  tone?: &quot;quiet&quot; | &quot;loud&quot;
+  dismissible?: boolean
+}&gt;()
+&lt;/script&gt;
+
+&lt;template&gt;
+  &lt;slot name=&quot;prefix&quot; /&gt;
+  {{ label }}
+  &lt;slot /&gt;
+&lt;/template&gt;
+</code></pre>
+<p>The Rails side still looks like this.</p>
+<pre><code class="language-ruby">class BadgeComponent &lt; ViewComponent::Base
+  renders_one :icon
+
+  def initialize(label: nil, tone: nil, compact: false)
+    @props = { label: label, tone: tone, compact: compact }
+  end
+
+  def call
+    render_vue(&quot;ui-badge&quot;, @props)
+  end
+end
+</code></pre>
+<p>Try calling <code>BadgeComponent.new</code> without arguments. Ruby accepts it. The hash now contains <code>label: nil</code>. With ordinary JSON serialization Vue receives <code>&quot;label&quot;: null</code> even though its declaration requires a string. Checking only that both sides have a key named <code>label</code> would miss the problem.</p>
+<p>There is a second subtlety here. An optional <code>tone</code> can be absent. Sending <code>null</code> is a different choice. If omission is intended, build the hash with just <code>label</code> and add <code>tone</code> only when supplied. That conditional assignment is also harder to analyze statically.</p>
+<h2 id="compare-the-two-sides-without-booting-rails">Compare the two sides without booting Rails</h2>
+<p>The original report generated a JSON catalog from the Vue project using <code>vue-component-meta</code>. It indexed components by the tag passed to <code>render_vue</code>. That lets a Ruby class and a Vue component have different names. Despite the experiment's name, <code>storybook-diff</code>, the comparison didn't need screenshots or a running Storybook.</p>
+<p>On the Ruby side, Prism parses the source into a syntax tree. I looked for the literal tag in <code>render_vue</code>, symbol keys in the hash assigned to <code>@props</code>, named slots declared with <code>renders_one</code> and optional keyword parameters in <code>initialize</code>. The original also looked in sibling ERB templates for literal tags and handled some helper methods returning hashes.</p>
+<p>I ran the original report on the synthetic badge above and a reduced catalog. To reproduce the five findings, download <a href="check.rb">check.rb</a> and <a href="badge.rb">badge.rb</a> into one directory. The small reconstruction includes the catalog inline. I tested it with Ruby 3.3 and Prism 0.19.0.</p>
+<pre><code class="language-bash">ruby check.rb badge.rb
+</code></pre>
+<pre><code class="language-text">Ruby only: [&quot;compact&quot;]
+Vue only: [&quot;dismissible&quot;]
+Required in Vue, optional in Ruby: [&quot;label&quot;]
+Ruby-only slots: [&quot;icon&quot;]
+Vue-only slots: [&quot;prefix&quot;]
+</code></pre>
+<p>These findings deserve different responses.</p>
+<ul>
+<li>Check whether <code>compact</code> still does anything. Vue may treat an undeclared prop as a fallthrough attribute. A successful render doesn't prove the old behavior survived.</li>
+<li>Decide whether Rails callers need <code>dismissible</code> at all. A wrapper can intentionally offer fewer options.</li>
+<li>Change <code>label: nil</code> to <code>label:</code> and run the check again. The warning disappears and Ruby rejects an omitted keyword. A caller can still explicitly pass <code>nil</code>.</li>
+<li>Check the template before replacing <code>icon</code> with <code>prefix</code>. The names alone can't tell us whether the slots serve the same purpose. The report excluded the default slot because ordinary block content needn't have a named declaration.</li>
+</ul>
+<p>The key comparison is small enough to keep visible.</p>
+<pre><code class="language-ruby">stale = sent - vue[:props]
+unexposed = vue[:props] - sent
+possibly_missing = vue[:required] &amp; sent &amp; optional
+</code></pre>
+<p>That last line assumes the prop and keyword have the same name. The original also tried the snake_case equivalent of a camelCase prop and skipped this test for form wrappers that accepted an options hash. It suggested possible renames by substring and edit distance. I'd keep those as review hints.</p>
+<p>The main limitation is that we parsed syntax. A later <code>@props[:compact] = true if small?</code> can change the hash. A wrapper rendering a tooltip around a badge can have two valid tags. The original selected the first recognized tag, which can compare the badge's props against the tooltip. The small checker stops on multiple literal tags. I would keep skipped wrappers visible alongside the findings.</p>
+<h2 id="what-if-the-prop-name-stays-the-same">What if the prop name stays the same?</h2>
+<p>Try changing the allowed tones from <code>&quot;quiet&quot; | &quot;loud&quot;</code> to <code>&quot;quiet&quot; | &quot;bold&quot;</code>. The entire report stays the same. A Rails caller passing <code>&quot;loud&quot;</code> is now out of date. This is where generating a Ruby validation from Vue's type information becomes useful.</p>
 <p>The first surprise when extracting Vue prop types for Ruby was how often <code>vue-component-meta</code> returned <code>kind: &quot;enum&quot;</code>. Even a plain optional string could end up there. The extractor used that shape for TypeScript unions.</p>
 <p>For example, given this declaration,</p>
 <pre><code class="language-ts">type Tone = &quot;quiet&quot; | &quot;loud&quot;
