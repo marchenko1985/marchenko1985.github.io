@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How do I know Cloud Armor blocked a request before it reached Cloud Run? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/cloud-armor-cloud-run/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="how-do-i-know-cloud-armor-blocked-a-request-before-it-reached-cloud-run">How do I know Cloud Armor blocked a request before it reached Cloud Run?</h1>
+<p>I wanted to check whether Google Cloud Armor would stop a request matching its SQL injection rules before my application saw it. The useful trick was to take SQL out of the experiment. A hello-world service with no database is enough to check where the request stops.</p>
+<p>A 403 alone wouldn't answer my question. I'd look for the load balancer log entry naming the policy, the rule priority and the action it actually took. My June 2026 notes contain the setup and expected responses. I didn't keep a request log that would establish which signatures fired.</p>
+<h2 id="what-changed-coming-from-cloudflare">What changed coming from Cloudflare</h2>
+<p>With <a href="https://developers.cloudflare.com/dns/proxy-status/">Cloudflare's usual DNS setup</a>, I start by checking whether the hostname is proxied. A DNS-only record points clients straight at the origin. With proxying enabled, HTTP traffic goes through Cloudflare, where the <a href="https://developers.cloudflare.com/waf/managed-rules/">managed rulesets</a> available and enabled for the zone determine what gets inspected.</p>
+<p>With Cloud Armor I start by following the URL map to the <strong>backend service</strong>. That's where the security policy goes in this design. The name is confusing because there are two services involved.</p>
+<pre><code class="language-text">Client → global external Application Load Balancer
+         → URL map selects a backend service
+           → Cloud Armor policy allows or denies
+             → regional serverless network endpoint group (NEG)
+               → Cloud Run service
+</code></pre>
+<p>That distinction matters if the same hostname serves two apps. If the URL map sends /api and /reports to different backend services, attaching the policy to the first doesn't protect the second. And with either provider, a client that reaches the origin directly never encounters the proxy's rules.</p>
+<p>For Cloud Run, <a href="https://docs.cloud.google.com/run/docs/securing/ingress">internal and Cloud Load Balancing ingress</a> closes the direct public route through the default run.app URL. Internal callers can still have a separate path. If I put Cloudflare in front of that setup, the Google load balancer itself remains a public entry point unless I restrict it too.</p>
+<h2 id="build-a-disposable-test-route">Build a disposable test route</h2>
+<p>These Bash commands assume an authenticated gcloud CLI and a dedicated billing-enabled test project. I used an HTTP frontend in the plan to avoid waiting for a certificate. Keep this to synthetic requests with no credentials or private data. Use HTTPS for real traffic.</p>
+<pre><code class="language-bash">PROJECT=replace-with-test-project
+REGION=us-central1
+SVC=armor-demo
+POLICY=armor-demo-policy
+
+gcloud config set project &quot;$PROJECT&quot;
+gcloud services enable run.googleapis.com compute.googleapis.com logging.googleapis.com
+
+gcloud run deploy &quot;$SVC&quot; --region=&quot;$REGION&quot; \
+  --image=us-docker.pkg.dev/cloudrun/container/hello \
+  --allow-unauthenticated --ingress=internal-and-cloud-load-balancing
+
+gcloud compute network-endpoint-groups create &quot;$SVC-neg&quot; \
+  --region=&quot;$REGION&quot; --network-endpoint-type=serverless --cloud-run-service=&quot;$SVC&quot;
+
+gcloud compute backend-services create &quot;$SVC-bes&quot; \
+  --global --load-balancing-scheme=EXTERNAL_MANAGED \
+  --enable-logging --logging-sample-rate=1.0
+
+gcloud compute backend-services add-backend &quot;$SVC-bes&quot; --global \
+  --network-endpoint-group=&quot;$SVC-neg&quot; --network-endpoint-group-region=&quot;$REGION&quot;
+</code></pre>
+<p>The demo permits anonymous invocation so an IAM rejection won't obscure the result. Ingress still determines how the caller can reach it. The example enables request logging at 100% for this small test because a sampled-out request would leave me guessing.</p>
+<h2 id="give-the-policy-a-harmless-control">Give the policy a harmless control</h2>
+<p>I added a separate check to the original plan. Block a made-up path so I can check policy attachment and enforcement independently of the SQL injection detector.</p>
+<pre><code class="language-bash">gcloud compute security-policies create &quot;$POLICY&quot;
+
+gcloud compute security-policies rules create 900 --security-policy=&quot;$POLICY&quot; \
+  --expression=&quot;request.path == '/armor-check'&quot; --action=deny-403 --preview
+
+gcloud compute security-policies rules create 1000 --security-policy=&quot;$POLICY&quot; \
+  --expression=&quot;evaluatePreconfiguredWaf('sqli-v33-stable', {'sensitivity': 1})&quot; \
+  --action=deny-403
+
+gcloud compute backend-services update &quot;$SVC-bes&quot; --global --security-policy=&quot;$POLICY&quot;
+
+gcloud compute url-maps create &quot;$SVC-map&quot; --global --default-service=&quot;$SVC-bes&quot;
+gcloud compute target-http-proxies create &quot;$SVC-proxy&quot; --global --url-map=&quot;$SVC-map&quot;
+gcloud compute addresses create &quot;$SVC-ip&quot; --global
+gcloud compute forwarding-rules create &quot;$SVC-fr&quot; --global \
+  --load-balancing-scheme=EXTERNAL_MANAGED --target-http-proxy=&quot;$SVC-proxy&quot; \
+  --address=&quot;$SVC-ip&quot; --ports=80
+IP=$(gcloud compute addresses describe &quot;$SVC-ip&quot; --global --format='value(address)')
+</code></pre>
+<p>Rule 900 starts in preview. Rule 1000 uses the <a href="https://docs.cloud.google.com/armor/docs/waf-rules">preconfigured SQL injection ruleset</a> from the original plan. Sensitivity 1 selects a subset of signatures. Raising it adds more signatures and can flag legitimate inputs. Lower priority numbers are evaluated first.</p>
+<h2 id="compare-the-same-request-before-and-after-enforcement">Compare the same request before and after enforcement</h2>
+<p>Allow a few minutes for the frontend and policy to propagate. First establish that the root returns the hello page. Capture the response for the control path too, since the app might return a 404 for an unfamiliar path.</p>
+<pre><code class="language-bash">curl -i &quot;http://$IP/&quot;
+curl -i &quot;http://$IP/armor-check&quot;
+</code></pre>
+<p>Check the <a href="https://docs.cloud.google.com/armor/docs/request-logging">Cloud Armor request logs</a> after each pass.</p>
+<pre><code class="language-bash">gcloud logging read \
+  &quot;resource.type=\&quot;http_load_balancer\&quot; AND jsonPayload.enforcedSecurityPolicy.name=\&quot;$POLICY\&quot;&quot; \
+  --project=&quot;$PROJECT&quot; --freshness=30m --limit=20 \
+  --format='table(timestamp,httpRequest.status,jsonPayload.previewSecurityPolicy.priority,jsonPayload.enforcedSecurityPolicy.priority,jsonPayload.enforcedSecurityPolicy.outcome,jsonPayload.statusDetails,jsonPayload.enforcedSecurityPolicy.preconfiguredExprIds)'
+</code></pre>
+<p>Once the control request shows up under <code>previewSecurityPolicy</code> at priority 900, switch that one rule to enforcement. Wait for propagation and repeat.</p>
+<pre><code class="language-bash">gcloud compute security-policies rules update 900 --security-policy=&quot;$POLICY&quot; --no-preview
+curl -i &quot;http://$IP/armor-check&quot;
+curl -i &quot;http://$IP/&quot;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Request</th>
+<th>Evidence I'd expect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Root before and after</td>
+<td>The app responds normally.</td>
+</tr>
+<tr>
+<td>Control in preview</td>
+<td>Preview priority 900, with the default allow rule enforced for this harmless request.</td>
+</tr>
+<tr>
+<td>Control after enforcement</td>
+<td>HTTP 403, enforced priority 900, outcome <code>DENY</code> and status detail <code>denied_by_security_policy</code>.</td>
+</tr>
+<tr>
+<td>A SQL injection rule denial on a separate request</td>
+<td>Enforced priority 1000, outcome <code>DENY</code> and matching signature IDs in <code>preconfiguredExprIds</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>The control proves only that the policy can block traffic on this route. To attribute a block to the WAF I'd need the last row. For an application I maintain, I'd start the WAF rule in preview and look for legitimate requests that match before enforcing it. I'd still use parameterized queries in the app.</p>
+<h2 id="clean-up">Clean up</h2>
+<p>The forwarding rule, address, policy and logging can all contribute to the bill. Removing the Cloud Run service alone leaves the frontend behind. In the same shell, after checking the active project and resource names, remove the demo in dependency order.</p>
+<pre><code class="language-bash">gcloud compute forwarding-rules delete &quot;$SVC-fr&quot; --global
+gcloud compute target-http-proxies delete &quot;$SVC-proxy&quot; --global
+gcloud compute url-maps delete &quot;$SVC-map&quot; --global
+gcloud compute backend-services delete &quot;$SVC-bes&quot; --global
+gcloud compute network-endpoint-groups delete &quot;$SVC-neg&quot; --region=&quot;$REGION&quot;
+gcloud compute addresses delete &quot;$SVC-ip&quot; --global
+gcloud compute security-policies delete &quot;$POLICY&quot;
+gcloud run services delete &quot;$SVC&quot; --region=&quot;$REGION&quot;
+</code></pre>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
