@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Can a visual workflow editor use TypeScript as its file format? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/typescript-workflow-editor/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="can-a-visual-workflow-editor-use-typescript-as-its-file-format">Can a visual workflow editor use TypeScript as its file format?</h1>
+<p>I wanted an editor like n8n where I could also rename an action across dozens of workflows with ordinary TypeScript tooling, review the diff and run a script directly. Saving a graph as JSON would mean inventing another language for expressions and passing data between steps.</p>
+<p>The September 2026 prototype let me edit a workflow on a diagram or in code. <strong>The TypeScript file was the only definition I had to keep in sync.</strong> The price was a restricted language. If somebody writes a perfectly valid program the editor doesn't understand, the editor has to refuse to change it.</p>
+<h2 id="one-workflow-two-kinds-of-arrows">One workflow, two kinds of arrows</h2>
+<p>Here is a simplified version of a workflow that emails a list of open pull requests. The action implementations are omitted.</p>
+<pre><code class="language-ts">const pulls = await github.listPullRequests({ state: &quot;open&quot; });
+if (pulls.error) { throw pulls.error; }
+const ready = await array.filter({ list: pulls.data, where: (pull) =&gt; !pull.draft });
+if (ready.length &gt; 0) {
+  const sent = await mail.send({ items: ready });
+  if (sent.error) { throw sent.error; }
+}
+</code></pre>
+<p>The order of statements and the two branches tell me <strong>what can run next</strong>. The expression <code>pulls.data</code> tells me <strong>which result the filter consumes</strong>. I need both. Dragging the filter above the request would leave it without an input. Deleting the request should also remove its own error check, but the filter's reference should block the deletion.</p>
+<p>The parser resolved imported actions and identified references by scope. The callback parameter <code>pull</code> belongs to the predicate. Drawing it as another step would be a mistake.</p>
+<h2 id="what-the-diagram-needs-from-the-parser">What the diagram needs from the parser</h2>
+<p>One 1.4 KB script produced 262 syntax nodes, about 42 KB of JSON with locations. The awkward part was that the UI would have to interpret all those nodes again. Instead the parser kept statements as a small tree and retained the original expressions with their source spans and references.</p>
+<pre><code class="language-ts">type Expr = { source: string, refs: string[], start: number, end: number }
+type Item =
+  | { step: string, action: string, input: Expr }
+  | { condition: Expr, then: Item[], otherwise?: Item[] }
+  | { error: Expr }
+</code></pre>
+<p>This simplified type leaves out switch branches. Keeping a branch as a nested list gives it an obvious join point at the next statement. For the filter, the action is <code>array.filter</code> and the input references <code>pulls</code>. A property editor can use the action's schema to offer fields and the source spans to change just one value.</p>
+<h2 id="try-a-diagram-edit-without-building-a-ui">Try a diagram edit without building a UI</h2>
+<p>Download <a href="tree.ts">tree.ts</a> into an empty directory. This reconstruction uses the TypeScript compiler API in place of the prototype's ESTree parser. It reads the example as text. It never contacts GitHub or sends mail.</p>
+<pre><code class="language-bash">npm install typescript@5.9.3
+node tree.ts
+</code></pre>
+<p>I tested it with Node 24.22.3. It prints the statement tree and then changes <code>ready.length &gt; 0</code> to <code>ready.length &gt; 2</code>. The example recognizes a single guard shape and preserves raw input expressions. It doesn't resolve imports or check types.</p>
+<p>The useful part is the boundary around a visual edit. Parse the current file, find exactly one matching guard, take the numeric literal's offsets and splice only that range.</p>
+<pre><code class="language-ts">const updated = text.slice(0, literal.getStart()) + minimum + text.slice(literal.end);
+</code></pre>
+<p>Reparse and check for the intended condition before accepting the edit. I checked that the rest of the text stayed byte-for-byte identical. A missing guard, an unfinished declaration and an unsupported top-level loop all failed instead of producing a partial graph.</p>
+<p>Renaming a step needs more care. If <code>ready</code> becomes <code>reviewable</code>, the shorthand argument <code>{ ready }</code> must become <code>{ ready: reviewable }</code> to keep the action's input key. A global replacement would silently change the contract.</p>
+<h2 id="what-happens-when-the-file-changes">What happens when the file changes?</h2>
+<p>A bug in the prototype came from treating the last saved file as the last good diagram. A person can save half an expression. Keep showing the last valid diagram, indicate that it's stale and refuse visual edits until the current source parses.</p>
+<p>Test runs need a different snapshot. The prototype stored the source under its content hash, recorded the Git commit and dirty flag, and associated action spans with call sites. Opening an old run after a rename showed the diagram from that run's source, read-only. Otherwise an old failure could appear beside the wrong step.</p>
+<p>This was an editor and a manually started runner. Viewing a recorded run did not repeat the actions. Scheduling, crash recovery and safely retrying a partially completed email workflow remained separate problems.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
