@@ -59,10 +59,96 @@ spec:
 <h2 id="calling-another-application">Calling another application</h2>
 <p>The tenant ID identifies the directory. An app registration defines the application and its client ID. The enterprise application is its local service principal. Use the principal’s <strong>object ID</strong> when assigning permissions. An application registration can also trust a federated credential.</p>
 <p>The next test exposed a <code>Hello</code> delegated scope on <code>myapi</code> and used a separate console client. For an unattended application define an application role instead and assign it to the calling principal. Request <code>api://&lt;api-client-id&gt;/.default</code>, validate the resulting audience and issuer at the API, then enforce the role. A delegated permission applies to a signed-in user.</p>
+<h3 id="three-ids-for-one-assignment">Three IDs for one assignment</h3>
+<p>The March 2023 folder was called <code>apikeys</code>, but the console client acquired an Entra access token. One API used <code>AddJwtBearer</code> directly and the other used <code>AddMicrosoftIdentityWebApi</code>. The useful part to reconstruct was how an unattended client gets permission to call our own API.</p>
+<p>Suppose the API exposes an app role with value <code>Files.Read.All</code> and allowed member type <code>Application</code>. This is a role on our example API. It grants no access to Microsoft Graph files. In the same tenant, look up both enterprise applications and the role <strong>on the target API</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value to use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>principalId</code></td>
+<td>Object ID of the caller's service principal. For a managed identity this is its principal ID.</td>
+</tr>
+<tr>
+<td><code>resourceId</code></td>
+<td>Object ID of the API's service principal in this tenant.</td>
+</tr>
+<tr>
+<td><code>appRoleId</code></td>
+<td>GUID of the specific app role defined by the API.</td>
+</tr>
+</tbody>
+</table>
+<p>The archived script used the <a href="https://learn.microsoft.com/en-us/graph/api/serviceprincipal-post-approleassignments?view=graph-rest-1.0">Microsoft Graph app role assignment endpoint</a>. An administrator can provision the assignment once with an appropriately authorized Graph client. Check existing assignments before repeating it. The runtime workload only needs permission to call the target API.</p>
+<pre><code class="language-http">POST https://graph.microsoft.com/v1.0/servicePrincipals/{caller-principal-id}/appRoleAssignments
+Content-Type: application/json
+
+{
+  &quot;principalId&quot;: &quot;{caller-principal-id}&quot;,
+  &quot;resourceId&quot;: &quot;{api-principal-id}&quot;,
+  &quot;appRoleId&quot;: &quot;{role-definition-id}&quot;
+}
+</code></pre>
+<p>The API's <strong>client ID</strong> appears in a different place. With the default App ID URI, the caller uses it to request the token. Here is a reconstruction using the same <code>Azure.Identity</code> credential chain as the storage example. The original probe printed the token. This version sends it directly to the API.</p>
+<pre><code class="language-csharp">using Azure.Core;
+using Azure.Identity;
+using System.Net.Http.Headers;
+
+var apiId = Environment.GetEnvironmentVariable(&quot;API_CLIENT_ID&quot;)
+    ?? throw new InvalidOperationException(&quot;Missing API_CLIENT_ID&quot;);
+var credential = new DefaultAzureCredential();
+var request = new TokenRequestContext(new[] { $&quot;api://{apiId}/.default&quot; });
+var token = await credential.GetTokenAsync(request, CancellationToken.None);
+
+using var client = new HttpClient();
+client.DefaultRequestHeaders.Authorization =
+    new AuthenticationHeaderValue(&quot;Bearer&quot;, token.Token);
+using var response = await client.GetAsync(&quot;https://api.example.org/files&quot;);
+Console.WriteLine((int)response.StatusCode);
+</code></pre>
+<h3 id="prove-the-api-enforces-the-role">Prove the API enforces the role</h3>
+<p>Both original claim viewers ran authentication middleware but lacked an endpoint authorization requirement. An anonymous request could reach a handler and return an empty claim list. A 200 from that probe proved very little.</p>
+<p>For a single-tenant API configured to receive <strong>v2 access tokens</strong>, the expected audience is the API client ID GUID. The original experiment also used a v1-style App ID URI audience. Match the validator to the token version configured by the resource API. The <code>/.default</code> suffix belongs only in the token request.</p>
+<p>This minimal API uses <code>Microsoft.AspNetCore.Authentication.JwtBearer</code>. Configure <code>TenantId</code> and <code>ApiClientId</code> from trusted settings. The role check uses the role's <strong>value</strong>, not the GUID used to assign it.</p>
+<pre><code class="language-csharp">using Microsoft.AspNetCore.Authentication.JwtBearer;
+
+var builder = WebApplication.CreateBuilder(args);
+var tenant = Guid.Parse(builder.Configuration[&quot;TenantId&quot;]!);
+var api = Guid.Parse(builder.Configuration[&quot;ApiClientId&quot;]!);
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =&gt;
+    {
+        options.Authority = $&quot;https://login.microsoftonline.com/{tenant}/v2.0&quot;;
+        options.Audience = api.ToString();
+        options.MapInboundClaims = false;
+    });
+builder.Services.AddAuthorization(options =&gt;
+    options.AddPolicy(&quot;ReadFiles&quot;, policy =&gt; policy
+        .RequireAuthenticatedUser()
+        .RequireClaim(&quot;roles&quot;, &quot;Files.Read.All&quot;)
+        .RequireAssertion(ctx =&gt; !ctx.User.HasClaim(c =&gt; c.Type == &quot;scp&quot;))));
+
+var app = builder.Build();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapGet(&quot;/files&quot;, () =&gt; Results.Ok(new[] { &quot;demo.txt&quot; }))
+    .RequireAuthorization(&quot;ReadFiles&quot;);
+app.Run();
+</code></pre>
+<p>Test the same URL with no token, a token for Storage, a valid API token missing the role and the assigned workload's token. Expect 401, 401, 403 and 200 respectively. If Entra requires assignment, the unassigned caller may fail to acquire a token in the first place. After changing permissions, allow for propagation and acquire a fresh token.</p>
+<p>A laptop login can give <code>DefaultAzureCredential</code> a delegated identity. A token carrying <code>scp</code> deliberately fails this policy. For a workload-only deployment I would select the intended credential explicitly. If only one caller should be allowed, also restrict its validated identity. Other applications could receive the same role.</p>
+<p>I compiled both reconstructions on .NET 10 and exercised the policy locally with synthetic identities. It rejected anonymous, missing-role and delegated identities and accepted the workload with the role. This tests the policy after authentication. The token exchange and HTTP status codes above still need a configured tenant to verify end to end.</p>
 <h2 id="debug-a-short-lived-job">Debug a short-lived job</h2>
 <p>Run a diagnostic pod with the same namespace, image, service account and workload label but a harmless command. Check the projected file exists without printing it. Missing injection points to the pod template. A failed exchange suggests the issuer, audience or subject. If the exchange succeeds but listing fails, check the resource URL, firewall, storage role assignment and propagation delay.</p>
 <p><a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">AKS workload identity</a> · <a href="/kubernetes-oidc-between-services/">Projected service account tokens</a></p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>
