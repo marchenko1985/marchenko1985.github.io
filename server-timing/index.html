@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>See where the server spent its time in Chrome DevTools · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/server-timing/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="see-where-the-server-spent-its-time-in-chrome-devtools">See where the server spent its time in Chrome DevTools</h1>
+<p>In May 2020 I discovered that the server could add its own measurements to the Timing tab I already used to investigate slow requests. I could see how much time a query took and how long we waited for another service, right next to the browser's network timings. All it took was one HTTP response header.</p>
+<pre><code class="language-http">Server-Timing: database;dur=125, upstream;dur=340
+</code></pre>
+<p>Each <code>dur</code> is in milliseconds. The server chooses the names and measures the work. The browser already knows how to display the <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Server-Timing">Server-Timing header</a>.</p>
+<h2 id="try-it-with-two-delays">Try it with two delays</h2>
+<p>My original Express demo returned “Hello World” after two random waits. Here is a reconstruction using only Node.js built-ins and fixed delays so the two measurements are easy to recognize. Save it as <code>demo.mjs</code> and run <code>node demo.mjs</code> with Node 22 or later.</p>
+<pre><code class="language-js">import { createServer } from 'node:http'
+import { setTimeout as sleep } from 'node:timers/promises'
+
+createServer(async (req, res) =&gt; {
+  if (req.url === '/') {
+    res.setHeader('Content-Type', 'text/html')
+    res.end(`&lt;button&gt;Run demo&lt;/button&gt;&lt;output&gt;&lt;/output&gt;
+      &lt;script&gt;
+        document.querySelector('button').onclick = async () =&gt; {
+          const response = await fetch('/demo', { method: 'POST' })
+          document.querySelector('output').textContent = await response.text()
+        }
+      &lt;/script&gt;`)
+    return
+  }
+
+  if (req.url !== '/demo' || req.method !== 'POST') {
+    res.writeHead(404).end()
+    return
+  }
+
+  const timings = []
+  async function measure(name, work) {
+    const start = performance.now()
+    const result = await work()
+    const ms = (performance.now() - start).toFixed(1)
+    timings.push(`${name};dur=${ms}`)
+    return result
+  }
+
+  await measure('firstSleep', () =&gt; sleep(125))
+  await measure('secondSleep', () =&gt; sleep(340))
+  res.setHeader('Server-Timing', timings.join(', '))
+  res.end('Hello World')
+}).listen(3000, '127.0.0.1')
+</code></pre>
+<ol>
+<li>Open <code>http://127.0.0.1:3000/</code> in Chrome and open <strong>DevTools → Network</strong>.</li>
+<li>Click <strong>Run demo</strong>. Select the <strong>demo</strong> request and open <strong>Timing</strong>.</li>
+<li>Look for <strong>Server Timing</strong> near the bottom. Expect roughly 125 ms for <code>firstSleep</code> and 340 ms for <code>secondSleep</code>. The raw values are also in <strong>Headers → Response Headers</strong>.</li>
+</ol>
+<p>The detail that mattered in the original was preserving the first measurement when adding the second. Calling <code>setHeader</code> twice with the same name replaces the previous value. The Express version read the existing header and appended to it. Here I collect the values per request and set the header once, before writing the body.</p>
+<h2 id="read-the-numbers-from-the-page">Read the numbers from the page</h2>
+<p>After clicking the button, run this in the DevTools console on the same page.</p>
+<pre><code class="language-js">const url = new URL('/demo', location.href).href
+const request = performance.getEntriesByName(url, 'resource').at(-1)
+console.table(request.serverTiming.map(({ name, duration }) =&gt; ({ name, duration })))
+</code></pre>
+<p>Replace the two sequential calls with this block and restart Node.</p>
+<pre><code class="language-js">await Promise.all([
+  measure('firstSleep', () =&gt; sleep(125)),
+  measure('secondSleep', () =&gt; sleep(340))
+])
+</code></pre>
+<p>Here is what Chromium measured when I replayed the demo locally.</p>
+<table>
+<thead>
+<tr>
+<th>Execution</th>
+<th style="text-align: right;">firstSleep</th>
+<th style="text-align: right;">secondSleep</th>
+<th style="text-align: right;">Browser request duration</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sequential</td>
+<td style="text-align: right;">125.7 ms</td>
+<td style="text-align: right;">340.7 ms</td>
+<td style="text-align: right;">468.5 ms</td>
+</tr>
+<tr>
+<td>Parallel</td>
+<td style="text-align: right;">125.6 ms</td>
+<td style="text-align: right;">340.9 ms</td>
+<td style="text-align: right;">343.0 ms</td>
+</tr>
+</tbody>
+</table>
+<p>The individual durations barely changed. The header gives you durations without start times, so adding them up can double-count overlapping work.</p>
+<p>Anyone who can see the response can read the header. I would use labels like <code>database</code> and <code>upstream</code> and leave query text, customer identifiers and internal hostnames out of it.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
