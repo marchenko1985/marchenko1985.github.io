@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Where did HttpClient spend those 400 milliseconds? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/httpmeasure/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="where-did-httpclient-spend-those-400-milliseconds">Where did HttpClient spend those 400 milliseconds?</h1>
+<p>When an occasional request slowed down, I wanted to know what happened between starting the request and receiving the last byte. The June 2022 experiment attached an EventListener to four built-in .NET network event sources. I still have the probe but no trace identifying the cause of the original slowdown.</p>
+<p>I reconstructed two delays locally. One server response waited 400 ms before sending headers. Another sent headers immediately and waited 400 ms before sending two bytes. A single stopwatch around the whole download made them look similar.</p>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th style="text-align: right;">Headers available</th>
+<th style="text-align: right;">Body complete</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>/headers</td>
+<td style="text-align: right;">477 ms</td>
+<td style="text-align: right;">477 ms</td>
+</tr>
+<tr>
+<td>/body</td>
+<td style="text-align: right;">1 ms</td>
+<td style="text-align: right;">402 ms</td>
+</tr>
+</tbody>
+</table>
+<p>The first request also opened the connection. The second reused it. With ResponseHeadersRead the second <strong>RequestStop fired before the 400 ms wait</strong>. If I had stopped measuring there I would have missed nearly all of the delay.</p>
+<h2 id="reproduce-the-two-waits">Reproduce the two waits</h2>
+<p>Run this as server.py with Python 3. It listens on loopback. Keep it running in a separate terminal.</p>
+<pre><code class="language-python">from http.server import BaseHTTPRequestHandler, HTTPServer
+from time import sleep
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = &quot;HTTP/1.1&quot;
+
+    def do_GET(self):
+        if self.path == &quot;/headers&quot;:
+            sleep(0.4)
+        self.send_response(200)
+        self.send_header(&quot;Content-Length&quot;, &quot;2&quot;)
+        self.end_headers()
+        if self.path == &quot;/body&quot;:
+            sleep(0.4)
+        self.wfile.write(b&quot;ok&quot;)
+
+HTTPServer((&quot;127.0.0.1&quot;, 8097), Handler).serve_forever()
+</code></pre>
+<p>Create a console project with <code>dotnet new console -o probe</code>, replace probe/Program.cs with the following and run <code>dotnet run --project probe -- http://localhost:8097/headers http://localhost:8097/body</code>. I used SDK 10.0.405. The probe makes sequential requests through one client and logs event names without URLs, headers or payloads.</p>
+<pre><code class="language-csharp">using System.Diagnostics;
+using System.Diagnostics.Tracing;
+
+using var listener = new NetworkEvents();
+using var client = new HttpClient(new SocketsHttpHandler {
+    UseProxy = false, AllowAutoRedirect = false
+}) { Timeout = TimeSpan.FromSeconds(10) };
+
+foreach (var url in args)
+{
+    var start = Stopwatch.GetTimestamp();
+    try
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+        Console.WriteLine($&quot;headers {(int)response.StatusCode} at {Elapsed()} ms&quot;);
+        await response.Content.CopyToAsync(Stream.Null, deadline.Token);
+        Console.WriteLine($&quot;body complete at {Elapsed()} ms&quot;);
+    }
+    catch (HttpRequestException e) { Console.WriteLine(e.HttpRequestError); }
+    catch (OperationCanceledException) { Console.WriteLine(&quot;cancelled&quot;); }
+
+    long Elapsed() =&gt; (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+}
+
+class NetworkEvents : EventListener
+{
+    protected override void OnEventSourceCreated(EventSource source)
+    {
+        if (source.Name is &quot;System.Net.Http&quot; or &quot;System.Net.Sockets&quot;
+            or &quot;System.Net.NameResolution&quot; or &quot;System.Net.Security&quot;)
+            EnableEvents(source, EventLevel.Informational);
+    }
+
+    protected override void OnEventWritten(EventWrittenEventArgs e)
+    {
+        Console.WriteLine($&quot;{e.TimeStamp:HH:mm:ss.fff} {e.EventSource.Name} {e.EventName}&quot;);
+    }
+}
+</code></pre>
+<p>The elapsed values share a start time. Subtract the headers time from the completion time to measure the remaining transfer. Passing the cancellation token to CopyToAsync matters because the HttpClient timeout stops covering the operation once GetAsync returns with ResponseHeadersRead.</p>
+<h2 id="read-the-gaps">Read the gaps</h2>
+<p>These are selected lines from the first request. The timestamps are from the listener. The table uses the application stopwatch.</p>
+<pre><code class="language-text">11:21:18.250 System.Net.NameResolution ResolutionStart
+11:21:18.253 System.Net.NameResolution ResolutionStop
+11:21:18.255 System.Net.Sockets ConnectStart
+11:21:18.258 System.Net.Sockets ConnectFailed
+11:21:18.259 System.Net.Sockets ConnectStart
+11:21:18.262 System.Net.Http ConnectionEstablished
+11:21:18.264 System.Net.Http RequestHeadersStop
+11:21:18.666 System.Net.Http ResponseHeadersStart
+11:21:18.667 System.Net.Http ResponseHeadersStop
+</code></pre>
+<p>The failed connection looks suspicious, but a second attempt connected within milliseconds. The large gap was the 402 ms after sending the GET headers. We know the server caused it in this test. On a remote service that interval also includes transit and any intermediaries. Compare with the server trace before assigning blame.</p>
+<ul>
+<li>A slow ResolutionStart to ResolutionStop points to name resolution. Repeating a request on a pooled connection may skip DNS entirely.</li>
+<li>For HTTPS also look for HandshakeStart and HandshakeStop under System.Net.Security. The loopback HTTP test has no TLS handshake.</li>
+<li>RequestLeftQueue can include time establishing a connection. Avoid adding that duration to DNS and connect times. They can overlap.</li>
+<li>A fast response followed by a long body read warrants checking streaming, payload size and the receiving code. This probe discards the bytes to exclude application parsing.</li>
+</ul>
+<p>The old listener also set EventCounterIntervalSec to 2. It read Increment for sum counters and Mean for averages, including DNS duration, requests started and failed, TLS handshakes and socket bytes. Keep the listener alive for several intervals if you need those trends. A short console run can finish before the first tick.</p>
+<p>These events cover the process. In a busy service, two adjacent lines can belong to different requests. Reproduce with one request at a time first, or correlate activity IDs and application traces. Logging every event synchronously can itself change timings. Use this as a diagnostic probe.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
