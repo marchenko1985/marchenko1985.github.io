@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scanning an upload with ClamAV before saving it in Node.js · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/clamav-upload-stream/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="scanning-an-upload-with-clamav-before-saving-it-in-node.js">Scanning an upload with ClamAV before saving it in Node.js</h1>
+<p>In September 2019 I talked to our security team about scanning uploaded files. Some of the commercial options we discussed cost a small fortune. Could we get useful results with a free scanner?</p>
+<p>I built a small upload form, put ClamAV next to the Node.js application and tried it. I remember being pleasantly surprised by how well it worked. What survived from the experiment is the integration. I have no saved detection rates, timings or side-by-side comparison with the paid products.</p>
+<h2 id="where-the-scanner-fits">Where the scanner fits</h2>
+<p>I started with the usual multipart upload. The browser sent a single file in a field called <code>files</code>. Busboy parsed the request and gave me a readable stream for that part. I had a line to write it to disk. I ended up commenting it out and passing the same stream to the scanner instead.</p>
+<p>Here is the relevant part of the demo, trimmed and with the three callback outcomes spelled out. It uses the 2019 APIs from Express 4, Busboy 0.3 and <code>clamav.js</code> 0.12.</p>
+<pre><code class="language-js">const express = require(&quot;express&quot;)
+const Busboy = require(&quot;busboy&quot;)
+const clamav = require(&quot;clamav.js&quot;)
+const app = express()
+
+app.post(&quot;/&quot;, (req, res) =&gt; {
+  const parser = new Busboy({ headers: req.headers })
+  parser.on(&quot;file&quot;, (field, file, filename) =&gt; {
+    const scanner = clamav.createScanner(3310, &quot;127.0.0.1&quot;)
+    scanner.scan(file, (error, object, malicious) =&gt; {
+      if (error) return res.status(503).json({ result: &quot;Scan failed&quot; })
+      if (malicious) return res.json({ filename, result: malicious })
+      res.json({ filename, result: &quot;OK&quot; })
+    })
+  })
+  req.pipe(parser)
+})
+
+app.listen(3000)
+</code></pre>
+<p>The original handler returned errors in the same JSON field as the verdict. I separated them above because a caller needs to distinguish “nothing detected” from “the scanner couldn't finish.” With Busboy 1.x the factory is called without <code>new</code> and the third file callback argument is an info object containing <code>filename</code>.</p>
+<p>I used one Docker container with Supervisor running three processes.</p>
+<table>
+<thead>
+<tr>
+<th>Process</th>
+<th>Job</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>node server.js</code></td>
+<td>Accept the form on port 3000 and return the verdict</td>
+</tr>
+<tr>
+<td><code>clamd</code></td>
+<td>Keep the signatures loaded and scan the stream over TCP on port 3310</td>
+</tr>
+<tr>
+<td><code>freshclam</code></td>
+<td>Keep the signature database current</td>
+</tr>
+</tbody>
+</table>
+<p>Node connected to loopback. If rebuilding this, I would explicitly set <code>TCPAddr 127.0.0.1</code> alongside <code>TCPSocket 3310</code> in <code>clamd.conf</code> and expose only the web endpoint. Check that the daemon has loaded its signatures before accepting uploads. Keeping those signatures fresh and the daemon available is part of the cost even with a free scanner.</p>
+<h2 id="what-i-would-check-on-a-replay">What I would check on a replay</h2>
+<pre><code class="language-sh">printf 'ordinary text\n' &gt; sample.txt
+curl -F 'files=@sample.txt' http://localhost:3000/
+</code></pre>
+<p>For that file I would expect <code>{&quot;filename&quot;:&quot;sample.txt&quot;,&quot;result&quot;:&quot;OK&quot;}</code>. Then I would use the <a href="https://www.eicar.org/download-anti-malware-testfile/">harmless EICAR test file</a> to check that a detection reaches the caller. Finally I would stop the scanner and check that the upload is rejected or held for retry. These checks exercise the plumbing. They say little about detection quality on real uploads.</p>
+<h2 id="the-file-is-gone-when-the-verdict-arrives">The file is gone when the verdict arrives</h2>
+<p>That was fine for a demo whose entire job was to answer “what did the scanner say?” A real upload endpoint usually has to keep the file. Trying to pipe the stream to storage inside the scan callback is too late. The scanner has already consumed it.</p>
+<p>I would write the bytes to private quarantine while scanning, or scan the quarantined object afterwards. Release only the exact version that passed, after both the write and the scan have completed. Reject truncated uploads and treat timeouts and size-limit errors as incomplete scans.</p>
+<p>The form also hid a second issue. The handler sends one HTTP response per file, which works only for the single file I picked in the browser. For multiple files, collect one verdict per stream and wait for both multipart parsing and all scanner callbacks before replying. The parser can finish while the scanner is still working.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
