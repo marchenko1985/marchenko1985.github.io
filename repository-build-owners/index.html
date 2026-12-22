@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Who should look at a broken build across a fleet of repositories? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/repository-build-owners/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="who-should-look-at-a-broken-build-across-a-fleet-of-repositories">Who should look at a broken build across a fleet of repositories?</h1>
+<p>I had three separate problems. Find the repositories worth building, see which ones still compile on a clean machine and work out who could fix the failures. A fourth script started with the same ownership question from the opposite end, by looking at running Kubernetes workloads.</p>
+<h2 id="choose-the-candidates">Choose the candidates</h2>
+<p>The first PowerShell script walked the GitHub REST repository list in pages of 100, excluded archived and disabled repositories and cloned the rest. The build script switched to GraphQL to get language information with the repository names. Here's the shape of that query with the organization supplied as a variable.</p>
+<pre><code class="language-graphql">query Repositories($org: String!, $after: String) {
+  organization(login: $org) {
+    repositories(first: 100, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        nameWithOwner
+        isArchived
+        isDisabled
+        languages(first: 20, orderBy: { field: SIZE, direction: DESC }) {
+          nodes { name }
+        }
+      }
+    }
+  }
+}
+</code></pre>
+<p>Start with a null cursor. After each successful page pass endCursor as after until hasNextPage is false. Check the GraphQL errors array before treating a partial response as the complete inventory.</p>
+<p>The original filter required C# and excluded ASP.NET. That was a shortcut for a specific collection of repositories. A language label doesn't tell me which SDK or build entry point to use. Today I'd keep that filter as a hint and record a separate reason for each skipped repository.</p>
+<h2 id="keep-the-failures-attributable">Keep the failures attributable</h2>
+<p>The initial loop ran dotnet build in each checkout and collected nonzero exit codes. That made a missing SDK, a private feed outage and a compiler error look identical. Preserve the commit and a separate log per attempt. Here's a local version for trusted checkouts on an isolated build worker. Building a project can execute repository code.</p>
+<pre><code class="language-powershell">function Test-Checkout($directory, $logFile) {
+    Push-Location -LiteralPath $directory -ErrorAction Stop
+    try {
+        $commit = git rev-parse HEAD
+        if ($LASTEXITCODE) { throw &quot;Cannot identify $directory&quot; }
+        dotnet build --nologo *&gt; $logFile
+        $code = $LASTEXITCODE
+        [pscustomobject]@{
+            Directory = $directory
+            Commit = $commit
+            ExitCode = $code
+            Log = $logFile
+        }
+    } finally {
+        Pop-Location
+    }
+}
+</code></pre>
+<p>Give logFile an absolute path outside the checkout. Use a fresh checkout or verify the working tree is clean. If several solutions exist, choose the intended one explicitly. Group recurring infrastructure failures before contacting any teams. A hundred failures caused by one unavailable feed need one investigation.</p>
+<h2 id="compare-repository-and-deployment-ownership">Compare repository and deployment ownership</h2>
+<p>The original scripts decoded CODEOWNERS from GitHub's base64 contents response and split lines to find likely contacts. Another pass linked workload annotations and deployment project IDs to an ownership directory. The resulting list fed an issue creation step.</p>
+<p>A repository can have several owners. A simple fallback is to report the last catch-all rule as a hint and leave path-specific rules to GitHub. In particular, a later rule can override the catch-all for the file that actually failed.</p>
+<pre><code class="language-powershell">function Get-DefaultOwners([string[]]$lines) {
+    $owners = @()
+    foreach ($line in $lines) {
+        if ($line -match '^\s*\*(?:\s+|$)') {
+            $owners = @($line.Trim() -split '\s+' | Select-Object -Skip 1)
+        }
+    }
+    $owners
+}
+
+function Get-WorkloadOwners($items) {
+    foreach ($item in $items) {
+        $meta = $item.metadata
+        [pscustomobject]@{
+            Namespace = $meta.namespace
+            Workload = &quot;$($item.kind)/$($meta.name)&quot;
+            Owner = $meta.annotations.owner
+            Project = $meta.labels.'Octopus.Project.Id'
+        }
+    }
+}
+</code></pre>
+<p>For example, pass <code>@('* @demo/core', '/web/ @demo/ui', '* @demo/platform')</code> to Get-DefaultOwners. It returns @demo/platform. To populate the workload side, read Deployments, StatefulSets and DaemonSets with kubectl get and convert the JSON items in PowerShell.</p>
+<p>Join through an explicit repository-to-project mapping. One repository may deploy several services, and the workload name might differ from the repository name. Keep missing and conflicting ownership visible. I'd review those rows before opening tickets, especially after a team rename.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

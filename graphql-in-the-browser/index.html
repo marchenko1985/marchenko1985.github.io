@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Learning GraphQL in the browser, one resolver at a time · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/graphql-in-the-browser/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="learning-graphql-in-the-browser-one-resolver-at-a-time">Learning GraphQL in the browser, one resolver at a time</h1>
+<p>I prepared this walkthrough for a frontend lead. We had a page to build, an existing REST API and no reason to wait for a backend team to introduce GraphQL. Could we put the schema, resolvers and query execution in the page itself?</p>
+<p>Start with a ship. Show its pilots, where they came from and the films featuring the ship. Now remove the homeworld column. How much code should we change? How many requests should disappear?</p>
+<p><a href="workshop.zip">Download the workshop and original examples</a>. Unzip it and open <code>workshop/index.html</code>. It runs offline. Edit a query, run it and watch the source reads on the right. The three presets correspond to steps 8, 15 and 16. Try the last one after working through the earlier steps.</p>
+<p>The original 2024 files for steps 1–15 are in <code>original/</code>. They used SWAPI, external images, CDN modules and, in a few steps, TypeScript. Some examples intentionally fail. The screenshots below come from the new offline reconstruction. Its small fictional dataset makes request counts repeatable. The final exercise originally had no implementation.</p>
+<h2 id="build-the-page-with-fetch">1. Build the page with fetch</h2>
+<p>The original page started at <code>https://swapi.dev/api/starships/12/</code>. The X-wing response included its model, manufacturer and crew. The pilots and films were arrays of URLs. Each pilot had another URL for their homeworld.</p>
+<pre><code class="language-text">starship 12
+  ├─ pilots[] → person → homeworld → planet
+  └─ films[]  → film
+</code></pre>
+<p>Here's the shape of the original work, with the DOM code removed. The snippets in the first few steps share this helper.</p>
+<pre><code class="language-javascript">async function get(url) {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(&quot;HTTP &quot; + response.status)
+  return response.json()
+}
+
+const ship = await get(&quot;https://swapi.dev/api/starships/12/&quot;)
+for (const url of ship.pilots) {
+  const pilot = await get(url)
+  const planet = await get(pilot.homeworld)
+  console.log(pilot.name, planet.name)
+}
+for (const url of ship.films) {
+  const film = await get(url)
+  console.log(film.title, film.director)
+}
+</code></pre>
+<p>With P pilots and F films this version makes 1 + 2P + F reads. The page knows how to traverse every relationship. If the designer removes the homeworld column, deleting the markup alone leaves all those planet requests running.</p>
+<p>Keep that version around. It's our comparison for step 16.</p>
+<h2 id="run-a-query-without-an-http-endpoint">2. Run a query without an HTTP endpoint</h2>
+<p>The early HTML files imported GraphQL.js 16.9 as browser modules. Here and below the shorter imports assume a bundler. Look closely at the arguments to graphql.</p>
+<pre><code class="language-javascript">import { buildSchema, graphql } from &quot;graphql&quot;
+
+const schema = buildSchema(&quot;type Query { hello: String! }&quot;)
+const rootValue = { hello: () =&gt; &quot;Hello world!&quot; }
+const result = await graphql({ schema, rootValue, source: &quot;{ hello }&quot; })
+console.log(result.data.hello)
+</code></pre>
+<p>There is no server address. The library parses the string, checks it against the schema and executes it against objects we supplied. Open the Network panel. After loading the library, running this query needs zero network requests.</p>
+<h2 id="break-the-example-on-purpose">3. Break the example on purpose</h2>
+<p>Change the schema and query, but keep returning a string.</p>
+<pre><code class="language-javascript">const schema = buildSchema(`
+  type Starship { name: String!, manufacturer: String! }
+  type Query { starship(id: ID!): Starship }
+`)
+const rootValue = {
+  starship(input, context, info) {
+    console.log(input, context, info.fieldName)
+    return &quot;Hello world!&quot;
+  }
+}
+const source = '{ starship(id: &quot;12&quot;) { name manufacturer } }'
+console.log(await graphql({ schema, rootValue, source }))
+</code></pre>
+<p>The query is valid. The result is wrong. Execution tries to read name from the returned value. It can't supply a non-null name, so the nullable starship becomes null and errors contains the failing path. Change the return value to <code>{ name: &quot;X-wing&quot;, manufacturer: &quot;Incom&quot; }</code> and rerun it.</p>
+<p>Notice what we didn't implement. There is no resolver for name or manufacturer. GraphQL's default field resolver found properties with those names.</p>
+<h2 id="replace-the-dummy-object-with-one-rest-call">4. Replace the dummy object with one REST call</h2>
+<pre><code class="language-javascript">const rootValue = {
+  starship: ({ id }) =&gt; get(&quot;https://swapi.dev/api/starships/&quot; + encodeURIComponent(id) + &quot;/&quot;)
+}
+</code></pre>
+<p>Leave the query alone. Inspect the raw REST response and then result.data. GraphQL returns the two selected fields even though the browser received the whole ship. A smaller result object doesn't imply a smaller network transfer.</p>
+<p>In the original discussion I compared this with a C# Query class exposing a method like <code>Task&lt;Starship&gt; Starship(string id)</code>. Both versions receive arguments and produce an object. Moving the resolver to a server changes where it runs and what it can access. The browser still needs CORS permission for its own requests. Never put a privileged service credential in a frontend resolver.</p>
+<h2 id="a-url-is-a-string-until-we-teach-the-graph-to-follow-it">5. A URL is a string until we teach the graph to follow it</h2>
+<p>Fetch a pilot instead. Initially the schema can expose the raw homeworld URL as a String. But what we want to ask is which planet the pilot comes from.</p>
+<p>The first attempt kept homeworld as a string and added a nested homeplanet field. I tried putting a Pilot map beside the root functions.</p>
+<pre><code class="language-javascript">const rootValue = {
+  pilot: ({ id }) =&gt; get(&quot;https://swapi.dev/api/people/&quot; + id + &quot;/&quot;),
+  Pilot: { homeplanet: () =&gt; console.log(&quot;Will this run?&quot;) }
+}
+</code></pre>
+<p>It won't. The root object supplies fields for Query. After resolving pilot, execution looks for homeplanet on the <strong>returned pilot</strong>. It doesn't search an unrelated Pilot property on the root object.</p>
+<p>You could attach a method to every returned pilot. I wanted the rule for following a relationship in one place, regardless of how we reached that pilot.</p>
+<h2 id="introduce-a-build-step-in-isolation">6. Introduce a build step in isolation</h2>
+<p>The original step 6 only printed Hello World from TypeScript. That was deliberate. Get module loading working before changing the resolver model.</p>
+<pre><code class="language-bash">npm install graphql@16 @graphql-tools/schema@10 dataloader@2
+npx esbuild app.ts --bundle --servedir=. --outdir=build
+</code></pre>
+<p>Reference <code>build/app.js</code> from index.html. The development server serves static files. It doesn't answer GraphQL queries. The original dependencies are recorded alongside the TypeScript steps in the download.</p>
+<h2 id="give-each-type-a-resolver-map">7. Give each type a resolver map</h2>
+<pre><code class="language-javascript">import { makeExecutableSchema } from &quot;@graphql-tools/schema&quot;
+
+const typeDefs = `
+  type Query { pilot(id: ID!): Pilot }
+  type Pilot { name: String!, homeworld: String! }
+`
+const resolvers = {
+  Query: {
+    pilot: (parent, { id }, context, info) =&gt;
+      get(&quot;https://swapi.dev/api/people/&quot; + id + &quot;/&quot;)
+  }
+}
+const schema = makeExecutableSchema({ typeDefs, resolvers })
+</code></pre>
+<p>Here the library attaches functions to the schema's fields. An explicit field resolver gets <strong>parent, arguments, context and info</strong>. The function-valued property we used in step 3 got three arguments because the default resolver called it as a method on its parent.</p>
+<p>Try adding <code>Pilot: { name: pilot =&gt; pilot.name.toUpperCase() }</code> beside Query. Check where the name changes. Then remove the override and let the default resolver do its job again.</p>
+<h2 id="resolve-a-planet-from-its-parent">8. Resolve a planet from its parent</h2>
+<p>Change the schema to describe what the page needs.</p>
+<pre><code class="language-graphql">type Query { pilot(id: ID!): Pilot }
+type Pilot { name: String!, homeworld: Homeworld! }
+type Homeworld { name: String! }
+</code></pre>
+<p>Keep Query.pilot and add this map alongside Query.</p>
+<pre><code class="language-javascript">const Pilot = {
+  homeworld: pilot =&gt; get(pilot.homeworld)
+}
+</code></pre>
+<p>The REST object still holds a string. The GraphQL result now contains a nested object. The output of Query.pilot became the parent argument of Pilot.homeworld. No global current-pilot variable was necessary.</p>
+<p><img src="homeworld.png" alt="A pilot and a planet take two reads in the local workshop" /></p>
+<p>Open preset 08. Delete <code>homeworld { name }</code> and run again. Reads fall from two to one. Nothing else in the application needs to know that the page stopped showing planets.</p>
+<h2 id="let-the-caller-supply-list-arguments">9. Let the caller supply list arguments</h2>
+<p>The next experiment returned a list and accepted limit, offset and manufacturer.</p>
+<pre><code class="language-graphql">type Query {
+  starships(limit: Int!, offset: Int!, manufacturer: String): [Starship!]!
+}
+</code></pre>
+<pre><code class="language-graphql">{
+  starships(limit: 2, offset: 0, manufacturer: &quot;Incom Corporation&quot;) {
+    name
+    manufacturer
+  }
+}
+</code></pre>
+<p>The original resolver copied these values into URLSearchParams and returned the results array from the REST response. Inspect the outgoing URL and the number of rows returned separately. A GraphQL argument doesn't give a REST service a new filtering capability. A real adapter must translate to supported parameters, implement the behavior locally over a complete dataset or reject unsupported combinations. Filtering just the first page can give a plausible but wrong answer.</p>
+<h2 id="look-at-the-selection-before-loading-data">10. Look at the selection before loading data</h2>
+<p>What if the underlying service supports a fields parameter? The original example inspected the query syntax tree in info. Here's the narrow version for direct scalar fields.</p>
+<pre><code class="language-javascript">function directFields(info) {
+  const names = new Set()
+  for (const node of info.fieldNodes) {
+    for (const selection of node.selectionSet?.selections ?? []) {
+      if (selection.kind === &quot;Field&quot;) names.add(selection.name.value)
+    }
+  }
+  return [...names]
+}
+</code></pre>
+<p>For <code>{ label: name manufacturer }</code> the source fields are name and manufacturer. The alias label belongs to the response. Change the query to use a fragment and see why this helper is incomplete. It skips fragments, directives and nested dependencies.</p>
+<p>Even a complete field collector needs a mapping. A request for a planet's name still needs the homeworld URL on its parent. The original fields parameter was illustrative. Check the data source before investing in projection logic.</p>
+<h2 id="measure-the-waterfall">11. Measure the waterfall</h2>
+<p>Step 1 awaited each film inside a loop. Try this instead.</p>
+<pre><code class="language-javascript">const films = await Promise.all(ship.films.map(get))
+</code></pre>
+<p>The original GraphQL timing experiment gave two sibling query fields a one-second delay each. With this root object and a schema exposing hello and world, time <code>{ hello world }</code>.</p>
+<pre><code class="language-javascript">const pause = () =&gt; new Promise(resolve =&gt; setTimeout(resolve, 1000))
+const rootValue = {
+  hello: async () =&gt; { await pause(); return &quot;hello&quot; },
+  world: async () =&gt; { await pause(); return &quot;world&quot; }
+}
+</code></pre>
+<p>Expect roughly one second when both timers overlap. Query siblings can make progress concurrently. A child still waits for its parent, and root mutation fields execute serially. Promise.all changes elapsed time without reducing the number of reads.</p>
+<h2 id="follow-a-one-to-many-relationship">12. Follow a one-to-many relationship</h2>
+<p>A pilot has several ship URLs. Add <code>starships: [Starship!]!</code> to Pilot. Start with this field resolver.</p>
+<pre><code class="language-javascript">const Pilot = {
+  homeworld: pilot =&gt; get(pilot.homeworld),
+  starships: pilot =&gt; Promise.all(pilot.starships.map(get))
+}
+</code></pre>
+<p>Ask for <code>pilot(id: &quot;1&quot;) { name starships { name } }</code>. The list preserves the source order even if responses arrive out of order. The original example asked only for name. Try asking for class too. SWAPI calls that property starship_class, so exposing class requires a mapping such as <code>Starship: { class: ship =&gt; ship.starship_class }</code>.</p>
+<p>Now ask about two pilots. If both fly the same ship, each invocation of Pilot.starships has its own Promise.all. Who notices the duplicate?</p>
+<h2 id="take-graphql-out-of-the-batching-experiment">13. Take GraphQL out of the batching experiment</h2>
+<p>Before introducing another library into a resolver, run it alone. The original example queued IDs 1, 2 and 12 and used a manual scheduler so we could see exactly when the batch was sent. Here I've shuffled the returned rows and requested one duplicate.</p>
+<pre><code class="language-javascript">import DataLoader from &quot;dataloader&quot;
+
+const pending = []
+const loader = new DataLoader(async keys =&gt; {
+  console.log(&quot;batch&quot;, keys)
+  const rows = [{ id: 12, name: &quot;twelve&quot; }, { id: 1, name: &quot;one&quot; },
+                { id: 2, name: &quot;two&quot; }]
+  const byId = new Map(rows.map(row =&gt; [row.id, row]))
+  return keys.map(id =&gt; byId.get(id) ?? null)
+}, {
+  batchScheduleFn: callback =&gt; pending.push(callback)
+})
+
+const tasks = [1, 2, 12, 1].map(id =&gt; loader.load(id))
+for (const send of pending.splice(0)) send()
+console.log(await Promise.all(tasks))
+</code></pre>
+<p>The batch sees three distinct keys. The caller gets four results, in caller order. Each key needs one result slot, even when an item is missing. Don't await the first load before dispatching the manually scheduled batch. It would be waiting for the very callback you haven't invoked yet.</p>
+<h2 id="make-the-batch-real-with-sqlite-in-the-browser">14. Make the batch real with SQLite in the browser</h2>
+<p>The next HTML file used sql.js, a WebAssembly build of SQLite. It created an in-memory demo table and inserted the same three rows. The point was to see three calls to load become one database query without any GraphQL involved.</p>
+<p>With an initialized sql.js database, replace the fixed rows in step 13 with a parameterized lookup.</p>
+<pre><code class="language-javascript">function byKeys(db, keys) {
+  const marks = keys.map(() =&gt; &quot;?&quot;).join(&quot;,&quot;)
+  const stmt = db.prepare(&quot;SELECT id, name FROM demo WHERE id IN (&quot; + marks + &quot;)&quot;)
+  const byId = new Map()
+  try {
+    stmt.bind([...keys])
+    while (stmt.step()) {
+      const row = stmt.getAsObject()
+      byId.set(row.id, row)
+    }
+  } finally {
+    stmt.free()
+  }
+  return keys.map(id =&gt; byId.get(id) ?? null)
+}
+</code></pre>
+<p>Use <code>CREATE TABLE demo (id INTEGER PRIMARY KEY, name TEXT)</code> for this adaptation. SQL doesn't promise to return the rows in the order of an IN list. That's why we map back to the keys even when our test rows happen to arrive in order.</p>
+<h2 id="why-use-dataloader-if-we-already-have-promise.all">15. Why use DataLoader if we already have Promise.all?</h2>
+<p>That was the question I wanted the frontend lead to ask. The original exercise suggested changing the query from pilot 1 to pilots 1 and 4. The offline example deliberately gives those pilots a shared ship so the observation doesn't depend on today's SWAPI data.</p>
+<pre><code class="language-graphql">{
+  a: pilot(id: &quot;1&quot;) { starships { name } }
+  b: pilot(id: &quot;4&quot;) { starships { name } }
+}
+</code></pre>
+<p>Create one loader per execution and pass it through context. Both parent resolvers now use the same cache.</p>
+<pre><code class="language-javascript">const ships = new DataLoader(keys =&gt; Promise.all(keys.map(get)))
+const Pilot = {
+  starships: (pilot, args, ctx) =&gt; pilot.starships.map(url =&gt; ctx.ships.load(url))
+}
+// Register Pilot in the resolver map before building schema.
+const result = await graphql({ schema, source, contextValue: { ships } })
+</code></pre>
+<p><img src="shared-ships.png" alt="Two pilots share a ship, leaving four source reads with DataLoader" /></p>
+<p>In preset 15 turn the loader off, then on. The response stays the same.</p>
+<table>
+<thead>
+<tr>
+<th>Source work</th>
+<th style="text-align: right;">Without loader</th>
+<th style="text-align: right;">With loader</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pilot reads</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">2</td>
+</tr>
+<tr>
+<td>Ship reads</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">2</td>
+</tr>
+<tr>
+<td>Total</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">4</td>
+</tr>
+</tbody>
+</table>
+<p>The shared ship appears under both pilots. Its URL is read once. The SWAPI adapter still fetches each distinct URL because it has no multi-get operation. Step 14 reduced three distinct lookups to one SQL statement. Step 15 removes repeated lookups. Those are different benefits.</p>
+<p>A loader that lives forever can return stale data or cross account boundaries. The offline example creates a new one each time you press Run. Every execution starts cold.</p>
+<h2 id="put-the-original-page-back-together">16. Put the original page back together</h2>
+<p>This was the homework. Start at the ship again. Can the UI ask for the entire page in one operation without containing a single traversal loop for fetching data?</p>
+<pre><code class="language-graphql">{
+  starship(id: &quot;12&quot;) {
+    name
+    class
+    manufacturer
+    pilots {
+      name
+      homeworld { name }
+    }
+    films { title director }
+  }
+}
+</code></pre>
+<p>The missing piece is the reverse relationship. A pilot points to ships, and a ship points to pilots. The selection ends the traversal even when the underlying data is cyclic.</p>
+<pre><code class="language-javascript">const Starship = {
+  class: ship =&gt; ship.starship_class,
+  pilots: (ship, args, ctx) =&gt; ship.pilots.map(url =&gt; ctx.get(url)),
+  films: (ship, args, ctx) =&gt; ship.films.map(url =&gt; ctx.get(url))
+}
+</code></pre>
+<p><img src="ship-details.png" alt="Completed exercise showing the ship, two pilots, a shared planet and a film" /></p>
+<p>Preset 16 is my reconstructed solution for the relationships. See workshop/app.js for the full schema, fixtures and resolver wiring. It uses GraphQL.js directly and attaches each resolver to its field, so you can see what the map in step 7 accomplishes. The local data is intentionally smaller than the original page. The original step 1 also displayed crew, capacity, pilot details, artwork and film descriptions.</p>
+<p>Try three edits before closing it.</p>
+<ol>
+<li>Remove films. The film read disappears.</li>
+<li>Remove homeworld. Both pilot objects stay, but the shared planet read disappears.</li>
+<li>Keep only the three ship fields. One source read remains.</li>
+</ol>
+<p>The browser already knew how to call every underlying API in step 1. What changed was who decides which links to follow. The page describes the data it wants. Each resolver knows one relationship. That separation was useful even before anyone built a GraphQL server.</p>
+<p>For a related experiment, see <a href="/graphql-browser-workbench/">prototyping a schema, checking queries and generating documentation in the browser</a>.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>See what Kustomize changes before deploying anything · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/kustomize-first-render/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="see-what-kustomize-changes-before-deploying-anything">See what Kustomize changes before deploying anything</h1>
+<p>I started the Kustomize introduction with a Namespace. No application image, cluster or credentials were necessary to see what happened. The question was whether two environments could share the same resource and add their own ownership metadata.</p>
+<p>Put this in namespace.yaml.</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Namespace
+metadata:
+  name: workshop
+</code></pre>
+<p>Put kustomization.yaml alongside it. The original exercise used commonLabels. This version uses the labels transformer and makes the selector choice explicit.</p>
+<pre><code class="language-yaml">apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+labels:
+  - pairs:
+      app: workshop
+    includeSelectors: false
+commonAnnotations:
+  owner: example-team
+</code></pre>
+<p>Run <code>kubectl kustomize .</code> or <code>kustomize build .</code>. The rendered Namespace now contains a label and an annotation. Its source file hasn't changed. The Kustomization itself isn't another resource sent to Kubernetes.</p>
+<p>To try a second environment, move both files into a directory named base. Create a sibling directory named test and save this as test/kustomization.yaml.</p>
+<pre><code class="language-yaml">apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+nameSuffix: -test
+commonAnnotations:
+  owner: test-team
+</code></pre>
+<p>From the parent directory, compare <code>kubectl kustomize base</code> with <code>kubectl kustomize test</code>. I expected workshop-test. With Kustomize v5.6.0 the rendered Namespace kept the name workshop. The owner changed to test-team and the app label survived. The built-in suffix transformer skips Namespace resources. This overlay is a metadata example. Applying both outputs to one cluster would target the same Namespace. Use separate clusters or explicitly provision distinct namespaces for isolation.</p>
+<p>Why mention selectors in an example without a Deployment? Moving the same transformation into a real application can change selectors and accidentally change which pods a Service selects. Deployment selectors are immutable. Before adopting an older commonLabels example, compare the rendered selectors and pod labels as well as resource metadata.</p>
+<p>The original lab also illustrated apply and delete with the same -k directory. A Namespace makes a good rendering example and a risky cleanup target. Deleting it removes its namespaced resources too. Rendering is enough for this exercise.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
