@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Teach 100 cars to drive with five distance readings and a Save button · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/neural-network-cars/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="teach-100-cars-to-drive-with-five-distance-readings-and-a-save-button">Teach 100 cars to drive with five distance readings and a Save button</h1>
+<p>The fun part was watching a bad driver improve. A hundred cars start in the same lane. Some reverse, others go straight into traffic, and occasionally one steers around the first obstacle. Save that driver's brain, reload the page and watch a hundred variations try again.</p>
+<p>I followed Radu Mariescu-Istodor's <a href="https://www.youtube.com/watch?v=Rs_rAxEsAvI">JavaScript course</a> and <a href="https://github.com/gniziemazity/Self-driving-car">source repository</a>. The numbers below come from my 2022 copy. The code is a small independent reconstruction of the learning loop.</p>
+<h2 id="what-can-a-car-see">What can a car see?</h2>
+<p>Five rays cover 90 degrees centered on the direction of travel. Each extends 100 canvas units. Find the nearest intersection with a road edge or traffic polygon along each ray. The intersection offset goes from zero at the car to one at the tip. Feed in <code>1 - offset</code>, or zero for a miss. An obstacle 20 units straight ahead gives a center reading of 0.8.</p>
+<p>Each of six hidden neurons multiplies all five readings by its own weights, adds the products and switches on if the sum exceeds its threshold. Four output neurons repeat the operation and control forward, left, right and reverse independently. That is 30 + 24 weights and 10 thresholds. <strong>A driver fits in 64 numbers.</strong></p>
+<h2 id="keep-one-driver-unchanged">Keep one driver unchanged</h2>
+<p>The first run starts with random numbers between −1 and 1. On later runs the first car keeps the saved brain. Each other car moves every number 10% of the way toward a new random value. A weight of 0.8 drawn toward −0.2 becomes 0.7. The independent copies matter because mutating a shared object would change the reference driver too.</p>
+<pre><code class="language-javascript">const random = () =&gt; 2 * Math.random() - 1
+const list = (n, make) =&gt; Array.from({length: n}, make)
+const layer = (inputs, outputs) =&gt; list(outputs, () =&gt; ({
+  weights: list(inputs, random), bias: random()
+}))
+const fresh = () =&gt; [layer(5, 6), layer(6, 4)]
+
+function drive(brain, sensors) {
+  return brain.reduce((inputs, neurons) =&gt; neurons.map(({weights, bias}) =&gt; {
+    const sum = weights.reduce((s, w, i) =&gt; s + w * inputs[i], 0)
+    return Number(sum &gt; bias)
+  }), sensors)
+}
+
+function generation(saved) {
+  const tweak = x =&gt; x + 0.1 * (random() - x)
+  return list(100, (_, i) =&gt; {
+    if (!saved) return fresh()
+    const brain = JSON.parse(saved)
+    if (i === 0) return brain
+    for (const neurons of brain) for (const n of neurons) {
+      n.bias = tweak(n.bias)
+      n.weights = n.weights.map(tweak)
+    }
+    return brain
+  })
+}
+</code></pre>
+<p>Try this in a browser console after the functions above. The reconstruction uses its own storage key because its brain layout differs from the tutorial's.</p>
+<pre><code class="language-javascript">const brains = generation(localStorage.getItem('drivers-v1'))
+console.log(drive(brains[0], [0, 0, 0.8, 0, 0]))
+</code></pre>
+<h2 id="put-the-network-on-the-road">Put the network on the road</h2>
+<ol>
+<li>Give every candidate the same starting pose and its own brain. My three-lane road had traffic starting in the center lane at y = −100, left at −200 and right at −300. The candidates could overlap each other. Only traffic and road edges counted as collisions.</li>
+<li>On each animation frame, advance traffic, update sensors and apply the four controls to each surviving car. Stop a damaged car. Draw the population faintly, follow the leader with the camera and draw its network alongside the road.</li>
+<li>Forward travel decreases y. The original picked the smallest y, even if that car had already crashed. Inspect the leader before saving. It might have traveled far by driving straight and getting lucky.</li>
+<li>Save the selected brain and reload. Repeat when the new leader does better. Clear the saved brain to start over.</li>
+</ol>
+<pre><code class="language-javascript">// Each simulated car has a y coordinate and one entry from brains.
+const leader = cars.reduce((a, b) =&gt; b.y &lt; a.y ? b : a)
+localStorage.setItem('drivers-v1', JSON.stringify(leader.brain))
+// To reset instead, run localStorage.removeItem('drivers-v1') and reload.
+</code></pre>
+<p>No weights change during a drive. The human chooses the parent between runs. To see whether a winner learned anything beyond the original layout, move the first obstacle one lane over and run the unchanged car again. The saved file contains no score history, so I cannot say how many generations it took.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

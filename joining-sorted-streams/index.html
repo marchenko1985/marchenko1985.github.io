@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assemble two child collections without multiplying rows · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/joining-sorted-streams/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="assemble-two-child-collections-without-multiplying-rows">Assemble two child collections without multiplying rows</h1>
+<p>I wanted to export a résumé with its city, category, education and work history. A single flat SQL query looks convenient until one person has two schools and three jobs. Joining both collections on the résumé ID produces six rows for that person. Each school appears three times and each job twice. A naive mapper appends duplicates. Deduplicating by display name can silently discard two real jobs with the same title.</p>
+<h2 id="what-would-actually-be-cheaper">What would actually be cheaper?</h2>
+<p>For a parent with E schools and J jobs, two independent left joins produce <code>max(1,E) × max(1,J)</code> rows. Reading the three tables separately produces <code>1 + E + J</code>. At two and three the row counts are identical, but the flat query repeats the parent fields six times. At ten and twenty the counts are 200 versus 31. With one child of each kind the flat query wins on row count.</p>
+<p>The original SQLite demos explored how to assemble the result in C#. I found no timings comparing this with an equivalent database query. SQLite ran in-process, so these examples tell us nothing about network latency. For a remote database I would compare bytes, round trips, time to first complete parent, total time and peak memory. Include a database version that aggregates each child collection independently before joining. That avoids the cross product too.</p>
+<h2 id="two-kinds-of-join-in-one-export">Two kinds of join in one export</h2>
+<p>Joiner loaded city and category into dictionaries. Both are small, reused many times and have unique keys. The first prototype also ran parallel readers with concurrent dictionaries and blocking collections. Joy made the data flow easier to follow. It grouped adjacent child records by résumé ID and merged those groups with ordered parents. The smaller author/book tests explored what happens when one side is empty.</p>
+<pre><code class="language-sql">SELECT id, name, city_id, rubric_id FROM resume ORDER BY id;
+SELECT resume_id, name FROM education ORDER BY resume_id;
+SELECT resume_id, name FROM experience ORDER BY resume_id;
+</code></pre>
+<p>Apply the same parent selection to the child queries. For a single page, fetch only the child rows for that page. Add a stable secondary sort key if the order within a collection matters. Check whether indexes can supply the requested order.</p>
+<p>Here is the merge reconstructed as a .NET 10 console program. Replace the arrays with streaming readers. Each cursor holds the first row it has yet to consume.</p>
+<pre><code class="language-csharp">var parents = new[] { 1, 2, 3, 4 };
+var schools = new[] { (1, &quot;A&quot;), (1, &quot;B&quot;), (3, &quot;C&quot;) };
+var jobs = new[] { (1, &quot;X&quot;), (1, &quot;Y&quot;), (1, &quot;Z&quot;), (2, &quot;W&quot;) };
+using var school = schools.AsEnumerable().GetEnumerator();
+using var job = jobs.AsEnumerable().GetEnumerator();
+bool hasSchool = school.MoveNext(), hasJob = job.MoveNext();
+foreach (var id in parents)
+{
+    var education = ReadGroup(id, school, ref hasSchool);
+    var work = ReadGroup(id, job, ref hasJob);
+    Console.WriteLine($&quot;{id} [{string.Join(&quot;,&quot;, education)}] [{string.Join(&quot;,&quot;, work)}]&quot;);
+}
+
+static List&lt;string&gt; ReadGroup(int id, IEnumerator&lt;(int Id, string Value)&gt; rows,
+                              ref bool ready)
+{
+    while (ready &amp;&amp; rows.Current.Id &lt; id) ready = rows.MoveNext();
+    var values = new List&lt;string&gt;();
+    while (ready &amp;&amp; rows.Current.Id == id)
+    {
+        values.Add(rows.Current.Value);
+        ready = rows.MoveNext();
+    }
+    return values;
+}
+</code></pre>
+<pre><code class="language-text">1 [A,B] [X,Y,Z]
+2 [] [W]
+3 [C] []
+4 [] []
+</code></pre>
+<p>When processing parent 2 the school cursor already points at parent 3. Advancing it just because 2 has no school would lose C. Keeping the cursor in place also handles a parent with no children on either side.</p>
+<p>The parent keys must be unique and increasing. Both child streams must use the same ordering. With those guarantees each input row is visited once. Only the current groups and the two lookup dictionaries need to stay in memory if the consumer writes each result immediately. LINQ GroupBy over an entire reader would buffer the input.</p>
+<p>The prototype used separate connections. Concurrent writes can give those readers different views of the data. If a consistent snapshot matters, use a database-supported shared snapshot, buffer a bounded page inside a suitable transaction, or keep the assembly in one SQL statement. For a selective indexed lookup I would start with SQL.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
