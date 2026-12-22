@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Can Prophet beat yesterday’s closing price? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/prophet-forecast/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="can-prophet-beat-yesterdays-closing-price">Can Prophet beat yesterday’s closing price?</h1>
+<p>The folder was called <code>facebookprophet</code>, but the October 2023 code trained an LSTM on windows of 60 prices. When revisiting the experiment I tried <a href="https://facebook.github.io/prophet/">Prophet</a> on the saved data. I wanted to know how much work it would take to forecast the next 20 trading sessions and whether the result beat simply repeating the last known price.</p>
+<p>Prophet fits a trend that can change slope and adds repeating patterns. I would try it first on something like daily support ticket counts, where Mondays reliably differ from Sundays. A stock price gives it a harder test.</p>
+<h2 id="give-the-model-dates-then-ask-for-specific-dates-back">Give the model dates, then ask for specific dates back</h2>
+<p>I used 578 adjusted closing prices for CFLT from June 24, 2021 through October 10, 2023. To recreate the input with <code>pip install yfinance</code>, request one extra day because the end date is exclusive. Historical adjustments can change since the original download.</p>
+<pre><code class="language-python">import yfinance as yf
+
+prices = yf.Ticker(&quot;CFLT&quot;).history(
+    start=&quot;2021-06-24&quot;, end=&quot;2023-10-11&quot;, auto_adjust=True
+)
+prices[&quot;Close&quot;].rename(&quot;price&quot;).to_csv(
+    &quot;cflt.csv&quot;, index_label=&quot;date&quot;, date_format=&quot;%Y-%m-%d&quot;
+)
+</code></pre>
+<p>For the forecast itself, install <code>prophet</code> and <code>pandas</code>. Prophet expects a timestamp called <code>ds</code> and a numeric observation called <code>y</code>. It accepts irregular dates. I held back the last 20 rows and passed those dates alone to <code>predict</code>. Generating 20 calendar days would include weekends and end the forecast too early.</p>
+<pre><code class="language-python">import pandas as pd
+from prophet import Prophet
+
+data = pd.read_csv(&quot;cflt.csv&quot;, parse_dates=[&quot;date&quot;])
+data = data.rename(columns={&quot;date&quot;: &quot;ds&quot;, &quot;price&quot;: &quot;y&quot;}).sort_values(&quot;ds&quot;)
+train, test = data.iloc[:-20], data.iloc[-20:]
+
+model = Prophet()
+model.fit(train)
+forecast = model.predict(test[[&quot;ds&quot;]])
+actual = test.y.to_numpy()
+predicted = forecast.yhat.to_numpy()
+last = train.y.iloc[-1]
+
+print(&quot;Prophet MAE&quot;, abs(actual - predicted).mean())
+print(&quot;Last price MAE&quot;, abs(actual - last).mean())
+</code></pre>
+<p>With Prophet 1.6.0, the mean absolute error over September 13 through October 10 was <strong>$7.89 per share</strong>. Repeating the September 12 close of $33.56 for all 20 sessions gave <strong>$3.27</strong>.</p>
+<h2 id="would-a-different-cutoff-change-the-answer">Would a different cutoff change the answer?</h2>
+<p>I repeated the test across six consecutive windows. Each fit sees all the prices available at its cutoff. Neither method gets to see a new price during the next 20 sessions.</p>
+<pre><code class="language-python">scores = []
+for end in range(len(data) - 120, len(data), 20):
+    history = data.iloc[:end]
+    window = data.iloc[end:end + 20]
+    fitted = Prophet(uncertainty_samples=0).fit(history)
+    estimate = fitted.predict(window[[&quot;ds&quot;]]).yhat.to_numpy()
+    observed = window.y.to_numpy()
+    scores.append((abs(observed - estimate).mean(),
+                   abs(observed - history.y.iloc[-1]).mean()))
+
+print(pd.DataFrame(scores, columns=[&quot;Prophet&quot;, &quot;Last&quot;]).round(2))
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Window, oldest first</th>
+<th style="text-align: right;">Prophet MAE (<span class="math">\() | Last close MAE (\)</span>)</th>
+<th style="text-align: right;"></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td style="text-align: right;">1.04</td>
+<td style="text-align: right;">2.29</td>
+</tr>
+<tr>
+<td>2</td>
+<td style="text-align: right;">9.71</td>
+<td style="text-align: right;">5.62</td>
+</tr>
+<tr>
+<td>3</td>
+<td style="text-align: right;">6.91</td>
+<td style="text-align: right;">0.99</td>
+</tr>
+<tr>
+<td>4</td>
+<td style="text-align: right;">11.47</td>
+<td style="text-align: right;">2.55</td>
+</tr>
+<tr>
+<td>5</td>
+<td style="text-align: right;">14.01</td>
+<td style="text-align: right;">0.76</td>
+</tr>
+<tr>
+<td>6</td>
+<td style="text-align: right;">7.89</td>
+<td style="text-align: right;">3.27</td>
+</tr>
+</tbody>
+</table>
+<p>Stopping after the first window would have convinced me to keep Prophet. Across all six I would keep the simpler forecast for this series. For a weekly pattern I would run the same test against the value from the corresponding weekday in the last observed week.</p>
+<p>One trap in my old LSTM script was <code>sqrt(mean(errors)**2)</code>. That gives the absolute average error, so equally large misses in opposite directions cancel. For RMSE use <code>sqrt(mean(errors**2))</code>. The old validation also fed actual prices back into each successive input window. That answers a one-step question, so I left those scores out of this comparison.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
