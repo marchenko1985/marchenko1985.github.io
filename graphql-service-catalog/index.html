@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Which deployment serves this GraphQL subgraph? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/graphql-service-catalog/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="which-deployment-serves-this-graphql-subgraph">Which deployment serves this GraphQL subgraph?</h1>
+<p>Suppose the gateway sends books queries to books.example.org. Two deployment projects both claim to publish books. One serves the old endpoint and still has a perfectly plausible owner. Which team do I call?</p>
+<p>In May 2022 I used PowerShell to generate a service catalog from Apollo and Octopus Deploy. The useful clue was the URL the graph actually routed to. I could compare its hostname with both the Kubernetes Service and the external hostname configured by the deployment.</p>
+<h2 id="reconstruct-the-two-inventories">Reconstruct the two inventories</h2>
+<p>The archived Apollo query selected a graph and variant, then read the names and routing URLs from implementingServices. The script used the variant called current. The registry API may have changed since then. The two fields to recover for each subgraph are name and url.</p>
+<p>For Octopus, I walked enabled projects and followed their variable sets and deployment processes. These were the conventions in that installation.</p>
+<table>
+<thead>
+<tr>
+<th>Information</th>
+<th>Where it came from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Published subgraph name</td>
+<td>ServiceName or ApolloGraphServiceName project variable</td>
+</tr>
+<tr>
+<td>External hostname</td>
+<td>Binding variable</td>
+</tr>
+<tr>
+<td>Internal hostname</td>
+<td>Kubernetes action's ServiceName plus the target namespace and DNS suffix</td>
+</tr>
+<tr>
+<td>Code and contact</td>
+<td>Repository and Owner variables</td>
+</tr>
+<tr>
+<td>Deployment and scaling</td>
+<td>DeploymentName, Replicas and the autoscaler manifest in CustomResourceYaml</td>
+</tr>
+</tbody>
+</table>
+<p>Resolve scoped variables for the environment that serves the selected variant. A variable might hold a literal, a reference such as <code>#{Replicas}</code> or several values with different scopes. Keep unresolved values visible. If a project deploys several services, pair each route with its own deployment action.</p>
+<h2 id="match-the-name-first-then-the-host">Match the name first, then the host</h2>
+<p>The old script used PowerShell's -match against the complete URL and skipped entries it couldn't match. That makes books match old-books, treats dots as regular expression wildcards and can even match text in a path. An empty pattern matches everything.</p>
+<p>Here is a PowerShell 7 reconstruction with synthetic inputs. Hosts contains the exact DNS names accepted for that deployment. Iterate over the registry entries first so a live route stays in the report even when its deployment is missing.</p>
+<pre><code class="language-powershell">function Find-SubgraphProject($graph, $projects) {
+    $uri = $null
+    $valid = [uri]::TryCreate($graph.Url, [UriKind]::Absolute, [ref]$uri) -and
+             $uri.Scheme -in 'http', 'https' -and $uri.Host
+
+    $sameName = @($projects | Where-Object { $_.Name -ceq $graph.Name })
+    $hits = @($sameName | Where-Object { $valid -and $_.Hosts -contains $uri.Host })
+
+    $state = if (!$valid) { 'Invalid URL' }
+        elseif (!$sameName.Count) { 'Unknown name' }
+        elseif (!$hits.Count) { 'Host mismatch' }
+        elseif ($hits.Count -gt 1) { 'Ambiguous' }
+        elseif ([string]::IsNullOrWhiteSpace($hits[0].Owner)) { 'Missing owner' }
+        else { 'Matched' }
+
+    [pscustomobject]@{
+        Subgraph = $graph.Name
+        Host = $uri.Host
+        Status = $state
+        Candidates = ($sameName.Id -join ', ')
+        Project = if ($hits.Count -eq 1) { $hits[0].Id }
+        Owner = if ($hits.Count -eq 1) { $hits[0].Owner }
+    }
+}
+
+$projects = @(
+    @{ Id='P1'; Name='books'; Hosts=@('books.demo.svc', 'books.example.org'); Owner='Library' }
+    @{ Id='P2'; Name='books'; Hosts=@('old-books.example.org'); Owner='Archive' }
+)
+$graph = @{ Name='books'; Url='https://books.example.org/graphql' }
+Find-SubgraphProject $graph $projects
+</code></pre>
+<p>The result is P1, owned by Library. Changing the URL to <a href="https://old-books.example.org/graphql">https://old-books.example.org/graphql</a> selects P2. Here are the other cases I checked.</p>
+<table>
+<thead>
+<tr>
+<th>Change</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Use books.example.org.other.test as the host</td>
+<td>Host mismatch</td>
+</tr>
+<tr>
+<td>Supply a relative URL</td>
+<td>Invalid URL</td>
+</tr>
+<tr>
+<td>Use an unregistered project name</td>
+<td>Unknown name</td>
+</tr>
+<tr>
+<td>Clear the only matching project's owner</td>
+<td>Missing owner</td>
+</tr>
+<tr>
+<td>Give both projects the same internal host and route to it</td>
+<td>Ambiguous</td>
+</tr>
+</tbody>
+</table>
+<p>If several subgraphs share one ingress hostname, add the port and route path to the comparison or store an explicit project ID. Where two candidates remain, show both IDs and leave the owner blank. Picking the first project makes the report depend on API ordering.</p>
+<h2 id="make-the-result-useful-during-an-incident">Make the result useful during an incident</h2>
+<p>The original output was a table with service, CI/CD, deployment and owner columns. From one row I could open the repository README, inspect the Octopus release, find the Kubernetes deployment and contact its owner. A companion script grouped projects by Slack contact and listed projects without one.</p>
+<p>I would also record the variant, environment and collection time, then list enabled deployment actions with no corresponding route in a separate section. An unmatched action could be a migration in progress. Check it before declaring the service unused.</p>
+<p>This catalog describes configured routing. A deployment can fail after the configuration was saved. Confirm the live Service endpoints and rollout status before treating the catalog as evidence of what handled a request. For the reverse lookup starting with a workload, see <a href="/repository-build-owners/">finding a build owner</a>.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
