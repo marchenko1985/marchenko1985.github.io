@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Is the slow part of a pre-commit hook ESLint or how we start it? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/eslint-staged-timing/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="is-the-slow-part-of-a-pre-commit-hook-eslint-or-how-we-start-it">Is the slow part of a pre-commit hook ESLint or how we start it?</h1>
+<p>The workspace experiments tried one ESLint process per file, ten processes at a time and one invocation for the whole staged set. Each new process can load the same plugins, TypeScript project and import graph again. I wanted to separate that cost from the work of an individual rule.</p>
+<h2 id="keep-the-file-list-fixed">Keep the file list fixed</h2>
+<p>Run this Bash snippet at the repository root. It selects the destination names of staged changes and skips deleted files. The NUL delimiters preserve spaces in paths.</p>
+<pre><code class="language-bash">files=()
+while IFS= read -r -d '' file; do
+    case &quot;$file&quot; in
+        *.ts|*.tsx|*.js|*.jsx) files+=(&quot;$file&quot;) ;;
+    esac
+done &lt; &lt;(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if (( ${#files[@]} )); then
+    lint=./node_modules/.bin/eslint
+    time &quot;$lint&quot; -- &quot;${files[@]}&quot;
+    time for file in &quot;${files[@]}&quot;; do &quot;$lint&quot; -- &quot;$file&quot;; done
+    TIMING=all &quot;$lint&quot; -- &quot;${files[@]}&quot;
+fi
+</code></pre>
+<p>Use this for diagnosis in a clean working tree. Git supplies staged <strong>names</strong>, but ESLint opens the current files. With partially staged changes the bytes can differ. A hook that must validate the exact index needs a staged-file runner that handles unstaged changes. The diagnostic loop also doesn't aggregate exit codes for a hook.</p>
+<h2 id="read-the-two-clocks-separately">Read the two clocks separately</h2>
+<p>The 2023 rule reports included these rows from different file sets.</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th style="text-align: right;">Time in ms</th>
+<th style="text-align: right;">Share of rule time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>import/no-deprecated</td>
+<td style="text-align: right;">1796.140</td>
+<td style="text-align: right;">27.8%</td>
+</tr>
+<tr>
+<td>import/no-deprecated</td>
+<td style="text-align: right;">2868.543</td>
+<td style="text-align: right;">2.8%</td>
+</tr>
+<tr>
+<td>import/no-deprecated</td>
+<td style="text-align: right;">6157.907</td>
+<td style="text-align: right;">37.6%</td>
+</tr>
+</tbody>
+</table>
+<p>The second run spent more time in the rule than the first even though the percentage shrank. Those percentages describe the rule table. They don't include every cost visible to the person waiting for Git.</p>
+<p>I would repeat the same file set in both orders, then try a local run with <code>--rule 'import/no-deprecated: off'</code> to isolate the effect. A rule can pay for initializing a cache that another rule will need anyway. Check the elapsed time again before changing project policy. The archive didn't retain a controlled comparison of all three launch strategies.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

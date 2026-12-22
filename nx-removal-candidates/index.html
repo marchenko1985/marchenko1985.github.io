@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Which Nx libraries can go when an application is retired? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/nx-removal-candidates/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="which-nx-libraries-can-go-when-an-application-is-retired">Which Nx libraries can go when an application is retired?</h1>
+<p>My first script walked the dependencies of an application and printed an Nx remove command for each project it reached. The generator could refuse a removal when something still depended on it. That left me working out the order by trial and error.</p>
+<p>The important question runs in the opposite direction. <strong>Who else depends on the projects I just found?</strong> If a second app uses a shared button, the button's icon library must survive too, even when the second app never imports the icon directly.</p>
+<h2 id="cross-the-boundary-once-then-follow-the-dependencies">Cross the boundary once, then follow the dependencies</h2>
+<p>The PowerShell experiment used <code>npx nx dep-graph --file=graph.json</code>. A companion JavaScript file imported private Nx helpers. This reconstruction uses the exported graph instead. With newer Nx versions try <code>npx nx graph --file=graph.json</code>.</p>
+<p>Save this as <code>candidates.cjs</code> and run <code>node candidates.cjs shop</code> next to the export.</p>
+<pre><code class="language-js">const { nodes, dependencies } = require(&quot;./graph.json&quot;).graph;
+const root = process.argv[2];
+const projects = Object.keys(nodes);
+if (!projects.includes(root)) throw Error(&quot;Unknown project&quot;);
+
+function reachable(starts) {
+  const seen = new Set();
+  const todo = [...starts];
+  while (todo.length) {
+    const name = todo.pop();
+    if (seen.has(name)) continue;
+    seen.add(name);
+    for (const { target } of dependencies[name] ?? []) {
+      if (Object.hasOwn(nodes, target)) todo.push(target);
+    }
+  }
+  return seen;
+}
+
+const retiring = reachable([root]);
+const outside = projects.filter(p =&gt; !retiring.has(p));
+const needed = reachable(outside);
+if (needed.has(root)) throw Error(&quot;Another project depends on the app&quot;);
+
+for (const name of [...retiring].sort()) {
+  console.log(needed.has(name) ? &quot;keep&quot; : &quot;review&quot;, name);
+}
+</code></pre>
+<p>Try this small <code>graph.json</code> with Node 18 or later.</p>
+<pre><code class="language-json">{
+  &quot;graph&quot;: {
+    &quot;nodes&quot;: {&quot;shop&quot;: {}, &quot;cart&quot;: {}, &quot;admin&quot;: {}, &quot;button&quot;: {}, &quot;icon&quot;: {}},
+    &quot;dependencies&quot;: {
+      &quot;shop&quot;: [{&quot;target&quot;: &quot;cart&quot;}, {&quot;target&quot;: &quot;button&quot;}],
+      &quot;admin&quot;: [{&quot;target&quot;: &quot;button&quot;}],
+      &quot;button&quot;: [{&quot;target&quot;: &quot;icon&quot;}]
+    }
+  }
+}
+</code></pre>
+<p>The candidates are <code>shop</code> and <code>cart</code>. Both <code>button</code> and <code>icon</code> stay. Starting the second walk at every outside project also protects a library used only by a test project or another library. The visited set handles cycles. External npm packages are outside the project set.</p>
+<p>The output is a review list in alphabetical order. Check CI, deployment manifests, runtime imports and independently published packages before removing anything. Remove consumers first, regenerate the graph and build the remaining applications. For <a href="/nx-strict-order/">enabling strict mode</a> I wanted the opposite order, starting with dependencies.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

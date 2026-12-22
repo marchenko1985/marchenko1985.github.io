@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Find the old CronJob API hiding in Octopus deployment steps · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/octopus-cronjob-api/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="find-the-old-cronjob-api-hiding-in-octopus-deployment-steps">Find the old CronJob API hiding in Octopus deployment steps</h1>
+<p>When Kubernetes stopped serving <code>batch/v1beta1</code> for CronJobs in 1.25, checking <code>kubectl get cronjobs -o yaml</code> could give a false sense of security. The cluster can return an existing object as <code>batch/v1</code> while a deployment tool still has the beta API in its saved YAML. The problem surfaces the next time the tool submits that manifest.</p>
+<p>There were three places to look. The live CronJob told me which project to investigate. The current deployment process told me what to fix. The process snapshot attached to a release told me what a redeployment would actually submit.</p>
+<h2 id="start-with-the-owner">Start with the owner</h2>
+<p>In this installation Octopus labeled deployed CronJobs with the project ID. This is a useful shortcut when starting from an affected namespace.</p>
+<pre><code class="language-powershell">$items = (kubectl get cronjobs -n demo -o json | ConvertFrom-Json).items
+$items | ForEach-Object {
+    [pscustomobject]@{
+        Name = $_.metadata.name
+        Project = $_.metadata.labels.'Octopus.Project.Id'
+    }
+}
+</code></pre>
+<p>A project without a deployed CronJob won't appear. For a complete audit also enumerate the processes in the relevant Octopus space, including projects that have never deployed successfully.</p>
+<h2 id="inspect-the-raw-yaml-actions">Inspect the raw YAML actions</h2>
+<p>Save one deployment process response as <code>process.json</code>. The original script restricted the steps to a specific target role and replaced a string in the entire action. Here is a read-only reconstruction. It checks each YAML document separately so a beta API on one document and a CronJob in another don't create a false match.</p>
+<pre><code class="language-powershell">$process = Get-Content process.json -Raw | ConvertFrom-Json
+$field = 'Octopus.Action.KubernetesContainers.CustomResourceYaml'
+foreach ($step in $process.Steps) {
+    foreach ($action in $step.Actions) {
+        if ($action.ActionType -ne 'Octopus.KubernetesDeployRawYaml') { continue }
+        $yaml = $action.Properties.$field
+        if (!$yaml) { continue }
+        $index = 0
+        foreach ($doc in ($yaml -split '(?m)^---[ \t]*(?:#.*)?\r?$')) {
+            if (!$doc.Trim()) { continue }
+            $index++
+            if ($doc -cmatch '(?m)^kind:[ \t]+CronJob[ \t]*(?:#.*)?\r?$' -and
+                $doc -cmatch '(?m)^apiVersion:[ \t]+batch/v1beta1[ \t]*(?:#.*)?\r?$') {
+                [pscustomobject]@{
+                    Step = $step.Name
+                    Action = $action.Name
+                    Document = $index
+                }
+            }
+        }
+    }
+}
+</code></pre>
+<p>This deliberately narrow search handles the plain, unquoted fields in the old manifests. It can miss quoted values, indentation and Octopus substitutions. For a migration, render the same variables as the target environment and parse the resulting documents with a YAML parser. Check the <a href="https://kubernetes.io/docs/reference/using-api/deprecation-guide/#cronjob-v125">Kubernetes API migration guide</a> and test the edited manifest with <code>kubectl apply --dry-run=server -f rendered.yaml</code> against the intended Kubernetes version.</p>
+<h2 id="check-which-release-will-run">Check which release will run</h2>
+<p>The other script found a release that had already reached the target environment and attempted to redeploy it. Editing the current process alone doesn't update that release's snapshot. Inspect the snapshot or create a new release with the intended package versions and reviewed process. Check the other enabled steps too. A release selected because it contains a CronJob might also deploy unrelated workloads.</p>
+<p>After a test rollout, inspect the submitted manifest in the task output and confirm the next scheduled execution. Seeing <code>batch/v1</code> on a fresh GET alone takes us back to the original blind spot.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

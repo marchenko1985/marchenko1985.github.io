@@ -23,6 +23,46 @@ Content-Type: application/json
 </code></pre>
 <p>Send an authorized Graph request and retain the returned extension ID. Use <code>GET /users/{user-id}/extensions/{extension-id}</code> to read it and <code>PATCH</code> on the same path to change it. Include the existing properties you want to keep. Use a stable namespace to avoid collisions with other applications.</p>
 <p>Use the directory object ID for matching. Filtering users by <code>accountEnabled</code> and reading group members are separate queries. Follow <code>@odata.nextLink</code> for each. A <a href="/msgraph-subscribe-users/">change notification</a> can trigger a fresh lookup. Reconcile periodically because a webhook may be missed.</p>
+<h2 id="when-an-automation-needs-to-find-users-by-a-property">When an automation needs to find users by a property</h2>
+<p>For the VPN lookup I already knew the user ID. Now turn the question around. Which users have opted into a nightly automation? An open extension is awkward here because Graph doesn't support filtering a collection by the values inside it. A <a href="https://learn.microsoft.com/en-us/graph/extensibility-overview">schema extension</a> gives the properties a declared type and supports filtering on users.</p>
+<p>I explored this in May 2023 while adapting the HashiCups Terraform provider tutorial. There were three different operations hiding behind the word “extension”.</p>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Microsoft Graph request</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>What schemas can the caller see?</td>
+<td><code>GET /v1.0/schemaExtensions</code></td>
+</tr>
+<tr>
+<td>Which properties and target types does one schema declare?</td>
+<td><code>GET /v1.0/schemaExtensions/{schema-id}</code></td>
+</tr>
+<tr>
+<td>What value does this user have?</td>
+<td><code>GET /v1.0/users/{user-id}?$select=id,{schema-id}</code></td>
+</tr>
+</tbody>
+</table>
+<p>The Go sandbox called <code>client.SchemaExtensions().Get(ctx, nil)</code> and printed descriptions from the first page. The Terraform provider registered a data source ending in <code>_schemas</code>, but its schema was empty and the Graph read was commented out. It registered no managed resources. A provider that lists definitions still needs a separate operation to assign values to users.</p>
+<p>Here is a reconstructed example. Assume an existing schema targeting <code>User</code> with a string property called <code>schedule</code>. Substitute its actual Graph ID for <code>extabc12345_automation</code> in both requests. Use an authorized caller with permission to update the intended user.</p>
+<pre><code class="language-http">PATCH https://graph.microsoft.com/v1.0/users/{user-id}
+Content-Type: application/json
+
+{
+  &quot;extabc12345_automation&quot;: {
+    &quot;schedule&quot;: &quot;nightly&quot;
+  }
+}
+</code></pre>
+<pre><code class="language-http">GET https://graph.microsoft.com/v1.0/users?$select=id,extabc12345_automation&amp;$filter=extabc12345_automation/schedule%20eq%20'nightly'
+</code></pre>
+<p>Read back the user directly before testing the collection filter. A missing field in a default user response can mean it wasn't selected. Follow pagination on the collection. When updating a multi-property extension, read and preserve the other values you need.</p>
+<p>One more trap from the sandbox was calling <code>/me</code> before listing schemas. That requires a signed-in user. An unattended Terraform run using application credentials has no “me”. Test the actual operation with the identity that will run the automation. I would keep the schema definition in infrastructure configuration and let the system that owns each user's schedule maintain the values.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
