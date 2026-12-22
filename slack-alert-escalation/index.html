@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Escalate a Slack alert when nobody reacts within 30 minutes · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/slack-alert-escalation/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="escalate-a-slack-alert-when-nobody-reacts-within-30-minutes">Escalate a Slack alert when nobody reacts within 30 minutes</h1>
+<p>An alert could sit in a busy channel with no indication that anyone had seen it. Our scheduled PowerShell job used an emoji reaction as a cheap acknowledgement. It read conversations.history, selected messages from the alerting app, added its own <code>arrow_up</code> reaction and mentioned the responder in a thread under the original alert.</p>
+<h2 id="which-alerts-qualify">Which alerts qualify?</h2>
+<p>This reconstruction uses exact elapsed seconds. The original rounded to minutes, so a message could qualify slightly early. The ten-hour upper bound kept a restart from escalating the entire channel history.</p>
+<pre><code class="language-powershell">function Select-UnacknowledgedAlert($messages, $appId, $now) {
+    foreach ($message in $messages) {
+        if ($message.app_id -cne $appId -or $message.reactions) { continue }
+        $age = $now - [decimal]$message.ts
+        if ($age -ge 1800 -and $age -lt 36000) { $message }
+    }
+}
+
+$now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+Select-UnacknowledgedAlert $messages $appId $now
+</code></pre>
+<p>Supply the messages from all <a href="https://docs.slack.dev/reference/methods/conversations.history/">history pages</a> in the time window. Keep the original ts string for thread_ts when calling <a href="https://docs.slack.dev/reference/methods/chat.postMessage/">chat.postMessage</a>. A timestamp converted to a number for arithmetic can lose the exact representation Slack expects.</p>
+<h2 id="what-happens-on-the-next-run">What happens on the next run?</h2>
+<p>The same test that skipped acknowledged alerts also skipped messages the job had marked itself. That saved a database, but it made the order of operations matter. If reactions.add succeeds and posting the thread reply fails, the next run sees a reaction and silently skips the alert.</p>
+<p>For a small job I would post the reply first, check Slack's JSON ok field and only then add the marker. A failed marker can now produce a duplicate reminder. If that matters, persist the channel and original message timestamp together with the escalation result and reconcile uncertain deliveries against the thread before retrying. Avoid overlapping runs.</p>
+<p>Any emoji counted in the original. If the channel also uses reactions for discussion, agree on a specific acknowledgement emoji and check who added it. Acknowledgement still says nothing about whether the incident is resolved.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
