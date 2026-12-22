@@ -34,6 +34,25 @@ $targets | Where-Object Framework -eq 'net6.0' | Select-Object Project
 </code></pre>
 <p>This answers what the files declare. Conditional groups can include inactive targets, and a project can inherit its framework from <code>Directory.Build.props</code>. A literal <code>$(SomeVersion)</code> in the report is another reason to check the evaluated properties.</p>
 <p>For a trusted checkout with MSBuild 17.8 or later, inspect one project with <code>dotnet msbuild Demo.csproj -getProperty:TargetFramework,TargetFrameworks</code>. Pass the same configuration and properties as the build. I prefer the XML pass for a first look across unrelated repositories because it doesn't need to evaluate their build logic.</p>
+<h2 id="how-many-repositories-need-a-change">How many repositories need a change?</h2>
+<p>My January 2023 script counted the same inventory twice. One repository containing 30 projects targeting <code>net6.0</code> and another containing just one would give me 31 projects to check but only two repositories to coordinate.</p>
+<p>Run this after the scan above, from a directory containing one checkout per immediate subdirectory. The first path component identifies the repository. A project file directly in the parent directory has no checkout in this layout, so I skip it.</p>
+<pre><code class="language-powershell">$root = (Get-Location).Path
+$inventory = foreach ($row in $targets) {
+    $relative = [IO.Path]::GetRelativePath($root, $row.Project)
+    $parts = $relative -split '[/\\]', 2
+    if ($parts.Count -lt 2) { continue }
+    [pscustomobject]@{ Repo = $parts[0]; Framework = $row.Framework }
+}
+$inventory | Group-Object Framework | ForEach-Object {
+    [pscustomobject]@{
+        Framework = $_.Name
+        Projects = $_.Count
+        Repositories = @($_.Group.Repo | Sort-Object -Unique).Count
+    }
+}
+</code></pre>
+<p>A repository targeting two frameworks appears in both rows. To estimate the number of repositories for a migration spanning several versions, filter the inventory to those versions first and count distinct repository names once.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

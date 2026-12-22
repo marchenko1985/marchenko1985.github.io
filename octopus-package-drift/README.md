@@ -81,3 +81,54 @@ foreach ($channel in $channels) {
 ```
 
 Repeat for every page of results. A tag pattern can be a regular expression, so a substring match only identifies something to review. For a branch-only migration, preserve the range verbatim and test representative old and new package tags in addition to both endpoints.
+
+## Does the channel rule cover the package I am comparing?
+
+A January 2023 verifier asked a question I would now check before comparing version ranges. Suppose the action `Deploy` uses two packages, `api` and `worker`. Seeing `Deploy` in the production channel's rules tells me nothing about `worker` if the rule mentions only `api`.
+
+The script joined the current process to the channel definitions using **both** names. The field names differ between the two exports.
+
+| Deployment process | Channel rule |
+|---|---|
+| `Steps[].Actions[].Name` | `ActionPackages[].DeploymentAction` |
+| `Steps[].Actions[].Packages[].Name` | `ActionPackages[].PackageReference` |
+
+Save the process as `process.json` and the channel list for the same project as `channels.json`. Include all pages in `Items`. The two channel names below were our convention at the time. Substitute the channels that should explicitly cover every package in your project.
+
+```powershell
+$process = Get-Content process.json -Raw | ConvertFrom-Json
+$channels = (Get-Content channels.json -Raw | ConvertFrom-Json).Items
+
+foreach ($name in 'dev', 'master') {
+    $channel = @($channels | Where-Object Name -eq $name)
+    if ($channel.Count -ne 1) {
+        Write-Warning "Expected one channel named $name, found $($channel.Count)"
+        continue
+    }
+    $pairs = foreach ($rule in $channel[0].Rules) { $rule.ActionPackages }
+    foreach ($step in $process.Steps) {
+        if ($step.IsDisabled) { continue }
+        foreach ($action in $step.Actions) {
+            if ($action.IsDisabled) { continue }
+            foreach ($pkg in $action.Packages) {
+                $match = $pairs | Where-Object {
+                    $_.DeploymentAction -eq $action.Name -and
+                    [string]$_.PackageReference -eq [string]$pkg.Name
+                }
+                if (!$match) {
+                    [pscustomobject]@{
+                        Channel = $name
+                        Step = $step.Name
+                        Action = $action.Name
+                        Package = $pkg.Name
+                    }
+                }
+            }
+        }
+    }
+}
+```
+
+If both channels mention `Deploy/api` and only `dev` mentions `Deploy/worker`, expect one row for `master` and `worker`. The original report omitted the package name, which made two gaps on one action look identical. A missing channel now produces a separate warning.
+
+This checks an explicit coverage convention. A missing pair can be intentional if the package is unrestricted or the action only runs in another channel. A matching pair still needs the right tag and version range. For a historical release, inspect its process snapshot before assuming today's action names applied then.

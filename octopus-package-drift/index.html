@@ -95,6 +95,62 @@ foreach ($channel in $channels) {
 }
 </code></pre>
 <p>Repeat for every page of results. A tag pattern can be a regular expression, so a substring match only identifies something to review. For a branch-only migration, preserve the range verbatim and test representative old and new package tags in addition to both endpoints.</p>
+<h2 id="does-the-channel-rule-cover-the-package-i-am-comparing">Does the channel rule cover the package I am comparing?</h2>
+<p>A January 2023 verifier asked a question I would now check before comparing version ranges. Suppose the action <code>Deploy</code> uses two packages, <code>api</code> and <code>worker</code>. Seeing <code>Deploy</code> in the production channel's rules tells me nothing about <code>worker</code> if the rule mentions only <code>api</code>.</p>
+<p>The script joined the current process to the channel definitions using <strong>both</strong> names. The field names differ between the two exports.</p>
+<table>
+<thead>
+<tr>
+<th>Deployment process</th>
+<th>Channel rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Steps[].Actions[].Name</code></td>
+<td><code>ActionPackages[].DeploymentAction</code></td>
+</tr>
+<tr>
+<td><code>Steps[].Actions[].Packages[].Name</code></td>
+<td><code>ActionPackages[].PackageReference</code></td>
+</tr>
+</tbody>
+</table>
+<p>Save the process as <code>process.json</code> and the channel list for the same project as <code>channels.json</code>. Include all pages in <code>Items</code>. The two channel names below were our convention at the time. Substitute the channels that should explicitly cover every package in your project.</p>
+<pre><code class="language-powershell">$process = Get-Content process.json -Raw | ConvertFrom-Json
+$channels = (Get-Content channels.json -Raw | ConvertFrom-Json).Items
+
+foreach ($name in 'dev', 'master') {
+    $channel = @($channels | Where-Object Name -eq $name)
+    if ($channel.Count -ne 1) {
+        Write-Warning &quot;Expected one channel named $name, found $($channel.Count)&quot;
+        continue
+    }
+    $pairs = foreach ($rule in $channel[0].Rules) { $rule.ActionPackages }
+    foreach ($step in $process.Steps) {
+        if ($step.IsDisabled) { continue }
+        foreach ($action in $step.Actions) {
+            if ($action.IsDisabled) { continue }
+            foreach ($pkg in $action.Packages) {
+                $match = $pairs | Where-Object {
+                    $_.DeploymentAction -eq $action.Name -and
+                    [string]$_.PackageReference -eq [string]$pkg.Name
+                }
+                if (!$match) {
+                    [pscustomobject]@{
+                        Channel = $name
+                        Step = $step.Name
+                        Action = $action.Name
+                        Package = $pkg.Name
+                    }
+                }
+            }
+        }
+    }
+}
+</code></pre>
+<p>If both channels mention <code>Deploy/api</code> and only <code>dev</code> mentions <code>Deploy/worker</code>, expect one row for <code>master</code> and <code>worker</code>. The original report omitted the package name, which made two gaps on one action look identical. A missing channel now produces a separate warning.</p>
+<p>This checks an explicit coverage convention. A missing pair can be intentional if the package is unrestricted or the action only runs in another channel. A matching pair still needs the right tag and version range. For a historical release, inspect its process snapshot before assuming today's action names applied then.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
