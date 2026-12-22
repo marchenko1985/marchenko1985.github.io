@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Test a PowerShell function that calls kubectl without a cluster · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/pester-kubectl/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="test-a-powershell-function-that-calls-kubectl-without-a-cluster">Test a PowerShell function that calls kubectl without a cluster</h1>
+<p>I wanted to test two things. Did the function ask kubectl for the right resource and output format? Did it count the objects in the response?</p>
+<p>The July 2021 test used a Pester parameter filter and a small JSON response. There is one extra detail for a machine without Kubernetes tooling. Pester needs a command to mock. Define a local function called kubectl that throws if any arguments fall outside the mock. This also keeps an unexpected call away from a real cluster.</p>
+<p>Save this reconstruction as NodeCount.Tests.ps1.</p>
+<pre><code class="language-powershell">BeforeAll {
+    function kubectl { throw &quot;Unexpected kubectl call: $args&quot; }
+
+    function Get-NumberOfNodes {
+        $nodes = kubectl get no -o json | ConvertFrom-Json
+        return $nodes.items.Count
+    }
+}
+
+Describe 'Get-NumberOfNodes' {
+    It 'counts the items returned by the expected command' {
+        Mock kubectl -ParameterFilter {
+            ($args -join ' ') -eq 'get no -o json'
+        } -MockWith { '{&quot;items&quot;:[{},{}]}' }
+
+        Get-NumberOfNodes | Should -Be 2
+        Should -Invoke kubectl -Times 1 -Exactly
+    }
+}
+</code></pre>
+<p>I ran this with PowerShell 7 and Pester 5.7.1.</p>
+<pre><code class="language-powershell">Import-Module Pester -RequiredVersion 5.7.1
+Invoke-Pester -Path ./NodeCount.Tests.ps1 -Output Detailed
+</code></pre>
+<p>The test passed with two items. To check the test itself, I changed only the function call to <code>kubectl get pods -o json</code>. The mock no longer matched and the local stub threw <code>Unexpected kubectl call: get pods -o json</code>. An unconditional mock would have happily returned two nodes for a request for pods.</p>
+<p>The stub has no declared parameters, so the native-style arguments arrive in <code>$args</code>. Joining them works for these four simple tokens. For arguments containing spaces, compare the number and values of the individual arguments instead.</p>
+<p>In the original project the function lived in foo.ps1. To use a separate production file, replace the Get-NumberOfNodes definition inside BeforeAll with <code>. &quot;$PSScriptRoot/foo.ps1&quot;</code>. Keep the throwing stub in the test. This checks command construction and JSON handling. A separate integration test would be needed for cluster permissions and actual kubectl exit codes.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

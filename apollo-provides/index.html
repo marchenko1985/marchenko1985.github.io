@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>When can Apollo Federation skip two subgraph calls with @provides? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/apollo-provides/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="when-can-apollo-federation-skip-two-subgraph-calls-with-provides">When can Apollo Federation skip two subgraph calls with @provides?</h1>
+<p>A review already had the article ID, title, account ID and username. Could the gateway use that copy of the data instead of calling Articles for the title and Accounts for the username?</p>
+<p>The July 2021 demo had a useful accident. The username on the review differed from the username in Accounts. That gave me a way to tell which copy the gateway returned. In this reconstruction I deliberately use <code>cached</code> and <code>current</code> for the same account.</p>
+<h2 id="follow-one-query-through-three-subgraphs">Follow one query through three subgraphs</h2>
+<pre><code class="language-graphql">query {
+  reviews {
+    article {
+      title
+      account { username }
+    }
+  }
+}
+</code></pre>
+<p>With only an article ID in the Reviews schema, the gateway asked Reviews for the reference, Articles for the title and account reference, then Accounts for the username. Returning extra properties from the Reviews resolver alone didn't change the plan. The gateway needs to know which fields it can request on this path.</p>
+<p>Here is the important part of the Reviews schema with that information added.</p>
+<pre><code class="language-graphql">type Review {
+  article: Article! @provides(fields: &quot;title account { username }&quot;)
+}
+
+type Article @key(fields: &quot;id&quot;) {
+  id: ID!
+  title: String @external
+  account: Account! @external
+}
+
+type Account @key(fields: &quot;id&quot;) {
+  id: ID!
+  username: String @external
+}
+</code></pre>
+<p>The directive belongs to <strong>Review.article</strong>. The field set starts at the returned Article, so username is nested under account. Reviews must actually supply the nested object. In the original resolver the shape was equivalent to this.</p>
+<pre><code class="language-javascript">function article(review) {
+  return {
+    id: review.articleId,
+    title: review.articleTitle,
+    account: { id: review.accountId, username: review.username }
+  }
+}
+</code></pre>
+<h2 id="count-the-calls">Count the calls</h2>
+<p>The <a href="demo.cjs.txt">runnable comparison</a> builds the three schemas in memory twice, with and without the directive and its external fields. Each local data source records when the gateway calls it. The same review data is present in both runs. Save the file as <code>demo.cjs</code> in an empty directory and run these commands with Node.js. I used Node 24.</p>
+<pre><code class="language-sh">npm install @apollo/gateway@2.14.5 @apollo/composition@2.14.5 @apollo/subgraph@2.17.1 graphql@16.15.0
+node demo.cjs
+</code></pre>
+<p>Each line prints whether the directive was enabled, the subgraphs called and the result. These are the calls I observed, excluding schema composition.</p>
+<table>
+<thead>
+<tr>
+<th>Selection</th>
+<th>Without @provides</th>
+<th>With @provides</th>
+<th>Username with @provides</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Review → article title and account username</td>
+<td>Reviews → Articles → Accounts</td>
+<td>Reviews</td>
+<td>cached</td>
+</tr>
+<tr>
+<td>Same selection plus article body</td>
+<td>Reviews → Articles → Accounts</td>
+<td>Reviews → Articles</td>
+<td>cached</td>
+</tr>
+<tr>
+<td>Direct article query for title and account username</td>
+<td>Articles → Accounts</td>
+<td>Articles → Accounts</td>
+<td>current</td>
+</tr>
+</tbody>
+</table>
+<p>Adding body brought Articles back because the review had no copy of it. The direct article query never went through Review.article, so that path still used Accounts. These counts describe this query planner and schema. They don't measure network latency or prove every similar query will save two requests.</p>
+<h2 id="what-changed-since-the-original-experiment">What changed since the original experiment?</h2>
+<p>The archive used Federation 1 and Gateway 0.28.x. In the Federation 2 reconstruction, composition initially failed because Account.username was resolved from multiple subgraphs and defined as non-shareable in Accounts. I marked Account.username in Accounts and Article.title and Article.account in Articles with <code>@shareable</code>. Reviews uses <code>@external</code> because it supplies these fields only along the declared path. See Apollo's <a href="https://www.apollographql.com/docs/graphos/schema-design/federated-schemas/reference/directives#provides">@provides reference</a>.</p>
+<h2 id="what-should-a-rename-do">What should a rename do?</h2>
+<p>If a user renames their account and the review should show the new name immediately, a stale copy is a bug. The gateway trusts the supplied value. It doesn't compare it with Accounts. Test a rename through both query paths, including any permission checks applied by Accounts.</p>
+<p>If the product wants the name as it appeared when the review was written, I would expose a separate field such as <code>usernameAtReviewTime</code>. That gives the historical value a clear meaning and keeps Account.username consistent.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

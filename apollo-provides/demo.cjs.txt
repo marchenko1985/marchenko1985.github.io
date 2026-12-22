@@ -1,0 +1,78 @@
+const { parse } = require('graphql')
+const { composeServices } = require('@apollo/composition')
+const { buildSubgraphSchema } = require('@apollo/subgraph')
+const { ApolloGateway, LocalGraphQLDataSource } = require('@apollo/gateway')
+
+async function run(provide) {
+  const calls = []
+  const services = []
+  const sources = {}
+  function add(name, sdl, resolvers) {
+    const typeDefs = parse(`
+      extend schema @link(url: "https://specs.apollo.dev/federation/v2.3",
+        import: ["@key", "@external", "@provides", "@shareable"])
+      ${sdl}
+    `)
+    services.push({ name, typeDefs, url: 'http://' + name + '.invalid' })
+    const schema = buildSubgraphSchema([{ typeDefs, resolvers }])
+    sources[name] = new class extends LocalGraphQLDataSource {
+      process(request) {
+        calls.push(name)
+        return super.process(request)
+      }
+    }(schema)
+  }
+
+  const account = { id: '7', username: 'current' }
+  const article = { id: '1', title: 'First', body: 'Text', account }
+  add('accounts', 'type Account @key(fields:"id") { id: ID! username: String @shareable }',
+    { Account: { __resolveReference: () => account } })
+  add('articles', `
+    type Query { article: Article }
+    type Article @key(fields:"id") { id: ID! title: String @shareable body: String account: Account! @shareable }
+    type Account @key(fields:"id") { id: ID! }
+  `, {
+    Query: { article: () => article },
+    Article: { __resolveReference: () => article }
+  })
+  add('reviews', `
+    type Query { reviews: [Review!]! }
+    type Review {
+      article: Article! ${provide ? '@provides(fields:"title account { username }")' : ''}
+    }
+    type Article @key(fields:"id") {
+      id: ID!
+      ${provide ? 'title: String @external account: Account! @external' : ''}
+    }
+    ${provide ? 'type Account @key(fields:"id") { id: ID! username: String @external }' : ''}
+  `, {
+    Query: { reviews: () => [{ article: {
+      id: '1', title: 'First', account: { id: '7', username: 'cached' }
+    } }] }
+  })
+
+  const result = composeServices(services)
+  if (result.errors) throw result.errors[0]
+  const gateway = new ApolloGateway({
+    supergraphSdl: result.supergraphSdl,
+    buildService: ({ name }) => sources[name]
+  })
+  const { executor } = await gateway.load()
+  try {
+    for (const query of [
+      '{ reviews { article { title account { username } } } }',
+      '{ reviews { article { title body account { username } } } }',
+      '{ article { title account { username } } }'
+    ]) {
+      calls.length = 0
+      const response = await executor({
+        request: { query, variables: {} }, document: parse(query),
+        queryHash: query, context: {}
+      })
+      if (response.errors) throw response.errors[0]
+      console.log(provide, calls.join(' -> '), JSON.stringify(response.data))
+    }
+  } finally { await gateway.stop() }
+}
+
+run(false).then(() => run(true))
