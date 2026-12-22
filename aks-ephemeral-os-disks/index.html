@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Moving an AKS application pool to ephemeral OS disks · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/aks-ephemeral-os-disks/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="moving-an-aks-application-pool-to-ephemeral-os-disks">Moving an AKS application pool to ephemeral OS disks</h1>
+<p>Azure Advisor suggested ephemeral OS disks. I copied the Terraform definition for our application pool, changed its name from <code>app003</code> to <code>app004</code>, added <code>os_disk_type = &quot;Ephemeral&quot;</code> and ran apply. That was as far as the June 2023 migration got.</p>
+<blockquote>
+<p>The Virtual Machine size Standard_D8s_v5 does not support Ephemeral OS disk</p>
+</blockquote>
+<p>The old pool worked with that size because its OS disk was managed separately. An ephemeral OS disk lives on the VM's local storage. Having enough CPU and memory for the pods says nothing about whether the VM can host the OS image. This is a node OS choice, separate from a pod's <code>ephemeral-storage</code> request or a persistent volume.</p>
+<h2 id="what-i-would-check-before-repeating-the-experiment">What I would check before repeating the experiment</h2>
+<p>Start with the actual pool and the SKU in the cluster's region. These are read-only checks.</p>
+<pre><code class="language-bash">az aks nodepool show -g demo --cluster-name demo-aks -n app003 \
+  --query '{size:vmSize,disk:osDiskSizeGb,type:osDiskType,labels:nodeLabels,taints:nodeTaints,zones:availabilityZones}'
+
+az vm list-skus --location westeurope --resource-type virtualMachines \
+  --size Standard_D8s_v5 --all \
+  --query &quot;[?name=='Standard_D8s_v5'].{restrictions:restrictions,capabilities:capabilities[?name=='EphemeralOSDiskSupported' || name=='CachedDiskBytes' || name=='MaxResourceVolumeMB']}&quot;
+</code></pre>
+<p>Check the <a href="https://learn.microsoft.com/en-us/azure/virtual-machines/ephemeral-os-disks">placement options and capacity requirements</a> for the exact SKU. An affirmative capability flag alone doesn't establish that the requested OS disk fits. Verify the image and disk size with a small new pool before moving workloads. The error above records what happened then, not a current SKU inventory.</p>
+<p>The original pool autoscaled from 1 to 30 nodes, allowed 200 pods per node and labeled them <code>poolDestination=app</code>. Keep the scheduling contract when changing the pool name. A pod pinned to the old pool by name won't follow that shared label. Check subnet addresses, regional quota and capacity for both pools during the overlap. Inspect the Terraform plan for an addition with the old pool still present.</p>
+<h2 id="three-plans-depending-on-the-cost-of-interruption">Three plans, depending on the cost of interruption</h2>
+<table>
+<thead>
+<tr>
+<th>Environment</th>
+<th>Proposed move</th>
+<th>Main trade-off</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Production</td>
+<td>Bring up a second pool, cordon an old node, move workloads deliberately, then drain it. Repeat.</td>
+<td>Previous careful migrations took roughly four hours.</td>
+</tr>
+<tr>
+<td>Test</td>
+<td>Bring up the second pool and drain old nodes one at a time without separately restarting each deployment.</td>
+<td>Autoscaling and cold pulls of hundreds of images could dominate recovery.</td>
+</tr>
+<tr>
+<td>Disposable development</td>
+<td>Allow Terraform to replace the only application pool during a maintenance window.</td>
+<td>Expect downtime if there is nowhere else to schedule the pods.</td>
+</tr>
+</tbody>
+</table>
+<p>The four hours came from earlier work. I never measured these three approaches against each other on the failed migration.</p>
+<p>For the careful move I would start with one node and inspect what would be displaced.</p>
+<pre><code class="language-bash">kubectl get nodes -L agentpool,poolDestination
+kubectl get pods -A --field-selector spec.nodeName=&quot;$NODE&quot; -o wide
+kubectl get pdb -A
+</code></pre>
+<p>The original idea was to restart each affected Deployment and wait for its rollout before draining. A restart affects <strong>every replica of that Deployment</strong>, including replicas on other nodes. Deduplicate controllers and avoid restarting the same application for every node. Cordoning one node also leaves other old nodes eligible. Check where the replacement pods actually land.</p>
+<p>Before proceeding, verify readiness and real traffic, check disruption budgets and identify local data that a drain would discard. A rollout follows the Deployment's surge and availability settings. A disruption budget constrains voluntary evictions separately. Neither guarantees uninterrupted service for a single replica.</p>
+<p>Keep the old pool until the replacements are healthy. If the first move stalls, stop and uncordon the old node while investigating. I scoped this to the application pool. The ingress and system workloads needed their own migration plan.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

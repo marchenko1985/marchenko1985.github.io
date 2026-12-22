@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Which Ingress hosts might depend on an Elasticsearch endpoint? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/ingress-dependency-inventory/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="which-ingress-hosts-might-depend-on-an-elasticsearch-endpoint">Which Ingress hosts might depend on an Elasticsearch endpoint?</h1>
+<p>Before changing an Elasticsearch endpoint I wanted to know which user-facing routes to check. Searching Deployment environment variables gave me workload names. I still needed to get from a workload to a URL.</p>
+<p>The original script followed Ingress paths to Services, then used a deployment-name selector or an <code>app</code> label to guess the workload. A Service can select several labels and the Deployment name need not match any of them. A better join is to compare the <strong>whole Service selector</strong> with the labels on each matching Deployment's pod template.</p>
+<h2 id="trace-one-namespace">Trace one namespace</h2>
+<p>Save three snapshots in a private working directory. Deployment JSON can contain credentials even when no Secret resources are exported.</p>
+<pre><code class="language-sh">kubectl get deployments -n demo -o json &gt; deployments.json
+kubectl get services -n demo -o json &gt; services.json
+kubectl get ingress -n demo -o json &gt; ingress.json
+</code></pre>
+<p>This PowerShell 7 reconstruction reports names and paths only. Change the hostname pattern to match your dependency.</p>
+<pre><code class="language-powershell">$deployments = (Get-Content deployments.json -Raw | ConvertFrom-Json -AsHashtable).items
+$services = (Get-Content services.json -Raw | ConvertFrom-Json -AsHashtable).items
+$ingresses = (Get-Content ingress.json -Raw | ConvertFrom-Json -AsHashtable).items
+
+foreach ($d in $deployments) {
+    $pod = $d.spec.template
+    $hits = $pod.spec.containers.env | Where-Object {
+        $_.value -match '(^|[/.])search\.example\.org([:/?#]|$)'
+    }
+    if (!$hits) { continue }
+
+    foreach ($svc in $services) {
+        $selector = $svc.spec.selector
+        if (!$selector -or !$selector.Count -or !$pod.metadata.labels) { continue }
+        $missing = $selector.Keys | Where-Object {
+            $pod.metadata.labels[$_] -cne $selector[$_]
+        }
+        if ($missing) { continue }
+
+        foreach ($ing in $ingresses) {
+            foreach ($rule in $ing.spec.rules) {
+                foreach ($path in $rule.http.paths) {
+                    if ($path.backend.service.name -eq $svc.metadata.name) {
+                        [pscustomobject]@{
+                            Deployment = $d.metadata.name
+                            Service = $svc.metadata.name
+                            Hostname = $rule.host
+                            Path = $path.path
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+</code></pre>
+<p>For a Service selecting <code>app=shop,tier=api</code>, a worker with <code>app=shop,tier=worker</code> must drop out even if it uses the same search cluster. A Deployment with no matching Ingress could still be an important background consumer.</p>
+<p>This is a list of candidate paths. It misses values supplied via <code>valueFrom</code>, <code>envFrom</code>, mounted files and runtime configuration. It also skips selectorless Services, default backends and other routing APIs. Check live EndpointSlices with <code>kubectl get endpointslices -n demo -l kubernetes.io/service-name=shop -o yaml</code> and verify traffic before changing anything.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

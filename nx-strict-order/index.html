@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Which Nx library should get TypeScript strict mode next? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/nx-strict-order/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="which-nx-library-should-get-typescript-strict-mode-next">Which Nx library should get TypeScript strict mode next?</h1>
+<p>Turning on strict mode across an Angular workspace produced too many unrelated errors at once. We had a shared configuration for migrated libraries. My June 2023 script checked which <code>tsconfig.json</code> files extended it, exported the Nx dependency graph and sorted the remaining projects by their number of dependencies.</p>
+<p>A library with few dependencies was usually easier to tackle than a feature shell. But once ten of its dependencies have already migrated, counting all ten is misleading. The more helpful question is <strong>which projects have no remaining dependencies in this migration?</strong></p>
+<h2 id="make-a-small-queue">Make a small queue</h2>
+<p>The old command was <code>npx nx dep-graph --file=/tmp/graph.json</code>. With newer Nx versions try <code>npx nx graph --file=graph.json</code>. Check that the export has <code>graph.dependencies</code>, with edges going from each project to its dependencies. In this PowerShell 7 reconstruction, supply the project names still in scope explicitly.</p>
+<pre><code class="language-powershell">$graph = (Get-Content ./graph.json -Raw | ConvertFrom-Json -AsHashtable).graph
+$pending = @('checkout', 'prices', 'currency')
+
+$queue = foreach ($name in $pending) {
+    if (!$graph.dependencies.Contains($name)) { throw &quot;Missing project $name&quot; }
+    $waiting = @($graph.dependencies[$name] |
+        Where-Object { $_.target -in $pending } |
+        Select-Object -ExpandProperty target -Unique)
+    [pscustomobject]@{
+        Project = $name
+        Count = $waiting.Count
+        WaitingFor = $waiting -join ', '
+    }
+}
+$queue | Sort-Object Count, Project
+</code></pre>
+<p>Try it with this minimal <code>graph.json</code>.</p>
+<pre><code class="language-json">{&quot;graph&quot;:{&quot;dependencies&quot;:{
+  &quot;checkout&quot;:[{&quot;target&quot;:&quot;prices&quot;},{&quot;target&quot;:&quot;currency&quot;}],
+  &quot;prices&quot;:[{&quot;target&quot;:&quot;currency&quot;},{&quot;target&quot;:&quot;npm:rxjs&quot;}],
+  &quot;currency&quot;:[]
+}}}
+</code></pre>
+<p>Start with <code>currency</code>. Once it passes, remove it from the pending list. Now <code>prices</code> has zero blockers even though it imports both <code>currency</code> and RxJS. The list scopes the comparison to projects we can change. A zero count says nothing about the quality of the third-party types.</p>
+<p>If nothing has a zero count, follow the remaining edges around a cycle. Decide whether to migrate those projects together or extract the shared types first. A low count alone doesn't resolve a cycle.</p>
+<h2 id="verify-the-actual-compiler-settings">Verify the actual compiler settings</h2>
+<p>The original script used a substring in <code>extends</code> as a progress marker. That missed inherited settings and per-project overrides. For a library I would check the config used by the build, for example <code>npx tsc --showConfig -p libs/prices/tsconfig.lib.json</code>. Check individual options such as <code>strictNullChecks</code> as well as the umbrella <code>strict</code> flag.</p>
+<p>Run the library's actual build and tests and check its consumers before crossing it off. A strict library can expose a newly nullable return type to a consumer that was relying on a narrower declaration.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

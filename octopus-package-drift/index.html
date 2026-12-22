@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compare the packages deployed to two Octopus environments · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/octopus-package-drift/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="compare-the-packages-deployed-to-two-octopus-environments">Compare the packages deployed to two Octopus environments</h1>
+<p>I wanted a development environment to run the package versions already deployed to production. Comparing release numbers was the wrong first question. A release can select several packages, and two differently numbered releases can select exactly the same versions.</p>
+<p>The original PowerShell script looked up the last successful deployment in each environment for each enabled project, followed the release IDs and compared <code>SelectedPackages</code>. I would keep that comparison separate from any deployment.</p>
+<h2 id="match-by-action-and-package-reference">Match by action and package reference</h2>
+<p>For one project, export the two release objects as <code>source.json</code> and <code>target.json</code>. Use the same tenant and deployment scope. A missing successful deployment is a separate finding. Don't silently substitute the latest release in the project.</p>
+<p>The original nested loop only caught changes when both sides contained the same action and package reference. A removed worker or a newly added migration step never matched. This PowerShell version compares the union of both sets.</p>
+<pre><code class="language-powershell">function Get-PackageIndex($release) {
+    $index = @{}
+    foreach ($p in $release.SelectedPackages) {
+        $key = ConvertTo-Json -Compress -InputObject @(
+            $p.ActionName, $p.PackageReferenceName
+        )
+        if ($index.ContainsKey($key)) { throw &quot;Ambiguous selection $key&quot; }
+        $index[$key] = $p.Version
+    }
+    return $index
+}
+
+$source = Get-PackageIndex (Get-Content source.json -Raw | ConvertFrom-Json)
+$target = Get-PackageIndex (Get-Content target.json -Raw | ConvertFrom-Json)
+$keys = @($source.Keys) + @($target.Keys) | Sort-Object -Unique
+foreach ($key in $keys) {
+    $state = if (!$target.ContainsKey($key)) { 'source only' }
+             elseif (!$source.ContainsKey($key)) { 'target only' }
+             elseif ($source[$key] -cne $target[$key]) { 'version changed' }
+             else { continue }
+    [pscustomobject]@{
+        Selection = $key
+        Source = $source[$key]
+        Target = $target[$key]
+        State = $state
+    }
+}
+</code></pre>
+<p>For example, a selection like <code>{&quot;ActionName&quot;:&quot;Deploy&quot;,&quot;PackageReferenceName&quot;:&quot;api&quot;,&quot;Version&quot;:&quot;2.4.0&quot;}</code> belongs inside the release's <code>SelectedPackages</code> array. If the target has <code>2.3.0</code> for that pair and an extra <code>worker</code> reference, expect two rows. An action rename also appears as two unmatched entries.</p>
+<h2 id="why-i-would-stop-at-a-report-first">Why I would stop at a report first</h2>
+<p>The script went further and tried to create a new release using the production selections and a dated sync suffix. Octopus rejected some packages because their versions did not satisfy the selected channel's rules. That is a useful signal to check the channel, package availability and deployment process before automating promotion.</p>
+<p>A new release can snapshot a different process and variables even with identical package versions. A package reference might even point at a different package ID after a process change. Compare those snapshots separately. Where the lifecycle permits it, promoting the existing release preserves more of the original context. See also <a href="/octopus-powershell-scripts/">auditing Octopus deployment settings</a>.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Check the main branch before registering a repository in SonarCloud · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/sonar-default-branch/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="check-the-main-branch-before-registering-a-repository-in-sonarcloud">Check the main branch before registering a repository in SonarCloud</h1>
+<p>I had GitHub Actions for both <code>dotnet</code> and classic MSBuild projects. The part worth keeping was a smaller action that ran before analysis. It tried to make the SonarCloud project agree with GitHub about the repository's default branch.</p>
+<p>Imagine the repository uses <code>main</code>. Sonar has a main branch called <code>master</code> and an ordinary branch called <code>main</code> with analysis history. Renaming <code>master</code> to <code>main</code> now collides. More importantly, <strong>which history should survive?</strong></p>
+<h2 id="what-the-action-did-in-2023">What the action did in 2023</h2>
+<p>It read <code>repository.owner.login</code>, <code>repository.name</code> and <code>repository.default_branch</code> from the GitHub event. A pull request's head branch would be the wrong input here. The Sonar organization was a separate input. We used <code>owner_repo</code> as the project key by convention.</p>
+<ol>
+<li>Search <code>/api/projects/search</code> with the Sonar organization and repository name. The action checked both the key and display name before deciding to create a project via <code>/api/projects/create</code>.</li>
+<li>List branches with <code>/api/project_branches/list?project=owner_repo</code>. Look at <code>isMain</code>, not the first result.</li>
+<li>If the desired name belonged to a secondary branch, the original code deleted that branch and then called <code>/api/project_branches/rename</code> on the main branch.</li>
+</ol>
+<p>That last step could discard the very analysis I wanted to keep. It could also leave the project half changed if the rename failed. I would keep the discovery step and replace the automatic writes with a decision like this.</p>
+<pre><code class="language-js">function plan(branches, desired) {
+  if (!desired) throw Error(&quot;Missing repository default branch&quot;);
+  const mains = branches.filter(b =&gt; b.isMain);
+  if (mains.length !== 1) return &quot;inspect project&quot;;
+  if (mains[0].name === desired) return &quot;already aligned&quot;;
+  if (branches.some(b =&gt; b.name === desired)) return &quot;review both histories&quot;;
+  return &quot;review rename&quot;;
+}
+</code></pre>
+<p>For <code>[{name: &quot;master&quot;, isMain: true}, {name: &quot;main&quot;, isMain: false}]</code> and target <code>main</code>, I would compare the last analyzed commits with GitHub and check the current product's branch management options. Changing which branch is primary and renaming a branch have different effects. A fresh empty project and an established project deserve different treatment.</p>
+<p>A name search can miss a renamed project or a later page. Prefer the stored project key or repository binding for existing projects. Check visibility and permissions before interpreting an empty response as permission to create anything. If two workflows can register the same repository, serialize the operation and read the resulting state again.</p>
+<h2 id="where-this-fitted-in-the-build">Where this fitted in the build</h2>
+<p>The SDK workflow collected OpenCover output via <code>dotnet test --collect:&quot;XPlat Code Coverage&quot; -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover</code> with a collector installed in the test project. The intended scanner report glob was <code>**/TestResults/**/coverage.opencover.xml</code>. The older Windows workflow restored the solution with NuGet and built it with MSBuild.</p>
+<p>The archived scanner begin and end steps were commented out. I would verify registration separately from analysis, then check that scanner begin runs before the build, tests produce the expected file and scanner end imports it in the same workspace. The API paths above describe the archived client. Check the current service API and permissions before reusing them.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
