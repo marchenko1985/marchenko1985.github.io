@@ -40,6 +40,29 @@ Get-WebRequest |
     }, url
 </code></pre>
 <p>This is a snapshot of active requests. Use IIS logs or tracing for completed requests. Remove sensitive query parameters before sharing output.</p>
+<h2 id="which-worker-owns-the-request">Which worker owns the request?</h2>
+<p>When a pool has several workers, I also want the process ID. My C# version used <code>Microsoft.Web.Administration</code> to enumerate each worker's active requests every ten seconds. Here is one sample using the same API from an elevated Windows PowerShell session on the IIS server with Request Monitor installed.</p>
+<pre><code class="language-powershell">Add-Type -Path &quot;$env:windir\System32\inetsrv\Microsoft.Web.Administration.dll&quot;
+$manager = New-Object Microsoft.Web.Administration.ServerManager
+try {
+    foreach ($worker in $manager.WorkerProcesses) {
+        foreach ($request in $worker.GetRequests(0)) {
+            [pscustomobject]@{
+                Pool = $worker.AppPoolName
+                ProcessId = $worker.ProcessId
+                RequestId = $request.RequestId
+                Stage = $request.PipelineState.ToString()
+                Module = $request.CurrentModule
+                ElapsedMs = $request.TimeElapsed
+                ModuleMs = $request.TimeInModule
+            }
+        }
+    }
+} finally {
+    $manager.Dispose()
+}
+</code></pre>
+<p>Zero is the minimum elapsed time in milliseconds. Pass <code>5000</code> to see only requests running for at least five seconds. Compare the same process and request IDs across samples. If elapsed time keeps growing while the module changes, a single snapshot could have blamed whichever module happened to be active at that instant.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

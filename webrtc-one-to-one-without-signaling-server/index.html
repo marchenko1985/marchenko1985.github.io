@@ -35,6 +35,28 @@ await connection.setLocalDescription(answer)
 </code></pre>
 <p><img src="webrtc.gif" alt="Manual exchange between two browsers" /></p>
 <p>Copying the descriptions is still signaling. Some networks require a TURN relay for connectivity. The demo only configures STUN, so success in two local tabs does not guarantee a direct connection between networks.</p>
+<h2 id="add-a-camera-and-microphone-to-the-same-exchange">Add a camera and microphone to the same exchange</h2>
+<p>My other version used <code>addStream</code> and <code>onaddstream</code>. Here is the equivalent with tracks. Serve the demo from localhost or HTTPS, add these elements before its script and use headphones if both tabs run on one machine.</p>
+<pre><code class="language-html">&lt;video id=&quot;localVideo&quot; autoplay muted playsinline&gt;&lt;/video&gt;
+&lt;video id=&quot;remoteVideo&quot; autoplay controls playsinline&gt;&lt;/video&gt;
+</code></pre>
+<p>Add this after creating <code>connection</code> in both tabs. Install the listener before applying any remote description.</p>
+<pre><code class="language-js">connection.ontrack = ({ streams }) =&gt; {
+  document.querySelector('#remoteVideo').srcObject = streams[0]
+}
+
+async function addCamera() {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: true, video: true
+  })
+  document.querySelector('#localVideo').srcObject = stream
+  for (const track of stream.getTracks()) {
+    connection.addTrack(track, stream)
+  }
+}
+</code></pre>
+<p>Insert <code>await addCamera()</code> just before <code>createOffer()</code> in step 1 and just before <code>createAnswer()</code> in step 3. The offer must include audio and video for the answer to accept them. If you already exchanged a data-only offer and answer, adding tracks requires another negotiation.</p>
+<p>The second argument to <code>addTrack</code> groups the tracks into a stream on the receiving side. That is why the handler can use <code>streams[0]</code>. If autoplay is blocked, press play on the remote video.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.12.2/dist/mermaid.min.js" integrity="sha384-1ggI9FC3CkghppRD/XCR4aD+jp4DxwXlJIW0wxhyTLNKuiZEW3c4BwcjKXl0iVAJ" crossorigin="anonymous"></script>

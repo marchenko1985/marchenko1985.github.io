@@ -32,3 +32,31 @@ Get-WebRequest |
 ```
 
 This is a snapshot of active requests. Use IIS logs or tracing for completed requests. Remove sensitive query parameters before sharing output.
+
+## Which worker owns the request?
+
+When a pool has several workers, I also want the process ID. My C# version used `Microsoft.Web.Administration` to enumerate each worker's active requests every ten seconds. Here is one sample using the same API from an elevated Windows PowerShell session on the IIS server with Request Monitor installed.
+
+```powershell
+Add-Type -Path "$env:windir\System32\inetsrv\Microsoft.Web.Administration.dll"
+$manager = New-Object Microsoft.Web.Administration.ServerManager
+try {
+    foreach ($worker in $manager.WorkerProcesses) {
+        foreach ($request in $worker.GetRequests(0)) {
+            [pscustomobject]@{
+                Pool = $worker.AppPoolName
+                ProcessId = $worker.ProcessId
+                RequestId = $request.RequestId
+                Stage = $request.PipelineState.ToString()
+                Module = $request.CurrentModule
+                ElapsedMs = $request.TimeElapsed
+                ModuleMs = $request.TimeInModule
+            }
+        }
+    }
+} finally {
+    $manager.Dispose()
+}
+```
+
+Zero is the minimum elapsed time in milliseconds. Pass `5000` to see only requests running for at least five seconds. Compare the same process and request IDs across samples. If elapsed time keeps growing while the module changes, a single snapshot could have blamed whichever module happened to be active at that instant.

@@ -34,6 +34,24 @@
 }
 </code></pre>
 <p>The hits contain one green ZAZ. The <code>all_colors</code> buckets contain one red, one blue and one green. Moving the manufacturer into <code>post_filter</code> as well would count all nine cars.</p>
+<h2 id="count-only-a-fixed-list-of-choices">Count only a fixed list of choices</h2>
+<p>Another version of this experiment requested a terms aggregation and then kept only the keys in my input list in C#. That works with three colors. With thousands of distinct values the default terms aggregation returns just ten buckets. A rare color can disappear before the client gets a chance to look for it.</p>
+<p>For a short list of known values I would replace the <code>aggs</code> block above with named filters. Keep the same manufacturer query and green post-filter.</p>
+<pre><code class="language-json">{
+  &quot;aggs&quot;: {
+    &quot;selected_colors&quot;: {
+      &quot;filters&quot;: {
+        &quot;filters&quot;: {
+          &quot;red&quot;:    { &quot;term&quot;: { &quot;color.keyword&quot;: &quot;red&quot; } },
+          &quot;green&quot;:  { &quot;term&quot;: { &quot;color.keyword&quot;: &quot;green&quot; } },
+          &quot;purple&quot;: { &quot;term&quot;: { &quot;color.keyword&quot;: &quot;purple&quot; } }
+        }
+      }
+    }
+  }
+}
+</code></pre>
+<p>Read <code>aggregations.selected_colors.buckets.purple.doc_count</code>. With the sample cars, red and green each have one match and purple has an explicit zero. A missing key in a top-ten list would never tell me that.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
