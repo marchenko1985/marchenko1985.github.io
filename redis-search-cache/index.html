@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Which cached searches should a new vacancy invalidate? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/redis-search-cache/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="which-cached-searches-should-a-new-vacancy-invalidate">Which cached searches should a new vacancy invalidate?</h1>
+<p>A new full-time Java vacancy appears in Kyiv. Someone just searched for Java in Lviv. Someone else looked for full-time PHP jobs in Kyiv. Should either person lose their cached results?</p>
+<p>My February 2023 .NET test expected <strong>both</strong> cache entries to disappear, along with the Java search in Kyiv. That was easy to implement and wasteful. The more interesting case is the search for <em>any</em> full-time job in Kyiv. The new vacancy belongs there even though that search never mentioned Java.</p>
+<p>I was trying to keep frequently requested Elasticsearch results in Redis longer than a short TTL allowed. Two experiments came out of this. One indexed the <strong>queries</strong> so a change could find cached pages. The other indexed the <strong>records</strong> and ran the search in Redis itself. They answer opposite questions.</p>
+<h2 id="reproduce-the-original-test">Reproduce the original test</h2>
+<p>The C# prototype used StackExchange.Redis. It stored serialized results with <code>StringSet</code> and put the result key in one Redis set per supplied filter with <code>SetAdd</code>. Here is a smaller version you can paste into <code>redis-cli</code> in a disposable database. I substituted readable descriptions for the payloads and short IDs for the composite keys.</p>
+<pre><code class="language-text">SET q:1 &quot;PHP in Kyiv, full time&quot; EX 300
+SET q:2 &quot;Java in Kyiv, any schedule&quot; EX 300
+SET q:3 &quot;Java in Lviv, any schedule&quot; EX 300
+SADD keyword:PHP q:1
+SADD keyword:Java q:2 q:3
+SADD city:Kyiv q:1 q:2
+SADD city:Lviv q:3
+SADD schedule:FullTime q:1
+SUNION keyword:Java city:Kyiv
+SINTER keyword:Java city:Kyiv
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Cached query</th>
+<th>Shares a filter</th>
+<th>Can include this vacancy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>q:1, PHP in Kyiv, full time</td>
+<td>City and schedule</td>
+<td>No</td>
+</tr>
+<tr>
+<td>q:2, Java in Kyiv, any schedule</td>
+<td>Keyword and city</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>q:3, Java in Lviv, any schedule</td>
+<td>Keyword</td>
+<td>No</td>
+</tr>
+</tbody>
+</table>
+<p>The original test looped over <code>keyword:Java</code> and then <code>city:Kyiv</code>, deleting each member's result. That is the union in the example. It returned all three IDs. The intersection returned just <code>q:2</code>.</p>
+<p>There was also a typo in the cleanup. The city loop read <code>city:{city}</code> and removed members from <code>city:{keyword}</code>. The assertions checked that the result keys disappeared. They missed the stale references. Even with the typo fixed, deleting <code>q:1</code> via its city leaves references in the PHP and full-time sets. Test the index as well as the payload.</p>
+<h2 id="an-omitted-filter-means-any-value">An omitted filter means any value</h2>
+<p>Simply intersecting more sets breaks the example. If I intersect with <code>schedule:FullTime</code>, I lose <code>q:2</code> because it didn't specify a schedule. Give omitted filters an explicit bucket. Now add the fourth query, which has no keyword.</p>
+<pre><code class="language-text">SADD schedule:any q:2 q:3
+SET q:4 &quot;Any job in Kyiv, full time&quot; EX 300
+SADD keyword:any q:4
+SADD city:Kyiv q:4
+SADD schedule:FullTime q:4
+SUNIONSTORE tmp:42:k keyword:Java keyword:any
+EXPIRE tmp:42:k 30
+SUNIONSTORE tmp:42:c city:Kyiv city:any
+EXPIRE tmp:42:c 30
+SUNIONSTORE tmp:42:s schedule:FullTime schedule:any
+EXPIRE tmp:42:s 30
+SINTER tmp:42:k tmp:42:c tmp:42:s
+DEL tmp:42:k tmp:42:c tmp:42:s
+</code></pre>
+<p>For each dimension, take queries that accept this value <strong>or</strong> accept any value. Then intersect across dimensions. Redis returned <code>q:2</code> and <code>q:4</code>, in no guaranteed order. An empty <code>city:any</code> bucket doesn't need to exist.</p>
+<p>These are diagnostic commands for a single Redis instance. The temporary keys materialize potentially huge sets. Use a unique suffix per invocation, and remember that a sequence of commands can interleave with other writers. The expiry limits leftovers after an interruption. In Redis Cluster the keys used together by a multi-key operation must share a hash slot.</p>
+<p>The <code>any</code> bucket can become the largest set in the database. For a small fixed set of filters, another option is to enumerate the compatible query shapes. For three single-valued fields there are only eight combinations of exact and omitted. This is where my original notes started, with keys like <code>java:kyiv:backend,fullstack:2</code>. Once a filter can contain a list of categories, enumerating every compatible list becomes much less attractive.</p>
+<h2 id="what-i-would-need-before-trusting-this-cache">What I would need before trusting this cache</h2>
+<ul>
+<li><strong>Match the search semantics.</strong> Here Java is an exact tag. If Elasticsearch stems words, expands synonyms or ranks free text, the keyword set can miss a matching query. Cache only the shapes you can invalidate reliably, or invalidate a broader partition. For categories combined with OR, index a query under each accepted category. For AND, verify all required categories before relying on a match.</li>
+<li><strong>Keep the old values.</strong> Moving a vacancy from Kyiv to Lviv affects both cities. Take the union of candidates computed from the before and after records. Deletion needs the before image. A notification containing just the deleted ID is too late unless those fields were saved elsewhere.</li>
+<li><strong>Invalidate the search, including empty pages.</strong> A new top result can push the last item on page one onto page two. Indexing only the records currently returned misses inserts entirely. I would register a query family once and include a generation number in its page keys. Include sort order, tenant, visibility scope and all result-changing options in the cache identity. Sort and deduplicate unordered filter lists first.</li>
+<li><strong>Account for races.</strong> A search can start before invalidation and finish afterwards. Read the generation before searching and write only under that generation. Register the family before its first fill. If the source index refreshes asynchronously, invalidate when the change is searchable or a refill may still see the old record.</li>
+<li><strong>Bound the lifetime.</strong> A TTL on a result string doesn't expire its membership in other sets. Keep the membership list for each family so retirement can remove its pointers. Reconcile stale entries periodically. Keep a TTL on cached pages as a fallback for missed events.</li>
+</ul>
+<p>The original idea of a nearly permanent cache depended on assumptions the demo didn't establish. I would first measure the number of families touched by a typical update and how often those families are read again.</p>
+<h2 id="the-other-experiment-used-redis-as-the-search-engine">The other experiment used Redis as the search engine</h2>
+<p>The movie demo tried hashes, JSON and a search index. A hash worked well for scalar fields. JSON let the model keep an array of genres. The .NET controller built one filter for two operations. It fetched movies for a page and separately counted matches by year for the sidebar.</p>
+<p>Here is a reconstruction with three invented records. It requires Redis with JSON and Search support. I ran both examples on Redis 8.12.2 with those modules loaded.</p>
+<pre><code class="language-text">FT.CREATE movies ON JSON PREFIX 1 movie: SCHEMA $.Title AS title TEXT $.Genres[*] AS genre TAG $.Year AS year NUMERIC SORTABLE $.Rating AS rating NUMERIC SORTABLE
+JSON.SET movie:1 $ '{&quot;Title&quot;:&quot;Night Train&quot;,&quot;Genres&quot;:[&quot;Drama&quot;,&quot;Mystery&quot;],&quot;Year&quot;:2020,&quot;Rating&quot;:8}'
+JSON.SET movie:2 $ '{&quot;Title&quot;:&quot;Night Shift&quot;,&quot;Genres&quot;:[&quot;Drama&quot;],&quot;Year&quot;:2021,&quot;Rating&quot;:7}'
+JSON.SET movie:3 $ '{&quot;Title&quot;:&quot;Night Ferry&quot;,&quot;Genres&quot;:[&quot;Drama&quot;],&quot;Year&quot;:2020,&quot;Rating&quot;:9}'
+FT.SEARCH movies '@title:night @genre:{Drama} @year:[-inf 2020] @rating:[8 +inf]' NOCONTENT SORTBY rating DESC LIMIT 0 1 DIALECT 2
+FT.AGGREGATE movies '@title:night @genre:{Drama} @year:[-inf 2020] @rating:[8 +inf]' GROUPBY 1 @year REDUCE COUNT 0 AS matches SORTBY 2 @matches DESC LIMIT 0 5 DIALECT 2
+JSON.SET movie:3 $.Rating 6
+FT.SEARCH movies '@title:night @genre:{Drama} @year:[-inf 2020] @rating:[8 +inf]' NOCONTENT SORTBY rating DESC LIMIT 0 1 DIALECT 2
+</code></pre>
+<p>The first search matched two movies and returned only <code>movie:3</code> because the page size was one. The aggregation still counted <strong>two</strong> matches for 2020. After lowering the rating of <code>movie:3</code>, the same search matched one movie and returned <code>movie:1</code>. The index tracked the JSON change. There was no cached answer to invalidate in this version.</p>
+<p>A few details were easy to miss when translating the Redis commands into C#.</p>
+<ul>
+<li><code>$.Genres[*]</code> indexes the individual strings. The <code>TAG</code> filter matches a genre, while <code>TEXT</code> tokenizes the title.</li>
+<li>The archived controller mixed nullable years with defaults of zero. A request supplying only an upper bound could take the lower-bound branch and silently ignore the upper bound. Use null for an omitted bound and test all four cases.</li>
+<li>The movie query and the aggregation should use the same predicate if the count describes the current result set. If the sidebar is meant to offer alternative years, omit just the year constraint from that aggregation. The two commands can observe different writes.</li>
+</ul>
+<p>This is the year fragment I would use when rebuilding the controller. Only integers and fixed syntax enter the expression.</p>
+<pre><code class="language-csharp">static string? YearFilter(int? from = null, int? to = null)
+{
+    if (from is null &amp;&amp; to is null) return null;
+    if (from.HasValue &amp;&amp; to.HasValue &amp;&amp; from.Value &gt; to.Value)
+        throw new ArgumentException(&quot;Reversed year range&quot;);
+
+    var lower = from?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? &quot;-inf&quot;;
+    var upper = to?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? &quot;+inf&quot;;
+    return $&quot;@year:[{lower} {upper}]&quot;;
+}
+</code></pre>
+<p>For <code>YearFilter(to: 2020)</code> expect <code>@year:[-inf 2020]</code>. Drop absent fragments and use <code>*</code> for an empty query. Handle user-supplied text and tags with a query builder or the appropriate escaping for their Redis query syntax.</p>
+<p>I would use the first experiment when the existing search engine owns ranking and only a few popular queries need caching. I would consider the second when the data already lives in Redis and its search semantics fit. The experiments didn't compare throughput or show that replacing Elasticsearch would improve it.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
