@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Which applications still write mostly plain text to Loki? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/loki-json-coverage/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="which-applications-still-write-mostly-plain-text-to-loki">Which applications still write mostly plain text to Loki?</h1>
+<p>I wanted a short list of apps to move to structured logging. The original PowerShell script flagged an app if it had at least five observations and more JSON parser failures than successes. Reading it again, I found a counting mistake.</p>
+<p>Loki returns a label set in <code>stream</code> and timestamp/message pairs in <code>values</code>. I expanded <code>stream</code> and counted the resulting objects. One noisy pod with 100 failures and five quiet pods with one success each would look like one failure against five successes. The actual ratio is 100 to 5.</p>
+<h2 id="count-the-entries-in-each-stream">Count the entries in each stream</h2>
+<p>Run a log query over a fixed window. Keep the parser failures in the result. A filter like <code>| __error__=&quot;&quot;</code> would throw away exactly the lines we want to measure.</p>
+<pre><code class="language-powershell">$query = [uri]::EscapeDataString('{namespace=&quot;demo&quot;} | json')
+$base = 'http://localhost:3100/loki/api/v1/query_range'
+$reply = Invoke-RestMethod &quot;${base}?query=$query&amp;since=1h&amp;limit=5000&quot;
+</code></pre>
+<p>The following assumes each stream carries an <code>app</code> label. Use the label your collector actually sets. The code counts JSON parser failures separately from other pipeline errors.</p>
+<pre><code class="language-powershell">$counts = @{}
+foreach ($result in $reply.data.result) {
+    $app = $result.stream.app
+    if (!$app) { continue }
+    if (!$counts.ContainsKey($app)) {
+        $counts[$app] = [pscustomobject]@{ App = $app; Parsed = 0; Failed = 0 }
+    }
+    $n = $result.values.Count
+    $errorLabel = $result.stream.__error__
+    if ($errorLabel -eq 'JSONParserErr') {
+        $counts[$app].Failed += $n
+    } elseif (!$errorLabel) {
+        $counts[$app].Parsed += $n
+    }
+}
+$counts.Values | Where-Object {
+    ($_.Parsed + $_.Failed) -ge 5 -and $_.Failed -gt $_.Parsed
+} | Sort-Object Failed -Descending
+</code></pre>
+<p>The limit applies across the query. A busy service can occupy the whole sample. For a fairer inventory I would query each app separately over the same explicit start and end times and subdivide windows that hit the limit.</p>
+<p>A parser failure alone doesn't prove that the application writes plain text. Check a few lines for container prefixes, truncated messages or stack traces split across lines before changing the logger. If the collector stores a JSON envelope, check whether the application message inside it is structured too.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Send a webhook to two handlers with Nginx · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/nginx-mirror/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="send-a-webhook-to-two-handlers-with-nginx">Send a webhook to two handlers with Nginx</h1>
+<p>I had one webhook URL and a working ManyChat integration. I wanted to observe incoming requests in a second handler without asking the sender to deliver twice. Only the original handler should decide which response the sender sees.</p>
+<p>The folder was called <code>nginx-mirror</code>, but the July 2023 configuration used <code>post_action</code>. That distinction matters if the second handler expects the first to have finished.</p>
+<h2 id="what-the-original-proxy-did">What the original proxy did</h2>
+<p>Here is the local version of the two locations inside the server. I replaced the cloud function with a second loopback receiver.</p>
+<pre><code class="language-nginx">location / {
+    proxy_pass http://127.0.0.1:18081;
+    post_action @copy;
+}
+
+location @copy {
+    rewrite (.*) /echo$1 break;
+    proxy_pass http://127.0.0.1:18082;
+}
+</code></pre>
+<p>The named location runs during finalization of the main request. The rewrite adds the function's <code>/echo</code> prefix and keeps the arguments. The second <code>proxy_pass</code> has no URI part because the location is named. This version passes request headers through. Use synthetic traffic only.</p>
+<h2 id="what-i-would-use-to-observe-a-request">What I would use to observe a request</h2>
+<p>When the copy can run independently of the primary response, Nginx has a documented <a href="https://nginx.org/en/docs/http/ngx_http_mirror_module.html">mirror module</a>. It creates a background subrequest and ignores its response. This is also a convenient way to compare a new parser with an existing one.</p>
+<pre><code class="language-nginx">events {}
+http {
+    server {
+        listen 127.0.0.1:18080;
+
+        location / {
+            mirror /_copy;
+            proxy_pass http://127.0.0.1:18081;
+        }
+
+        location = /_copy {
+            internal;
+            proxy_pass_request_headers off;
+            proxy_set_header Content-Type $http_content_type;
+            proxy_pass http://127.0.0.1:18082/echo$request_uri;
+        }
+    }
+}
+</code></pre>
+<p>The copy location is internal. Without the explicit URI on its <code>proxy_pass</code>, it is easy to end up testing the wrong path. Here <code>$request_uri</code> includes the original query string.</p>
+<h2 id="reproduce-the-failure-case">Reproduce the failure case</h2>
+<p>Save the configuration as <code>nginx.conf</code>. Run these two local receivers with Python 3 and start Nginx with <code>nginx -c &quot;$PWD/nginx.conf&quot; -g 'daemon off;'</code> in another terminal.</p>
+<pre><code class="language-python">from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+
+class Receiver(BaseHTTPRequestHandler):
+    def do_POST(self):
+        port = self.server.server_port
+        body = self.rfile.read(int(self.headers.get(&quot;Content-Length&quot;, &quot;0&quot;)))
+        print(port, self.path, body, &quot;cookie present&quot;, &quot;Cookie&quot; in self.headers)
+        copy = port == 18082
+        self.send_response(503 if copy else {&quot;/foo&quot;: 404, &quot;/bar&quot;: 500}.get(self.path, 200))
+        self.end_headers()
+        self.wfile.write(b&quot;BBB&quot; if copy else b&quot;AAA&quot;)
+
+def serve(port):
+    ThreadingHTTPServer((&quot;127.0.0.1&quot;, port), Receiver).serve_forever()
+
+Thread(target=serve, args=(18082,), daemon=True).start()
+serve(18081)
+</code></pre>
+<pre><code class="language-sh">for path in 'acme?foo=bar' foo bar; do
+    curl -i -b 'demo=yes' -d HELLO &quot;http://127.0.0.1:18080/$path&quot;
+done
+</code></pre>
+<p>On Nginx 1.28.0 I saw the following with the mirror configuration.</p>
+<table>
+<thead>
+<tr>
+<th>Primary path</th>
+<th>Copy path</th>
+<th>Copy status</th>
+<th>Client status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>/acme?foo=bar</td>
+<td>/echo/acme?foo=bar</td>
+<td>503</td>
+<td>200</td>
+</tr>
+<tr>
+<td>/foo</td>
+<td>/echo/foo</td>
+<td>503</td>
+<td>404</td>
+</tr>
+<tr>
+<td>/bar</td>
+<td>/echo/bar</td>
+<td>503</td>
+<td>500</td>
+</tr>
+</tbody>
+</table>
+<p>Both receivers got a POST with <code>HELLO</code>. Only the primary got the cookie. I also tried the same header filtering with the old <code>post_action</code> locations and got the same paths, bodies and statuses. A copy arriving says nothing about whether the primary accepted the event.</p>
+<h2 id="where-this-stops-working">Where this stops working</h2>
+<ul>
+<li>The mirror reads the request body by default before creating the subrequest. For a large streaming upload that can change buffering and latency. For metadata only, set <code>mirror_request_body off</code> in the main location and disable the body and clear <code>Content-Length</code> in the copy location.</li>
+<li>Dropping headers still leaves the body and query string. Both can contain private data. A webhook signature can also depend on the exact URL. Use an approved receiver and avoid forwarding real credentials or replaying side effects.</li>
+<li>No retry queue exists here. A primary success can hide a failed copy. A primary failure can cause the sender to retry and duplicate a successful copy. For guaranteed processing, persist the event first and deduplicate on a stable event ID.</li>
+</ul>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/nginx.min.js" integrity="sha384-CppArOy5YFkx1rJ0ZUWNnkF+CAV5OO9pHj3Fk7Kox4p/9H581UDmEck1buzehnjF" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

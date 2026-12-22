@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pass build inputs to a Kubernetes pod through annotations · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/build-pod-annotations/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="pass-build-inputs-to-a-kubernetes-pod-through-annotations">Pass build inputs to a Kubernetes pod through annotations</h1>
+<p>My Terminator prototype split a repository webhook into two decisions. The first pod checked out the commit and decided what to build. The next needed a Dockerfile, build context and image name. I wanted to pass those values without editing individual entries in a container's environment array.</p>
+<p>The trick was to define the mapping once in the pod template using the <a href="https://kubernetes.io/docs/concepts/workloads/pods/downward-api/">Downward API</a>. The launcher only changes annotations. A container reads ordinary environment variables.</p>
+<h2 id="try-the-handoff-without-a-registry">Try the handoff without a registry</h2>
+<p>Save this reduced template as <code>probe.json</code>. I replaced the build with a print so the experiment needs neither a repository nor push credentials.</p>
+<pre><code class="language-json">{
+  &quot;apiVersion&quot;: &quot;v1&quot;,
+  &quot;kind&quot;: &quot;Pod&quot;,
+  &quot;metadata&quot;: {&quot;generateName&quot;: &quot;build-&quot;, &quot;annotations&quot;: {}},
+  &quot;spec&quot;: {
+    &quot;restartPolicy&quot;: &quot;Never&quot;,
+    &quot;containers&quot;: [{
+      &quot;name&quot;: &quot;probe&quot;,
+      &quot;image&quot;: &quot;busybox:1.36&quot;,
+      &quot;command&quot;: [&quot;sh&quot;, &quot;-c&quot;, &quot;printf '%s\\n' \&quot;$COMMIT\&quot; \&quot;$DOCKERFILE\&quot;&quot;],
+      &quot;env&quot;: [
+        {&quot;name&quot;: &quot;COMMIT&quot;, &quot;valueFrom&quot;: {&quot;fieldRef&quot;: {
+          &quot;fieldPath&quot;: &quot;metadata.annotations['commit']&quot;
+        }}},
+        {&quot;name&quot;: &quot;DOCKERFILE&quot;, &quot;valueFrom&quot;: {&quot;fieldRef&quot;: {
+          &quot;fieldPath&quot;: &quot;metadata.annotations['dockerfile']&quot;
+        }}}
+      ]
+    }]
+  }
+}
+</code></pre>
+<pre><code class="language-powershell">$pod = Get-Content ./probe.json -Raw | ConvertFrom-Json -AsHashtable
+$pod.metadata.annotations.commit = 'abc123'
+$pod.metadata.annotations.dockerfile = 'api/Dockerfile'
+$manifest = $pod | ConvertTo-Json -Depth 100
+$name = $manifest | kubectl create -f - -o name
+kubectl logs -f $name
+kubectl delete $name
+</code></pre>
+<p>The expected lines are <code>abc123</code> and <code>api/Dockerfile</code>. The depth argument matters because PowerShell's default JSON depth of two loses nested fields. Environment variables are a snapshot at container startup. Changing the annotation later won't update the running process.</p>
+<h2 id="what-the-archived-pipeline-actually-did">What the archived pipeline actually did</h2>
+<p>The webhook extracted a repository and commit. It read <code>.spec.template</code> from an existing Job called <code>decider</code>, filled the annotations, added <code>apiVersion: v1</code>, <code>kind: Pod</code> and <code>generateName</code>, then piped JSON to <code>kubectl create</code>. The decider repeated that process with a second template called <code>docker</code>, adding <code>dockerfile</code>, <code>context</code> and <code>name</code>.</p>
+<p>The prototype looked for files whose names contained Dockerfile and whose first line began with <code>FROM </code>. It tried to read <code>LABEL name=...</code> and <code>LABEL context=...</code> when exactly one matched. Multiple Dockerfiles were unfinished. A comment, syntax directive or leading <code>ARG</code> could hide a valid Dockerfile. I would use a reviewed list of build targets and pass the same immutable commit to both stages.</p>
+<p>I would also keep a clean template under version control. Copying a live Job's pod template can carry controller labels into a standalone pod. For retries and completion tracking create a fresh Job and put the annotations on <strong>spec.template.metadata</strong>, where the pod can see them. Annotations on the Job itself won't do it.</p>
+<p>Treat webhook inputs as untrusted. Verify the sender and repository, constrain build paths and keep credentials out of annotations. Permission to create pods is powerful. I would isolate the launcher and builders in a dedicated namespace with restricted service accounts.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
