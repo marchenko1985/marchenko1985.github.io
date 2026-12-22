@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Turning a OneDrive folder into an iTunes video podcast · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/onedrive-itunes/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="turning-a-onedrive-folder-into-an-itunes-video-podcast">Turning a OneDrive folder into an iTunes video podcast</h1>
+<p>I had forgotten I built this until I found the React app in an old backup. In October 2016 I made a folder browser with three actions called <code>traverse</code>, <code>publish</code> and <code>put</code>. The idea was to pick a folder in OneDrive and get a single URL I could subscribe to in iTunes.</p>
+<p>The surprising part was how little had to move. The videos stayed in their folders. The browser generated one small file, <code>itunes.xml</code>, and uploaded it beside them.</p>
+<h2 id="from-a-folder-to-a-list-of-episodes">From a folder to a list of episodes</h2>
+<p>The app requested a folder and its children from the OneDrive API. It put subfolder IDs at the end of a queue, so it visited the current level before going deeper. Only files whose MIME type was exactly <code>video/mp4</code> became episodes. An MP3 in the same folder was ignored.</p>
+<p>Here is a reconstruction of that loop. The original expanded <code>children</code> on the folder request. Here <code>listChildren</code> should return all pages of children for one folder.</p>
+<pre><code class="language-js">async function collect(folderId, listChildren) {
+  const queue = [folderId]
+  const videos = []
+  for (const id of queue) {
+    for (const child of await listChildren(id)) {
+      if (child.folder) queue.push(child.id)
+      if (child.file?.mimeType === 'video/mp4') videos.push(child)
+    }
+  }
+  return videos
+}
+</code></pre>
+<h2 id="why-there-were-two-publish-steps">Why there were two publish steps</h2>
+<p>The feed reader needed a URL for the XML and a separate URL for every video. A signed-in browser could list my files, but iTunes would fetch them independently.</p>
+<ol>
+<li><strong>Publish</strong> requested an anonymous embed link for each video. The UI showed <strong>put</strong> only after every video had a URL.</li>
+<li><strong>Put</strong> built the RSS document, uploaded it as <code>itunes.xml</code> in the selected folder, looked up the new file ID and created a link for the XML itself.</li>
+</ol>
+<p>This was the OneDrive-specific trick in both steps. The 2016 code requested <code>{ type: 'embed', scope: 'anonymous' }</code> from <code>/v1.0/drive/items/{id}/action.createLink</code> and rewrote the returned URL.</p>
+<pre><code class="language-js">const url = response.data.link.webUrl.replace('/embed?', '/download?')
+</code></pre>
+<p>The intent was to get the file bytes instead of a player page. I wouldn't rely on that URL shape today. Before subscribing, fetch the feed and an enclosure without the browser session. Check that one returns XML and the other returns playable video, including after redirects. Anyone with the anonymous feed URL could also get the video links. Only use that approach for material you intend to share.</p>
+<h2 id="what-went-into-itunes.xml">What went into itunes.xml</h2>
+<p>The folder name became the channel title. Each filename lost its final extension and became an episode title. The app used the browser's XML DOM and <code>XMLSerializer</code>. It assigned the first item today's date, the next yesterday's, and so on. That turned traversal order into a publication schedule without reading media metadata.</p>
+<p>Here is a small example with invented URLs. I added a byte length and a stable GUID and used an RSS date format. The original omitted the length and GUID and used JavaScript's default date string.</p>
+<pre><code class="language-xml">&lt;rss version=&quot;2.0&quot;&gt;
+  &lt;channel&gt;
+    &lt;title&gt;Keyboard lessons&lt;/title&gt;
+    &lt;link&gt;https://example.org/lessons/&lt;/link&gt;
+    &lt;description&gt;Practice videos&lt;/description&gt;
+    &lt;item&gt;
+      &lt;title&gt;Chords &amp;amp; inversions&lt;/title&gt;
+      &lt;guid isPermaLink=&quot;false&quot;&gt;drive-1:item-42&lt;/guid&gt;
+      &lt;pubDate&gt;Sat, 15 Oct 2016 12:00:00 GMT&lt;/pubDate&gt;
+      &lt;enclosure url=&quot;https://example.org/lessons/chords.mp4&quot;
+                 type=&quot;video/mp4&quot; length=&quot;12345678&quot; /&gt;
+    &lt;/item&gt;
+  &lt;/channel&gt;
+&lt;/rss&gt;
+</code></pre>
+<p>If rebuilding it, I would set titles with <code>textContent</code> so an ampersand in a filename survives serialization. I would also keep the first publication date for each drive and item ID. Otherwise regenerating the same feed tomorrow makes every episode look a day newer, and adding a file near the top can change dates all the way down.</p>
+<p>The saved app generated a snapshot on demand. Adding a video to OneDrive alone did nothing until I ran the steps again. I found no record of which videos I used or how iTunes handled later refreshes.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
