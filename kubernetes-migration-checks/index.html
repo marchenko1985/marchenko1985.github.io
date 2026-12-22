@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Checking Kubernetes manifests during a move away from Octopus · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/kubernetes-migration-checks/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="checking-kubernetes-manifests-during-a-move-away-from-octopus">Checking Kubernetes manifests during a move away from Octopus</h1>
+<p>I had separate PowerShell passes for Deployments, CronJobs, Services, Ingresses and autoscalers. The two questions worth keeping were whether any template variables survived deployment and whether cleaning up a manifest would actually change the cluster.</p>
+<h2 id="find-placeholders-without-printing-values">Find placeholders without printing values</h2>
+<p>The old scan looked for literal environment values starting with <code>#{</code>. A pod could be healthy and still have a setting like <code>#{QueueName}</code>. A CronJob was particularly easy to miss because its pod template sits inside a job template.</p>
+<p>This read-only version takes the context and namespace explicitly. It also checks init containers and placeholders embedded in longer strings.</p>
+<pre><code class="language-powershell">function Find-Placeholder($items) {
+    foreach ($item in $items) {
+        $pod = if ($item.kind -eq 'CronJob') {
+            $item.spec.jobTemplate.spec.template.spec
+        } else {
+            $item.spec.template.spec
+        }
+        foreach ($container in @($pod.initContainers) + @($pod.containers)) {
+            if (!$container) { continue }
+            foreach ($entry in $container.env) {
+                if ($entry.value -match '#\{[^}]+\}') {
+                    [pscustomobject]@{
+                        Workload = &quot;$($item.kind)/$($item.metadata.name)&quot;
+                        Container = $container.name
+                        Variable = $entry.name
+                    }
+                }
+            }
+        }
+    }
+}
+
+$raw = kubectl --context demo -n apps get deployments,statefulsets,cronjobs -o json
+if ($LASTEXITCODE) { throw 'Could not read workloads' }
+Find-Placeholder ($raw | ConvertFrom-Json).items
+</code></pre>
+<p>A hit is a candidate for review. Applications can use similar syntax themselves. A clean report covers literal env entries only. It says nothing about values loaded through envFrom, secretKeyRef, mounted files or the application itself.</p>
+<h2 id="establish-a-clean-baseline-before-editing">Establish a clean baseline before editing</h2>
+<p>The deployment scripts compared the target with the cluster before changing YAML. That first diff matters. Otherwise an old manual change can get mixed into what looks like a harmless formatting commit.</p>
+<pre><code class="language-powershell">function Get-OverlayDiff($context, $namespace, $directory) {
+    $rendered = kubectl kustomize $directory --enable-helm
+    if ($LASTEXITCODE) { throw &quot;Could not render $directory&quot; }
+    $null = $rendered | kubectl --context $context -n $namespace diff -f -
+    $code = $LASTEXITCODE
+    switch ($code) {
+        0 { return 'Matches' }
+        1 { return 'Changes' }
+        default { throw &quot;kubectl diff failed with exit code $code&quot; }
+    }
+}
+</code></pre>
+<p>Run with PowerShell 7's default native command error handling so exit 1 reaches the switch. For a plain file use <code>kubectl diff -f file.yaml</code>. For a simple overlay use <code>kubectl diff -k directory</code>. I used the explicit render step for charts so I could tell a failed render apart from an empty diff. Only render trusted inputs. Diff needs server-side dry-run permissions and its output can contain sensitive values, so this helper discards stdout.</p>
+<p>For a cleanup such as <a href="/kubernetes-yq-order/">reordering YAML keys</a>, I expect Matches both before and after. For an intentional change, inspect the second diff privately, check the exact rendered input with server-side dry-run and verify the live state again after rollout. Be careful with defaults. Removing an explicit probe timeout is only equivalent if the API will supply the same value.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

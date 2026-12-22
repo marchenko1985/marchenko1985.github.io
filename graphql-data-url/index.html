@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sending a small image through GraphQL as a data URL · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/graphql-data-url/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="sending-a-small-image-through-graphql-as-a-data-url">Sending a small image through GraphQL as a data URL</h1>
+<p>I had a mutation that accepted a file in a subgraph. Putting Apollo Gateway in front introduced a second HTTP request. Getting a file into the gateway was only half the problem. How would the subgraph get its bytes?</p>
+<h2 id="where-multipart-stopped">Where multipart stopped</h2>
+<p>The standalone server used graphql-upload middleware and an Upload scalar. The resolver awaited the file, called createReadStream and piped it to disk. A browser could send a multipart request with operations, a map from file parts to variable paths and the file itself.</p>
+<p>In the gateway experiment I tried a custom RemoteGraphQLDataSource. It walked the operation's variable definitions, unwrapped list and non-null types and looked for Upload. That tells me something about the query. It doesn't turn the stream into a new multipart request. The saved branch for Upload still calls the same super.process as the ordinary branch. It would also miss an Upload nested inside an input object.</p>
+<p>I wouldn't use that code as evidence that multipart forwarding worked. The sibling experiment changed the representation so the entire request could travel as JSON.</p>
+<h2 id="what-the-browser-sends">What the browser sends</h2>
+<p>FileReader.readAsDataURL returns a string with a media type and the encoded content. For small images the original mutation accepted that string and echoed it so the client could display the result.</p>
+<pre><code class="language-javascript">function readImage(file) {
+  return new Promise((resolve, reject) =&gt; {
+    if (file.size &gt; 256 * 1024) return reject(new Error(&quot;Image too large&quot;))
+    const reader = new FileReader()
+    reader.onload = () =&gt; resolve(reader.result)
+    reader.onerror = () =&gt; reject(reader.error)
+    reader.onabort = () =&gt; reject(new Error(&quot;Read cancelled&quot;))
+    reader.readAsDataURL(file)
+  })
+}
+
+async function upload(file) {
+  const response = await fetch(&quot;/graphql&quot;, {
+    method: &quot;POST&quot;,
+    headers: { &quot;Content-Type&quot;: &quot;application/json&quot; },
+    body: JSON.stringify({
+      query: &quot;mutation Demo($data: DataUrl!) { upload(data: $data) }&quot;,
+      variables: { data: await readImage(file) }
+    })
+  })
+  if (!response.ok) throw new Error(&quot;HTTP &quot; + response.status)
+  const result = await response.json()
+  if (result.errors?.length) throw new Error(result.errors[0].message)
+  return result.data.upload
+}
+</code></pre>
+<p>Pass a File from an input element. An object URL starting with blob: would only give the server a browser-local reference. A data URL includes the bytes and needs no shared filesystem.</p>
+<h2 id="keep-the-three-scalar-paths-consistent">Keep the three scalar paths consistent</h2>
+<p>The saved scalar repeated its checks in three places. The inline literal branch validated the string and then fell off the end without returning it. The browser used variables, so that path was easy to miss. Here's a reduced Node example using graphql and @graphql-tools/schema. I added a size limit and a canonical base64 check.</p>
+<pre><code class="language-javascript">import { GraphQLScalarType, Kind, graphql } from &quot;graphql&quot;
+import { makeExecutableSchema } from &quot;@graphql-tools/schema&quot;
+
+const limit = 256 * 1024
+function check(value) {
+  if (typeof value !== &quot;string&quot; || value.length &gt; 32 + 4 * Math.ceil(limit / 3))
+    throw new TypeError(&quot;Expected a small data URL&quot;)
+  const match = /^data:image\/(png|jpeg|jpg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value)
+  if (!match) throw new TypeError(&quot;Expected a PNG or JPEG data URL&quot;)
+  const bytes = Buffer.from(match[2], &quot;base64&quot;)
+  if (bytes.length &gt; limit || bytes.toString(&quot;base64&quot;) !== match[2])
+    throw new TypeError(&quot;Oversized or malformed base64&quot;)
+  return value
+}
+
+const DataUrl = new GraphQLScalarType({
+  name: &quot;DataUrl&quot;,
+  serialize: check,
+  parseValue: check,
+  parseLiteral(node) {
+    if (node.kind !== Kind.STRING) throw new TypeError(&quot;Expected a string&quot;)
+    return check(node.value)
+  }
+})
+
+const schema = makeExecutableSchema({
+  typeDefs: `
+    scalar DataUrl
+    type Query { ready: Boolean! }
+    type Mutation { upload(data: DataUrl!): DataUrl! }
+  `,
+  resolvers: {
+    DataUrl,
+    Query: { ready: () =&gt; true },
+    Mutation: { upload: (_, { data }) =&gt; data }
+  }
+})
+</code></pre>
+<p>Try the same input as a variable and as a literal. This fixture encodes the word “hello” on purpose. The scalar checks the envelope, so both calls succeed even though the bytes aren't a PNG.</p>
+<pre><code class="language-javascript">const data = &quot;data:image/png;base64,aGVsbG8=&quot;
+const variable = await graphql({
+  schema, source: &quot;mutation($d: DataUrl!) { upload(data: $d) }&quot;,
+  variableValues: { d: data }
+})
+const literal = await graphql({
+  schema, source: 'mutation { upload(data: &quot;' + data + '&quot;) }'
+})
+console.log(variable.data.upload === data, literal.data.upload === data)
+</code></pre>
+<p>The demo decoded the part after the comma and wrote image.png or image.jpg. For actual storage I'd decode with an image library, cap dimensions, re-encode to an allowed format and store under a generated name. Return an ID so the response doesn't repeat the upload.</p>
+<p>Set request limits at the gateway and subgraph before parsing JSON. The scalar runs after parsing. A 256 KiB file becomes 349,528 base64 characters before the prefix, query and JSON overhead. Multiple files multiply that cost. For large files I'd upload directly to object storage and send a reference through GraphQL. The local test above covers scalar coercion, not a deployed federated route.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

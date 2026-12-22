@@ -45,6 +45,47 @@ if ($changes.Count) {
 <p>For the next experiment I'd subscribe to <code>Microsoft.KeyVault.SecretNewVersionCreated</code>. Authenticate deliveries, check the expected vault and allowlisted secret name, then enqueue a sync before acknowledging the notification. A validation code alone doesn't authenticate subsequent events.</p>
 <p>Treat each event as a reason to read the latest version from the configured vault. That way a late or repeated notification can't overwrite a newer value with the old one. Keep the scheduled reconciliation as a way to recover missed events. Test by creating two versions, delivering the older notification last and checking that the workload sees the newer value without logging either secret.</p>
 <p>Updating the Kubernetes Secret is only one step. A process reading environment variables needs a new pod. A mounted Secret volume updates eventually unless mounted with subPath, and the application still has to reread the file.</p>
+<h2 id="the-earlier-csi-experiment-used-two-delivery-paths">The earlier CSI experiment used two delivery paths</h2>
+<p>In September I tried mounting a Key Vault secret as a file and exposing the same value to a legacy app through a Kubernetes Secret. The connection between the two was easy to forget. The CSI driver syncs the Kubernetes object when a pod mounts the volume. Creating the SecretProviderClass alone won't populate it.</p>
+<p>This is the relevant fragment of the SecretProviderClass spec. It assumes the Azure provider, workload identity, vault parameters and the driver's optional Secret sync feature are configured.</p>
+<pre><code class="language-yaml">provider: azure
+parameters:
+  objects: |
+    array:
+      - |
+        objectName: demo-setting
+        objectType: secret
+secretObjects:
+  - secretName: demo-settings
+    type: Opaque
+    data:
+      - objectName: demo-setting
+        key: setting
+</code></pre>
+<p>Name that class <code>demo-vault</code>. In the same namespace, the pod spec connects the volume to the class and the environment variable to the synced Secret.</p>
+<pre><code class="language-yaml">volumes:
+  - name: vault
+    csi:
+      driver: secrets-store.csi.k8s.io
+      readOnly: true
+      volumeAttributes:
+        secretProviderClass: demo-vault
+containers:
+  - name: app
+    image: busybox:1.36
+    command: [&quot;sleep&quot;, &quot;3600&quot;]
+    volumeMounts:
+      - name: vault
+        mountPath: /mnt/secrets-store
+        readOnly: true
+    env:
+      - name: SETTING
+        valueFrom:
+          secretKeyRef:
+            name: demo-settings
+            key: setting
+</code></pre>
+<p>The file is /mnt/secrets-store/demo-setting. If you add an object alias, use the mounted filename in secretObjects.data.objectName. Check pod events and the Secret's existence without printing its contents. The synced Secret can disappear after the last mounting pod is deleted. An environment-only consumer cannot keep that sync alive by itself. For a file-only consumer I'd remove secretObjects and the env reference entirely.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
