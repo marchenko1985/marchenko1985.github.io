@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>When can Apollo Federation skip two subgraph calls with @provides? · Notes</title>
+  <title>How Apollo Federation uses @provides and @requires to plan subgraph calls · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/apollo-provides/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="when-can-apollo-federation-skip-two-subgraph-calls-with-provides">When can Apollo Federation skip two subgraph calls with @provides?</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="how-apollo-federation-uses-provides-and-requires-to-plan-subgraph-calls">How Apollo Federation uses @provides and @requires to plan subgraph calls</h1>
 <p>A review already had the article ID, title, account ID and username. Could the gateway use that copy of the data instead of calling Articles for the title and Accounts for the username?</p>
 <p>The July 2021 demo had a useful accident. The username on the review differed from the username in Accounts. That gave me a way to tell which copy the gateway returned. In this reconstruction I deliberately use <code>cached</code> and <code>current</code> for the same account.</p>
 <h2 id="follow-one-query-through-three-subgraphs">Follow one query through three subgraphs</h2>
@@ -50,11 +50,11 @@ type Account @key(fields: &quot;id&quot;) {
 }
 </code></pre>
 <h2 id="count-the-calls">Count the calls</h2>
-<p>The <a href="demo.cjs.txt">runnable comparison</a> builds the three schemas in memory twice, with and without the directive and its external fields. Each local data source records when the gateway calls it. The same review data is present in both runs. Save the file as <code>demo.cjs</code> in an empty directory and run these commands with Node.js. I used Node 24.</p>
+<p>The <a href="demo.cjs.txt">runnable comparison</a> builds the three schemas in memory twice, with and without @provides and its external fields in Reviews. Each local data source records when the gateway calls it. The same review data is present in both runs. Save the file as <code>demo.cjs</code> in an empty directory and run these commands with Node.js. I used Node 24.</p>
 <pre><code class="language-sh">npm install @apollo/gateway@2.14.5 @apollo/composition@2.14.5 @apollo/subgraph@2.17.1 graphql@16.15.0
 node demo.cjs
 </code></pre>
-<p>Each line prints whether the directive was enabled, the subgraphs called and the result. These are the calls I observed, excluding schema composition.</p>
+<p>Each result line prints whether @provides was enabled, the subgraphs called and the result. These are the calls I observed, excluding schema composition.</p>
 <table>
 <thead>
 <tr>
@@ -86,8 +86,31 @@ node demo.cjs
 </tbody>
 </table>
 <p>Adding body brought Articles back because the review had no copy of it. The direct article query never went through Review.article, so that path still used Accounts. These counts describe this query planner and schema. They don't measure network latency or prove every similar query will save two requests.</p>
+<h2 id="what-if-articles-needs-a-username-the-client-never-requested">What if Articles needs a username the client never requested?</h2>
+<p>An earlier experiment from July 2020 went in the other direction. Given an account, find articles that mention its username in the title. Filtering by author ID would answer a different question. Someone else could have written the article.</p>
+<p>The original field was called <code>articlesWithAccountUsernameInTitle</code> and returned article objects. In the runnable comparison I shortened it to <code>mentions</code> and returned just the matching titles. Try this query.</p>
+<pre><code class="language-graphql">query {
+  account {
+    mentions
+  }
+}
+</code></pre>
+<p>Accounts knows the username. Articles knows the titles. Here is how Articles declares the extra input its resolver needs.</p>
+<pre><code class="language-graphql">type Account @key(fields: &quot;id&quot;) {
+  id: ID!
+  username: String @external
+  mentions: [String!]! @requires(fields: &quot;username&quot;)
+}
+</code></pre>
+<p>The field set in <code>@requires</code> starts at the <strong>parent</strong> Account. The gateway asks Accounts for the username along with the entity key, then passes those values to Articles in the entity representation. I logged the parent inside the resolver. Both runs printed the same input and returned the same title.</p>
+<pre><code class="language-text">Articles received {&quot;__typename&quot;:&quot;Account&quot;,&quot;id&quot;:&quot;7&quot;,&quot;username&quot;:&quot;current&quot;}
+</code></pre>
+<pre><code class="language-json">{&quot;account&quot;:{&quot;mentions&quot;:[&quot;Hello @current&quot;]}}
+</code></pre>
+<p>The client never receives a separate username field. The gateway fetched it for the resolver. The demo uses a simple substring check against three titles, so it would also match a longer handle beginning with the same letters.</p>
+<p>The difference is easiest to see by reading the two declarations aloud. With <code>@provides</code>, Reviews says “when I return this article, I can also supply these fields.” With <code>@requires</code>, Articles says “before you ask me for mentions, give me this account's username.” The second query starts in Accounts, so it never touches the cached username in Reviews.</p>
 <h2 id="what-changed-since-the-original-experiment">What changed since the original experiment?</h2>
-<p>The archive used Federation 1 and Gateway 0.28.x. In the Federation 2 reconstruction, composition initially failed because Account.username was resolved from multiple subgraphs and defined as non-shareable in Accounts. I marked Account.username in Accounts and Article.title and Article.account in Articles with <code>@shareable</code>. Reviews uses <code>@external</code> because it supplies these fields only along the declared path. See Apollo's <a href="https://www.apollographql.com/docs/graphos/schema-design/federated-schemas/reference/directives#provides">@provides reference</a>.</p>
+<p>The July 2021 demo used Federation 1 and Gateway 0.28.x. In the Federation 2 reconstruction, composition initially failed because Account.username was resolved from multiple subgraphs and defined as non-shareable in Accounts. I marked Account.username in Accounts and Article.title and Article.account in Articles with <code>@shareable</code>. Reviews uses <code>@external</code> because it supplies these fields only along the declared path. See Apollo's <a href="https://www.apollographql.com/docs/graphos/schema-design/federated-schemas/reference/directives#provides">@provides reference</a>.</p>
 <h2 id="what-should-a-rename-do">What should a rename do?</h2>
 <p>If a user renames their account and the review should show the new name immediately, a stale copy is a bug. The gateway trusts the supplied value. It doesn't compare it with Accounts. Test a rename through both query paths, including any permission checks applied by Accounts.</p>
 <p>If the product wants the name as it appeared when the review was written, I would expose a separate field such as <code>usernameAtReviewTime</code>. That gives the historical value a clear meaning and keeps Account.username consistent.</p>

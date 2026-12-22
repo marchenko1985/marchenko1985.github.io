@@ -1,4 +1,4 @@
-# When can Apollo Federation skip two subgraph calls with @provides?
+# How Apollo Federation uses @provides and @requires to plan subgraph calls
 
 A review already had the article ID, title, account ID and username. Could the gateway use that copy of the data instead of calling Articles for the title and Accounts for the username?
 
@@ -52,14 +52,14 @@ function article(review) {
 
 ## Count the calls
 
-The [runnable comparison](demo.cjs.txt) builds the three schemas in memory twice, with and without the directive and its external fields. Each local data source records when the gateway calls it. The same review data is present in both runs. Save the file as `demo.cjs` in an empty directory and run these commands with Node.js. I used Node 24.
+The [runnable comparison](demo.cjs.txt) builds the three schemas in memory twice, with and without @provides and its external fields in Reviews. Each local data source records when the gateway calls it. The same review data is present in both runs. Save the file as `demo.cjs` in an empty directory and run these commands with Node.js. I used Node 24.
 
 ```sh
 npm install @apollo/gateway@2.14.5 @apollo/composition@2.14.5 @apollo/subgraph@2.17.1 graphql@16.15.0
 node demo.cjs
 ```
 
-Each line prints whether the directive was enabled, the subgraphs called and the result. These are the calls I observed, excluding schema composition.
+Each result line prints whether @provides was enabled, the subgraphs called and the result. These are the calls I observed, excluding schema composition.
 
 | Selection | Without @provides | With @provides | Username with @provides |
 | --- | --- | --- | --- |
@@ -69,9 +69,47 @@ Each line prints whether the directive was enabled, the subgraphs called and the
 
 Adding body brought Articles back because the review had no copy of it. The direct article query never went through Review.article, so that path still used Accounts. These counts describe this query planner and schema. They don't measure network latency or prove every similar query will save two requests.
 
+## What if Articles needs a username the client never requested?
+
+An earlier experiment from July 2020 went in the other direction. Given an account, find articles that mention its username in the title. Filtering by author ID would answer a different question. Someone else could have written the article.
+
+The original field was called `articlesWithAccountUsernameInTitle` and returned article objects. In the runnable comparison I shortened it to `mentions` and returned just the matching titles. Try this query.
+
+```graphql
+query {
+  account {
+    mentions
+  }
+}
+```
+
+Accounts knows the username. Articles knows the titles. Here is how Articles declares the extra input its resolver needs.
+
+```graphql
+type Account @key(fields: "id") {
+  id: ID!
+  username: String @external
+  mentions: [String!]! @requires(fields: "username")
+}
+```
+
+The field set in `@requires` starts at the **parent** Account. The gateway asks Accounts for the username along with the entity key, then passes those values to Articles in the entity representation. I logged the parent inside the resolver. Both runs printed the same input and returned the same title.
+
+```text
+Articles received {"__typename":"Account","id":"7","username":"current"}
+```
+
+```json
+{"account":{"mentions":["Hello @current"]}}
+```
+
+The client never receives a separate username field. The gateway fetched it for the resolver. The demo uses a simple substring check against three titles, so it would also match a longer handle beginning with the same letters.
+
+The difference is easiest to see by reading the two declarations aloud. With `@provides`, Reviews says “when I return this article, I can also supply these fields.” With `@requires`, Articles says “before you ask me for mentions, give me this account's username.” The second query starts in Accounts, so it never touches the cached username in Reviews.
+
 ## What changed since the original experiment?
 
-The archive used Federation 1 and Gateway 0.28.x. In the Federation 2 reconstruction, composition initially failed because Account.username was resolved from multiple subgraphs and defined as non-shareable in Accounts. I marked Account.username in Accounts and Article.title and Article.account in Articles with `@shareable`. Reviews uses `@external` because it supplies these fields only along the declared path. See Apollo's [@provides reference](https://www.apollographql.com/docs/graphos/schema-design/federated-schemas/reference/directives#provides).
+The July 2021 demo used Federation 1 and Gateway 0.28.x. In the Federation 2 reconstruction, composition initially failed because Account.username was resolved from multiple subgraphs and defined as non-shareable in Accounts. I marked Account.username in Accounts and Article.title and Article.account in Articles with `@shareable`. Reviews uses `@external` because it supplies these fields only along the declared path. See Apollo's [@provides reference](https://www.apollographql.com/docs/graphos/schema-design/federated-schemas/reference/directives#provides).
 
 ## What should a rename do?
 

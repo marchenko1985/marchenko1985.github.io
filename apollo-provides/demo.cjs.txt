@@ -10,7 +10,7 @@ async function run(provide) {
   function add(name, sdl, resolvers) {
     const typeDefs = parse(`
       extend schema @link(url: "https://specs.apollo.dev/federation/v2.3",
-        import: ["@key", "@external", "@provides", "@shareable"])
+        import: ["@key", "@external", "@provides", "@shareable", "@requires"])
       ${sdl}
     `)
     services.push({ name, typeDefs, url: 'http://' + name + '.invalid' })
@@ -25,14 +25,27 @@ async function run(provide) {
 
   const account = { id: '7', username: 'current' }
   const article = { id: '1', title: 'First', body: 'Text', account }
-  add('accounts', 'type Account @key(fields:"id") { id: ID! username: String @shareable }',
-    { Account: { __resolveReference: () => account } })
+  add('accounts', 'type Query { account: Account! } type Account @key(fields:"id") { id: ID! username: String @shareable }',
+    { Query: { account: () => account }, Account: { __resolveReference: () => account } })
   add('articles', `
     type Query { article: Article }
     type Article @key(fields:"id") { id: ID! title: String @shareable body: String account: Account! @shareable }
-    type Account @key(fields:"id") { id: ID! }
+    type Account @key(fields:"id") {
+      id: ID!
+      username: String @external
+      mentions: [String!]! @requires(fields:"username")
+    }
   `, {
     Query: { article: () => article },
+    Account: {
+      mentions(parent) {
+        console.log('Articles received', JSON.stringify(parent))
+        const titles = ['Hello @current', 'Hello @cached', 'First']
+        return parent.username
+          ? titles.filter(title => title.includes('@' + parent.username))
+          : []
+      }
+    },
     Article: { __resolveReference: () => article }
   })
   add('reviews', `
@@ -62,7 +75,8 @@ async function run(provide) {
     for (const query of [
       '{ reviews { article { title account { username } } } }',
       '{ reviews { article { title body account { username } } } }',
-      '{ article { title account { username } } }'
+      '{ article { title account { username } } }',
+      '{ account { mentions } }'
     ]) {
       calls.length = 0
       const response = await executor({
