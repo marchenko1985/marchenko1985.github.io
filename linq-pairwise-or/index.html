@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Build a shallower OR expression by pairing conditions in LINQ · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/linq-pairwise-or/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="build-a-shallower-or-expression-by-pairing-conditions-in-linq">Build a shallower OR expression by pairing conditions in LINQ</h1>
+<p>I found a comment in a small C# experiment from September 2020. It said <code>// too deep</code> above a call to <code>Aggregate</code>. I don't remember what consumed the generated filter, but the problem is easy to see with five conditions.</p>
+<pre><code class="language-text">Aggregate    ((((A OR B) OR C) OR D) OR E)
+Pairwise     (((A OR B) OR (C OR D)) OR E)
+</code></pre>
+<p>Both expressions contain four ORs. In the first one, every step wraps the entire result so far in another pair of parentheses. In the second, I can combine C and D independently of A and B.</p>
+<h2 id="one-pass-at-a-time">One pass at a time</h2>
+<p>The trick in the original code was integer division. Number the terms from zero and group by <code>index / 2</code>. The group numbers are <code>0, 0, 1, 1, 2</code>. Combine each group, then repeat with the shorter list.</p>
+<pre><code class="language-text">Start     A                 B          C          D          E
+Pass 1    (A OR B)          (C OR D)   E
+Pass 2    ((A OR B) OR (C OR D))       E
+Pass 3    (((A OR B) OR (C OR D)) OR E)
+</code></pre>
+<p>Here is a standalone version. My original loop wrapped even a group of one in parentheses. This version carries the unpaired term forward unchanged and rejects an empty input so the caller has to decide what an empty filter means.</p>
+<pre><code class="language-csharp">using System;
+using System.Collections.Generic;
+using System.Linq;
+
+var terms = new[] { &quot;A&quot;, &quot;B&quot;, &quot;C&quot;, &quot;D&quot;, &quot;E&quot; };
+Console.WriteLine(terms.Aggregate((a, b) =&gt; $&quot;({a} OR {b})&quot;));
+Console.WriteLine(PairwiseOr(terms));
+
+static string PairwiseOr(IEnumerable&lt;string&gt; terms)
+{
+    var level = terms.ToList();
+    if (level.Count == 0)
+        throw new ArgumentException(&quot;Expected at least one condition.&quot;, nameof(terms));
+
+    while (level.Count &gt; 1)
+    {
+        level = level
+            .Select((term, index) =&gt; new { term, index })
+            .GroupBy(item =&gt; item.index / 2)
+            .Select(group =&gt; group.Count() == 1
+                ? group.First().term
+                : &quot;(&quot; + string.Join(&quot; OR &quot;, group.Select(item =&gt; item.term)) + &quot;)&quot;)
+            .ToList();
+    }
+
+    return level[0];
+}
+</code></pre>
+<p>The original terms looked like <code>(k=1 AND p=1)</code>. Keep each compound condition grouped so it travels through the passes as one unit. The code builds text from already prepared expressions. Keep user-supplied values in parameters if the destination is SQL.</p>
+<h2 id="what-changes-at-1024-terms">What changes at 1,024 terms?</h2>
+<p>Count only the nesting added by the ORs. A single term has depth zero. The left fold adds one level per additional term. Pairing reduces the number of remaining groups by roughly half per pass, rounding up.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Terms</th>
+<th style="text-align: right;">Left fold depth</th>
+<th style="text-align: right;">Pairwise depth</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">3</td>
+</tr>
+<tr>
+<td style="text-align: right;">1,024</td>
+<td style="text-align: right;">1,023</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr>
+<td style="text-align: right;">1,025</td>
+<td style="text-align: right;">1,024</td>
+<td style="text-align: right;">11</td>
+</tr>
+</tbody>
+</table>
+<p>Both approaches still emit exactly <code>n - 1</code> ORs. If the consumer limits the number of clauses, pairing won't help. If it limits nesting, the difference can be substantial. And if it accepts a flat list of conditions joined by OR, I would just use <code>string.Join(&quot; OR &quot;, terms)</code>.</p>
+<p>The same pairing trick works for other associative operations. Try it with subtraction and you can change the answer just by moving the parentheses.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
