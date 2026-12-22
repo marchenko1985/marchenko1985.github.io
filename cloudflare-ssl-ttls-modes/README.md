@@ -42,6 +42,23 @@ sudo nginx -t && sudo systemctl reload nginx
 
 Check any per-host overrides as well as the zone default. Strict TLS authenticates the origin to Cloudflare. It does not require visitors to come through Cloudflare. Limit direct access at the network layer and validate requests for the intended application.
 
+## Check each hostname before switching to strict
+
+My migration script started with proxied DNS records. Several names pointed at one ingress IP. A TCP check on port 443 could be cached by IP, but reusing its result as proof of a valid certificate for every name would miss a broken virtual host.
+
+Here is the per-host check reconstructed for PowerShell 7 on macOS or Linux. Replace the example address with the actual origin address. For a Cloudflare Origin CA certificate, save the matching [Origin CA root](https://developers.cloudflare.com/ssl/origin-configuration/origin-ca/) as ca.pem. For a publicly trusted certificate omit `--cacert ./ca.pem` to use curl's normal trust store.
+
+```powershell
+$dnsName = 'notes.example.org'
+$origin = '192.0.2.10'
+curl --noproxy '*' --resolve "${dnsName}:443:${origin}" --cacert ./ca.pem --connect-timeout 2 --max-time 5 --silent --show-error --dump-header - --output /dev/null "https://$dnsName/"
+if ($LASTEXITCODE) { throw "Origin check failed for $dnsName" }
+```
+
+The URL keeps the hostname for TLS and HTTP routing while curl connects directly to the supplied IP. Run this from a network already allowed to reach the origin. On a local TLS server the matching name returned 200 and a second name on the same IP failed with curl error 60. An HTTP error such as 404 can still pass the TLS check. Inspect the status and Location header before following redirects, since a second hostname could take the check back through Cloudflare.
+
+The original automation also listed Page Rules by priority. Check the effective SSL mode for each hostname before changing the zone default. A more specific override can leave a host on Flexible even after its certificate is ready.
+
 ## Access policy
 
 For a private hostname I also configured an identity provider and a Cloudflare Access allow policy. The login prompt appears before forwarding authorized requests.

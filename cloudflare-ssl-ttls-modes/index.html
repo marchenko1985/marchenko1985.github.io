@@ -57,12 +57,23 @@ ssl_certificate_key /etc/nginx/tls/origin.key;
 <pre><code class="language-bash">sudo nginx -t &amp;&amp; sudo systemctl reload nginx
 </code></pre>
 <p>Check any per-host overrides as well as the zone default. Strict TLS authenticates the origin to Cloudflare. It does not require visitors to come through Cloudflare. Limit direct access at the network layer and validate requests for the intended application.</p>
+<h2 id="check-each-hostname-before-switching-to-strict">Check each hostname before switching to strict</h2>
+<p>My migration script started with proxied DNS records. Several names pointed at one ingress IP. A TCP check on port 443 could be cached by IP, but reusing its result as proof of a valid certificate for every name would miss a broken virtual host.</p>
+<p>Here is the per-host check reconstructed for PowerShell 7 on macOS or Linux. Replace the example address with the actual origin address. For a Cloudflare Origin CA certificate, save the matching <a href="https://developers.cloudflare.com/ssl/origin-configuration/origin-ca/">Origin CA root</a> as ca.pem. For a publicly trusted certificate omit <code>--cacert ./ca.pem</code> to use curl's normal trust store.</p>
+<pre><code class="language-powershell">$dnsName = 'notes.example.org'
+$origin = '192.0.2.10'
+curl --noproxy '*' --resolve &quot;${dnsName}:443:${origin}&quot; --cacert ./ca.pem --connect-timeout 2 --max-time 5 --silent --show-error --dump-header - --output /dev/null &quot;https://$dnsName/&quot;
+if ($LASTEXITCODE) { throw &quot;Origin check failed for $dnsName&quot; }
+</code></pre>
+<p>The URL keeps the hostname for TLS and HTTP routing while curl connects directly to the supplied IP. Run this from a network already allowed to reach the origin. On a local TLS server the matching name returned 200 and a second name on the same IP failed with curl error 60. An HTTP error such as 404 can still pass the TLS check. Inspect the status and Location header before following redirects, since a second hostname could take the check back through Cloudflare.</p>
+<p>The original automation also listed Page Rules by priority. Check the effective SSL mode for each hostname before changing the zone default. A more specific override can leave a host on Flexible even after its certificate is ready.</p>
 <h2 id="access-policy">Access policy</h2>
 <p>For a private hostname I also configured an identity provider and a Cloudflare Access allow policy. The login prompt appears before forwarding authorized requests.</p>
 <p><img src="access_rule.png" alt="Access application policy" /></p>
 <p><img src="access_in_action.png" alt="Sign-in prompt on the protected hostname" /></p>
 <p>See the <a href="/ingres-cloudflare-access/">Kubernetes ingress experiment</a> for the certificate and authentication checks at the cluster boundary.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/nginx.min.js" integrity="sha384-CppArOy5YFkx1rJ0ZUWNnkF+CAV5OO9pHj3Fk7Kox4p/9H581UDmEck1buzehnjF" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.12.2/dist/mermaid.min.js" integrity="sha384-1ggI9FC3CkghppRD/XCR4aD+jp4DxwXlJIW0wxhyTLNKuiZEW3c4BwcjKXl0iVAJ" crossorigin="anonymous"></script>

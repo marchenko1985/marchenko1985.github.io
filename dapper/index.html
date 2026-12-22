@@ -47,6 +47,43 @@ public class NumericListTypeHandler : SqlMapper.TypeHandler&lt;List&lt;int&gt;&g
 }
 </code></pre>
 <p>The original parser attempted <code>int.Parse(&quot;&quot;)</code> for an empty value. Decide whether empty and null mean the same thing before adopting that mapping. XML parameter handling was an open question. See Dapper’s <a href="https://github.com/DapperLib/Dapper/blob/main/tests/Dapper.Tests/TupleTests.cs">tuple tests</a> and <a href="https://github.com/DapperLib/Dapper/blob/main/tests/Dapper.Tests/XmlTests.cs">XML tests</a>.</p>
+<h2 id="give-one-column-its-own-mapping">Give one column its own mapping</h2>
+<p>In November 2022 I tried storing a player's roles in one SQLite text column. Registering a handler for a common collection type affects unrelated queries too. A dedicated Roles type lets other lists keep their usual behavior, including list expansion in an IN clause.</p>
+<p>The old demo registered the handler after the insert, so that insert could not demonstrate the handler's write path. In this reconstruction I register it before either query and wrap the array in a record. In a .NET 10 console project add Dapper and Microsoft.Data.Sqlite and replace Program.cs with this example.</p>
+<pre><code class="language-csharp">using System.Data;
+using Dapper;
+using Microsoft.Data.Sqlite;
+
+SqlMapper.AddTypeHandler(new RolesHandler());
+using var db = new SqliteConnection(&quot;Data Source=:memory:&quot;);
+db.Open();
+db.Execute(&quot;CREATE TABLE Players (Roles TEXT NOT NULL)&quot;);
+db.Execute(&quot;INSERT INTO Players VALUES (@Roles)&quot;,
+    new { Roles = new Roles([&quot;reader&quot;, &quot;editor&quot;]) });
+
+Console.WriteLine(db.QuerySingle&lt;string&gt;(&quot;SELECT Roles FROM Players&quot;));
+var player = db.QuerySingle&lt;Player&gt;(&quot;SELECT Roles FROM Players&quot;);
+Console.WriteLine(player.Roles.Values.Length);
+
+record Player(Roles Roles);
+record Roles(string[] Values);
+
+class RolesHandler : SqlMapper.TypeHandler&lt;Roles&gt;
+{
+    public override void SetValue(IDbDataParameter parameter, Roles? roles)
+    {
+        ArgumentNullException.ThrowIfNull(roles);
+        if (roles.Values.Any(r =&gt; string.IsNullOrWhiteSpace(r) || r.Contains(',')))
+            throw new ArgumentException(&quot;Expected nonblank roles without commas&quot;);
+        parameter.DbType = DbType.String;
+        parameter.Value = string.Join(&quot;,&quot;, roles.Values);
+    }
+
+    public override Roles Parse(object value) =&gt;
+        new((string)value == &quot;&quot; ? [] : ((string)value).Split(','));
+}
+</code></pre>
+<p>With Dapper 2.1.100 and Microsoft.Data.Sqlite 11.0.1 the first query printed <code>reader,editor</code> and the second printed <code>2</code>. Reading the raw string first makes it easy to tell which direction failed. An empty list maps to an empty string. The column disallows SQL NULL and the writer rejects blank roles and embedded commas. If a role can contain a comma, use a different encoding. If queries need to filter by role, a separate table is usually simpler.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

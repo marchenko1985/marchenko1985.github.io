@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How many sockets does a Node HTTP client open for 15 requests? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/node-http-sockets/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="how-many-sockets-does-a-node-http-client-open-for-15-requests">How many sockets does a Node HTTP client open for 15 requests?</h1>
+<p>I was sizing the connection pool for a service that rendered emails. My first test allowed five sockets and sent three requests. Even if all three overlapped, that test could never show what happened when the pool filled up.</p>
+<p>I also wrote down that 50 requests per second at 20 ms each meant 50 requests in flight. I had mixed up rate and concurrency. In steady state, 50 requests/second × 0.020 seconds per request gives <strong>one request in progress on average</strong>. That assumes 20 ms covers the whole interval being measured. If it only measures rendering, it leaves out network time and waiting in the client queue. Bursts can still occupy several sockets.</p>
+<h2 id="count-connections-and-concurrent-requests-separately">Count connections and concurrent requests separately</h2>
+<p>The original experiment used a Go listener to count accepted connections. This reconstruction runs both sides locally. Save it as pool.mjs and run <code>node pool.mjs</code>. Each batch starts with a fresh agent and sends all 15 requests to one HTTP/1.1 origin.</p>
+<pre><code class="language-javascript">import http from 'node:http'
+import { once } from 'node:events'
+
+let active = 0, peak = 0, connections = 0
+const server = http.createServer((req, res) =&gt; {
+  peak = Math.max(peak, ++active)
+  setTimeout(() =&gt; {
+    active--
+    res.end('ok')
+  }, 20)
+})
+server.on('connection', () =&gt; connections++)
+server.listen(0, '127.0.0.1')
+await once(server, 'listening')
+const url = 'http://127.0.0.1:' + server.address().port
+
+for (const maxSockets of [1, 5]) {
+  connections = peak = 0
+  const agent = new http.Agent({ keepAlive: true, maxSockets })
+  const get = () =&gt; new Promise((resolve, reject) =&gt; {
+    http.get(url, { agent }, res =&gt; {
+      res.on('error', reject).on('end', resolve)
+      res.resume()
+    }).on('error', reject)
+  })
+  try {
+    await Promise.all(Array.from({ length: 15 }, get))
+    console.log({ maxSockets, connections, peak })
+  } finally {
+    agent.destroy()
+  }
+}
+server.close()
+</code></pre>
+<p>On Node 24.22.3 I got the following counts.</p>
+<table>
+<thead>
+<tr>
+<th>maxSockets</th>
+<th>TCP connections accepted</th>
+<th>Peak simultaneous handlers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>1</td>
+<td>1</td>
+</tr>
+<tr>
+<td>5</td>
+<td>5</td>
+<td>5</td>
+</tr>
+</tbody>
+</table>
+<p>With one socket all 15 responses came back over the same connection. With five sockets the remaining requests waited in the agent until a socket became available. The server kept each handler busy for roughly 20 ms. Consuming the body with <code>res.resume()</code> matters even when the caller only wants the status. Otherwise the response can hold up reuse.</p>
+<p>Share the agent across calls. Creating a new agent per request gives each call its own pool. The <a href="https://nodejs.org/api/http.html#agentmaxsockets">maxSockets limit</a> applies per origin within that agent. To size a real pool, measure queue time during bursts alongside upstream latency.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
