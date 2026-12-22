@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How does a Kafka reply find the right HTTP request? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/kafka-rpc/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="how-does-a-kafka-reply-find-the-right-http-request">How does a Kafka reply find the right HTTP request?</h1>
+<p>In August 2020 we were starting to use Kafka. One of my experiments was to make a worker add two numbers. I could have done the addition in the HTTP handler. The part I wanted to see was how to get the answer back to the caller once the work had gone through Kafka.</p>
+<h2 id="follow-2-2">Follow 2 + 2</h2>
+<p>This was the request in my demo. Express listened on port 3000 and the two Node.js processes used <code>node-rdkafka</code> to talk to a local broker on port 9092.</p>
+<pre><code class="language-sh">curl -H 'Content-Type: application/json' http://localhost:3000/ \
+  -d '{&quot;source&quot;:&quot;input&quot;,&quot;destination&quot;:&quot;output&quot;,&quot;payload&quot;:{&quot;a&quot;:2,&quot;b&quot;:2}}'
+</code></pre>
+<p>The worker knew the topic names in advance. Only the payload went into the first record's value. Here is the expected round trip with the actual key shortened to <code>K</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Where</th>
+<th>Key</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Express writes to <code>input</code></td>
+<td>K</td>
+<td><code>{&quot;a&quot;:2,&quot;b&quot;:2}</code></td>
+</tr>
+<tr>
+<td>Worker writes to <code>output</code></td>
+<td>K</td>
+<td><code>{&quot;sum&quot;:4}</code></td>
+</tr>
+<tr>
+<td>Express finishes the original HTTP response</td>
+<td></td>
+<td><code>{&quot;sum&quot;:4}</code></td>
+</tr>
+</tbody>
+</table>
+<p>The worker never saw the HTTP connection. The only thing it had to carry over from the incoming record was its key.</p>
+<h2 id="what-stayed-in-express">What stayed in Express</h2>
+<p>These are the relevant pieces of the original code, condensed. The map lived outside the route so that the HTTP handler and Kafka consumer could both reach it.</p>
+<pre><code class="language-js">const requests = new Map()
+
+function submit(source, destination, payload, res) {
+  const key = buildIdentifierFor(source, destination, payload)
+  producer.produce(source, -1, Buffer.from(JSON.stringify(payload)), key)
+  requests.set(key, res)
+}
+
+function onReply({ key, value }) {
+  const id = key.toString()
+  const res = requests.get(id)
+  if (!res) return
+
+  res.json(JSON.parse(value.toString()))
+  requests.delete(id)
+}
+</code></pre>
+<p>On the worker side, my <code>streamApp</code> helper created the two topics if necessary, subscribed to <code>input</code> with the group ID <code>input__output</code>, and ran a function on each decoded value. Its success path boiled down to this.</p>
+<pre><code class="language-js">function onRequest({ key, value }) {
+  const { a, b } = JSON.parse(value.toString())
+  const result = { sum: a + b }
+  producer.produce('output', -1, Buffer.from(JSON.stringify(result)), key)
+}
+</code></pre>
+<p>The original worker also had an <code>if (!a || !b)</code> guard that returned a null sum. That accidentally ruled out zero. For a replay I would check both numbers with <code>Number.isFinite</code>.</p>
+<h2 id="ask-the-same-question-twice">Ask the same question twice</h2>
+<p>Reading the code again, I noticed that <code>buildIdentifierFor</code> hashed the JSON representation of the topic names and payload. Two identical requests get the same key. You can reproduce the problem without Kafka.</p>
+<pre><code class="language-js">const pending = new Map()
+const id = JSON.stringify({ source: 'input', destination: 'output',
+                            payload: { a: 2, b: 2 } })
+
+pending.set(id, 'first caller')
+pending.set(id, 'second caller')
+console.log(pending.size, pending.get(id)) // 1 second caller
+</code></pre>
+<p>The first reply goes to the second caller. The handler deletes the entry and ignores the next reply. Both answers were 4, so checking only the arithmetic would miss the stranded caller. I would generate a fresh ID per call with <code>crypto.randomUUID()</code>, register it before publishing, and remove it on reply, delivery failure, timeout or client disconnect.</p>
+<h2 id="where-i-would-look-if-the-first-call-hangs">Where I would look if the first call hangs</h2>
+<p>The demo published the request <strong>before</strong> starting the first reply consumer. That consumer used <code>auto.offset.reset=latest</code>. With no committed offset, a fast worker could write its reply before the consumer established its starting position. I would start the reply consumer first and wait until it has an assignment and a starting position before accepting requests.</p>
+<p>There is a separate problem if I start a second Express process. Both consumers used the group ID <code>express</code>. Kafka can assign the reply partition to a process that has no entry for this call. A unique ID alone cannot fix that. One simple experiment would be to give each process its own consumer group so both see every reply and only the owner responds. That duplicates reads, but makes the distinction easy to see.</p>
+<p>Those are things I would test on a replay. I have no record of hitting them in 2020. The part worth remembering is where the state lived. Kafka held the two records. Only one Express process held the open connection.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
