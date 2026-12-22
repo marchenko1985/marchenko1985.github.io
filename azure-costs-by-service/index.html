@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Which Azure services cost us money last month? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/azure-costs-by-service/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="which-azure-services-cost-us-money-last-month">Which Azure services cost us money last month?</h1>
+<p>I wanted one report across subscriptions and a way to explain each total. If one subscription suddenly costs twice as much, the next question is whether the difference came from compute, storage or another service. Keep the service rows even if the first report only shows totals.</p>
+<p>My April 2022 script listed subscriptions and posted a Cost Management query to each one. It used TheLastMonth, no daily breakdown and a sum of PreTaxCost grouped by ServiceName. That lets Azure do the aggregation. There is no need to download a month's worth of individual usage records.</p>
+<h2 id="two-ways-to-get-a-plausible-but-wrong-total">Two ways to get a plausible but wrong total</h2>
+<p>I used the subscription display name to sum the results. Two subscriptions called test would each show the cost of both. I also assumed the first two columns were cost and service. The API returns a column description alongside each page of positional rows, so the response already tells us which value goes where.</p>
+<p>This reconstruction groups by subscription ID and currency, reads the column names on each page and follows the returned nextLink. The old API called the query type Usage. The <a href="https://learn.microsoft.com/en-us/rest/api/cost-management/query/usage?view=rest-cost-management-2025-03-01">Cost Management query reference</a> also calls it ActualCost.</p>
+<h2 id="run-the-report">Run the report</h2>
+<p>Use PowerShell 7.4 or later with Azure CLI signed in to the intended tenant in Azure public cloud. Check the enabled subscriptions with <code>az account list -o table</code> first. The identity needs cost read access at each scope. Run the following in one session.</p>
+<pre><code class="language-powershell">function Read-CostPage($subscription, $page) {
+    $columns = @{}
+    $i = 0
+    foreach ($column in $page.properties.columns) {
+        $columns[$column.name] = $i++
+    }
+    foreach ($name in 'PreTaxCost','ServiceName','Currency') {
+        if (!$columns.ContainsKey($name)) { throw &quot;Missing column $name&quot; }
+    }
+    foreach ($row in $page.properties.rows) {
+        [pscustomobject]@{
+            SubscriptionId = $subscription.id
+            Subscription   = $subscription.name
+            Service        = $row[$columns.ServiceName]
+            Currency       = $row[$columns.Currency]
+            Cost           = [decimal]$row[$columns.PreTaxCost]
+        }
+    }
+}
+
+$body = @{
+    type = 'ActualCost'
+    timeframe = 'TheLastMonth'
+    dataset = @{
+        granularity = 'None'
+        aggregation = @{ totalCost = @{ name = 'PreTaxCost'; function = 'Sum' } }
+        grouping = @(@{ type = 'Dimension'; name = 'ServiceName' })
+    }
+} | ConvertTo-Json -Depth 8 -Compress
+
+$subscriptions = az account list --query &quot;[?state=='Enabled'].{id:id,name:name}&quot; -o json
+if ($LASTEXITCODE) { throw 'Cannot list subscriptions' }
+$items = foreach ($sub in ($subscriptions | ConvertFrom-Json)) {
+    $scope = &quot;https://management.azure.com/subscriptions/$($sub.id)&quot;
+    $url = &quot;$scope/providers/Microsoft.CostManagement/query?api-version=2025-03-01&quot;
+    while ($url) {
+        $json = az rest --method post --subscription $sub.id --url $url --body $body -o json
+        if ($LASTEXITCODE) { throw &quot;Query failed for $($sub.id)&quot; }
+        $page = $json | ConvertFrom-Json
+        if (!$page.properties) { throw &quot;Missing cost data for $($sub.id)&quot; }
+        Read-CostPage $sub $page
+        $url = $page.properties.nextLink
+    }
+}
+
+# $items contains the service breakdown.
+$items | Group-Object SubscriptionId, Currency | ForEach-Object {
+    $total = [decimal]0
+    foreach ($item in $_.Group) { $total += $item.Cost }
+    [pscustomobject]@{
+        SubscriptionId = $_.Group[0].SubscriptionId
+        Currency = $_.Group[0].Currency
+        Total = $total
+    }
+}
+</code></pre>
+<p>To inspect one subscription, replace the example ID and sort its services within each currency.</p>
+<pre><code class="language-powershell">$items | Where-Object SubscriptionId -eq 'a' |
+    Sort-Object Currency, @{ Expression = 'Cost'; Descending = $true }
+</code></pre>
+<p>I tested the reporting logic with simulated CLI responses. Two subscriptions shared a display name. Subscription a returned USD 1.50 and EUR 4 on its first page, then USD 2 with the columns rearranged on its second page. Subscription b returned USD 9.</p>
+<table>
+<thead>
+<tr>
+<th>Subscription ID</th>
+<th>Currency</th>
+<th style="text-align: right;">Total</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a</td>
+<td>EUR</td>
+<td style="text-align: right;">4.00</td>
+</tr>
+<tr>
+<td>a</td>
+<td>USD</td>
+<td style="text-align: right;">3.50</td>
+</tr>
+<tr>
+<td>b</td>
+<td>USD</td>
+<td style="text-align: right;">9.00</td>
+</tr>
+</tbody>
+</table>
+<p>If an expected subscription is absent, check tenant selection, permissions and whether any rows came back. An empty result is different from a row showing zero. The script stops on a failed CLI request. Check the failure before relying on a partial report.</p>
+<p>This is a prior calendar month view of pre-tax actual cost. A billing period can have different boundaries. For month-to-month comparisons involving reservations, decide whether to use amortized cost before comparing purchases with recurring usage.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
