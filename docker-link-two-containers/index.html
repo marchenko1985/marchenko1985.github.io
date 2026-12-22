@@ -17,6 +17,27 @@ docker run -it --rm --net=glusternet --network-alias g1 ubuntu bash
 docker run -it --rm --net=glusternet --network-alias g2 ubuntu bash
 </code></pre>
 <p>Inside <code>g1</code> try <code>getent hosts g2</code> and reverse the names inside <code>g2</code>. My original test used <code>ping</code> from <code>iputils-ping</code>. Neither test needs published ports. <a href="https://stackoverflow.com/questions/25324860/">Original discussion</a></p>
+<h2 id="why-the-network-was-called-glusternet">Why the network was called glusternet</h2>
+<p>I found the same aliases in a September 2016 GlusterFS lab. Two containers, <code>g1</code> and <code>g2</code>, were storage peers. A third, <code>c2</code>, was the client. The names mattered beyond the initial connection because the client needed to resolve the storage addresses returned by the server.</p>
+<p>These are the commands I kept. They assume Gluster is already running on both servers, each with its own empty brick directory at <code>/mnt/repl</code>. The client needs the GlusterFS mount helper and permission to mount a FUSE filesystem. The plain Ubuntu shells above only demonstrate name resolution.</p>
+<pre><code class="language-sh"># On g1
+gluster peer probe g2
+gluster peer status
+gluster volume create repl replica 2 transport tcp g1:/mnt/repl g2:/mnt/repl
+gluster volume start repl
+gluster volume info repl
+
+# On c2, attached to the same Docker network
+getent hosts g1 g2
+mkdir -p /mnt/repl
+mount -t glusterfs g1:/repl /mnt/repl
+seq 1 10 | while read -r n; do
+    echo &quot;This is File$n&quot; &gt; &quot;/mnt/repl/file$n&quot;
+done
+ls /mnt/repl
+</code></pre>
+<p>The spelling is easy to mix up. <code>g1:/repl</code> names the logical volume used to fetch the configuration. <code>g1:/mnt/repl</code> names one server's backing directory. The identical local directory name on the client was just a mount point. Write through the mount and leave the brick directories alone.</p>
+<p>The old setup forced volume creation on disposable container storage. I omitted that override here. Use dedicated storage if recreating it. The transcript stops during a reconnect attempt, so I can't say whether the files healed after a peer returned. Two containers on one Docker host also share a failure domain.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

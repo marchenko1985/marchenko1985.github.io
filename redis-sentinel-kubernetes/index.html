@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>After Redis fails over, where does a Kubernetes client write? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/redis-sentinel-kubernetes/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="after-redis-fails-over-where-does-a-kubernetes-client-write">After Redis fails over, where does a Kubernetes client write?</h1>
+<p>In May 2019 I was exploring high availability for Redis on Kubernetes. My smallest lab had two Redis instances and one Sentinel. I kept coming back to a question that a replica count couldn't answer. If the second Redis instance takes over, how does a client that knows only one Service address find it?</p>
+<h2 id="starting-two-pods">Starting two pods</h2>
+<p>One version used a ReplicaSet with two pods. A startup script looked for a peer, ran <code>INFO replication</code> against it and wrote a <code>slaveof</code> line into the local Redis configuration if it found a primary. That was the spelling in the Redis 5 experiment.</p>
+<p>The problem is the other branch. If a pod sees no primary, should it start as one? Both pods can reach that conclusion during a simultaneous startup. A network partition can look the same as a missing peer. I wouldn't let a failed lookup authorize a promotion.</p>
+<h2 id="ask-sentinel-for-a-name">Ask Sentinel for a name</h2>
+<p>Another version gave the pair a logical name, <code>demo</code>. These are the relevant lines of the generated Sentinel configuration with an example initial address.</p>
+<pre><code class="language-text">sentinel monitor demo 10.0.0.10 6379 1
+sentinel down-after-milliseconds demo 5000
+sentinel client-reconfig-script demo /usr/local/bin/reconfigure.sh
+</code></pre>
+<p>The startup script asked the Kubernetes Service named <code>sentinel</code> for the current primary. Run this from somewhere that can resolve the Service and reach the returned Redis address.</p>
+<pre><code class="language-sh">redis-cli -h sentinel -p 26379 SENTINEL CKQUORUM demo
+redis-cli --raw -h sentinel -p 26379 SENTINEL GET-MASTER-ADDR-BY-NAME demo
+</code></pre>
+<p>The second command returns the host and port on separate lines. The old script piped it through <code>head -n 1</code> and assumed port 6379. For a manual check, use both values and run <code>redis-cli -h HOST -p PORT ROLE</code>. The first result should be <code>master</code>. Repeat after a controlled failover and check that the client reconnects to the new address.</p>
+<h2 id="the-gap-between-promotion-and-routing">The gap between promotion and routing</h2>
+<p>I tried two ways to observe a change. A notification script watched for <code>+switch-master</code>. A separate client reconfiguration hook received the old and new endpoints directly. This is a shorter version of the second script.</p>
+<pre><code class="language-sh">#!/bin/sh
+# Arguments are name, role, state, old host, old port, new host, new port.
+printf '%s moved from %s:%s to %s:%s\n' &quot;$1&quot; &quot;$4&quot; &quot;$5&quot; &quot;$6&quot; &quot;$7&quot;
+</code></pre>
+<p>That hook logged the change. It never redirected a connection. I also tried to patch a pod selected by IP through the Kubernetes API. The saved result was <strong>Method not allowed</strong>. I had sent PATCH to the pods collection with a field selector. A selector can narrow a list, but a patch needs a named resource.</p>
+<p>Even a successful label change would leave two problems. A Service selecting both Redis pods can send a new write connection to a replica, and changing the endpoints doesn't move an existing TCP connection. I would use a Sentinel-aware client that rediscovers the primary on reconnect and can reach the addresses Sentinel advertises. If the application must use a single Service, something has to keep its write endpoints in sync with Redis roles and the client still has to reconnect.</p>
+<p>One Sentinel with quorum one was enough to explore the protocol. Losing that instance also loses automatic failover. For a real deployment I would start with three Sentinels across independent failure domains, quorum two, and test failure of an entire node. Sentinel needs a majority to authorize failover. Redis replication is asynchronous, so an acknowledged write can still be lost.</p>
+<p>The archive shows the discovery commands and the unfinished routing experiment. For a separate migration where I recorded the actual primary change, see <a href="/migrate-redis-node/">moving a Redis node</a>.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
