@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My TypeScript repository baseline · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/typescript-repository-baseline/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="my-typescript-repository-baseline">My TypeScript repository baseline</h1>
+<p>A practical guide for solo and team projects · Examples tested with Bun 1.5.0</p>
+<p>I want to be able to clone a project I last touched six months ago, find one command that checks it, understand how it ships and know how to undo a release. The same should be true for a teammate or an agent opening it for the first time.</p>
+<p>This is the single reference for starting a repository or reviewing an existing one. It records personal defaults shared across solo projects and team services. A repository can have good reasons to differ. Keep those decisions beside the code. See <a href="#lessons-from-migrations">lessons from migrations</a> for examples.</p>
+<h2 id="how-to-use-this-guide">How to use this guide</h2>
+<table>
+<thead>
+<tr>
+<th>If you are…</th>
+<th>Start here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Creating a repository</td>
+<td><a href="#choose-the-stack">Choose the stack</a>, then <a href="#set-up-a-clean-checkout">set up a clean checkout</a></td>
+</tr>
+<tr>
+<td>Reviewing an existing project</td>
+<td><a href="#inventory-before-changing-anything">Inventory before changing anything</a></td>
+</tr>
+<tr>
+<td>Setting up a solo or team workflow</td>
+<td><a href="#pre-push">Pre-push</a>, <a href="#continuous-integration">CI</a> and <a href="#merge-policy">merge policy</a></td>
+</tr>
+<tr>
+<td>Delegating to Claude Code or Codex</td>
+<td><a href="#agent-instructions">Agent instructions</a> and <a href="#dependency-maintenance">dependency maintenance</a></td>
+</tr>
+<tr>
+<td>Shipping or trying a different runtime</td>
+<td><a href="#release-and-recovery">Release and recovery</a> and <a href="#when-to-try-bun-compile">compilation experiments</a></td>
+</tr>
+<tr>
+<td>Deciding whether the work is done</td>
+<td><a href="#acceptance-checklist">Acceptance checklist</a></td>
+</tr>
+</tbody>
+</table>
+<h3 id="a-starting-prompt-for-an-agent">A starting prompt for an agent</h3>
+<blockquote>
+<p>Read this guide and the repository's own instructions. Identify the project type, current commands, integrations and deployment path. For an existing project, run the current checks first and report what already fails. Compare the setup with this guide. Separate small housekeeping changes from migrations and product work. Preserve intentional exceptions, propose anything consequential before changing it, and update affected docs as you go. Verify the actual behavior of new checks. Report what you ran, what you could not verify and what is live. Follow the authorization for this task before pushing, merging or deploying.</p>
+</blockquote>
+<h2 id="choose-the-stack">Choose the stack</h2>
+<p>Start with <strong>Bun for the developer workflow</strong>. Prefer a single tool for installation, scripts, formatting, type-aware linting, type checks and tests. Accept minor differences in secondary rules when this removes a tool. Keep a specialist tool when it protects an important behavior that a simpler setup misses.</p>
+<p>Make three decisions separately. What installs dependencies? What builds and checks the code? What runs in production? A successful install answers only the first question.</p>
+<table>
+<thead>
+<tr>
+<th>Project</th>
+<th>First choice</th>
+<th>What earns confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Small service, CLI or MCP connector</td>
+<td>Execute TypeScript directly with Bun. Add packaging only when useful.</td>
+<td>Real entry point, assets, shutdown, authenticated read and rejected anonymous access</td>
+</tr>
+<tr>
+<td>Next.js application</td>
+<td>Bun for packages and checks, supported Node runtime for Next.js to start</td>
+<td>Generate route types, build, serve, check real data, navigation and hydration</td>
+</tr>
+<tr>
+<td>Content or documentation site</td>
+<td>Bun where the generator supports it</td>
+<td>Build all languages, check representative pages and run the automated sync through a PR</td>
+</tr>
+<tr>
+<td>Framework-heavy website</td>
+<td>Keep the supported build chain while testing alternatives independently</td>
+<td>Route extraction, SSR, hydration, forms, metadata and mobile layout</td>
+</tr>
+<tr>
+<td>Browser extension</td>
+<td>Keep the extension builder and framework type checker</td>
+<td>Load a packaged build in a clean profile, verify permissions, identifiers and messaging</td>
+</tr>
+<tr>
+<td>Worker or stream processor</td>
+<td>Bun with explicit startup and readiness behavior</td>
+<td>Replay, lag, state size, event accounting and a real downstream result</td>
+</tr>
+</tbody>
+</table>
+<p>For new projects, prefer the current stable TypeScript release supported by the framework. TypeScript 7 is the reference here. Keep the TypeScript package when the framework, editor or specialized checker needs it. Run source directly where supported. A frontend bundler or framework build can still be essential.</p>
+<h2 id="inventory-before-changing-anything">Inventory before changing anything</h2>
+<ol>
+<li>Identify the owner, default branch, active contributors and whether the project is experimental, maintained or being retired. Check for pending contributions.</li>
+<li>Record package managers, lockfiles, runtime versions, scripts, generated files, test discovery, agent instructions, deployment targets and rollback. Find <strong>every writer to main</strong>, including timers, release scripts and content bots.</li>
+<li>Check the actual GitHub rules in effect, merge methods, job names and reporting apps on recent PR and default-branch commits. A workflow file alone cannot tell you what is enforced.</li>
+<li>Run a frozen install, the existing local gate and a representative build. Save counts for tests, warnings, duplication and ignored paths. Note any network-dependent fallback that turns an incomplete build green.</li>
+<li>Classify each difference as <strong>keep</strong>, <strong>fix now</strong>, <strong>experiment separately</strong> or <strong>defer</strong>. Write down the reason. Start with a small reversible PR. Keep dependency sweeps, broad reformatting and behavior changes out of it.</li>
+</ol>
+<p>Use this row once per repository. Distinguish “absent”, “failed” and “could not inspect”.</p>
+<table>
+<thead>
+<tr>
+<th>Revision</th>
+<th>Current gate</th>
+<th>Missing or broken</th>
+<th>Intentional difference</th>
+<th>Proposed change</th>
+<th>Proof after merge</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Branch and SHA</td>
+<td>Local, CI and required jobs</td>
+<td>Evidence</td>
+<td>Reason and owner</td>
+<td>Scope and rollback</td>
+<td>Live SHA or artifact and smoke result</td>
+</tr>
+</tbody>
+</table>
+<h2 id="set-up-a-clean-checkout">Set up a clean checkout</h2>
+<ul>
+<li>Always include <code>.editorconfig</code>, <code>.gitattributes</code> and <code>.gitignore</code>. For containers, add <code>.dockerignore</code> and explicitly limit the build context.</li>
+<li>Commit a single lockfile per independently installed project. For Bun, commit <code>bun.lock</code> and use <code>bun install --frozen-lockfile</code> in CI. Remove an old lockfile after confirming no build or deploy path reads it.</li>
+<li>Set <code>packageManager</code> when it selects tooling or drives CI. Pin CI and production where reproducibility matters. Allow compatible newer local versions unless the project demonstrates a real incompatibility. Avoid accumulating runtime managers and version files by default.</li>
+<li>Start with a short README containing prerequisites, install, development, checks, release, rollback and links to deeper docs. Provide sample configuration with placeholders. Document who can obtain real values and how rotation works.</li>
+<li>Keep application logic, infrastructure adapters and generated code identifiable. Give each folder an actual job. A small app usually needs only <code>src/</code>, <code>test/</code> and a few scripts. Split into domain, client, server and API layers once their import boundaries matter.</li>
+</ul>
+<h3 id="minimal-dotfiles">Minimal dotfiles</h3>
+<p><code>.editorconfig</code></p>
+<pre><code class="language-ini">root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.md]
+trim_trailing_whitespace = false
+
+[Makefile]
+indent_style = tab
+</code></pre>
+<p><code>.gitattributes</code></p>
+<pre><code class="language-gitattributes">* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+*.woff2 binary
+*.pdf binary
+*.zip binary
+</code></pre>
+<p><code>.gitignore</code></p>
+<pre><code class="language-gitignore">node_modules/
+dist/
+coverage/
+.next/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+!.env.example
+</code></pre>
+<p>Review generated directories before ignoring them. Some clients and schemas are deliberately versioned. Ignore rules have no effect on files Git already tracks.</p>
+<h2 id="one-command-for-quality">One command for quality</h2>
+<p>The following starter targets a <strong>small Bun service</strong> with a <code>src/index.ts</code> entry point and Bun tests. Merge the fields into the existing package. Versions are a tested example. Refresh them deliberately when starting a new project.</p>
+<p><code>package.json</code></p>
+<pre><code class="language-json">{
+  &quot;name&quot;: &quot;example-service&quot;,
+  &quot;private&quot;: true,
+  &quot;type&quot;: &quot;module&quot;,
+  &quot;packageManager&quot;: &quot;bun@1.5.0&quot;,
+  &quot;scripts&quot;: {
+    &quot;prepare&quot;: &quot;lefthook install&quot;,
+    &quot;dev&quot;: &quot;bun --watch src/index.ts&quot;,
+    &quot;start&quot;: &quot;bun src/index.ts&quot;,
+    &quot;format&quot;: &quot;bun fmt --no-script '**/*.{ts,tsx,js,json,jsonc,css}'&quot;,
+    &quot;format:check&quot;: &quot;bun fmt --no-script --check '**/*.{ts,tsx,js,json,jsonc,css}'&quot;,
+    &quot;lint&quot;: &quot;bun lint --no-script --type-aware --max-warnings=0&quot;,
+    &quot;typecheck&quot;: &quot;bun check --no-script --noEmit&quot;,
+    &quot;test&quot;: &quot;bun test&quot;,
+    &quot;unused&quot;: &quot;bun x --bun knip&quot;,
+    &quot;dedup&quot;: &quot;bun x --bun jscpd --config .jscpd.json --fail-on-empty --silent .&quot;,
+    &quot;check&quot;: &quot;bun run format:check &amp;&amp; bun run lint &amp;&amp; bun run typecheck &amp;&amp; bun test &amp;&amp; bun run unused &amp;&amp; bun run dedup&quot;
+  },
+  &quot;devDependencies&quot;: {
+    &quot;@types/bun&quot;: &quot;1.5.0&quot;,
+    &quot;lefthook&quot;: &quot;2.1.12&quot;
+  }
+}
+</code></pre>
+<p>Initialize Git and add the hook files below before the first install. Run <code>bun install</code> to create the lockfile. Format once with <code>bun run format</code>, review the diff, and run <code>bun run check</code>. Verify the same commands from a clean checkout with a frozen install.</p>
+<ul>
+<li><strong>One check, no source edits.</strong> Autofixes belong in explicit commands. Use <code>--no-script</code> where a project script would shadow a Bun built-in or recurse.</li>
+<li><strong>On-demand tools.</strong> Use <code>bun x</code> or <code>npx</code> for occasional utilities such as Knip and jscpd. This keeps weekly dependency maintenance smaller. A frozen project lockfile does not freeze those tools. Pin a known-good version when a change disrupts CI or repeatability matters.</li>
+<li><strong>Avoid false greens.</strong> Check the file count and test count. Run Knip against the real entry points, add standalone scripts it missed and explain exceptions. A plugin loaded from a config file can look unused. Prove it works before adding a narrow exclusion.</li>
+<li><strong>Adapt by project.</strong> For Next.js, run <code>next typegen</code> before the type check. For Vue, keep <code>vue-tsc</code> where needed. For a repo with import boundaries, run the boundary checker in <code>check</code>. Include Markdown and YAML validation when those files carry content or automation.</li>
+</ul>
+<h3 id="typescript-defaults">TypeScript defaults</h3>
+<p><code>tsconfig.json</code></p>
+<pre><code class="language-json">{
+  &quot;compilerOptions&quot;: {
+    &quot;target&quot;: &quot;ESNext&quot;,
+    &quot;module&quot;: &quot;Preserve&quot;,
+    &quot;moduleResolution&quot;: &quot;bundler&quot;,
+    &quot;types&quot;: [&quot;bun&quot;],
+    &quot;noEmit&quot;: true,
+    &quot;allowImportingTsExtensions&quot;: true,
+    &quot;verbatimModuleSyntax&quot;: true,
+    &quot;strict&quot;: true,
+    &quot;noUncheckedIndexedAccess&quot;: true,
+    &quot;exactOptionalPropertyTypes&quot;: true,
+    &quot;noImplicitOverride&quot;: true,
+    &quot;noImplicitReturns&quot;: true,
+    &quot;noFallthroughCasesInSwitch&quot;: true,
+    &quot;noUnusedLocals&quot;: true,
+    &quot;noUnusedParameters&quot;: true,
+    &quot;allowUnreachableCode&quot;: false,
+    &quot;allowUnusedLabels&quot;: false,
+    &quot;skipLibCheck&quot;: true
+  },
+  &quot;include&quot;: [&quot;src&quot;, &quot;scripts&quot;, &quot;test&quot;]
+}
+</code></pre>
+<p>Preserve framework-generated settings and add its generated types. Match the target to the runtime. A browser library may need separate TypeScript projects to keep server globals out of client code. Validate untrusted JSON at the boundary. A type assertion on a network response performs no validation.</p>
+<h3 id="lint-and-format">Lint and format</h3>
+<p><code>bunfig.toml</code></p>
+<pre><code class="language-toml">[fmt]
+printWidth = 120
+
+[lint]
+typeAware = true
+
+[lint.rules]
+&quot;eslint/complexity&quot; = [&quot;error&quot;, { max = 15 }]
+&quot;eslint/max-depth&quot; = [&quot;error&quot;, { max = 4 }]
+&quot;eslint/max-lines&quot; = [&quot;error&quot;, { max = 300, skipBlankLines = true, skipComments = true }]
+&quot;eslint/max-lines-per-function&quot; = [&quot;error&quot;, { max = 80, skipBlankLines = true, skipComments = true }]
+&quot;import/no-cycle&quot; = &quot;error&quot;
+</code></pre>
+<p>The values give small services room to grow. Pick a width that suits the code. Two existing UI projects use 320. Matching the existing width in one migration reduced the initial formatter diff from 105 files to two.</p>
+<table>
+<thead>
+<tr>
+<th>Constraint</th>
+<th>Small service starting point</th>
+<th>Larger UI example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cyclomatic complexity</td>
+<td>15</td>
+<td>25–30</td>
+</tr>
+<tr>
+<td>Nesting depth</td>
+<td>4</td>
+<td>4</td>
+</tr>
+<tr>
+<td>Lines per file</td>
+<td>300</td>
+<td>400</td>
+</tr>
+<tr>
+<td>Lines per function</td>
+<td>80</td>
+<td>150</td>
+</tr>
+<tr>
+<td>Warnings</td>
+<td>Zero on a new project</td>
+<td>Cap measured warnings and lower the cap with fixes</td>
+</tr>
+<tr>
+<td>Duplication</td>
+<td>Review every clone</td>
+<td>Start close to the measured level and tighten it</td>
+</tr>
+</tbody>
+</table>
+<p>A cognitive complexity score and a cyclomatic complexity score measure different things. Re-measure when changing linters. If one long component exceeds a useful project limit, scope an exception to that file and explain when to remove it. Split along real responsibilities. Avoid turning readable functions into chains of tiny wrappers.</p>
+<p>Prefer strict type-aware rules. Look for unhandled promises, unsafe values, unbound methods and cycles. For React, enable checks for hook order, dependencies, keys, unsafe HTML and accessibility. Add a deliberate violation to a temporary file and verify the check catches it. Remove the probe afterward.</p>
+<p>On a project with existing Oxlint and Oxfmt configs, try <code>bun lint --no-script --type-aware --doctor</code> and <code>bun fmt --no-script --doctor</code> first. Bun can reuse existing configs. A JavaScript plugin can still be necessary even after removing its previous runner. Avoid keeping duplicate configurations.</p>
+<h3 id="duplication-and-tests">Duplication and tests</h3>
+<p><code>.jscpd.json</code></p>
+<pre><code class="language-json">{
+  &quot;format&quot;: [&quot;typescript&quot;, &quot;tsx&quot;],
+  &quot;ignore&quot;: [&quot;**/node_modules/**&quot;, &quot;**/dist/**&quot;, &quot;**/coverage/**&quot;, &quot;**/.next/**&quot;, &quot;**/*.d.ts&quot;],
+  &quot;threshold&quot;: 2,
+  &quot;reporters&quot;: [&quot;console&quot;],
+  &quot;gitignore&quot;: true
+}
+</code></pre>
+<p>Review fixtures, generated clients, templates and repetitive content separately. A 2% example makes sense only when the scan covers meaningful code. On a fresh scaffold every file may fall below the detection threshold. With <code>--fail-on-empty</code> this fails the check. Start enforcing duplication once there is enough code to scan, and confirm that the scanner sees it. Report when a command silently skips a language or directory.</p>
+<p>Use <code>bun test</code> where its behavior matches production. Vitest is a good choice for framework-specific transforms, browser integration or intentional Node coverage. Compare discovery, assertions, fake clocks, timezone behavior, mocks and fixtures during migration. Cover the calculation, authorization decision or state transition most likely to hurt a user. Add a regression test before fixing a subtle bug.</p>
+<h2 id="pre-push">Pre-push</h2>
+<p>Let humans and agents make intermediate commits while several files are changing. Run the complete fast suite before push. Use CI for expensive builds and external integration checks. Retain the local guard even when a repository also has server protection if it saves needless failed pushes.</p>
+<p><code>lefthook.yml</code></p>
+<pre><code class="language-yaml">min_version: &quot;2.0.0&quot;
+pre-push:
+  jobs:
+    - script: check.sh
+      runner: sh
+      use_stdin: true
+</code></pre>
+<p><code>.lefthook/pre-push/check.sh</code></p>
+<pre><code class="language-sh">#!/bin/sh
+set -eu
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ &quot;$remote_ref&quot; = refs/heads/main ]; then
+    echo &quot;Push a feature branch and open a PR. Direct pushes to main are blocked.&quot; &gt;&amp;2
+    exit 1
+  fi
+done
+exec bun run check
+</code></pre>
+<p>Make the script executable and commit the file mode. Adjust the destination for another default branch. Git supplies one line per ref. The third field is the destination, so the hook catches <code>HEAD:main</code>, a deletion, or one prohibited ref inside a multi-ref push.</p>
+<p><strong>Why a separate script?</strong> An inline Lefthook job can be skipped when Git has no new files to push. A commit already on a remote feature branch can still advance main. Verify this against a disposable bare remote. Push a feature commit first, then dry-run the same commit to main. It must fail. Also test a normal feature push, a failing check, a mixed push and a branch called <code>main-fix</code>.</p>
+<h2 id="continuous-integration">Continuous integration</h2>
+<p>Use explicit action versions and read-only permissions by default. Keep job names stable. This example is for a small service. Add the appropriate deployable artifact job before configuring required checks.</p>
+<p><code>.github/workflows/ci.yml</code></p>
+<pre><code class="language-yaml">name: CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+</code></pre>
+<p>An install with <code>--ignore-scripts</code> skips the hook installer and dependency lifecycle scripts. Use it in CI or a deployment checkout only after testing the complete build in that mode. A transitive Bun binary once shadowed the installed runtime. Check the version inside scripts too. In that project, setting <code>bun = true</code> under <code>[run]</code> and using <code>bun x</code> fixed the mismatch.</p>
+<table>
+<thead>
+<tr>
+<th>Deliverable</th>
+<th>Suggested gate</th>
+<th>A meaningful assertion</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HTTP service</td>
+<td><code>check</code> and <code>image</code></td>
+<td>Run the built image, inspect health and auth responses, send SIGTERM</td>
+</tr>
+<tr>
+<td>Content site</td>
+<td><code>lint</code> and <code>build</code>, plus tests where useful</td>
+<td>Inspect generated output and a representative synchronized page</td>
+</tr>
+<tr>
+<td>Interactive site</td>
+<td><code>check</code> and <code>build</code>, plus targeted E2E</td>
+<td>Check hydrated content, navigation and mobile layout</td>
+</tr>
+<tr>
+<td>Browser extension</td>
+<td>Types, lint, tests, boundaries, packaging and E2E</td>
+<td>Inspect the manifest, install the ZIP and exercise an extension flow</td>
+</tr>
+<tr>
+<td>Worker</td>
+<td><code>check</code>, deployability and publication checks</td>
+<td>Validate the build on PRs and publish immutable images only from trusted refs</td>
+</tr>
+</tbody>
+</table>
+<p>A required job must report on every relevant PR. Avoid top-level path filters that leave a required check pending. If a data-only backup should skip CI, scope that exception to the intended push event. Keep privileged publishing separate from PR validation.</p>
+<h2 id="merge-policy">Merge policy</h2>
+<p>Use a pull request even when working alone. It gives CI a specific revision to evaluate and leaves a record of what changed, why and how it was verified.</p>
+<h3 id="team-repositories">Team repositories</h3>
+<p>Prefer an active GitHub branch ruleset. Inspect inherited rules and classic protection first. Update an existing ruleset in place where possible. When replacing classic protection, verify equivalent effective rules before removing the old rule.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Starting point</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Target</td>
+<td>Default branch, or <code>refs/heads/main</code> if tied specifically to main</td>
+</tr>
+<tr>
+<td>Safety</td>
+<td>Block deletion and force pushes. Leave the bypass list empty, including for admins.</td>
+</tr>
+<tr>
+<td>Review</td>
+<td>Require a PR. Start with zero mandatory approvals where the team permits it. Explicitly set <code>require_extra_approval_for_unattributed_changes</code> to <code>false</code> for that policy.</td>
+</tr>
+<tr>
+<td>History</td>
+<td>Allow squash only in both the ruleset and repository. Disable merge commits and rebase merges. Delete merged branches automatically.</td>
+</tr>
+<tr>
+<td>Checks</td>
+<td>Require the exact job names observed on PRs and main. Bind to the reporting app, normally GitHub Actions (15368). Check for jobs with duplicate names.</td>
+</tr>
+<tr>
+<td>Branch freshness</td>
+<td>Keep strict mode where concurrent changes make it worthwhile. Small low-churn services can avoid repeated rebuilds.</td>
+</tr>
+</tbody>
+</table>
+<p>Preserve existing review, linear history and conversation requirements unless a change was agreed. Read back the effective rules on the protected branch and on a feature branch. Check an actual PR for missing or unexpectedly optional jobs. A no-bypass policy means an Actions outage may require an administrator to edit the rules for an emergency release.</p>
+<h3 id="solo-private-repositories">Solo private repositories</h3>
+<p>When the account plan lacks private branch protection, keep the pre-push guard and write the merge procedure in <code>CLAUDE.md</code>. Local hooks can be skipped or absent, including in the web UI. They check the current working tree. CI checks the pushed revision.</p>
+<p>For a PR you are authorized to merge, record its head first. Replace the example number.</p>
+<pre><code class="language-sh">pr=42
+head_sha=$(gh pr view &quot;$pr&quot; --json headRefOid --jq .headRefOid)
+gh pr checks &quot;$pr&quot; --watch
+gh pr view &quot;$pr&quot; --json headRefOid,mergeable,statusCheckRollup
+</code></pre>
+<p>Compare the results with the expected jobs in the workflow. Confirm each expected check succeeded for the same head and relevant base. A missing, skipped, cancelled, failed or pending mandatory job means stop. Check conflicts and any review requirements. If the head changed, repeat the checks. Only then run <code>gh pr merge &quot;$pr&quot; --squash --match-head-commit &quot;$head_sha&quot;</code>. Confirm the merged revision and its deployment separately.</p>
+<h3 id="automated-content-and-data">Automated content and data</h3>
+<p>Have a sync bot update one dedicated branch and reuse its open PR. Use an identity with the minimum permissions needed to trigger PR checks. Events created by the default workflow token can suppress follow-up workflows. Test the full path with a real change. Skip unchanged output, serialize overlapping runs and squash automatically only after the expected jobs pass for that head. On failure leave the PR open and request the designated maintainers as reviewers. The review request can be enough notification.</p>
+<p>Review scheduled backups separately. A production process writing data directly to main may break when protection changes. Move it to a dedicated data branch, storage or a checked PR flow first. Verify the next scheduled write and a restore.</p>
+<h2 id="dependency-maintenance">Dependency maintenance</h2>
+<p>Use weekly updates with seven days of cooldown for routine versions, including manual bumps. Triage security fixes promptly. Document exceptions and keep them scoped. Group compatible minor and patch releases. Isolate majors, runtime changes and risky migrations.</p>
+<p><code>.github/dependabot.yml</code></p>
+<pre><code class="language-yaml">version: 2
+updates:
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      dev-tooling:
+        dependency-type: development
+        update-types: [minor, patch]
+      runtime:
+        dependency-type: production
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+</code></pre>
+<p>Match the ecosystem to the lockfile. Add Docker where images are maintained. Check Dependabot's first update log and verify the directories it discovered. Check runtime references in Docker, CI, package metadata and type declarations together. On-demand tools may be outside this coverage.</p>
+<h3 id="a-reusable-update-skill">A reusable update skill</h3>
+<p>Adapt this as <code>.claude/skills/dependabot/SKILL.md</code>. Keep project-specific commands and deployment requirements in the repository.</p>
+<pre><code class="language-markdown">---
+name: dependabot
+description: Review dependency updates, compatibility and newly available checks.
+---
+
+1. Read the project instructions. Inspect open PRs, the current lockfile and known failures.
+2. Check release dates, cooldown, advisories, release notes and supported runtimes.
+3. For lint, format and framework tools check new rules, removed options and defaults.
+   Enable useful rules after reviewing actual findings. Explain narrow exceptions.
+4. Review dependency and lockfile changes. Keep unrelated rewrites separate.
+5. Run the full local check, production build and any integration test affected by the change.
+6. Recheck other PRs after each authorized merge. Confirm superseded updates really disappeared.
+7. Report failures, deferred majors and deployment verification. Update affected docs.
+</code></pre>
+<h2 id="agent-instructions">Agent instructions</h2>
+<p>Keep one authoritative <code>CLAUDE.md</code>. If an agent discovers <code>AGENTS.md</code>, give it a short pointer such as “Read CLAUDE.md in this directory before making changes. It contains the project instructions.” Use a symlink where all supported checkouts handle it. Check nested instructions and framework-generated guidance before consolidating. Preserve useful local differences.</p>
+<p>The README teaches a person how to run the project. Runbooks explain operations. Agent instructions highlight the decisions an agent might otherwise get wrong. A useful starter follows.</p>
+<pre><code class="language-markdown"># Working in this repository
+
+- Read the README and the runbook for the area you are changing.
+- Use Bun and the committed lockfile. Run bun run check before pushing.
+- Work on a branch and open a PR. Never push directly to main.
+- Verify every expected CI job on the current revision before an authorized squash merge.
+- Keep tests and documentation current in the same change without waiting for a separate request.
+- Regenerate generated files from their source. Explain exceptions and existing failures.
+- Distinguish local checks, CI, merge, release and live verification in the handoff.
+</code></pre>
+<p>For an unprotected repository add “GitHub does not enforce required checks here. Manually verify the complete list before merging.” Name the jobs. Record any local setup, generated paths, data ownership or release conditions an agent cannot infer. Delete instructions that no longer apply.</p>
+<h2 id="release-and-recovery">Release and recovery</h2>
+<p>Decide what counts as a release. For automatic deployment, merge to the default branch only after CI and configure the host to wait for CI where supported. For a separately promoted image, build once, record its immutable tag or digest, and change the production manifest in a release PR. Verify that the image exists and the diff changes only the intended version. Avoid a second local release script that competes with Git.</p>
+<ol>
+<li><strong>Before shipping</strong>, record the running revision, health, rollback target and any data migration. Make a restorable backup when state is at risk. Check that the old version can read the new data.</li>
+<li><strong>During the rollout</strong>, match the deployed commit or image to the merged change. Look for pull failures, restarts, warnings and readiness. A merged PR may still be waiting for a build or a separate promotion.</li>
+<li><strong>Verify one real outcome.</strong> Read through the signed-in client, render a generated page, or follow an event through to its destination. Check failure behavior as well. Record what remains untested if access is missing.</li>
+<li><strong>Recover</strong> by reverting the release manifest to the previous digest or promoting the last known good deployment. Reconcile the tracked configuration with production. Repeat the smoke test and confirm data integrity. Document any irreversible step before running it.</li>
+</ol>
+<p>Keep local operations reproducible where the project needs them. Document required environment variable names, access, rotation and a harmless connectivity check. Separate server login, repository deploy keys and runtime credentials. Pin the server host key and avoid hidden dependencies on one person's SSH aliases. Keep secrets out of examples, logs, images and client bundles. Test recovery from a machine that has the necessary network access.</p>
+<p>Check hosting-specific behavior. A local Docker build can succeed with unsupported cache mounts on the deployment platform. A framework host can install packages with Bun and run server code on Node. Record the versions actually used. For live data directories, keep deploys from overwriting the current state and verify timers after restart.</p>
+<h2 id="when-to-try-bun-compile">When to try bun compile</h2>
+<p>Consider ahead-of-time compilation for a self-contained worker, CLI or connector with a stable entry point. Start with the ordinary runtime and measure a baseline. A framework that expects a writable build tree, runtime plugins or dynamically discovered routes needs a separate feasibility test.</p>
+<p>With Bun 1.5, <code>bun compile</code> selects AOT. A standalone executable can also bundle JavaScript without AOT. Test these independently if you need to attribute a performance change.</p>
+<pre><code class="language-sh">bun compile src/index.ts --outfile ./service-aot
+bun compile --no-aot src/index.ts --outfile ./service-js
+</code></pre>
+<p>Build for the production architecture and libc. Include required assets explicitly, for example <code>--asset instructions.md</code>. Start the artifact from an empty directory without the source checkout. Test dynamic imports, native dependencies, trusted certificates, time zones, file permissions, graceful shutdown and authenticated network calls. Check the final container as a non-root user. A minimal image still needs the runtime files the program reads.</p>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Measure</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Is distribution smaller?</td>
+<td>Compressed registry layers, unpacked image and executable bytes separately</td>
+</tr>
+<tr>
+<td>Is startup faster?</td>
+<td>Image pull, process start, first useful response, replay and time to live separately</td>
+</tr>
+<tr>
+<td>Does it process more efficiently?</td>
+<td>Events per second and CPU seconds per million events on comparable workloads</td>
+</tr>
+<tr>
+<td>Does it stay healthy?</td>
+<td>Peak and steady RSS, heap, state cardinality, lag, errors and restarts through an overnight cycle</td>
+</tr>
+<tr>
+<td>Are results correct?</td>
+<td>Compare outputs with a known input or an independent count, then check the downstream effect</td>
+</tr>
+</tbody>
+</table>
+<p>Keep the old image available. A smaller backlog can shorten replay without any runtime improvement. Different key counts can change memory demand. Compare the same input when possible and label observations from different traffic windows accordingly. Keep compilation only when the benefit justifies the build and debugging cost.</p>
+<h2 id="acceptance-checklist">Acceptance checklist</h2>
+<ul class="contains-task-list">
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> A fresh clone installs from the lockfile and runs the documented checks without editing tracked files.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> Formatting, type errors, lint violations and a failing test each make the expected command fail.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> Tests, unused-code checks and duplication scans cover real files. Generated output stays out of the results.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> A normal topic push passes. A broken one fails. The main guard handles mixed refs and previously pushed commits.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> PR checks run under the expected names and reporting app. Merge policy is either enforced or documented for manual verification.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> A production-like build starts with the intended runtime. A representative user flow works.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> Automated writers, dependency updates and backups still work. The recovery path is documented.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> README, onboarding, agent instructions and deployment docs agree. The handoff distinguishes verified results from follow-up work.</li>
+</ul>
+<h2 id="lessons-from-migrations">Lessons from migrations</h2>
+<table>
+<thead>
+<tr>
+<th>Observation</th>
+<th>Reusable decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>An Angular build depended on a loader the alternative runtime could not execute.</td>
+<td>Keep the supported Node build until route extraction and rendered pages pass. Migrate other tools independently.</td>
+</tr>
+<tr>
+<td>A Next.js app needed generated route types during a clean check.</td>
+<td>Generate them explicitly before checking types. Test without a developer's warm build cache.</td>
+</tr>
+<tr>
+<td>A component library loaded a plugin through configuration.</td>
+<td>Verify the plugin's effect before accepting an unused-dependency finding.</td>
+</tr>
+<tr>
+<td>A documentation sync previously wrote to the protected branch.</td>
+<td>Move the writer to a checked PR and observe a real scheduled run before declaring success.</td>
+</tr>
+<tr>
+<td>A worker rebuilt several hours of state before going live.</td>
+<td>Track replay completion and live readiness separately. Compare state with an independent count.</td>
+</tr>
+<tr>
+<td>A connector answered its health endpoint before an authenticated read was tested.</td>
+<td>Verify a harmless read through the client people actually use.</td>
+</tr>
+<tr>
+<td>A local hook skipped a push with no new files.</td>
+<td>Read destination refs from Git and test a commit already present on another remote branch.</td>
+</tr>
+</tbody>
+</table>
+<p>Keep project names, revisions, exact measurements and release evidence in the relevant PR or runbook. Update this guide when a lesson changes how the next repository should be built.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
