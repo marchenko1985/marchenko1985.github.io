@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Translate a live page without replacing its controls · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/translate-live-dom/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="translate-a-live-page-without-replacing-its-controls">Translate a live page without replacing its controls</h1>
+<p>A button contains an icon, a label and a click handler. I wanted to translate the label and leave everything else alone. Assigning <code>button.textContent</code> would remove the icon. Rebuilding the parent with <code>innerHTML</code> would also lose listeners attached to the old button.</p>
+<p>The trick was to walk <strong>text nodes</strong> and assign to <code>node.data</code>. The September 2023 experiment scanned the page once, then waited for 500 ms of quiet after DOM changes. It had a tiny dictionary for familiar labels such as “Повернутись” (Back) and sent the rest to Azure Translator through a Node proxy.</p>
+<h2 id="try-it-without-a-translation-service">Try it without a translation service</h2>
+<p>This reconstruction keeps the 500 ms delay and uses a local dictionary. Paste both blocks into the console on a blank page. Click the button before or after translation. Its icon should stay in place and the new label should eventually read “Done”.</p>
+<pre><code class="language-js">const panel = document.createElement(&quot;section&quot;);
+panel.innerHTML = '&lt;button&gt;&lt;span aria-hidden=&quot;true&quot;&gt;←&lt;/span&gt; Повернутись&lt;/button&gt;';
+document.body.append(panel);
+const button = panel.querySelector(&quot;button&quot;);
+button.onclick = () =&gt; { button.lastChild.data = &quot; Готово&quot;; };
+
+const labels = new Map([[&quot;Повернутись&quot;, &quot;Back&quot;], [&quot;Готово&quot;, &quot;Done&quot;]]);
+async function lookup(text) {
+  return labels.get(text);
+}
+</code></pre>
+<pre><code class="language-js">function watchLabels(root, translate) {
+  async function update(node) {
+    const before = node.data;
+    const text = before.trim();
+    if (!/\p{Script=Cyrillic}/u.test(text)) return;
+    const parent = node.parentElement;
+    if (parent.isContentEditable ||
+        parent.closest(&quot;script,style,noscript,textarea,code,pre,[translate=no]&quot;)) return;
+
+    const result = await translate(text);
+    if (result &amp;&amp; root.contains(node) &amp;&amp; node.data === before) {
+      node.data = before.replace(text, () =&gt; result);
+    }
+  }
+
+  function scan() {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) update(walker.currentNode).catch(console.error);
+  }
+
+  let timer;
+  const observer = new MutationObserver(() =&gt; {
+    clearTimeout(timer);
+    timer = setTimeout(scan, 500);
+  });
+  observer.observe(root, { childList: true, subtree: true, characterData: true });
+  scan();
+  return () =&gt; { observer.disconnect(); clearTimeout(timer); };
+}
+
+const stop = watchLabels(panel, lookup);
+</code></pre>
+<p>The original observer only watched <code>childList</code>. It saw a new button but missed a direct change to an existing text node. Watching <code>characterData</code> catches both the app's edits and our own writes. Here the English result fails the Cyrillic filter on the next scan. For translations within the same script, remember your own output per node to avoid translating it repeatedly.</p>
+<p>The equality check after <code>await</code> matters. If the user clicks while “Back” is in flight, that old answer must not overwrite “Готово”. Call <code>stop()</code> to stop scheduling scans. It leaves existing translations in place.</p>
+<h2 id="connecting-the-proxy">Connecting the proxy</h2>
+<p>The proxy posted an array like <code>[{&quot;Text&quot;:&quot;Готово&quot;}]</code> to Azure Translator's <code>/translate?api-version=3.0&amp;to=en</code> endpoint and read <code>response[0].translations[0].text</code>. The original guessed Russian or Ukrainian from a few letters. A short label often contains none of those letters. Pass the source locale when known or let the service detect it.</p>
+<p>I would keep the subscription key on the server, restrict the proxy to authenticated callers and send only approved UI strings in a POST body. The prototype put text in URLs and logged both languages. A page-wide scan could easily send private messages along with the labels. Scope the walker to a known panel, batch distinct strings and cache by source locale, target locale and text.</p>
+<p>A text node can be half a sentence when markup splits the phrase. Attributes such as placeholders and accessible names are outside this walk too. For an application I maintain, I would translate whole messages in the source and use this trick for a temporary overlay.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

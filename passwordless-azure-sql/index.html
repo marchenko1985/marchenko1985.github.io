@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Query Azure SQL from an AKS pod without a database password · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/passwordless-azure-sql/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="query-azure-sql-from-an-aks-pod-without-a-database-password">Query Azure SQL from an AKS pod without a database password</h1>
+<p>My first diagnostic listed Azure subscriptions from a temporary pod. It returned an empty list. Could the application still connect to Azure SQL? Yes. The subscription request asks Azure Resource Manager what the identity can see. Azure SQL checks a token for a different audience and looks up a principal in the target database.</p>
+<p>The September 2023 sample used .NET 7 and <code>Microsoft.Data.SqlClient</code> 5.1.1. The interesting part was how little the console app knew about Kubernetes.</p>
+<h2 id="test-with-the-applications-service-account">Test with the application's service account</h2>
+<p>Use the <a href="/passwordless-journey/">AKS workload identity setup</a> for the issuer, service account annotation and federated credential. Skip the Blob Storage role. The subject must match <code>system:serviceaccount:demo:orders-api</code> for this example.</p>
+<p>With Microsoft Entra authentication configured on the SQL server, connect as the Entra administrator to the <strong>orders database</strong>. Give the managed identity a database user. Here <code>orders-reader</code> is the identity's unique display name.</p>
+<pre><code class="language-sql">CREATE USER [orders-reader] FROM EXTERNAL PROVIDER;
+GRANT SELECT ON OBJECT::dbo.Orders TO [orders-reader];
+</code></pre>
+<p>I used a disposable SDK pod to separate identity problems from application startup. This reconstruction assumes the namespace and service account already exist.</p>
+<pre><code class="language-sh">kubectl run sql-check -n demo --rm -it --restart=Never \
+  --image=mcr.microsoft.com/dotnet/sdk:8.0 \
+  --labels=azure.workload.identity/use=true \
+  --overrides='{&quot;spec&quot;:{&quot;serviceAccountName&quot;:&quot;orders-api&quot;}}' \
+  --command -- bash
+</code></pre>
+<p>Inside the pod, check the injected configuration without printing the token.</p>
+<pre><code class="language-sh">test -n &quot;$AZURE_CLIENT_ID&quot; &amp;&amp; test -n &quot;$AZURE_TENANT_ID&quot; &amp;&amp;
+  test -r &quot;$AZURE_FEDERATED_TOKEN_FILE&quot; &amp;&amp; echo &quot;Identity inputs present&quot;
+
+dotnet new console -o /tmp/probe
+cd /tmp/probe
+dotnet add package Microsoft.Data.SqlClient --version '6.1.*'
+</code></pre>
+<p>Replace <code>Program.cs</code> with this version, substitute your server and database, then run <code>dotnet run</code>. The original query selected a literal greeting. Returning the database and user makes an unexpected credential visible.</p>
+<pre><code class="language-csharp">using Microsoft.Data.SqlClient;
+
+using var connection = new SqlConnection(
+    &quot;Server=tcp:example.database.windows.net,1433;Database=orders;&quot; +
+    &quot;Authentication=Active Directory Default;Encrypt=True;&quot;);
+await connection.OpenAsync();
+
+using var command = connection.CreateCommand();
+command.CommandText = &quot;SELECT CONCAT(DB_NAME(), ' / ', USER_NAME())&quot;;
+Console.WriteLine(await command.ExecuteScalarAsync());
+command.CommandText = &quot;SELECT TOP (1) 1 FROM dbo.Orders&quot;;
+await command.ExecuteScalarAsync();
+Console.WriteLine(&quot;SELECT allowed&quot;);
+</code></pre>
+<p>The first query checks who connected. The second checks the grant even when the table is empty. On a laptop the default credential chain can use an Azure CLI login. Seeing my own user there tells me nothing about the pod's permissions.</p>
+<p>If the pod times out, check DNS, the SQL firewall and the network path. If token acquisition fails, compare the issuer, namespace, service account and client ID. For a token-identified principal login failure, check the tenant and the user in the named database. Granting subscription Reader just to make the original diagnostic return a row would answer the wrong question.</p>
+<p>The example uses the 6.1 driver line. With <a href="https://learn.microsoft.com/en-us/sql/connect/ado-net/sql/azure-active-directory-authentication">SqlClient 7 and later</a>, also install <code>Microsoft.Data.SqlClient.Extensions.Azure</code> for Entra authentication.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
