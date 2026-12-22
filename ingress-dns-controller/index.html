@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Following an Ingress from a Kubernetes watch to a Cloudflare DNS record · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/ingress-dns-controller/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="following-an-ingress-from-a-kubernetes-watch-to-a-cloudflare-dns-record">Following an Ingress from a Kubernetes watch to a Cloudflare DNS record</h1>
+<p>The <a href="/kubernetes-shell-operator-starter/">shell-operator experiment</a> let a framework deliver events to a hook. Here I tried handling the watch directly in Node. The question was how to find the right Cloudflare record again when someone deleted the Ingress.</p>
+<p>For an Ingress named <code>shop</code> in namespace <code>preview</code>, the prototype picked the first host containing <code>.preview.</code>, created a proxied CNAME to a configured ingress endpoint and wrote the returned DNS record ID back to the Ingress. Kubernetes includes the last known object in a normal <code>DELETED</code> event, so the handler could read that ID even after a GET would return 404.</p>
+<h2 id="the-two-api-calls">The two API calls</h2>
+<p>The watch used <code>GET /apis/networking.k8s.io/v1/ingresses?watch=true</code>. Parse complete newline-delimited events, keeping a partial line across network chunks. This is a reconstruction of the create path with a stricter hostname check. The clients below take already authenticated requests and return parsed JSON.</p>
+<pre><code class="language-js">async function added(ingress, { zone, target, cloudflare, kube }) {
+  const { name, namespace, annotations } = ingress.metadata;
+  if (annotations?.cloudflare) return;
+  const suffix = &quot;.&quot; + namespace + &quot;.example.org&quot;;
+  const host = ingress.spec.rules?.find(r =&gt; r.host?.endsWith(suffix))?.host;
+  if (!host) return;
+
+  const dns = await cloudflare.post(&quot;/zones/&quot; + zone + &quot;/dns_records&quot;, {
+    type: &quot;CNAME&quot;, name: host, content: target, proxied: true, ttl: 1
+  });
+  if (!dns.success || !dns.result?.id) throw Error(&quot;DNS creation failed&quot;);
+
+  const path = &quot;/apis/networking.k8s.io/v1/namespaces/&quot; + namespace +
+               &quot;/ingresses/&quot; + name;
+  await kube.patch(path, {
+    metadata: { annotations: { cloudflare: dns.result.id } }
+  }, &quot;application/merge-patch+json&quot;);
+}
+</code></pre>
+<p>Cloudflare's base URL is <code>https://api.cloudflare.com/client/v4</code>. The deletion path used <code>DELETE /zones/{zone}/dns_records/{id}</code>. The archived wiring dropped the configured CNAME target when constructing the add handler. Pass it through explicitly as above. The modify handler was empty, so changing hosts was unfinished.</p>
+<h2 id="what-breaks-after-a-restart">What breaks after a restart?</h2>
+<p>The annotation is a convenient lookup hint. It is unsafe as authorization to delete a record. A user who can edit an Ingress can change its annotations. Restrict eligible namespaces and zones, and verify ownership against controller-managed state keyed by the Ingress UID before updating or deleting anything.</p>
+<p>I would test these failures before using the idea again.</p>
+<ul>
+<li>DNS creation succeeds and the annotation patch fails. On retry, look up a record carrying the expected ownership marker before creating another. A matching hostname alone could belong to somebody else.</li>
+<li>The controller is offline during deletion. Add a finalizer <strong>before</strong> creating external state. Reconcile on <code>deletionTimestamp</code>, clean up the owned record and remove the finalizer. Waiting for <code>DELETED</code> at this point would deadlock deletion.</li>
+<li>The watch disconnects. List the current objects, reconcile them and watch from the list's <code>resourceVersion</code>. Resume from the last processed version on reconnect. Relist on HTTP 410.</li>
+<li>A second host appears or the original host changes. Compare the desired set with owned records. The original first-match shortcut missed both cases.</li>
+</ul>
+<p>The prototype demonstrated the handoff between two APIs. For ordinary Ingress DNS synchronization I would check <a href="https://github.com/kubernetes-sigs/external-dns">ExternalDNS</a> before maintaining this lifecycle myself.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

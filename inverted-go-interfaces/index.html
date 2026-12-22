@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Let the caller decide what a Go movie store looks like · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/inverted-go-interfaces/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="let-the-caller-decide-what-a-go-movie-store-looks-like">Let the caller decide what a Go movie store looks like</h1>
+<p>My <code>movies</code> package had a concrete store with methods for listing, adding, updating and resetting movies. A service needed only two of those. I wanted the service to describe those two operations without making the store import the service or explicitly declare that it implemented anything.</p>
+<p>The small detail I had forgotten was why I printed two different addresses in the demo. Was I copying the store when I passed it to the constructor?</p>
+<h2 id="recreate-the-experiment">Recreate the experiment</h2>
+<p>Run <code>go mod init example.org/demo</code> in an empty directory. Save this reduced version of the provider as <code>movies/store.go</code>. The map and lock belong to one store.</p>
+<pre><code class="language-go">package movies
+
+import &quot;sync&quot;
+
+type Movie struct{ ID, Title string }
+
+type Store struct {
+    mu sync.RWMutex
+    data map[string]Movie
+}
+
+func New() *Store { return &amp;Store{data: make(map[string]Movie)} }
+
+func (s *Store) AddMovie(m Movie) {
+    s.mu.Lock()
+    defer s.mu.Unlock()
+    s.data[m.ID] = m
+}
+
+func (s *Store) GetMovies() []Movie {
+    s.mu.RLock()
+    defer s.mu.RUnlock()
+    out := make([]Movie, 0, len(s.data))
+    for _, m := range s.data {
+        out = append(out, m)
+    }
+    return out
+}
+</code></pre>
+<p>Put the interface next to the consumer in <code>main.go</code>.</p>
+<pre><code class="language-go">package main
+
+import (
+    &quot;fmt&quot;
+    &quot;example.org/demo/movies&quot;
+)
+
+type MoviesStorage interface {
+    GetMovies() []movies.Movie
+    AddMovie(movies.Movie)
+}
+
+type Service struct{ storage MoviesStorage }
+
+func NewService(storage MoviesStorage) Service {
+    fmt.Printf(&quot;interface variable %p, underlying store %p\n&quot;, &amp;storage, storage)
+    return Service{storage: storage}
+}
+
+func main() {
+    s := movies.New()
+    fmt.Printf(&quot;pointer variable %p, store %p\n&quot;, &amp;s, s)
+    service := NewService(s)
+    service.storage.AddMovie(movies.Movie{ID: &quot;1&quot;, Title: &quot;The Matrix&quot;})
+    fmt.Println(s.GetMovies()[0].Title)
+}
+</code></pre>
+<p>Run <code>go run .</code>. The first address on each line differs. One is the address of a pointer variable and the other is the address of an interface variable. The second addresses match. The interface holds a copy of the pointer, so the movie added through the service is visible through the original store. No mutex was copied.</p>
+<p>Try changing <code>NewService(s)</code> to <code>NewService(*s)</code>. Compilation fails because the methods have pointer receivers. The fact that Go lets you call a pointer method on an addressable value doesn't put that method in the value type's method set.</p>
+<p>A read-only consumer can independently ask for just <code>GetMovies</code>. The store need never know about either interface. There is still a dependency on the shared <code>movies.Movie</code> type, and returning a separately declared lookalike type would fail the signature check. Move the model to a neutral package if that dependency becomes a problem.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

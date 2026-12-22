@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Count .NET target frameworks across a directory of repositories · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/dotnet-target-frameworks/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="count.net-target-frameworks-across-a-directory-of-repositories">Count .NET target frameworks across a directory of repositories</h1>
+<p>Before planning an upgrade I wanted to know how many projects still targeted each .NET version. The original PowerShell script cloned repositories, read <code>TargetFramework</code> from each project file and grouped the values. The useful part fits in a local scan.</p>
+<p>One project may target both <code>net6.0</code> and <code>net8.0</code>. Count it once in each group and keep the path so the next question, “Which ones are they?”, needs no second scan.</p>
+<pre><code class="language-powershell">$targets = foreach ($file in Get-ChildItem -Recurse -File -Filter '*.csproj') {
+    if ($file.FullName -match '[/\\](bin|obj|\.git)[/\\]') { continue }
+    $xml = [xml](Get-Content -LiteralPath $file.FullName -Raw)
+    $nodes = $xml.SelectNodes(&quot;//*[local-name()='PropertyGroup']/*[local-name()='TargetFramework' or local-name()='TargetFrameworks']&quot;)
+    $values = foreach ($node in $nodes) {
+        foreach ($part in $node.InnerText.Split(';')) {
+            if ($part.Trim()) { $part.Trim() }
+        }
+    }
+    if (!$values) { $values = '(check imports)' }
+    foreach ($value in ($values | Sort-Object -Unique)) {
+        [pscustomobject]@{ Framework = $value; Project = $file.FullName }
+    }
+}
+
+$targets | Group-Object Framework | Sort-Object Count -Descending |
+    Select-Object Count, Name
+$targets | Where-Object Framework -eq 'net6.0' | Select-Object Project
+</code></pre>
+<p>This answers what the files declare. Conditional groups can include inactive targets, and a project can inherit its framework from <code>Directory.Build.props</code>. A literal <code>$(SomeVersion)</code> in the report is another reason to check the evaluated properties.</p>
+<p>For a trusted checkout with MSBuild 17.8 or later, inspect one project with <code>dotnet msbuild Demo.csproj -getProperty:TargetFramework,TargetFrameworks</code>. Pass the same configuration and properties as the build. I prefer the XML pass for a first look across unrelated repositories because it doesn't need to evaluate their build logic.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KubeForce checked Kubernetes objects before they were saved · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/kubeforce/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="kubeforce-checked-kubernetes-objects-before-they-were-saved">KubeForce checked Kubernetes objects before they were saved</h1>
+<p>I wanted a deployment with missing resource requests to fail while the author was still looking at <code>kubectl apply</code>. Checking YAML in one repository would miss a chart rendered by another pipeline. KubeForce put the check at the API server using a validating admission webhook.</p>
+<p>The API server sends an HTTPS POST with an <code>AdmissionReview</code>. The webhook returns HTTP 200 for both decisions. The API server reads <code>response.allowed</code> and matches <code>response.uid</code> to the incoming request. A connection failure takes a separate path controlled by <code>failurePolicy</code>.</p>
+<h2 id="replay-one-rule-before-installing-anything">Replay one rule before installing anything</h2>
+<p>I saved create, update and delete requests as JSON fixtures. This reduced Node example recreates two checks. Save it as <code>review.cjs</code> and pipe a fixture into <code>node review.cjs</code>. The original TypeScript server ran a sequence of checks and returned the first failure.</p>
+<pre><code class="language-js">function review({ apiVersion, kind, request }) {
+  const { uid, operation, object } = request;
+  const reply = (message) =&gt; ({
+    apiVersion, kind,
+    response: message
+      ? { uid, allowed: false, status: { message } }
+      : { uid, allowed: true }
+  });
+  if (![&quot;CREATE&quot;, &quot;UPDATE&quot;].includes(operation)) return reply();
+  if (!object.metadata?.labels?.app) return reply(&quot;app label is missing&quot;);
+
+  const spec = object.spec;
+  const pod = {
+    Pod: spec,
+    Deployment: spec?.template?.spec,
+    Job: spec?.template?.spec,
+    CronJob: spec?.jobTemplate?.spec?.template?.spec
+  }[object.kind];
+
+  for (const c of pod?.containers ?? []) {
+    const cpu = c.resources?.requests?.cpu;
+    if (!cpu) return reply(c.name + &quot; has no CPU request&quot;);
+    if (cpu.endsWith(&quot;M&quot;)) return reply(c.name + &quot; uses M instead of m&quot;);
+  }
+  return reply();
+}
+
+const input = require(&quot;node:fs&quot;).readFileSync(0, &quot;utf8&quot;);
+console.log(JSON.stringify(review(JSON.parse(input))));
+</code></pre>
+<pre><code class="language-json">{
+  &quot;apiVersion&quot;: &quot;admission.k8s.io/v1&quot;,
+  &quot;kind&quot;: &quot;AdmissionReview&quot;,
+  &quot;request&quot;: {
+    &quot;uid&quot;: &quot;demo-1&quot;,
+    &quot;operation&quot;: &quot;CREATE&quot;,
+    &quot;object&quot;: {
+      &quot;kind&quot;: &quot;Deployment&quot;,
+      &quot;metadata&quot;: { &quot;labels&quot;: { &quot;app&quot;: &quot;demo&quot; } },
+      &quot;spec&quot;: { &quot;template&quot;: { &quot;spec&quot;: { &quot;containers&quot;: [
+        { &quot;name&quot;: &quot;web&quot;, &quot;resources&quot;: { &quot;requests&quot;: { &quot;cpu&quot;: &quot;250M&quot; } } }
+      ] } } }
+    }
+  }
+}
+</code></pre>
+<p>Try changing <code>250M</code> to <code>250m</code>. The first asks for 250 million cores, the second for a quarter of a core. The fixture includes only fields the function reads. The suffix test catches a particular typo. It is no substitute for a full quantity parser.</p>
+<h2 id="scope-mattered-more-than-the-individual-checks">Scope mattered more than the individual checks</h2>
+<p>The webhook matched creates and updates of Pods, Deployments, Jobs, CronJobs and Ingresses. We checked ownership and repository annotations, probes, affinity, rolling updates and memory requests and limits. An Ingress needs metadata checks but has no containers. A Deployment's own labels and the labels on its pod template can differ. Test both the submitted workload and the Pod its controller will create.</p>
+<p>In the experiment selecting namespaces by name didn't work as expected. I explicitly labeled a test namespace with <code>kubectl label namespace demo kube=force</code>. Here is a narrower reconstruction of the webhook registration for a service with a trusted TLS certificate. Supply a CA bundle if using a private CA and serve the review handler at the configured path.</p>
+<pre><code class="language-yaml">apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: kubeforce-demo
+webhooks:
+  - name: checks.example.org
+    admissionReviewVersions: [&quot;v1&quot;]
+    sideEffects: None
+    timeoutSeconds: 3
+    failurePolicy: Ignore
+    namespaceSelector:
+      matchLabels:
+        kube: force
+    clientConfig:
+      service:
+        namespace: policy
+        name: kubeforce
+        path: /review
+    rules:
+      - operations: [&quot;CREATE&quot;, &quot;UPDATE&quot;]
+        apiGroups: [&quot;apps&quot;]
+        apiVersions: [&quot;v1&quot;]
+        resources: [&quot;deployments&quot;]
+</code></pre>
+<p>For a rollout, start by returning <code>allowed: true</code> with a <code>warnings</code> array in the response. <code>Ignore</code> lets a request through if the webhook is unreachable. It still enforces an explicit denial. Keep the webhook's own namespace outside its scope so an outage cannot block its recovery.</p>
+<p>The prototype had exceptions for a deployment tool's naming convention, system service accounts and a caller-supplied annotation. Anyone able to set that annotation could skip checks. I would keep exceptions under administrator control and test updates from platform controllers before enforcing anything.</p>
+<p>For a single label check today I would first consider <a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">ValidatingAdmissionPolicy</a>. The useful part of the webhook experiment was being able to replay real requests locally and share rules across different object shapes.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
