@@ -38,7 +38,34 @@ spec:
 kubectl -n dev get certificate,certificaterequest,order,challenge
 </code></pre>
 <p>A pending DNS-01 challenge is a later stage. Check zone permissions and TXT propagation before requesting a renewal. <code>cmctl renew wildcard-tls -n dev</code> triggers a new issuance when needed. <a href="https://cert-manager.io/docs/troubleshooting/">Troubleshooting guide</a></p>
+<h2 id="check-both-hostnames-during-a-domain-migration">Check both hostnames during a domain migration</h2>
+<p>In April 2023 I wanted the old and new domains to work side by side. One script copied the HTTP routes from the first Ingress rule, derived a new hostname from the first TLS entry and added a second Secret reference. It skipped Ingresses that already had at least two rules and two TLS entries.</p>
+<p>That shortcut works until an Ingress serves more than one application. The first rule and the first TLS entry can belong to different hosts. Two rules could also mean that the new hostname already works for HTTP while TLS still points to the wrong Secret.</p>
+<p>For an explicit pair of hostnames, I would now inspect the actual matches. Save the Ingress with <code>kubectl -n dev get ingress shop -o json &gt; ingress.json</code> and run this read-only PowerShell check.</p>
+<pre><code class="language-powershell">$spec = (Get-Content ingress.json -Raw | ConvertFrom-Json).spec
+$expected = @{
+    'shop.dev.example.org' = 'wildcard-tls'
+    'shop.dev.example.net' = 'new-wildcard-tls'
+}
+foreach ($name in $expected.Keys) {
+    $rules = @($spec.rules | Where-Object { $_.host -eq $name })
+    $tls = @($spec.tls | Where-Object { $_.hosts -contains $name })
+    [pscustomobject]@{
+        Hostname = $name
+        Rules = $rules.Count
+        Secrets = $tls.secretName -join ', '
+        Matches = ($rules.Count -eq 1 -and $tls.Count -eq 1 -and
+                   $tls[0].secretName -ceq $expected[$name])
+    }
+}
+</code></pre>
+<p>This checks the one-rule-per-host convention used here. A single TLS entry can cover several hosts. For wildcard rules or a controller's default certificate, check the controller's matching behavior separately.</p>
+<p>Compare the two rules' paths, path types and backends before switching DNS. Update the deployment template too, or the next release can undo a live patch. To test the new hostname against the ingress IP before changing public DNS, use a known application endpoint.</p>
+<pre><code class="language-bash">curl --resolve shop.dev.example.net:443:192.0.2.10 https://shop.dev.example.net/health
+</code></pre>
+<p>Substitute the actual ingress address. The hostname in the URL drives both TLS server name indication and HTTP routing. Setting only a Host header on an HTTPS request to the IP would test the wrong certificate. Check the response body as well as the status code so a default backend can't pass for the application.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>
