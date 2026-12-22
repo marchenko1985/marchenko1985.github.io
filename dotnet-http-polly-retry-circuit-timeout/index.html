@@ -40,6 +40,50 @@
 </code></pre>
 <p>Five delays allow six attempts. If the first five fail consecutively, the breaker opens for 30 seconds. The last retry can therefore fail immediately with <code>BrokenCircuitException</code>. This policy deliberately leaves that exception unhandled. Both outer policies handle <code>TimeoutRejectedException</code>, since the HTTP transient error helper alone misses Polly timeouts.</p>
 <p>Putting the timeout outside retry would instead limit the entire operation. <code>HttpClient.Timeout</code> also applies across retries and has a default even when omitted. Choose one explicit overall budget and propagate cancellation. Retry only operations safe to repeat. Handle 429 separately, respecting <code>Retry-After</code> and the caller budget.</p>
+<h2 id="did-the-last-retry-reach-the-server">Did the last retry reach the server?</h2>
+<p>In an earlier experiment I queued responses in a fake HTTP server. A negative delay meant fail after waiting, a positive delay meant succeed, and an empty queue meant success. The useful assertion was how many responses the client actually consumed.</p>
+<p>Here is a smaller reconstruction using the same policy order as above. Create a console project, run <code>dotnet add package Polly --version 7.2.4</code> and replace Program.cs. I reduced the breaker threshold to two, removed retry delays and used a cancellable wait for a slow response. Each case starts with a fresh breaker.</p>
+<pre><code class="language-csharp">using Polly;
+using Polly.CircuitBreaker;
+using Polly.Timeout;
+
+foreach (var script in new[] { &quot;ok&quot;, &quot;slow,ok&quot;, &quot;fail,fail,ok&quot;, &quot;fail,slow,ok&quot; })
+{
+    var responses = new Queue&lt;string&gt;(script.Split(','));
+    var retry = Policy.Handle&lt;HttpRequestException&gt;()
+        .Or&lt;TimeoutRejectedException&gt;().RetryAsync(2);
+    var breaker = Policy.Handle&lt;HttpRequestException&gt;()
+        .Or&lt;TimeoutRejectedException&gt;().CircuitBreakerAsync(2, TimeSpan.FromSeconds(30));
+    var timeout = Policy.TimeoutAsync(TimeSpan.FromMilliseconds(100));
+    var pipeline = retry.WrapAsync(breaker).WrapAsync(timeout);
+    int calls = 0;
+    try
+    {
+        await pipeline.ExecuteAsync(async ct =&gt;
+        {
+            calls++;
+            switch (responses.Dequeue())
+            {
+                case &quot;fail&quot;: throw new HttpRequestException();
+                case &quot;slow&quot;: await Task.Delay(Timeout.Infinite, ct); break;
+            }
+        }, CancellationToken.None);
+        Console.WriteLine($&quot;{script}: success after {calls}&quot;);
+    }
+    catch (BrokenCircuitException)
+    {
+        Console.WriteLine($&quot;{script}: open after {calls}, next = {responses.Peek()}&quot;);
+    }
+}
+</code></pre>
+<p>I ran this on .NET 10. The last two cases left a perfectly good response in the queue.</p>
+<pre><code class="language-text">ok: success after 1
+slow,ok: success after 2
+fail,fail,ok: open after 2, next = ok
+fail,slow,ok: open after 2, next = ok
+</code></pre>
+<p>In the mixed case, the breaker counted the HTTP exception and the timeout as consecutive handled failures. The second failure opened the circuit. The retry policy tried once more and the breaker threw before the delegate could take the next response. Counting only retry callbacks would overstate the number of calls.</p>
+<p>Try removing <code>.Or&lt;TimeoutRejectedException&gt;()</code> from the breaker alone. The outer retry still handles timeouts, so the mixed case can now reach the third response. In a real client, reuse the breaker across calls to the same dependency so its state survives between requests.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

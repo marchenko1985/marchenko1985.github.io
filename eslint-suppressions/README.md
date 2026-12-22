@@ -67,3 +67,37 @@ For CI, enumerate changed files with `git diff --name-only -z --diff-filter=ACMR
 Use the [base branch's CODEOWNERS rules](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners), take the last matching pattern and resolve team membership before comparing normalized logins. An explicitly ownerless match gives an empty set. A failed lookup should stop the check. The old Bash loop treated patterns as regular expressions and searched for a login as a substring, so it could confuse ann with joann.
 
 This is a text check. Moving a comment can count as adding one, and a string literal can match. For precise results use a parser to identify directives in comments and compare their locations with added lines. Run ESLint and the TypeScript compiler too, so deleting the comment exposes the original problem.
+
+## Was the backlog actually shrinking?
+
+In February 2022 I tried counting lines containing `eslint-disable` in Git history. Three snapshots survived in the script.
+
+| Date | Matching lines |
+| --- | ---: |
+| 2021-12-28 | 4,660 |
+| 2022-01-12 | 4,613 |
+| 2022-01-25 | 4,628 |
+
+The count fell by 47 and then climbed by 15. These snapshots predate the September check, so they cannot tell us whether the ownership rule worked. They do show why I wanted to watch new suppressions as well as the total.
+
+The original loop checked out every commit, then searched all tracked files. A failed checkout could leave the loop counting the previous revision again. Git can search the committed tree directly. Run this PowerShell 7 version from the repository root on the branch you want to measure.
+
+```powershell
+$commits = git log --first-parent --reverse --format='%H,%cI' HEAD
+if ($LASTEXITCODE) { throw 'Cannot read history' }
+
+foreach ($entry in $commits) {
+    $sha, $date = $entry -split ',', 2
+    $lines = git grep -I -F -e 'eslint-disable' $sha -- '*.ts' '*.tsx'
+    if ($LASTEXITCODE -notin 0, 1) { throw "Cannot inspect $sha" }
+    [pscustomobject]@{
+        Date = $date
+        Commit = $sha
+        Lines = @($lines | Where-Object { $_ }).Count
+    }
+}
+```
+
+This version follows the first parent through merges, uses committer dates and restricts the count to TypeScript and TSX files. To compare with the original measurement, keep the same file scope across all revisions. A matching line can contain several rule names or just an example string. Count each matching line once regardless of how many violations it hides.
+
+I checked three commits with zero, two and one matching lines. The zero matters because git grep exits with status 1 when it finds nothing. An uncommitted edit stayed in place and did not affect the result.

@@ -84,7 +84,50 @@ def check(path, author, owners, base='origin/master'):
 <p>For CI, enumerate changed files with <code>git diff --name-only -z --diff-filter=ACMR origin/master...HEAD</code>. Split on NUL, keep the .ts paths and fail the job if any call returns fail. The original skipped a few project-specific paths and passed when the author was missing. I would make missing identity a configuration error today.</p>
 <p>Use the <a href="https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners">base branch's CODEOWNERS rules</a>, take the last matching pattern and resolve team membership before comparing normalized logins. An explicitly ownerless match gives an empty set. A failed lookup should stop the check. The old Bash loop treated patterns as regular expressions and searched for a login as a substring, so it could confuse ann with joann.</p>
 <p>This is a text check. Moving a comment can count as adding one, and a string literal can match. For precise results use a parser to identify directives in comments and compare their locations with added lines. Run ESLint and the TypeScript compiler too, so deleting the comment exposes the original problem.</p>
+<h2 id="was-the-backlog-actually-shrinking">Was the backlog actually shrinking?</h2>
+<p>In February 2022 I tried counting lines containing <code>eslint-disable</code> in Git history. Three snapshots survived in the script.</p>
+<table>
+<thead>
+<tr>
+<th>Date</th>
+<th style="text-align: right;">Matching lines</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2021-12-28</td>
+<td style="text-align: right;">4,660</td>
+</tr>
+<tr>
+<td>2022-01-12</td>
+<td style="text-align: right;">4,613</td>
+</tr>
+<tr>
+<td>2022-01-25</td>
+<td style="text-align: right;">4,628</td>
+</tr>
+</tbody>
+</table>
+<p>The count fell by 47 and then climbed by 15. These snapshots predate the September check, so they cannot tell us whether the ownership rule worked. They do show why I wanted to watch new suppressions as well as the total.</p>
+<p>The original loop checked out every commit, then searched all tracked files. A failed checkout could leave the loop counting the previous revision again. Git can search the committed tree directly. Run this PowerShell 7 version from the repository root on the branch you want to measure.</p>
+<pre><code class="language-powershell">$commits = git log --first-parent --reverse --format='%H,%cI' HEAD
+if ($LASTEXITCODE) { throw 'Cannot read history' }
+
+foreach ($entry in $commits) {
+    $sha, $date = $entry -split ',', 2
+    $lines = git grep -I -F -e 'eslint-disable' $sha -- '*.ts' '*.tsx'
+    if ($LASTEXITCODE -notin 0, 1) { throw &quot;Cannot inspect $sha&quot; }
+    [pscustomobject]@{
+        Date = $date
+        Commit = $sha
+        Lines = @($lines | Where-Object { $_ }).Count
+    }
+}
+</code></pre>
+<p>This version follows the first parent through merges, uses committer dates and restricts the count to TypeScript and TSX files. To compare with the original measurement, keep the same file scope across all revisions. A matching line can contain several rule names or just an example string. Count each matching line once regardless of how many violations it hides.</p>
+<p>I checked three commits with zero, two and one matching lines. The zero matters because git grep exits with status 1 when it finds nothing. An uncommitted edit stayed in place and did not affect the result.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>
