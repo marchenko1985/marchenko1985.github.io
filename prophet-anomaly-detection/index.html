@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Is 20 applications in an hour unusually low? Asking Prophet in 2019 · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/prophet-anomaly-detection/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="is-20-applications-in-an-hour-unusually-low-asking-prophet-in-2019">Is 20 applications in an hour unusually low? Asking Prophet in 2019</h1>
+<p>If 20 people apply for jobs between 3 and 4 in the morning, I might sleep through it. If the same thing happens at 3 in the afternoon, I want to know whether the application form still works.</p>
+<p>In 2019 I wanted to stop guessing where to put the line on a monitoring chart. Could I give a model the history of a metric, ask what range it expected for the latest reading, and raise an alert if the actual value fell outside?</p>
+<p>There was a lot of excitement about neural networks at the time. The tool I tried here was Facebook's Prophet, a regression model that can account for trend and recurring patterns. I tried it on two signals where “unusual” meant different things.</p>
+<h2 id="what-the-notebooks-actually-checked">What the notebooks actually checked</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Job applications</th>
+<th>CPU utilization</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>What would get my attention?</td>
+<td>A drop or a spike</td>
+<td>A spike</td>
+</tr>
+<tr>
+<td>Prediction interval</td>
+<td>95%</td>
+<td>99%</td>
+</tr>
+<tr>
+<td>Daily and weekly seasonality</td>
+<td>Both disabled</td>
+<td>Both enabled</td>
+</tr>
+<tr>
+<td>Test</td>
+<td>Below the lower bound or above the upper bound</td>
+<td>Above the upper bound only</td>
+</tr>
+</tbody>
+</table>
+<p>For applications I counted desktop submissions in SQL Server. I tried 15-minute and hourly buckets. The saved series has 505 consecutive hourly timestamps spanning 21 days. Here is the hourly grouping with simplified names. I would exclude the hour still in progress, since five minutes of activity compared with a full hour can look like an outage.</p>
+<pre><code class="language-sql">DECLARE @end datetime = DATEADD(hour, DATEDIFF(hour, 0, GETDATE()), 0);
+
+SELECT DATEADD(hour, DATEDIFF(hour, 0, submitted_at), 0) AS ds,
+       COUNT(*) AS y
+FROM dbo.DesktopApplications
+WHERE submitted_at &gt;= DATEADD(day, -21, @end)
+  AND submitted_at &lt; @end
+GROUP BY DATEADD(hour, DATEDIFF(hour, 0, submitted_at), 0)
+ORDER BY ds;
+</code></pre>
+<p>There is a catch in using this query for monitoring. If nobody applies for a whole hour, there is no row to check. Join against a calendar of expected hours and fill a missing count with zero only after verifying that collection is working. Otherwise the latest row might still be yesterday's perfectly healthy reading.</p>
+<p>Both notebooks used multiplicative seasonality, disabled yearly seasonality and set <code>changepoint_range=0.99</code>. That last setting allowed potential changes in trend almost up to the end of the history. It did not set the alert threshold. In the application model all built-in seasonalities were switched off, so selecting multiplicative mode alone gave it no daily cycle to learn.</p>
+<h2 id="one-number-for-the-monitor">One number for the monitor</h2>
+<p>I wrapped the application experiment in a small Flask endpoint. A caller posted an ordered JSON array of observations with <code>ds</code> for the timestamp and <code>y</code> for the count. The endpoint fitted a fresh model per request and returned the series for plotting, the interval width and a single integer for the caller to check.</p>
+<p>This is the core of the original handler, condensed. The rows must be sorted by time because it pairs observations with predictions by position.</p>
+<pre><code class="language-python">model.fit(df)
+result = model.predict(df)[[&quot;ds&quot;, &quot;yhat&quot;, &quot;yhat_lower&quot;, &quot;yhat_upper&quot;]].copy()
+result[&quot;fact&quot;] = df[&quot;y&quot;].to_numpy()
+result[&quot;anomaly&quot;] = (
+    (result.fact &lt; result.yhat_lower) | (result.fact &gt; result.yhat_upper)
+).astype(int)
+
+return jsonify(
+    data=result.to_dict(orient=&quot;records&quot;),
+    interval_width=0.95,
+    alert=int(result.anomaly.iloc[-1]),
+)
+</code></pre>
+<p>The last saved application notebook run returned <code>0</code> for that final flag. An earlier point could be outside the band and the endpoint would still return zero if the latest point was inside. The CPU notebook set the lower edge of the chart to zero and only tested the upper bound.</p>
+<p>The application notebook had a date split, but I had commented it out. Both notebooks let the model see the very points it was judging. That made the charts useful for looking back. They couldn't tell me how often an alert would have caught an incident as it happened.</p>
+<h2 id="replay-one-afternoon-without-showing-the-model-the-answer">Replay one afternoon without showing the model the answer</h2>
+<p>I reconstructed a smaller test with invented counts and the newer <code>prophet</code> package. The old import was <code>fbprophet</code>. Here a normal office hour averages 100 applications and a quiet hour averages 20. I forced the last reading, at 15:00, down to 20.</p>
+<pre><code class="language-python">import numpy as np
+import pandas as pd
+from prophet import Prophet
+
+ds = pd.date_range(&quot;2019-10-04 15:00&quot;, periods=505, freq=&quot;h&quot;)
+rng = np.random.default_rng(42)
+counts = rng.poisson(20 + 80 * ((ds.hour &gt;= 9) &amp; (ds.hour &lt; 18)))
+counts[-1] = 20
+df = pd.DataFrame({&quot;ds&quot;: ds, &quot;y&quot;: counts})
+
+def check(history, daily):
+    np.random.seed(42)
+    model = Prophet(
+        daily_seasonality=daily, weekly_seasonality=False,
+        yearly_seasonality=False, seasonality_mode=&quot;multiplicative&quot;,
+        interval_width=0.95, changepoint_range=0.99,
+    )
+    model.fit(history)
+    point = model.predict(df.tail(1)[[&quot;ds&quot;]]).iloc[0]
+    low, high = point.yhat_lower, point.yhat_upper
+    actual = df.y.iloc[-1]
+    print(round(low), round(high), actual, bool(actual &lt; low or actual &gt; high))
+
+check(df, False)
+check(df.iloc[:-1], False)
+check(df.iloc[:-1], True)
+</code></pre>
+<p>With Prophet 1.6.0 I got these rounded bounds. The interval estimates use simulation and can vary across environments.</p>
+<table>
+<thead>
+<tr>
+<th>Data available during fitting</th>
+<th>Daily cycle</th>
+<th style="text-align: right;">Expected range</th>
+<th>Alert for 20</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Including the last hour</td>
+<td>Off</td>
+<td style="text-align: right;">−24 to 123</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Through the previous hour</td>
+<td>Off</td>
+<td style="text-align: right;">−23 to 128</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Through the previous hour</td>
+<td>On</td>
+<td style="text-align: right;">81 to 131</td>
+<td>Yes</td>
+</tr>
+</tbody>
+</table>
+<p>The negative lower bounds are a useful warning. The model was free to predict impossible counts. In the second run even zero applications would have passed the check. Holding back the last hour made the test fairer, but telling Prophet to learn the daily pattern changed the answer.</p>
+<p>If I revisited this, I would replay one completed hour at a time and compare the alerts with known incidents and a simple baseline for the same hour of the week. The experiment saved me a more basic lesson. Before trusting an alert, try feeding it a complete outage and see whether it notices.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
