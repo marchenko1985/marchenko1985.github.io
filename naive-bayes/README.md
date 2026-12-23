@@ -71,3 +71,31 @@ console.log(result.margin.toFixed(3)) // -0.723
 The prior gives spam a head start of +0.693. Then `надо` costs it 0.934, and both `купить` and `сигареты` cost it 0.241 each. Even the unseen word changes the answer's margin because the denominators differ. With the fixed-vocabulary convention, drop that last term and the margin becomes −0.482. Try repeating `купить` instead. Its contribution should double and the prior should stay put.
 
 I found the same three training messages commented out in a later Node.js experiment. The active code stripped HTML from vacancy descriptions and used Natural's `BayesClassifier` with `PorterStemmerRu`. Its labels were `sales` and `na`. Despite variables named `spam` and `ham`, that run classified sales vacancies. It tells me nothing about how often the spam filter rejected a legitimate posting.
+
+## What if two people disagree about the same text?
+
+In a 2018 experiment I replaced the spam and ham labels with `like` and `dislike`. If I like a description and you dislike it, both examples are correct. Pooling our votes would teach the classifier how popular the description was across the two of us. I wanted a prediction for each of us, so each profile got its own model.
+
+The Node.js demo handled `/like` and `/dislike` by loading the profile's JSON file or creating a classifier on the first vote. It added one document, trained and saved the model. `/classify` loaded that same file. Here's a reconstruction of one profile's first two votes using synthetic Russian text and the Natural API from the demo.
+
+```js
+const natural = require('natural')
+const strip = require('striptags')
+const clean = text => strip(text.replace(/&nbsp;/gi, ' '))
+const stemmer = natural.PorterStemmerRu
+const model = new natural.BayesClassifier(stemmer)
+const file = 'reader-a.json'
+
+model.addDocument(clean('<p>Разработка программ</p>'), 'like')
+model.addDocument(clean('<p>Продажа автомобилей</p>'), 'dislike')
+model.train()
+model.save(file, err => {
+  if (err) throw err
+  natural.BayesClassifier.load(file, stemmer, (err, restored) => {
+    if (err) throw err
+    console.log(restored.classify(clean('<p>Разработка игр</p>')))
+  })
+})
+```
+
+The original server stripped markup when learning but passed the submitted text straight to `classify`. The example cleans both inputs. To check that profiles stay separate, train a second file with the labels reversed and classify the same description with both. Opposite answers would check the wiring. Measuring usefulness would take fresh votes from each reader, held back until after prediction.
