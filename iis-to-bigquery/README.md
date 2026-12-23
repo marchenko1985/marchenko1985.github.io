@@ -78,3 +78,38 @@ Expect one failure on WEB01 at 842 ms and one success on WEB02 at 51 ms. Both be
 The C# LogParser project was a useful independent check. It read a file into a BlockingCollection, used parallel workers for parsing and local MaxMind country and ASN lookups, then drained a second queue to CSV. It reported total and matched lines. That's a different program from the earlier [C# wrapper around LogParser.dll](/c-logparser/). The [BigQuery range joins](/maxmind-bigquery/) offer another place to do enrichment.
 
 For a replay I'd count data lines separately from headers, then reconcile parsed, rejected and stored rows. Deliberately send a malformed line and simulate a retry after a successful insert. Preserve a stable event identity across retries, for example the source server, rotated file identity and byte offset. A new UUID on every attempt can't identify a replay. Keep permanent schema errors for inspection and retry transient failures. The archive didn't establish lossless delivery or a measured throughput.
+
+## Was the server busy when the requests failed?
+
+We also wanted Windows Performance Monitor samples in BigQuery. The surviving PowerShell experiment starts at the reporting end. It queried one daily partition of `perfmon` and targeted a matching partition such as `perfmon_min$20170907`. I found the minute summary and a CSV load experiment. The scripts don't establish how live samples reached the raw table.
+
+Each sample had a timestamp, server, category, counter, instance and value. Keeping the instance matters. Averaging a processor's `_Total` together with its individual cores counts the same work twice.
+
+Here's how I'd line up the IIS example above with one PerfMon series. Supply `@start` and `@stop` as UTC timestamp parameters on minute boundaries. The example assumes the two sources use the same server names and that the metric timestamps are already in UTC.
+
+```sql
+WITH traffic AS (
+  SELECT TIMESTAMP_TRUNC(TIMESTAMP_SECONDS(ts), MINUTE) AS minute_utc,
+         server, COUNT(*) AS requests,
+         COUNTIF(sc_status BETWEEN 500 AND 599) AS errors
+  FROM `demo.iis.requests`
+  WHERE ts >= UNIX_SECONDS(@start) AND ts < UNIX_SECONDS(@stop)
+  GROUP BY minute_utc, server
+), cpu AS (
+  SELECT TIMESTAMP_TRUNC(date, MINUTE) AS minute_utc,
+         servername AS server, COUNT(value) AS samples,
+         AVG(value) AS avg_cpu, MAX(value) AS peak_cpu
+  FROM `demo.data.perfmon`
+  WHERE date >= @start AND date < @stop
+    AND category = 'Processor' AND counter = '% Processor Time'
+    AND instance = '_Total'
+  GROUP BY minute_utc, server
+)
+SELECT *
+FROM traffic LEFT JOIN cpu USING (minute_utc, server)
+ORDER BY minute_utc, server
+```
+
+Aggregate each side first. Two requests and twelve CPU samples in one minute would otherwise give 24 joined rows. A missing sample should leave CPU unknown. The left join keeps the requests visible even if the collector went quiet.
+
+The archived query also computed minimum, sum and count. For CPU percentages I'd keep the peak, average and sample count. Summing percentages depends on the sampling frequency. The original `LIMIT 100` was useful for inspection but would truncate a daily summary. Its `_PARTITIONTIME` filter selected the ingestion day, so a sample collected just before midnight and loaded just after could be missing. If pruning partitions, include the expected late arrivals and still filter by sample time.
