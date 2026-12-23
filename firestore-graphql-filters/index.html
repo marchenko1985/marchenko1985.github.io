@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Generate GraphQL filters from the fields of a Firestore document · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/firestore-graphql-filters/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="generate-graphql-filters-from-the-fields-of-a-firestore-document">Generate GraphQL filters from the fields of a Firestore document</h1>
+<p>I found two versions of a city search in an experiment called <code>elasticql</code>. The first defined a GraphQL input type by hand. The next asked which filters could be derived from the existing <code>City</code> type. The resolver queried Firestore. A separate Elasticsearch script only ran <code>match_all</code>.</p>
+<h2 id="start-with-a-query-that-needs-two-bounds">Start with a query that needs two bounds</h2>
+<pre><code class="language-graphql">{
+  cities(input: {
+    capital: false
+    population: [{ gt: 0 }, { lt: 1000000 }]
+  }) {
+    id
+    country
+    population
+  }
+}
+</code></pre>
+<p>The list lets the client supply several conditions for one field. They are combined with AND. A single object containing both bounds also works.</p>
+<h2 id="derive-the-input-once-at-startup">Derive the input once at startup</h2>
+<p>The city type had an ID, a string country, a Boolean capital flag and an integer population. The demo only generated filters for the last two. Here is a reduced version using GraphQL.js constructors.</p>
+<pre><code class="language-js">const fields = {};
+for (const [name, field] of Object.entries(cityType.getFields())) {
+  if (field.type === GraphQLBoolean) {
+    fields[name] = { type: GraphQLBoolean };
+  }
+  if (field.type === GraphQLInt) {
+    const comparison = new GraphQLInputObjectType({
+      name: &quot;City&quot; + name + &quot;Comparison&quot;,
+      fields: {
+        eq: { type: GraphQLInt },
+        lt: { type: GraphQLInt },
+        gt: { type: GraphQLInt }
+      }
+    });
+    fields[name] = { type: new GraphQLList(comparison) };
+  }
+}
+const cityInput = new GraphQLInputObjectType({ name: &quot;CityInput&quot;, fields });
+</code></pre>
+<p>The root field was <code>cities(input: CityInput!): [City]!</code>. The server printed the generated schema with <code>printSchema(schema)</code> and passed the SDL and resolvers to Apollo's <code>buildFederatedSchema</code>. Printing it also gives a quick check for missing filters. For instance, wrapping <code>GraphQLInt</code> in <code>GraphQLNonNull</code> breaks the identity comparison above.</p>
+<h2 id="keep-false-and-zero">Keep false and zero</h2>
+<p>The old resolver checked whether the Boolean was defined, but tested each numeric bound with <code>if (gt)</code>. That silently dropped the lower bound in the opening query. Here is the corrected translation, treating null as omitted.</p>
+<pre><code class="language-js">function cityQuery(collection, input) {
+  let q = collection.limit(100);
+  if (input.capital != null) q = q.where(&quot;capital&quot;, &quot;==&quot;, input.capital);
+  for (const bounds of input.population ?? []) {
+    for (const [key, op] of Object.entries({ eq: &quot;==&quot;, lt: &quot;&lt;&quot;, gt: &quot;&gt;&quot; })) {
+      if (bounds?.[key] != null) q = q.where(&quot;population&quot;, op, bounds[key]);
+    }
+  }
+  return q;
+}
+
+async function cities(_, { input }) {
+  const snapshot = await cityQuery(firestore.collection(&quot;cities&quot;), input).get();
+  return snapshot.docs.map(doc =&gt; ({ ...doc.data(), id: doc.id }));
+}
+</code></pre>
+<p>For a regression test, seed three non-capitals with populations 0, 1 and 1000000 and one capital with population 1. Only the non-capital with population 1 should survive. Try the query against the intended Firestore project as well. A compound query may require an index.</p>
+<p>The generator and resolver can drift apart. Adding an integer field to the output would advertise another filter that this resolver ignores. Before expanding it, I'd define one list of allowed fields and operators and use it for both schema generation and translation.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Teaching Elasticsearch a new rescorer in Java · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/elasticsearch-java-rescorer/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="teaching-elasticsearch-a-new-rescorer-in-java">Teaching Elasticsearch a new rescorer in Java</h1>
+<p>I was used to sending queries to Elasticsearch. The fun part of this experiment was getting it to understand a new piece of the search request and run my own Java code inside the search engine.</p>
+<p>I started from Elastic's example rescore plugin in 2020. To make it obvious when my code ran, I picked two documents by ID and gave them unmistakable scores. The whole test fits in six documents.</p>
+<h2 id="give-the-plugin-a-name-in-the-search-api">Give the plugin a name in the search API</h2>
+<p>The plugin extended <code>Plugin</code> and implemented <code>SearchPlugin</code>. Here is the registration from the example, shortened to the rescorer.</p>
+<pre><code class="language-java">@Override
+public List&lt;RescorerSpec&lt;?&gt;&gt; getRescorers() {
+    return singletonList(new RescorerSpec&lt;&gt;(
+        ExampleRescoreBuilder.NAME,
+        ExampleRescoreBuilder::new,
+        ExampleRescoreBuilder::fromXContent
+    ));
+}
+</code></pre>
+<p>The name was <code>myrescorer</code>. The last argument parses the JSON object below. The constructor reference reads the builder from Elasticsearch's binary transport. If I add a parameter, I have to handle both representations. For example, the builder wrote <code>out.writeFloat(factor)</code> and read <code>factor = in.readFloat()</code> in the corresponding position.</p>
+<p>I also registered a query called <code>mydummy</code> through <code>getQueries()</code>. It delegated to Lucene's match-all query. That was a separate experiment. An ordinary term query is enough to exercise the rescorer.</p>
+<h2 id="make-the-second-pass-visible">Make the second pass visible</h2>
+<p>The builder passed the factor into a rescore context. Here is the essential loop, adapted from the old Lucene API and reduced to the numeric IDs in the test.</p>
+<pre><code class="language-java">ScoreDoc[] hits = topDocs.scoreDocs;
+int end = Math.min(hits.length, rescoreContext.getWindowSize());
+for (int i = 0; i &lt; end; i++) {
+    ScoreDoc hit = hits[i];
+    hit.score *= context.factor;
+
+    Document doc = searcher.doc(hit.doc);
+    BytesRef bytes = doc.getField(&quot;_id&quot;).binaryValue();
+    byte[] value = Arrays.copyOfRange(bytes.bytes, bytes.offset,
+                                      bytes.offset + bytes.length);
+    String id = Uid.decodeId(value);
+    if (&quot;4&quot;.equals(id)) hit.score = 10f;
+    if (&quot;6&quot;.equals(id)) hit.score = 5f;
+}
+Arrays.sort(hits, (a, b) -&gt; {
+    int byScore = Float.compare(b.score, a.score);
+    return byScore != 0 ? byScore : Integer.compare(a.doc, b.doc);
+});
+</code></pre>
+<p>The trap is that <code>hit.doc</code> is a Lucene document number local to the reader. It can change after a merge. The test depended on the Elasticsearch <code>_id</code>, so the code loaded the stored document and decoded that field. The original passed the whole backing array. This version respects the byte slice.</p>
+<h2 id="repeat-the-rest-test">Repeat the REST test</h2>
+<p>On a disposable cluster with the plugin installed, create a fresh index with one primary shard. This fixture reproduces the two groups from the archived YAML test.</p>
+<pre><code class="language-http">PUT rescore-demo
+{&quot;settings&quot;:{&quot;number_of_shards&quot;:1},&quot;mappings&quot;:{&quot;properties&quot;:{&quot;test&quot;:{&quot;type&quot;:&quot;integer&quot;}}}}
+
+POST rescore-demo/_bulk?refresh=true
+{&quot;index&quot;:{&quot;_id&quot;:&quot;1&quot;}}
+{&quot;test&quot;:1}
+{&quot;index&quot;:{&quot;_id&quot;:&quot;2&quot;}}
+{&quot;test&quot;:1}
+{&quot;index&quot;:{&quot;_id&quot;:&quot;3&quot;}}
+{&quot;test&quot;:1}
+{&quot;index&quot;:{&quot;_id&quot;:&quot;4&quot;}}
+{&quot;test&quot;:2}
+{&quot;index&quot;:{&quot;_id&quot;:&quot;5&quot;}}
+{&quot;test&quot;:2}
+{&quot;index&quot;:{&quot;_id&quot;:&quot;6&quot;}}
+{&quot;test&quot;:2}
+
+GET rescore-demo/_search
+{
+  &quot;size&quot;: 2,
+  &quot;query&quot;: { &quot;term&quot;: { &quot;test&quot;: 2 } },
+  &quot;rescore&quot;: { &quot;window_size&quot;: 3, &quot;myrescorer&quot;: { &quot;factor&quot;: 1 } }
+}
+</code></pre>
+<p>The archived assertions expect ID 4 with score 10 followed by ID 6 with score 5. Change the term to 1 and the overrides disappear. The original test expected IDs 1 and 2 with score 1 each. The exact order of ties depends on internal document numbers.</p>
+<p>Why ask for two hits but rescore three? The window selects candidates per shard. A document outside that window can't earn the bonus. With only one candidate, even the best second-pass rule can miss ID 6.</p>
+<h2 id="what-i-would-change-before-using-this-for-real">What I would change before using this for real</h2>
+<p>Loading a stored document for every candidate was an easy way to prove the hook worked. For a real ranking feature I'd use a dedicated field with doc values and measure the cost at several window sizes. I'd also fix <code>explain()</code>. The sample reported the factor even when the code replaced the score entirely.</p>
+<p>This was a source experiment based on the <a href="https://github.com/elastic/elasticsearch/tree/main/plugins/examples/rescore">Elasticsearch rescore example</a>. The archive contained the Java and tests, without a complete Elasticsearch build tree or a test run log. For a fresh attempt, start with the plugin example from the exact server release and port the scoring rule and fixture together.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Search a directory of Git repositories and keep the branch with each hit · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/git-grep-across-repos/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="search-a-directory-of-git-repositories-and-keep-the-branch-with-each-hit">Search a directory of Git repositories and keep the branch with each hit</h1>
+<p>When looking for uses of an API across an organization, a path like <code>src/client.ts:42</code> is ambiguous. I want the repository and branch too. And if a repository failed to update, I want to know that before concluding nobody uses the API.</p>
+<p>My original tool used Octokit to paginate <code>GET /orgs/{org}/repos</code>, skipped archived and disabled repositories, then cloned or pulled each checkout. A separate search walked the local directories and used <code>simple-git</code> to run an extended regular expression against each one.</p>
+<h2 id="search-without-updating-the-checkouts">Search without updating the checkouts</h2>
+<p>Here is a smaller Bash version of the search step. Run it from the parent directory of the clones.</p>
+<pre><code class="language-bash">pattern='LegacyClient|oldEndpoint'
+for dir in */; do
+  [[ -e &quot;$dir.git&quot; ]] || continue
+  branch=$(git -C &quot;$dir&quot; branch --show-current) || {
+    echo &quot;Cannot inspect $dir&quot; &gt;&amp;2
+    continue
+  }
+  if [[ -z &quot;$branch&quot; ]]; then
+    branch=$(git -C &quot;$dir&quot; rev-parse --short HEAD) || continue
+  fi
+  printf '\n%s [%s]\n' &quot;$dir&quot; &quot;$branch&quot;
+  git -C &quot;$dir&quot; grep -nI -E -e &quot;$pattern&quot; -- || {
+    status=$?
+    if [[ $status == 1 ]]; then
+      echo &quot;No matches&quot;
+    else
+      echo &quot;Search failed ($status)&quot; &gt;&amp;2
+    fi
+  }
+done
+</code></pre>
+<p>The trailing slash in <code>dir</code> makes <code>$dir.git</code> resolve to the checkout's <code>.git</code> directory or worktree pointer file. Use <code>-F</code> instead of <code>-E</code> for literal strings such as package names containing dots.</p>
+<p>By default this searches tracked files in the working tree, including edits. To report a reproducible revision, capture <code>git rev-parse HEAD</code> in each repository and pass that commit after the pattern and before <code>--</code>. Keep the update log alongside the results. A successful search of a stale checkout is still a stale answer.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
