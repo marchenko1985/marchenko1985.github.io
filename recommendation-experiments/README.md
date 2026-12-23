@@ -143,6 +143,8 @@ These calls came from separate handlers after configuring Redis. The event carri
 
 Two other attempts left less evidence. A PHP client queried the old Universal Analytics related-products report with `ga:queryProductId`, `ga:relatedProductId` and `ga:correlationScore`, filtered by the source product. That depended on the provider having already collected suitable product data. The Azure graph project got as far as constructing a DocumentClient. I found no recommendation traversal in it.
 
+A separate [SQL Server experiment with 20 recommendation slots](/sql-recommendation-quotas/) split the list by job category and city. It shows how a user can get recommendations for a combination they never chose.
+
 ## How I would compare them now
 
 Replay visits in time order. At each point, hide the next distinct vacancy the visitor saved or applied for. Build the audience counts using only earlier events, remove expired and already viewed jobs, and ask each method for five suggestions. Include a baseline of five popular eligible vacancies.

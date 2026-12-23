@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How many of the next 20 jobs should come from each city? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/sql-recommendation-quotas/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="how-many-of-the-next-20-jobs-should-come-from-each-city">How many of the next 20 jobs should come from each city?</h1>
+<p>Imagine I applied for six database jobs in Kyiv and four support jobs in Lviv. Which jobs should go into my next email?</p>
+<p>I found an interesting answer in two SQL Server procedures from the same period as my <a href="/recommendation-experiments/">other recommendation experiments</a>. One procedure prepared a quota for each combination of job category and city. The other filled those slots with popular vacancies I hadn't seen or applied for.</p>
+<p>A single list sorted by popularity could easily give all 20 slots to one category. With quotas, even the fourth most popular support job in Kyiv might get a place. Yet I never applied for a support job in Kyiv.</p>
+<h2 id="how-an-unseen-combination-gets-five-slots">How an unseen combination gets five slots</h2>
+<p>The preparation step grouped related job titles using a synonym dictionary. It counted applications by title group and by city separately, keeping up to three of each in the path I traced. The SQL used <code>ROW_NUMBER() &lt; 4</code>, despite a comment saying “top 4”.</p>
+<p>First distribute 20 slots across the two title groups. Database gets 12 and support gets 8. Now apply the same 60/40 city split to each row.</p>
+<table>
+<thead>
+<tr>
+<th>Title group</th>
+<th style="text-align: right;">Kyiv</th>
+<th style="text-align: right;">Lviv</th>
+<th style="text-align: right;">Total</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Database</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">12</td>
+</tr>
+<tr>
+<td>Support</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">8</td>
+</tr>
+<tr>
+<td>Total</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">20</td>
+</tr>
+</tbody>
+</table>
+<p>Here is a reconstruction for one recipient. Each input row represents a count of past applications. The cross join is the important line. It combines independently learned preferences.</p>
+<pre><code class="language-sql">WITH history(job_group, city, n) AS (
+    SELECT 'Database', 'Kyiv', 6
+    UNION ALL SELECT 'Support', 'Lviv', 4
+),
+jobs AS (
+    SELECT job_group, SUM(n) AS n FROM history GROUP BY job_group
+),
+cities AS (
+    SELECT city, SUM(n) AS n FROM history GROUP BY city
+),
+slots AS (
+    SELECT job_group,
+           CAST(ROUND(20.0 * n / SUM(n) OVER (), 0) AS INT) AS quota
+    FROM jobs
+),
+shares AS (
+    SELECT city, 1.0 * n / SUM(n) OVER () AS share FROM cities
+)
+SELECT job_group, city, CAST(ROUND(quota * share, 0) AS INT) AS wanted
+FROM slots CROSS JOIN shares
+ORDER BY job_group, city;
+</code></pre>
+<p>Half the email now comes from combinations absent from the history. That can be useful if I'm open to either job in either city. It can be a bad guess if I'm only willing to relocate for a database job. To preserve that distinction, count applications per <code>(job_group, city)</code> pair and allocate the 20 slots directly from those counts.</p>
+<p>The example rounds cleanly. Three equally frequent categories would get seven slots each. The procedures reconciled rounding differences at both levels, adding a shortfall to the first group or subtracting excess from the last. For a new implementation I'd take the floor of every allocation and distribute the remaining slots by descending fractional remainder, breaking ties by a stable ID.</p>
+<h2 id="fill-the-slots-after-exclusions">Fill the slots after exclusions</h2>
+<p>The second procedure visited categories in preference order, then cities within each category. It skipped vacancies already applied for or viewed. Within a group it ranked by response count descending and vacancy ID ascending. The preparation step counted responses within groups of applicants with matching preferences, so the popularity signal depended on the audience too.</p>
+<p>The order matters. If the top two jobs were already viewed, removing them after taking seven would leave only five. Filter first. Here is a reduced query for one recipient, assuming one candidate row per job and group.</p>
+<pre><code class="language-sql">WITH eligible AS (
+    SELECT c.*,
+           ROW_NUMBER() OVER (
+               PARTITION BY c.job_group, c.city
+               ORDER BY c.responses DESC, c.job_id
+           ) AS position
+    FROM candidates AS c
+    WHERE NOT EXISTS (
+        SELECT 1 FROM excluded AS e WHERE e.job_id = c.job_id
+    )
+)
+SELECT e.job_id, e.job_group, e.city
+FROM eligible AS e
+JOIN quotas AS q ON q.job_group = e.job_group AND q.city = e.city
+WHERE e.position &lt;= q.wanted
+ORDER BY q.priority, e.position;
+</code></pre>
+<p>Here <code>excluded</code> is the union of the recipient's views and applications. If a vacancy can qualify for two groups, also track the IDs already selected as you fill each group.</p>
+<h2 id="where-the-missing-slots-went">Where the missing slots went</h2>
+<p>The archived cursor asked each group for its quota plus the previous shortfall. After fetching rows it calculated the next shortfall from the current group's <strong>original quota</strong>. That loses unfilled slots when two groups in a row are short.</p>
+<table>
+<thead>
+<tr>
+<th>Group</th>
+<th style="text-align: right;">Quota</th>
+<th style="text-align: right;">Eligible jobs</th>
+<th style="text-align: right;">Original selection</th>
+<th style="text-align: right;">Carrying the full shortfall</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Database, Kyiv</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">4</td>
+</tr>
+<tr>
+<td>Database, Lviv</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr>
+<td>Support, Kyiv</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">8</td>
+</tr>
+<tr>
+<td>Support, Lviv</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">3</td>
+</tr>
+<tr>
+<td>Total</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">24</td>
+<td style="text-align: right;">17</td>
+<td style="text-align: right;">20</td>
+</tr>
+</tbody>
+</table>
+<p>The second group was asked for eight, supplied five and met its own quota. That reset the original shortfall to zero. Here is the difference in executable form.</p>
+<pre><code class="language-python">def allocate(groups, carry_all):
+    missing = 0
+    selected = []
+    for quota, available in groups:
+        requested = quota + missing
+        taken = min(requested, available)
+        selected.append(taken)
+        basis = requested if carry_all else quota
+        missing = max(0, basis - taken)
+    return selected
+
+groups = [(7, 4), (5, 5), (5, 12), (3, 3)]
+assert allocate(groups, False) == [4, 5, 5, 3]
+assert allocate(groups, True) == [4, 5, 8, 3]
+</code></pre>
+<p>Even the second version only moves forward. If the last group is empty, we need another pass to reuse earlier candidates. And in this example filling every slot gives eight places to support jobs in Kyiv, a combination the recipient never chose. I'd measure how often people apply to those extra jobs before deciding that a full email is better.</p>
+<p>These are synthetic examples. The archive preserved the selection logic but no comparison of the resulting emails or application rates.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
