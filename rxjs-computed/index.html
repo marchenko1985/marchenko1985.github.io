@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Derive a full name from two RxJS streams · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/rxjs-computed/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="derive-a-full-name-from-two-rxjs-streams">Derive a full name from two RxJS streams</h1>
+<p>I wanted the equivalent of Knockout’s <code>ko.computed</code> in Angular. When either name changes, combine it with the latest value of the other. In RxJS the dependencies are explicit.</p>
+<pre><code class="language-js">import { BehaviorSubject, combineLatest, map } from 'rxjs'
+
+const first = new BehaviorSubject('Ada')
+const last = new BehaviorSubject('Byron')
+const fullName = combineLatest([first, last]).pipe(
+  map(([a, b]) =&gt; [a, b].filter(Boolean).join(' '))
+)
+
+const sub = fullName.subscribe(console.log) // Ada Byron
+last.next('Lovelace')                       // Ada Lovelace
+sub.unsubscribe()
+</code></pre>
+<p>My Angular form used <code>valueChanges</code> instead. Try typing only a first name into an empty form. Nothing appears because <code>combineLatest</code> waits for every source to emit once. A <code>BehaviorSubject</code> supplies its current value on subscription. For form controls, import <code>startWith</code> from RxJS and seed each stream with its control’s value.</p>
+<pre><code class="language-js">const fullName$ = combineLatest([
+  firstName.valueChanges.pipe(startWith(firstName.value)),
+  lastName.valueChanges.pipe(startWith(lastName.value))
+]).pipe(map(([a, b]) =&gt; [a, b].filter(Boolean).join(' ')))
+</code></pre>
+<p>Bind <code>{{ fullName$ | async }}</code> in the template. The original demo seeded both fields with empty strings, which would hide prefilled names until the user edited them.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

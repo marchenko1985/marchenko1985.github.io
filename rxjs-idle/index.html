@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Restart an RxJS inactivity timer on user input · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/rxjs-idle/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="restart-an-rxjs-inactivity-timer-on-user-input">Restart an RxJS inactivity timer on user input</h1>
+<p>My Angular demo merged four browser events into one stream. Each event cancels the previous countdown through <code>switchMap</code>. Here’s the RxJS 7 version for one notification per idle period.</p>
+<pre><code class="language-js">import { fromEvent, merge, startWith, switchMap, timer } from 'rxjs'
+
+const activity = merge(
+  fromEvent(document, 'keyup'),
+  fromEvent(document, 'click'),
+  fromEvent(document, 'mousemove'),
+  fromEvent(document, 'scroll')
+)
+
+const sub = activity.pipe(
+  startWith(null),
+  switchMap(() =&gt; timer(5000))
+).subscribe(() =&gt; console.log('Idle'))
+</code></pre>
+<p>Click at second four. The notification due at second five is cancelled. You get one at second nine, then silence until the next interaction. Call <code>sub.unsubscribe()</code> when the view closes to remove the listeners and cancel any pending timer.</p>
+<p>The 2017 version used <code>throttleTime(1000)</code> followed by <code>switchMap(() =&gt; interval(5000))</code>. It waited for the first interaction, then fired <strong>every</strong> five seconds while idle. Throttling could also ignore the last mouse movement in a burst. I dropped it here so the last event starts the countdown. Keep <code>startWith(null)</code> if a page left untouched should count as idle too.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
