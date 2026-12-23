@@ -3,14 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Find potentially unused ASP.NET Web Forms controls with NDepend · Notes</title>
+  <title>Find potentially unused ASP.NET Web Forms controls with PowerShell and NDepend · Notes</title>
   <link rel="canonical" href="https://marchenko1985.github.io/asp-find-unused-controls/">
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="find-potentially-unused-asp.net-web-forms-controls-with-ndepend">Find potentially unused ASP.NET Web Forms controls with NDepend</h1>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="find-potentially-unused-asp.net-web-forms-controls-with-powershell-and-ndepend">Find potentially unused ASP.NET Web Forms controls with PowerShell and NDepend</h1>
+<p>Our main site had accumulated user controls across pages, master pages and other controls. I wanted a short list of files to investigate before cleaning up the codebase. I could ask two different questions. Which controls does the markup mention? Which compiled controls have callers?</p>
+<h2 id="precompile-the-site-for-ndepend">Precompile the site for NDepend</h2>
 <p>I couldn’t analyze a Web Site project directly in the version of NDepend I used. Publishing to a folder with precompilation enabled produced assemblies that NDepend could inspect. I adjusted the precompilation settings when circular references prevented the first build.</p>
 <p><img src="precompile.png" alt="Precompiled Web Forms project and NDepend results, step 1" /></p>
 <p><img src="precompile_settings.png" alt="Precompiled Web Forms project and NDepend results, step 2" /></p>
@@ -57,7 +59,42 @@ where f.NbMethodsUsingMe == 0 &amp;&amp; f.ParentAssembly.Name.Contains(&quot;as
 select new { f, f.NbMethodsUsingMe }
 </code></pre>
 <p>These are review candidates. A control loaded by path with <code>LoadControl</code>, reflection or configuration may have no discoverable caller in the compiled graph. Search for the markup path and exercise the affected pages before deleting it.</p>
+<h2 id="find-controls-that-no-other-file-mentions">Find controls that no other file mentions</h2>
+<p>My PowerShell experiment needed only the source tree. It read the markup once, then searched the other files for each control's filename. Excluding the control itself matters because its own directive often mentions a code-behind file like <code>Promo.ascx.cs</code>.</p>
+<p>Here's a read-only version. Run it from the site root. I added code-behind and configuration files to catch literal paths and changed the original regex check to a literal search so the dot in <code>.ascx</code> only matches a dot.</p>
+<pre><code class="language-powershell">$extensions = '.ascx', '.aspx', '.master', '.cs', '.vb', '.config'
+$files = Get-ChildItem -Recurse -File |
+    Where-Object { $_.Extension -in $extensions } |
+    ForEach-Object {
+        [pscustomobject]@{
+            Path = $_.FullName
+            Name = $_.Name
+            Text = [string](Get-Content -LiteralPath $_.FullName -Raw -ErrorAction Stop)
+        }
+    }
+
+foreach ($control in $files) {
+    if ($control.Name -notlike '*.ascx') { continue }
+    $found = $false
+    foreach ($file in $files) {
+        if ($file.Path -eq $control.Path) { continue }
+        if ($file.Text.IndexOf($control.Name, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+            $found = $true
+            break
+        }
+    }
+    if (-not $found) { $control.Path }
+}
+</code></pre>
+<p>Suppose <code>Default.aspx</code> registers <code>News.ascx</code>, which in turn registers <code>Headline.ascx</code>. Neither appears in the report. Now remove the registration from the page. Only News appears. Headline still has a caller, even though the page can no longer reach it. This is where the NDepend graph helps. Follow the chain back to a page, or repeat the scan after removing a confirmed orphan.</p>
+<p>A registration alone doesn't prove the page uses the tag. Comments and duplicate filenames can also hide dead controls. Conversely, a path assembled from a theme name at runtime can make a live control appear unused. Check those cases before touching the markup, code-behind or local resources.</p>
+<h2 id="two-variations-on-the-same-check">Two variations on the same check</h2>
+<ul>
+<li><strong>Local resources.</strong> My scripts paired files such as <code>App_LocalResources/News.ascx.uk.resx</code> with <code>News.ascx</code> in the parent directory. For a key like <code>Title.Text</code>, check for <code>meta:resourcekey=&quot;Title&quot;</code> as well as explicit lookups. A search for the full key alone misses implicit localization. Global resources have no single owning page.</li>
+<li><strong>Angular, 2020.</strong> I walked the TypeScript syntax tree for literal <code>selector</code> properties in <code>@Component</code> decorators, then searched external HTML templates for the opening tag. The original prefix test also counted <code>&lt;app-card-list&gt;</code> as a use of <code>app-card</code>. Compare complete tag names instead. Inline templates, routed components and dynamic creation need separate checks.</li>
+</ul>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>
