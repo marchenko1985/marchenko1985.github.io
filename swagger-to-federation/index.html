@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Putting an existing Swagger API behind Apollo Federation · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/swagger-to-federation/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="putting-an-existing-swagger-api-behind-apollo-federation">Putting an existing Swagger API behind Apollo Federation</h1>
+<p>Could we try GraphQL without asking the team maintaining a REST API to rewrite it? In 2019 I tried using the Swagger document as the starting point. The experiment had two Node processes. One generated a GraphQL service from the document. The other was an Apollo gateway with just that service registered.</p>
+<h2 id="generate-the-schema-and-pick-an-entity">Generate the schema and pick an entity</h2>
+<p>These are the APIs from the original experiment, with a local example URL. The package versions matter if you try this again. Modern Apollo gateways use different configuration.</p>
+<pre><code class="language-js">const { ApolloServer } = require(&quot;apollo-server&quot;);
+const { createSchema } = require(&quot;swagger-to-graphql&quot;);
+const { transformSchemaFederation } = require(&quot;graphql-transform-federation&quot;);
+
+async function start(callBackend) {
+  const schema = await createSchema({
+    swaggerSchema: &quot;http://localhost:8080/swagger/docs/v1&quot;,
+    callBackend
+  });
+
+  const federated = transformSchemaFederation(schema, {
+    CityDataLocalized: { keyFields: [&quot;id&quot;] }
+  });
+  await new ApolloServer({ schema: federated }).listen({ port: 4001 });
+}
+</code></pre>
+<p>The converter provided the operations. I still had to inspect the generated type names and decide what identified a city. The equivalent declaration in SDL would be <code>@key(fields: &quot;id&quot;)</code> on <code>CityDataLocalized</code>. If names depend on language, two requests for the same ID may need different language headers.</p>
+<h2 id="where-the-http-request-actually-happens">Where the HTTP request actually happens</h2>
+<p>The converter passed a request description to our callback. Here is a reduced reconstruction for JSON and form bodies, using a trusted base URL and headers supplied by the adapter.</p>
+<pre><code class="language-js">async function callBackend({ requestOptions: options }) {
+  const { method, baseUrl, path, query, headers, body, bodyType } = options;
+  const url = new URL(baseUrl + path);
+  if (query) url.search = new URLSearchParams(query).toString();
+
+  const init = { method, headers: { ...headers } };
+  if (body != null) {
+    if (bodyType === &quot;json&quot;) {
+      init.headers[&quot;Content-Type&quot;] = &quot;application/json&quot;;
+      init.body = JSON.stringify(body);
+    } else {
+      init.body = new URLSearchParams(body);
+    }
+  }
+
+  const response = await fetch(url, init);
+  if (!response.ok) throw new Error(&quot;Upstream HTTP &quot; + response.status);
+  const text = await response.text();
+  if (!text) return null;
+  try { return JSON.parse(text); }
+  catch { return text; }
+}
+
+start(callBackend).catch(console.error);
+</code></pre>
+<p>The original used <code>node-fetch</code>. It tried to parse JSON and fell back to text because some operations returned plain strings. I would test the callback directly with a fake upstream before debugging the gateway. For example, a query value of <code>A&amp;B</code> should arrive as one value, and a JSON body containing <code>false</code> should survive serialization. The original truthiness check dropped that body.</p>
+<h2 id="put-the-gateway-in-front">Put the gateway in front</h2>
+<p>In the second process the interesting part was just the service list.</p>
+<pre><code class="language-js">const { ApolloGateway } = require(&quot;@apollo/gateway&quot;);
+const { ApolloServer } = require(&quot;apollo-server&quot;);
+
+async function main() {
+  const gateway = new ApolloGateway({
+    serviceList: [{ name: &quot;swagger&quot;, url: &quot;http://localhost:4001/graphql&quot; }]
+  });
+  const { schema, executor } = await gateway.load();
+  await new ApolloServer({ schema, executor }).listen({ port: 4000 });
+}
+
+main().catch(console.error);
+</code></pre>
+<p>First query <code>{ _service { sdl } }</code> directly on port 4001 and inspect the city key. Then take one generated root query and run it on both ports. That separates schema generation and REST translation from gateway composition.</p>
+<p>The demo stopped at one service. To prove a cross-service join, add another service that returns a city reference with its type and ID, then request the localized name through the gateway. Check that the city service can resolve that reference by ID. Declaring a key alone doesn't tell it which REST operation to call.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
