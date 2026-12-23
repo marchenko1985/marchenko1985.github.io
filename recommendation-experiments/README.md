@@ -178,9 +178,43 @@ recommender.predictions_for(user_id, matrix_label: :users, limit: 10)
 
 These calls came from separate handlers after configuring Redis. The event carried no rating. Before comparing it with the hand-written Redis version, I would decide whether a view, a save and an application really deserve equal weight.
 
-A PHP client queried the old Universal Analytics related-products report with `ga:queryProductId`, `ga:relatedProductId` and `ga:correlationScore`, filtered by the source product. That depended on the provider having already collected suitable product data.
-
 A separate [SQL Server experiment with 20 recommendation slots](/sql-recommendation-quotas/) split the list by job category and city. It shows how a user can get recommendations for a combination they never chose.
+
+### Use Google Analytics as a product recommender
+
+On a shop I tried answering “what else should we show this visitor?” with data we were already collecting. Universal Analytics had a related-products report. Google computed the associations across shoppers. The browser supplied the personal part by remembering which products this visitor had opened.
+
+Here is the PHP query with a placeholder for the reporting view. The old Universal Analytics API has since been retired.
+
+```php
+$data = $service->data_ga->get(
+    'ga:' . $viewId, '7daysAgo', 'today', 'ga:correlationScore',
+    [
+        'dimensions' => 'ga:queryProductId,ga:relatedProductId',
+        'filters' => 'ga:queryProductId==' . $id
+    ]
+);
+```
+
+The PHP endpoint returned raw rows like `["A", "B", "0.8"]` (illustrative values). The storefront called a separate `/related` route for each product and read `row.item`. I couldn't verify what that route did with the scores. To connect the two examples directly, take the second column as the candidate ID.
+
+The widget kept up to ten distinct product IDs in local storage. Revisiting an item left it in its original position. It appended the current ID again when making requests, merged the lists in request order with `Promise.all`, then fetched the catalog details once per distinct candidate in a single batch.
+
+Here's how I'd reconstruct the merge using raw report rows. I'd remove duplicate and empty inputs before fetching and enable the seen-item filter that was commented out in the demo.
+
+```js
+async function suggest(history, current, report) {
+  const seen = new Set([...history, current].filter(Boolean))
+  const lists = await Promise.all([...seen].map(id => report(id)))
+  const candidates = new Set()
+  for (const [, id] of lists.flat()) {
+    if (id && !seen.has(id)) candidates.add(id)
+  }
+  return [...candidates]
+}
+```
+
+Suppose the visitor opened A and then B. A suggests B and C, while B suggests C and D. The result is C and D. C appears once even though two products suggested it. Its position comes from the first list that mentioned it. If we want agreement across lists to count, we need to count distinct source products before discarding duplicates.
 
 ## Which vacancies match both the city and the keyword?
 
