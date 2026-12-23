@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Retry a jQuery AJAX request without calling fail four times · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/jquery-ajax-retry/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="retry-a-jquery-ajax-request-without-calling-fail-four-times">Retry a jQuery AJAX request without calling fail four times</h1>
+<p>My 2017 demo had three buttons. One returned HTTP 200, another returned 500, and the last one returned 200 after 1.5 seconds. The client timed out after one second.</p>
+<p>I wanted the page to show an error only when the last attempt failed. The easiest way to get this wrong was to return the first <code>$.ajax()</code> call. Once its promise rejects, a successful second request can't change what the caller saw.</p>
+<h2 id="give-the-whole-operation-one-promise">Give the whole operation one promise</h2>
+<p>The old page used jQuery 3.2.1. Here is a cleaned-up version. The demo chose a random button's URL for each retry so I could watch a failure turn into success. This version keeps requesting the same URL.</p>
+<pre><code class="language-js">function getWithRetry(url) {
+  const result = $.Deferred();
+  const delays = [100, 1000, 5000];
+  let next = 0;
+
+  function attempt() {
+    $.ajax({ url, type: &quot;GET&quot;, timeout: 1000 })
+      .done((data, status, xhr) =&gt; {
+        result.resolve(data, status, xhr);
+      })
+      .fail((xhr, status, error) =&gt; {
+        const retryable = status === &quot;timeout&quot; || xhr.status === 500;
+        if (retryable &amp;&amp; next &lt; delays.length) {
+          setTimeout(attempt, delays[next++]);
+          return;
+        }
+        result.reject(xhr, status, error);
+      });
+  }
+
+  attempt();
+  return result.promise();
+}
+</code></pre>
+<p>Each request has its own success and failure callbacks. The caller attaches handlers once to the outer promise.</p>
+<pre><code class="language-js">getWithRetry(&quot;/report&quot;)
+  .done(data =&gt; console.log(data))
+  .fail((xhr, status) =&gt; console.error(status, xhr.status))
+  .always(() =&gt; $(&quot;#spinner&quot;).hide());
+</code></pre>
+<p>Three delays mean <strong>four attempts</strong>. The original code counted backwards through <code>[5000, 1000, 100]</code> using a post-decrement. Writing the delays in execution order makes the budget easier to see.</p>
+<h2 id="what-the-timeout-button-demonstrated">What the timeout button demonstrated</h2>
+<p>If every response takes 1.5 seconds, every attempt misses the same one-second deadline. Waiting longer between attempts doesn't give the server longer to answer a single request. The caller can wait about 10.1 seconds for four timeouts plus 6.1 seconds of delays.</p>
+<table>
+<thead>
+<tr>
+<th>Server behavior</th>
+<th style="text-align: right;">GET requests</th>
+<th>Caller sees</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>500, then 200</td>
+<td style="text-align: right;">2</td>
+<td>One success</td>
+</tr>
+<tr>
+<td>Slow 200, then immediate 200</td>
+<td style="text-align: right;">2</td>
+<td>One success</td>
+</tr>
+<tr>
+<td>404</td>
+<td style="text-align: right;">1</td>
+<td>One failure</td>
+</tr>
+<tr>
+<td>Always 500</td>
+<td style="text-align: right;">4</td>
+<td>One failure</td>
+</tr>
+</tbody>
+</table>
+<p>The slow request may still be running on the server when the retry arrives. That's why I kept the example to a read-only GET. Repeating a payment or order submission after a timeout would need a way to recognize the same operation.</p>
+<p>Two limitations matter in a real jQuery page. The returned promise doesn't expose the active request's <code>abort()</code> method. And global <code>ajaxError</code> handlers still observe individual failures. If a global handler displays a toast, moving the local failure callback alone won't suppress those messages.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
