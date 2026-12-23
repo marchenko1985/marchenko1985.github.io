@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Which commits and files are unique to a branch? Ask Git from PowerShell and C# · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/libgit2sharp-powershell/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="which-commits-and-files-are-unique-to-a-branch-ask-git-from-powershell-and-c">Which commits and files are unique to a branch? Ask Git from PowerShell and C#</h1>
+<p>I wanted to list the commits on <code>dev</code> that hadn't reached <code>master</code> and inspect the files each one changed. A diff between the two branch tips can be misleading here. If someone added a file on master yesterday, comparing master to dev shows a deletion even though nobody on dev touched that file.</p>
+<p>Here's a small repository that makes the distinction visible. Each commit after A adds one file.</p>
+<pre><code class="language-text">    B (a.txt) -- C (b.txt)   dev
+   /
+  A
+   \
+    D (c.txt)                master
+</code></pre>
+<p>Run <code>git rev-list --left-right --count dev...master</code> and you get 2 and 1. Swap the arguments and you swap the counts. For the actual review, start with <code>git log master..dev</code> and compare each commit with its parent.</p>
+<h2 id="keep-the-git-objects-available-to-the-script">Keep the Git objects available to the script</h2>
+<p>My C# experiment put the commits reachable from master into a HashSet and filtered dev against it. The PowerShell version compared SHA strings. Here I use LibGit2Sharp's CommitFilter to express that same set difference directly.</p>
+<p>The part that took some fiddling in 2017 was calling the generic <code>Diff.Compare&lt;Patch&gt;</code> overload from PowerShell. I put that call in a tiny C# method and compiled it with Add-Type. PowerShell 7.3 added explicit generic method invocation, but the wrapper remains useful for sharing the same operations with a C# program.</p>
+<p>This reconstruction uses PowerShell 7.6.9 on Linux x64. Extract the NuGet packages <a href="https://www.nuget.org/packages/LibGit2Sharp/0.31.0">LibGit2Sharp 0.31.0</a> and <a href="https://www.nuget.org/packages/LibGit2Sharp.NativeBinaries/2.0.323">LibGit2Sharp.NativeBinaries 2.0.323</a> into the working directory. Copy the shared library from <code>runtimes/linux-x64/native</code> beside <code>lib/net8.0/LibGit2Sharp.dll</code>. Point <code>./sample</code> at a clone with both local branches. The compiler option suppresses CS1701 for the .NET 8 assembly reference under the .NET 10 host.</p>
+<pre><code class="language-powershell">$ErrorActionPreference = 'Stop'
+$dll = (Resolve-Path ./lib/net8.0/LibGit2Sharp.dll).Path
+Add-Type -Path $dll
+Add-Type -CompilerOptions '/nowarn:1701' -ReferencedAssemblies $dll -TypeDefinition @'
+using LibGit2Sharp;
+
+public static class Review {
+    public static Patch Changes(Repository repo, Commit parent, Commit commit) {
+        return repo.Diff.Compare&lt;Patch&gt;(parent.Tree, commit.Tree);
+    }
+
+    public static HistoryDivergence Distance(Repository repo, Branch dev, Branch main) {
+        return repo.ObjectDatabase.CalculateHistoryDivergence(dev.Tip, main.Tip);
+    }
+}
+'@
+
+$repo = [LibGit2Sharp.Repository]::new((Resolve-Path ./sample).Path)
+try {
+    $dev = $repo.Branches['dev']
+    $main = $repo.Branches['master']
+    $delta = [Review]::Distance($repo, $dev, $main)
+    &quot;dev is $($delta.AheadBy) ahead and $($delta.BehindBy) behind master&quot;
+
+    $filter = [LibGit2Sharp.CommitFilter]::new()
+    $filter.IncludeReachableFrom = $dev.Tip
+    $filter.ExcludeReachableFrom = $main.Tip
+    foreach ($commit in $repo.Commits.QueryBy($filter)) {
+        $parents = @($commit.Parents)
+        if ($parents.Count -ne 1) { continue }
+        $patch = [Review]::Changes($repo, $parents[0], $commit)
+        try {
+            foreach ($file in $patch) {
+                &quot;$($commit.MessageShort) $($file.Status) $($file.Path)&quot;
+            }
+        } finally { $patch.Dispose() }
+    }
+} finally { $repo.Dispose() }
+</code></pre>
+<p>With B and C committed as “first” and “second”, I got this output while master was checked out.</p>
+<pre><code class="language-text">dev is 2 ahead and 1 behind master
+second Added b.txt
+first Added a.txt
+</code></pre>
+<h2 id="where-the-counts-stop-matching-the-report">Where the counts stop matching the report</h2>
+<p>The original patch example called <code>Parents.Single()</code>. That throws on both a root commit and a merge. The script skips those in the file report but still includes them in the history counts. To see what a merge brought into the receiving branch, compare the merge tree with its first parent. To inspect a root commit, compare against an empty tree.</p>
+<p>A cherry-pick is another useful test. Cherry-pick B onto master and run the script again. B is still reachable only from dev even though both branches now contain a.txt. The question has changed from commit identity to equivalent changes. Try <code>git cherry master dev</code> to check patch equivalence. Fetch first if you intend to compare against a current remote branch and use the corresponding remote-tracking ref.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
