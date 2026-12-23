@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Can Redis recommend something I haven't tried? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/redis-recommendations/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="can-redis-recommend-something-i-havent-tried">Can Redis recommend something I haven't tried?</h1>
+<p>In 2017 I was trying several ways to build recommendations. One question was how far I could get with Redis alone. If two people like the same things, what else has the second person rated highly that the first hasn't tried?</p>
+<p>The useful trick in my old Node.js prototype was to store each rating twice. Redis could then answer both “What did I like?” and “Who else liked it?” with the same operation.</p>
+<p>The prototype ended with an empty callback in <code>calcSimilarity</code>. I reconstructed the remaining steps below and tested them with synthetic ratings on standalone Redis 6.2.14. I have no measurements of how well the original idea worked for real users.</p>
+<h2 id="write-one-rating-in-both-directions">Write one rating in both directions</h2>
+<p>Here is the transaction from the prototype in Redis commands. Use a fresh scratch database for the examples.</p>
+<pre><code class="language-redis">MULTI
+ZADD user:mac:items 5 beer
+ZADD item:beer:scores 5 mac
+SADD users mac
+EXEC
+</code></pre>
+<p>The score is the rating. The member is an item in the first sorted set and a user in the second. If Mac changes his mind, repeat the transaction with the new score. Redis updates the existing members. The plain set of users was for a batch job.</p>
+<p>For a small test, add the remaining ratings in both directions. A dash means unrated.</p>
+<table>
+<thead>
+<tr>
+<th>User</th>
+<th style="text-align: right;">Beer</th>
+<th style="text-align: right;">Coffee</th>
+<th style="text-align: right;">Tea</th>
+<th style="text-align: right;">Cocoa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>mac</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td>michael</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td>maria</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">5</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-redis">ZADD user:mac:items 3 coffee
+ZADD user:michael:items 4 beer 3 coffee 5 tea
+ZADD user:maria:items 3 beer 5 coffee 5 cocoa
+ZADD item:beer:scores 4 michael 3 maria
+ZADD item:coffee:scores 3 mac 3 michael 5 maria
+ZADD item:tea:scores 5 michael
+ZADD item:cocoa:scores 5 maria
+SADD users michael maria
+</code></pre>
+<h2 id="find-people-worth-comparing">Find people worth comparing</h2>
+<pre><code class="language-redis">ZREVRANGE user:mac:items 0 9
+ZUNION 2 item:beer:scores item:coffee:scores
+</code></pre>
+<p>The first command returns up to ten items. Build the second command from those names, passing the actual number of keys. Skip the union for a new user with no ratings.</p>
+<p>The union gives us Michael, Maria and Mac himself. Remove Mac in the application. Ignore the union scores. They sum each person's ratings, which would reward someone for giving everything five stars. Even someone who hated the beer qualifies for comparison.</p>
+<h2 id="subtract-ratings-only-where-both-people-voted">Subtract ratings only where both people voted</h2>
+<p>This was my favorite part of the original sketch. A weighted intersection does the subtraction for every shared item in one command.</p>
+<pre><code class="language-redis">ZINTER 2 user:mac:items user:michael:items WEIGHTS 1 -1 WITHSCORES
+ZINTER 2 user:mac:items user:maria:items WEIGHTS 1 -1 WITHSCORES
+</code></pre>
+<p>Michael's differences are 0 for coffee and 1 for beer. Maria's are −2 for coffee and +2 for beer. Tea and cocoa disappear because Mac hasn't rated them.</p>
+<p>The 2017 version used <code>ZUNIONSTORE</code> and <code>ZINTERSTORE</code>, read each temporary set with <code>ZRANGE</code>, then deleted it. The read-only commands above arrived in Redis 6.2 and avoid two jobs overwriting the same scratch key.</p>
+<h2 id="why-summing-the-differences-picks-the-wrong-person">Why summing the differences picks the wrong person</h2>
+<p>Maria's differences add up to zero. That would make her look like a perfect match even though she disagreed on both items. The old notes mentioned a square root but never implemented the formula. For this reconstruction I used root mean square distance and required two shared ratings.</p>
+<pre><code class="language-js">function similarity(differences) {
+  if (differences.length &lt; 2) return 0;
+  const squares = differences.reduce((sum, d) =&gt; sum + d * d, 0);
+  const distance = Math.sqrt(squares / differences.length);
+  return 1 / (1 + distance);
+}
+</code></pre>
+<p>Pass the numeric scores from the intersections. Michael gets about 0.586 and Maria gets 0.333. Larger is closer. The minimum overlap is a choice for this example. One matching rating is weak evidence, and two is still very little.</p>
+<h2 id="recommend-one-unseen-item">Recommend one unseen item</h2>
+<p>Start with the closest neighbor. Subtract Mac's items from Michael's, keeping Michael's ratings.</p>
+<pre><code class="language-redis">ZDIFF 2 user:michael:items user:mac:items WITHSCORES
+</code></pre>
+<p>That leaves <strong>tea, rated 5</strong>. Reverse the keys and the answer is empty. In a larger result, sort the remaining items by descending rating and discard low scores before recommending anything.</p>
+<p>For a useful sanity check, let Mac rate tea and repeat the difference. Tea should disappear, even if Mac gives it five stars.</p>
+<pre><code class="language-redis">MULTI
+ZADD user:mac:items 5 tea
+ZADD item:tea:scores 5 mac
+EXEC
+ZDIFF 2 user:michael:items user:mac:items WITHSCORES
+</code></pre>
+<p>The expensive part is a popular item. Ten seed items can still yield millions of candidates, each needing an intersection. I'd measure that count first and compare this approach with a simple popularity list on held-out ratings before adding more machinery. The multi-key commands also assume the keys live together. These key names won't generally share a Redis Cluster slot.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
