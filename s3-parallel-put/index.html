@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Upload a folder to S3 in parallel without losing files with the same name · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/s3-parallel-put/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="upload-a-folder-to-s3-in-parallel-without-losing-files-with-the-same-name">Upload a folder to S3 in parallel without losing files with the same name</h1>
+<p>My 2017 C# utility ran one PUT per file with <code>Parallel.ForEach</code> and a default limit of ten workers. I could filter by filename pattern and creation time, recurse into subdirectories and run a dry run before uploading.</p>
+<p>The easy mistake was in the object key. I used <code>Path.GetFileName(file)</code> for both the existence check and the upload. That works for a flat folder. Turn on recursion and both <code>east/report.csv</code> and <code>west/report.csv</code> become <code>report.csv</code>. One worker might skip the second file, or both might see an empty destination and overwrite each other.</p>
+<h2 id="keep-the-path-and-make-the-write-conditional">Keep the path and make the write conditional</h2>
+<p>Here's how I'd write the loop today with .NET 6+ and a recent AWSSDK.S3. Supply an existing S3 client, a bucket name and a local root directory. The example assumes a general purpose bucket and small files.</p>
+<pre><code class="language-csharp">var files = Directory.EnumerateFiles(root, &quot;*.csv&quot;, SearchOption.AllDirectories);
+var options = new ParallelOptions { MaxDegreeOfParallelism = 10 };
+
+await Parallel.ForEachAsync(files, options, async (file, ct) =&gt;
+{
+    var key = Path.GetRelativePath(root, file)
+        .Replace(Path.DirectorySeparatorChar, '/');
+    try
+    {
+        await s3.PutObjectAsync(new Amazon.S3.Model.PutObjectRequest
+        {
+            BucketName = bucket,
+            Key = key,
+            FilePath = file,
+            IfNoneMatch = &quot;*&quot;
+        }, ct);
+    }
+    catch (Amazon.S3.AmazonS3Exception e)
+        when (e.StatusCode == System.Net.HttpStatusCode.PreconditionFailed)
+    {
+        Console.WriteLine($&quot;Already present: {key}&quot;);
+    }
+});
+</code></pre>
+<p>The original used <code>GetObjectMetadata</code> and treated only a 404 as missing. A <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html">conditional PUT</a> lets S3 check the key during the write. A 412 means the key already exists. A 409 conflict needs a retry policy. The snippet lets that error surface.</p>
+<p>Try the two report files in an empty bucket, then run the upload again. Expect two distinct keys on the first pass and two skips on the second. Edit one file and run it a third time. It still gets skipped. This is useful for immutable files. Synchronizing edits requires a different rule.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
