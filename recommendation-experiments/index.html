@@ -163,6 +163,63 @@ recommender.predictions_for(user_id, matrix_label: :users, limit: 10)
 <p>These calls came from separate handlers after configuring Redis. The event carried no rating. Before comparing it with the hand-written Redis version, I would decide whether a view, a save and an application really deserve equal weight.</p>
 <p>A PHP client queried the old Universal Analytics related-products report with <code>ga:queryProductId</code>, <code>ga:relatedProductId</code> and <code>ga:correlationScore</code>, filtered by the source product. That depended on the provider having already collected suitable product data.</p>
 <p>A separate <a href="/sql-recommendation-quotas/">SQL Server experiment with 20 recommendation slots</a> split the list by job category and city. It shows how a user can get recommendations for a combination they never chose.</p>
+<h2 id="which-vacancies-match-both-the-city-and-the-keyword">Which vacancies match both the city and the keyword?</h2>
+<p>An Apache Beam notebook tried another way to make that same trade-off. It produced two lists per user. One contained vacancies in cities from the user's history. The other contained vacancies sharing a keyword with that history. A vacancy had to be on both lists.</p>
+<p>Here's a synthetic example. Suppose I looked at PostgreSQL jobs in Kyiv and Python jobs in Lviv. Which new jobs qualify?</p>
+<table>
+<thead>
+<tr>
+<th>Vacancy</th>
+<th>Matches a city</th>
+<th>Matches a keyword</th>
+<th>Keep</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>31 · Python in Kyiv</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>32 · Java in Lviv</td>
+<td>Yes</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>33 · PostgreSQL in Odesa</td>
+<td>No</td>
+<td>Yes</td>
+<td>No</td>
+</tr>
+</tbody>
+</table>
+<p>The surprising result is 31. I never looked at Python in Kyiv. The two pieces of evidence came from different vacancies.</p>
+<h3 id="change-the-join-key-twice">Change the join key twice</h3>
+<ol>
+<li>Group the interaction records and vacancy attributes by vacancy ID with <code>CoGroupByKey</code>. A posting with two interested users and three keywords gives six user–keyword pairs. Skip groups missing either side.</li>
+<li>Reverse those pairs to get <code>(keyword, user)</code>. Group them with <code>(keyword, vacancy)</code> from the catalog. Emit a <code>(user, vacancy)</code> pair for every match. Repeat for cities.</li>
+<li>Group the two streams by user and intersect the vacancy IDs. Here is a reconstruction of the final step with named inputs and sorted output for testing.</li>
+</ol>
+<pre><code class="language-python">def intersect(item):
+    user, matches = item
+    return user, sorted(set(matches[&quot;city&quot;]).intersection(matches[&quot;keyword&quot;]))
+
+assert intersect((&quot;u&quot;, {&quot;city&quot;: [31, 32], &quot;keyword&quot;: [31, 31, 33]})) == (&quot;u&quot;, [31])
+assert intersect((&quot;v&quot;, {&quot;city&quot;: [32], &quot;keyword&quot;: []})) == (&quot;v&quot;, [])
+
+def candidates(by_city, by_keyword):
+    import apache_beam as beam
+    return (
+        {&quot;city&quot;: by_city, &quot;keyword&quot;: by_keyword}
+        | &quot;Group candidates by user&quot; &gt;&gt; beam.CoGroupByKey()
+        | &quot;Require both signals&quot; &gt;&gt; beam.Map(intersect)
+    )
+</code></pre>
+<p>Vacancy 31 gets one slot even if several keywords found it. The intersection throws away match counts, so it gives us no ranking. Sorting by ID just makes the example repeatable.</p>
+<p>If crossing cities and keywords is undesirable, preserve the original pairing. Emit <code>((city, keyword), user)</code> from each historical vacancy and join it with <code>((city, keyword), vacancy)</code> from the catalog. Now 31 drops out. I'd test that change against the five-slot goal below. Stricter matching might leave the strip empty.</p>
 <h2 id="how-i-would-compare-them-now">How I would compare them now</h2>
 <p>Replay visits in time order. At each point, hide the next distinct vacancy the visitor saved or applied for. Build the audience counts using only earlier events, remove expired and already viewed jobs, and ask each method for five suggestions. Include a baseline of five popular eligible vacancies.</p>
 <p>Record both how often the held-out job appears and how often the method can fill all five slots. Split first visits from returning visitors. A new vacancy with a good description can participate in text search immediately. It needs other people's interactions before the audience-based approaches have anything to say about it.</p>

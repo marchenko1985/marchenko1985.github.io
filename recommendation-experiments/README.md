@@ -182,6 +182,47 @@ A PHP client queried the old Universal Analytics related-products report with `g
 
 A separate [SQL Server experiment with 20 recommendation slots](/sql-recommendation-quotas/) split the list by job category and city. It shows how a user can get recommendations for a combination they never chose.
 
+## Which vacancies match both the city and the keyword?
+
+An Apache Beam notebook tried another way to make that same trade-off. It produced two lists per user. One contained vacancies in cities from the user's history. The other contained vacancies sharing a keyword with that history. A vacancy had to be on both lists.
+
+Here's a synthetic example. Suppose I looked at PostgreSQL jobs in Kyiv and Python jobs in Lviv. Which new jobs qualify?
+
+| Vacancy | Matches a city | Matches a keyword | Keep |
+|---|---|---|---|
+| 31 · Python in Kyiv | Yes | Yes | Yes |
+| 32 · Java in Lviv | Yes | No | No |
+| 33 · PostgreSQL in Odesa | No | Yes | No |
+
+The surprising result is 31. I never looked at Python in Kyiv. The two pieces of evidence came from different vacancies.
+
+### Change the join key twice
+
+1. Group the interaction records and vacancy attributes by vacancy ID with `CoGroupByKey`. A posting with two interested users and three keywords gives six user–keyword pairs. Skip groups missing either side.
+2. Reverse those pairs to get `(keyword, user)`. Group them with `(keyword, vacancy)` from the catalog. Emit a `(user, vacancy)` pair for every match. Repeat for cities.
+3. Group the two streams by user and intersect the vacancy IDs. Here is a reconstruction of the final step with named inputs and sorted output for testing.
+
+```python
+def intersect(item):
+    user, matches = item
+    return user, sorted(set(matches["city"]).intersection(matches["keyword"]))
+
+assert intersect(("u", {"city": [31, 32], "keyword": [31, 31, 33]})) == ("u", [31])
+assert intersect(("v", {"city": [32], "keyword": []})) == ("v", [])
+
+def candidates(by_city, by_keyword):
+    import apache_beam as beam
+    return (
+        {"city": by_city, "keyword": by_keyword}
+        | "Group candidates by user" >> beam.CoGroupByKey()
+        | "Require both signals" >> beam.Map(intersect)
+    )
+```
+
+Vacancy 31 gets one slot even if several keywords found it. The intersection throws away match counts, so it gives us no ranking. Sorting by ID just makes the example repeatable.
+
+If crossing cities and keywords is undesirable, preserve the original pairing. Emit `((city, keyword), user)` from each historical vacancy and join it with `((city, keyword), vacancy)` from the catalog. Now 31 drops out. I'd test that change against the five-slot goal below. Stricter matching might leave the strip empty.
+
 ## How I would compare them now
 
 Replay visits in time order. At each point, hide the next distinct vacancy the visitor saved or applied for. Build the audience counts using only earlier events, remove expired and already viewed jobs, and ask each method for five suggestions. Include a baseline of five popular eligible vacancies.
