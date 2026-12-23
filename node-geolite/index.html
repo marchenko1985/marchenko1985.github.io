@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Count log hits by IP and look up each country once with Node.js · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/node-geolite/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="count-log-hits-by-ip-and-look-up-each-country-once-with-node.js">Count log hits by IP and look up each country once with Node.js</h1>
+<p>I had a log file and wanted a list of addresses, hit counts and countries. The first experiment opened GeoLite2-Country.mmdb locally with the Node.js <code>maxmind</code> package. A single lookup returned <code>UA</code>. The more useful version streamed the log and reused the result for repeated addresses.</p>
+<p>For a final report we can postpone all lookups until the file closes. A million requests from ten addresses then cost ten lookups. Unlike the <a href="/maxmind-bigquery/">BigQuery version</a>, the MMDB reader handles the network prefixes.</p>
+<h2 id="from-one-lookup-to-a-file">From one lookup to a file</h2>
+<p>This reconstruction uses the promise API in place of the old callback. Install <code>maxmind</code>, obtain a current GeoLite2 Country database from MaxMind and run <code>node report.mjs access.log</code> beside the database.</p>
+<pre><code class="language-js">import { createReadStream } from 'node:fs'
+import { createInterface } from 'node:readline'
+import { isIP } from 'node:net'
+import maxmind from 'maxmind'
+
+const db = await maxmind.open('./GeoLite2-Country.mmdb')
+const lines = createInterface({
+  input: createReadStream(process.argv[2]), crlfDelay: Infinity
+})
+const hits = new Map()
+let column = 8
+for await (const line of lines) {
+  const row = line.trim()
+  if (row.startsWith('#Fields:')) {
+    column = row.split(/\s+/).slice(1).indexOf('c-ip')
+    if (column &lt; 0) throw Error('Missing c-ip')
+  }
+  if (!row || row.startsWith('#')) continue
+  const ip = row.split(/\s+/)[column]
+  if (ip &amp;&amp; isIP(ip)) hits.set(ip, (hits.get(ip) ?? 0) + 1)
+}
+for (const [ip, count] of hits) {
+  const country = db.get(ip)?.country?.iso_code ?? 'Unknown'
+  console.log(JSON.stringify({ ip, count, country }))
+}
+</code></pre>
+<p>The original used the ninth field. That's easy to get wrong when someone changes logging options. The added W3C header check also handles files where the order changes halfway through.</p>
+<p>Try a header of <code>#Fields: c-ip cs-method</code> followed by two lines of <code>192.0.2.1 GET</code>. Expect one row with a count of two and an unknown country for this documentation address. Both a missing record and a record without a country need handling. Memory still grows with the number of distinct address strings.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Send Windows Performance Monitor samples to Elasticsearch from Node.js · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/node-perfmon/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="send-windows-performance-monitor-samples-to-elasticsearch-from-node.js">Send Windows Performance Monitor samples to Elasticsearch from Node.js</h1>
+<p>When a machine slowed down I wanted to see processor and memory counters on the same timeline. My little collector used the Node.js perfmon package to enumerate the available counters on Windows. It kept only processor paths containing <code>_Total</code> and collected the full memory set. That gave me a machine-wide view without a separate series for every core.</p>
+<h2 id="one-document-per-counter-family-per-sample">One document per counter family per sample</h2>
+<p>Here is the loop reconstructed from the demo. It uses the historical perfmon callback API and a supplied Elasticsearch client with the newer document argument. The two subscriptions run independently.</p>
+<pre><code class="language-js">function normalize(path) {
+  return path.toLowerCase().replace(/&amp;/g, 'and').replace(/%/g, 'percent')
+    .replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+}
+
+function sample(counter, counters, now) {
+  const time = now.toISOString()
+  const document = { '@timestamp': time, counter }
+  for (const [path, value] of Object.entries(counters)) {
+    const key = normalize(path)
+    if (!key || Object.hasOwn(document, key)) throw Error(path)
+    document[key] = value
+  }
+  return { index: 'perfmonbeat-' + time.slice(0, 10).replace(/-/g, '.'),
+           document }
+}
+
+function watch(perfmon, client, family) {
+  perfmon.list(family, (err, data) =&gt; {
+    if (err) throw err
+    const counters = data.counters.filter(path =&gt;
+      family !== 'processor' || path.includes('_Total'))
+    if (!counters.length) throw Error('No counters for ' + family)
+    perfmon({ counters, sampleInterval: 5 }, async (error, data) =&gt; {
+      if (error) return console.error(error)
+      try {
+        await client.index(sample(family, data.counters, new Date()))
+      } catch (e) { console.error(e) }
+    })
+  })
+}
+
+watch(perfmon, client, 'processor')
+watch(perfmon, client, 'memory')
+</code></pre>
+<p>At five-second intervals that's about 24 documents per minute per machine. Plot both families in the same time buckets. Joining on an exact timestamp can miss almost every pair. The timestamp here records when the callback ran.</p>
+<h2 id="check-the-field-names-first">Check the field names first</h2>
+<p>A path like <code>\Processor(_Total)\% Processor Time</code> becomes <code>processor_total_percent_processor_time</code>. Turning the percent sign into a word preserves a useful distinction. But <code>A-B</code> and <code>A B</code> both become <code>a_b</code>. The original silently replaced the first measurement. The guard above makes the collision visible.</p>
+<p>Before reusing this, print the paths on the target machine. Windows counter names can be localized. For several machines I'd add a host field and keep machine names out of dynamic field names. I'd also bound outstanding writes. An async callback alone won't slow down the sampler if Elasticsearch falls behind.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

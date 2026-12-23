@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Look up an Active Directory user and their groups from Node.js · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/node-ldap/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="look-up-an-active-directory-user-and-their-groups-from-node.js">Look up an Active Directory user and their groups from Node.js</h1>
+<p>I started with the questions a Node application might ask Active Directory. Can this user sign in? Does a group exist? Who belongs to it? A higher-level client (<code>activedirectory</code>) had methods such as <code>authenticate</code>, <code>getUsersForGroup</code> and <code>isUserMemberOf</code>. For the profile page I wanted something more specific. Given an email address, return the display name and direct group memberships.</p>
+<h2 id="one-bind-one-search">One bind, one search</h2>
+<p>The later TypeScript demo wrapped the LDAP event stream in a promise. Here is a reconstruction of that part using the historical ldapjs entry.object API. Use a maintained client for new work. Start with a dedicated client bound over verified LDAPS using a directory reader account. That bind authenticates the reader. Looking up a profile says nothing about the visitor's identity.</p>
+<pre><code class="language-js">function escapeValue(value) {
+  return value.replace(/[\\()*\x00]/g, c =&gt;
+    '\\' + c.charCodeAt(0).toString(16).padStart(2, '0'))
+}
+
+function profile(client, base, email) {
+  const options = {
+    scope: 'sub',
+    filter: '(&amp;(objectCategory=person)(objectClass=user)(mail=' +
+      escapeValue(email) + '))',
+    attributes: ['name', 'memberOf'],
+    sizeLimit: 2
+  }
+  return new Promise((resolve, reject) =&gt; {
+    client.search(base, options, (err, response) =&gt; {
+      if (err) return reject(err)
+      const rows = []
+      response.on('searchEntry', entry =&gt; rows.push(entry.object))
+      response.on('error', reject)
+      response.on('end', result =&gt; {
+        if (result.status !== 0) return reject(Error('Search incomplete'))
+        if (rows.length &gt; 1) return reject(Error('Ambiguous email'))
+        if (!rows.length) return resolve(null)
+        const { name, memberOf } = rows[0]
+        resolve({ name, groups: [].concat(memberOf ?? []) })
+      })
+    })
+  })
+}
+</code></pre>
+<p>Pass the search root, for example <code>DC=example,DC=org</code>, as the base. Unbind the dedicated client in the caller's finally block. The search callback only gives us a stream. Waiting for its end lets us distinguish zero matches from a failed search and catch a second match before returning the first. The original interpolated the address directly. The reconstruction escapes LDAP filter metacharacters so a literal asterisk stays literal.</p>
+<h2 id="what-the-ui-lost">What the UI lost</h2>
+<p>I used to take the first comma-separated part of each group DN and strip off <code>CN=</code>. Try that with <code>CN=Sales\, Europe,OU=Groups,DC=example,DC=org</code>. The label gets cut in half. Keep the full DN and use a DN parser for display. Two departments can also have groups with the same short name.</p>
+<p>The profile can have no memberOf attribute, one value or many. Even a complete list omits the primary group and doesn't expand nested memberships. If Alice belongs to Editors and Editors belongs to Publishers, this view may show only Editors. Decide separately whether an authorization check needs transitive membership.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
