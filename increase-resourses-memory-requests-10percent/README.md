@@ -1,5 +1,31 @@
 # Estimate Kubernetes requests and limits from a week of Prometheus samples
 
+## Which containers have no CPU request?
+
+Before comparing requests with usage, I want to see what each Deployment actually declares. My first PowerShell query selected `containers[0]`. That made a sidecar with no request invisible whenever the main container had one.
+
+This version of the query prints namespace, deployment, container and CPU request as tab-separated columns. Save the JSON to rerun the report against the same snapshot.
+
+```sh
+kubectl get deployments -A -o json > deployments.json
+jq -r '
+  .items[] as $d
+  | $d.spec.template.spec.containers[]
+  | [$d.metadata.namespace, $d.metadata.name, .name,
+     (.resources.requests.cpu // "unset")]
+  | @tsv
+' deployments.json
+```
+
+For example, a two-container pod template might produce the following rows.
+
+```text
+shop    checkout    api      250m
+shop    checkout    proxy    unset
+```
+
+Here `250m` is a quarter of a CPU per replica. An unset value in the template does not establish what a running Pod requested. Admission defaults can fill it in. Check the actual Pod spec before using the report for capacity planning. This query only visits regular containers. Sidecars declared under `initContainers` need a separate check.
+
 ## Preview a 10% memory increase
 
 I needed to raise requests and limits quickly. The old script skipped missing values and Gi quantities and rounded Mi values up to the next 10 Mi. The original patch also set `limits.cpu` to null, which could remove an unrelated limit. This preview reports only memory and deliberately handles integral Mi values.

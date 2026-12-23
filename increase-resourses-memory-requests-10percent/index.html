@@ -11,6 +11,23 @@
 <body>
   <main>
 <nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="estimate-kubernetes-requests-and-limits-from-a-week-of-prometheus-samples">Estimate Kubernetes requests and limits from a week of Prometheus samples</h1>
+<h2 id="which-containers-have-no-cpu-request">Which containers have no CPU request?</h2>
+<p>Before comparing requests with usage, I want to see what each Deployment actually declares. My first PowerShell query selected <code>containers[0]</code>. That made a sidecar with no request invisible whenever the main container had one.</p>
+<p>This version of the query prints namespace, deployment, container and CPU request as tab-separated columns. Save the JSON to rerun the report against the same snapshot.</p>
+<pre><code class="language-sh">kubectl get deployments -A -o json &gt; deployments.json
+jq -r '
+  .items[] as $d
+  | $d.spec.template.spec.containers[]
+  | [$d.metadata.namespace, $d.metadata.name, .name,
+     (.resources.requests.cpu // &quot;unset&quot;)]
+  | @tsv
+' deployments.json
+</code></pre>
+<p>For example, a two-container pod template might produce the following rows.</p>
+<pre><code class="language-text">shop    checkout    api      250m
+shop    checkout    proxy    unset
+</code></pre>
+<p>Here <code>250m</code> is a quarter of a CPU per replica. An unset value in the template does not establish what a running Pod requested. Admission defaults can fill it in. Check the actual Pod spec before using the report for capacity planning. This query only visits regular containers. Sidecars declared under <code>initContainers</code> need a separate check.</p>
 <h2 id="preview-a-10-memory-increase">Preview a 10% memory increase</h2>
 <p>I needed to raise requests and limits quickly. The old script skipped missing values and Gi quantities and rounded Mi values up to the next 10 Mi. The original patch also set <code>limits.cpu</code> to null, which could remove an unrelated limit. This preview reports only memory and deliberately handles integral Mi values.</p>
 <pre><code class="language-powershell">$json = kubectl get deployments -o json
