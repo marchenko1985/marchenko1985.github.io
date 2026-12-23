@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Generate C# calls to SQL Server stored procedures with T4 · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/t4-stored-procedures/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="generate-c-calls-to-sql-server-stored-procedures-with-t4">Generate C# calls to SQL Server stored procedures with T4</h1>
+<p>If I rename a procedure in SQL Server, the C# compiler is perfectly happy with <code>command.CommandText = &quot;SavePerson&quot;</code>. In 2015 I tried making that name a member of a generated class. The same trick worked for <a href="/t4-json-fakes/">JSON test fixtures</a>.</p>
+<h2 id="generate-the-names">Generate the names</h2>
+<p>A helper queried the sample database at design time. Here is the query reduced to the part the template needed, with a schema filter added so two procedures with the same name in different schemas don't generate duplicate members.</p>
+<pre><code class="language-sql">SELECT ROUTINE_NAME
+FROM INFORMATION_SCHEMA.ROUTINES
+WHERE ROUTINE_TYPE = 'PROCEDURE' AND ROUTINE_SCHEMA = 'dbo'
+ORDER BY ROUTINE_NAME
+</code></pre>
+<p>The original Visual Studio template exposed the first column through a helper called <code>T4.StoredProcedureNames</code>. Here is the loop with a fixed input so you can try it without a database. Save it as <code>StoredProcedureNames.tt</code> and run the TextTemplatingFileGenerator custom tool.</p>
+<pre><code class="language-text">&lt;#@ template language=&quot;C#&quot; #&gt;
+&lt;#@ output extension=&quot;.cs&quot; #&gt;
+public static class StoredProcedureNames
+{
+&lt;# foreach (var name in new[] { &quot;SavePerson&quot; }) { #&gt;
+    public static readonly string &lt;#= name #&gt; = &quot;dbo.&lt;#= name #&gt;&quot;;
+&lt;# } #&gt;
+}
+</code></pre>
+<p>Text outside the blocks goes straight into the generated file. The loop runs once per name and the two expressions insert the same name into the C# identifier and SQL string.</p>
+<pre><code class="language-csharp">command.CommandType = CommandType.StoredProcedure;
+command.CommandText = StoredProcedureNames.SavePerson;
+</code></pre>
+<p>Change the template input to <code>SaveContact</code>, regenerate and rebuild. The old call now fails to compile. <strong>Regeneration is the important step.</strong> A stale generated file will keep compiling after the database changes. The tiny loop assumes simple identifiers. A general generator needs to escape literals, handle C# keywords and detect name collisions.</p>
+<h2 id="generate-the-call-too">Generate the call too</h2>
+<p>A later experiment used SQL Server Management Objects to inspect the parameters of one procedure. It generated a method returning a DataSet, put output arguments before optional inputs, then emitted separate loops for binding inputs, creating output parameters and reading them back after <code>Fill</code>.</p>
+<p>Here's a shortened reconstruction of the generated method using synthetic names and explicit SQL types. Assume the procedure takes an integer person ID and returns an integer count alongside its result set.</p>
+<pre><code class="language-csharp">public static DataSet GetNotes(SqlConnection connection, int personId, out int total)
+{
+    using var cmd = new SqlCommand(&quot;dbo.GetNotes&quot;, connection);
+    cmd.CommandType = CommandType.StoredProcedure;
+    cmd.Parameters.Add(&quot;@PersonId&quot;, SqlDbType.Int).Value = personId;
+    var count = cmd.Parameters.Add(&quot;@Total&quot;, SqlDbType.Int);
+    count.Direction = ParameterDirection.Output;
+
+    using var adapter = new SqlDataAdapter(cmd);
+    var result = new DataSet();
+    adapter.Fill(result);
+    total = (int)count.Value;
+    return result;
+}
+</code></pre>
+<p>The old template mapped SQL Server <code>int</code> to C# <code>Int64</code>. That looks harmless until you read an output parameter. A boxed <code>Int32</code> cannot be unboxed directly as <code>Int64</code>. Use <code>int</code> for SQL <code>int</code> and <code>long</code> for <code>bigint</code>. The example assumes a non-null count. Handle <code>DBNull.Value</code> explicitly if the procedure can return SQL NULL.</p>
+<p>Generating the signature catches some caller mistakes after regeneration. The columns inside the DataSet still need a separate test.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
