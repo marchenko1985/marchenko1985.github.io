@@ -1,0 +1,150 @@
+# Which vacancy should we show next?
+
+When I was trying to build recommendations in 2017, one of my experiments used [Redis sorted sets](/redis-recommendations/). I found the rest of the experiments years later. Several of them could have powered the same little strip of five vacancies beneath a job description. They disagreed about what should go in it.
+
+Imagine someone opens a PostgreSQL administrator vacancy. We could show another job with nearly identical wording, a database reliability job popular with the same applicants, or a job related to the other four vacancies this person just viewed. Each answer needs different data.
+
+I didn't save a common evaluation or click-through results. What survived was enough to reconstruct how the candidates were selected and where each approach could go wrong.
+
+## One vacancy and no history
+
+The smallest server fetched the vacancy by ID, took its description and passed that text to Elasticsearch. The old query used `like_text`. Here is the equivalent shape using `like`, with a synthetic description and an explicit exclusion for the source document.
+
+```http
+POST vacancies/_search
+{
+  "size": 5,
+  "query": {
+    "bool": {
+      "must": [{
+        "more_like_this": {
+          "fields": ["vacancyName", "description"],
+          "like": "PostgreSQL operations. PostgreSQL backups. PostgreSQL replication.",
+          "min_term_freq": 3,
+          "max_query_terms": 12
+        }
+      }],
+      "must_not": [{ "ids": { "values": ["42"] } }]
+    }
+  }
+}
+```
+
+The original threshold of three applies to the input text. In this tiny example only PostgreSQL occurs three times. A short title could yield no terms at all. On a small test index also check `min_doc_freq`, which controls how many indexed documents must contain the term. I would inspect those two thresholds before debugging the ranking. Repeated boilerplate can pass the first threshold more easily than a skill mentioned once.
+
+## Five recent views and no login
+
+Two browser demos used the `VIEWED` map of vacancy IDs to timestamps in local storage. The more useful version showed the intermediate lists on screen. You could see exactly which earlier view had introduced a bad suggestion.
+
+There was a subtle difference between versions. One truncated the history before filtering. The other used five recent views to fetch candidates but kept the **whole** history for exclusion. Otherwise the sixth most recent vacancy could immediately come back as a recommendation.
+
+Here is a reconstruction of the second approach. I kept the first occurrence of each candidate to make the example reproducible. The demo shuffled the merged list before taking five.
+
+```js
+async function suggest(viewed, similar) {
+  const ids = Object.keys(viewed).sort((a, b) => viewed[b] - viewed[a]);
+  const seen = new Set(ids);
+  const lists = await Promise.all(ids.slice(0, 5).map(similar));
+  const candidates = new Map();
+  for (const item of lists.flat()) {
+    const id = String(item.id);
+    if (seen.has(id) || candidates.has(id)) continue;
+    candidates.set(id, item);
+  }
+  return [...candidates.values()].slice(0, 5);
+}
+```
+
+The callback takes a vacancy ID and returns a list of similar vacancies. The browser called an existing endpoint. Nothing in the saved page establishes which algorithm ran behind it. Converting IDs to strings matters because JSON object keys are strings even when the returned vacancies have numeric IDs.
+
+Deduplication throws away a potentially useful signal. If four independent lists contain the same job, I'd keep the four source IDs alongside it and try ranking by the number of lists that nominated it.
+
+## What distinguishes this audience?
+
+The next Elasticsearch experiment changed the unit of indexing. Each document represented a person with an array of distinct liked item IDs. That makes the question “What else do people who liked 42 disproportionately like?” a single aggregation.
+
+```http
+POST preferences/_search
+{
+  "size": 0,
+  "query": { "term": { "liked": 42 } },
+  "aggs": {
+    "related": {
+      "significant_terms": {
+        "field": "liked",
+        "min_doc_count": 1
+      }
+    }
+  }
+}
+```
+
+Map `liked` as a numeric field, for example `long`. Read `aggregations.related.buckets` and discard 42 and anything the current viewer has already seen. The seed itself is guaranteed to occur in every selected document.
+
+Suppose 10 of 100 people liked 42. Here are two possible candidates.
+
+| Candidate | Among the 10 | Among all 100 | Relative frequency |
+|---|---:|---:|---:|
+| A | 8 | 80 | 0.8 / 0.8 = 1 |
+| B | 4 | 5 | 0.4 / 0.05 = 8 |
+
+A wins on raw count. B is eight times as common in this audience as in the population. Those ratios illustrate the distinction. Elasticsearch's default significance score also considers the absolute difference in frequencies. A minimum count of one made the tiny demo easy to explore but lets a single coincidence through.
+
+### A bug waiting for the 21st like
+
+The server appended a new ID and called `liked.unshift()` in a loop while the array had more than 20 entries. With no arguments that method changes nothing. The loop can never finish. Here is a bounded replacement preserving the original decision to ignore repeat likes.
+
+```js
+function remember(liked, id) {
+  if (liked.includes(id)) return liked;
+  return [...liked, id].slice(-20);
+}
+```
+
+This retains the last 20 distinct additions. A repeated like doesn't refresh its position. Two simultaneous read-modify-write requests could still lose an update. The aggregation also now describes a rolling history, so old associations disappear.
+
+## Count the paths explicitly
+
+The SQL Server Graph demo used the same beer example as the Redis experiment. One person can like several items. Start with beer, walk backwards to the people who liked it and then forwards to their other items.
+
+This adaptation of the original query excludes the seed and counts each person once even if the application inserted duplicate edges.
+
+```sql
+SELECT TOP (10) candidate.id, COUNT(DISTINCT u.id) AS people
+FROM [item] AS seed, [user] AS u, [item] AS candidate,
+     likes AS firstLike, likes AS otherLike
+WHERE seed.id = 'beer'
+  AND candidate.id <> seed.id
+  AND MATCH(seed<-(firstLike)-u-(otherLike)->candidate)
+GROUP BY candidate.id
+ORDER BY people DESC, candidate.id;
+```
+
+The companion .NET controller looked up both nodes by application ID and inserted a scored edge. The query above ignores that score. If a one-star rating is also an edge, it counts as support. For explicit ratings I would filter **both** edges or use the rating differences from the Redis experiment. The [MovieLens graph example](/sql-server-graph-movielens/) shows how to retrieve both scores.
+
+With one edge per like and the same population, this query counts the foreground column in the table above. To distinguish A from B the way the significance query does, we also need the background population.
+
+## Delegate the calculation
+
+The Ruby experiment used Sinatra, Redis and the Predictor gem. The interesting part of the old API was how little code separated recording an interaction from asking for predictions.
+
+```ruby
+class CourseRecommender
+  include Predictor::Base
+  input_matrix :users
+end
+
+recommender = CourseRecommender.new
+recommender.add_to_matrix!(:users, user_id, item_id)
+recommender.predictions_for(user_id, matrix_label: :users, limit: 10)
+```
+
+These calls came from separate handlers after configuring Redis. The event carried no rating. Before comparing it with the hand-written Redis version, I would decide whether a view, a save and an application really deserve equal weight.
+
+Two other attempts left less evidence. A PHP client queried the old Universal Analytics related-products report with `ga:queryProductId`, `ga:relatedProductId` and `ga:correlationScore`, filtered by the source product. That depended on the provider having already collected suitable product data. The Azure graph project got as far as constructing a DocumentClient. I found no recommendation traversal in it.
+
+## How I would compare them now
+
+Replay visits in time order. At each point, hide the next distinct vacancy the visitor saved or applied for. Build the audience counts using only earlier events, remove expired and already viewed jobs, and ask each method for five suggestions. Include a baseline of five popular eligible vacancies.
+
+Record both how often the held-out job appears and how often the method can fill all five slots. Split first visits from returning visitors. A new vacancy with a good description can participate in text search immediately. It needs other people's interactions before the audience-based approaches have anything to say about it.
