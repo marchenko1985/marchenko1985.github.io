@@ -82,7 +82,7 @@ $files = Get-ChildItem -Recurse -File |
         [pscustomobject]@{
             Path = $_.FullName
             Name = $_.Name
-            Text = [string](Get-Content -LiteralPath $_.FullName -Raw -ErrorAction Stop)
+            Text = [IO.File]::ReadAllText($_.FullName)
         }
     }
 
