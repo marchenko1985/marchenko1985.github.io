@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>One Dgraph review, two authors? Testing an inverse relationship · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/dgraph-inverse-reviews/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="one-dgraph-review-two-authors-testing-an-inverse-relationship">One Dgraph review, two authors? Testing an inverse relationship</h1>
+<p>In 2020 I saved a small Dgraph schema for products, customers and reviews. The appeal was how little I had to write. Declare the relationships and search indexes, upload the schema, and the database provides a GraphQL API.</p>
+<p>When I tried it again, creating and searching reviews worked immediately. The interesting case was correcting the author of a review. On Dgraph v23.1.0 the result depended on whether the new author already existed.</p>
+<h2 id="start-with-the-original-schema">Start with the original schema</h2>
+<p>Save this as <code>schema.graphql</code>. A review points to one product and one customer. The two <code>@hasInverse</code> directives let us follow those links back from either end.</p>
+<pre><code class="language-graphql">type Product {
+  productID: ID!
+  name: String @search(by: [term])
+  reviews: [Review] @hasInverse(field: about)
+}
+
+type Customer {
+  username: String! @id @search(by: [hash, regexp])
+  reviews: [Review] @hasInverse(field: by)
+}
+
+type Review {
+  id: ID!
+  about: Product!
+  by: Customer!
+  comment: String @search(by: [fulltext])
+  rating: Int @search
+}
+</code></pre>
+<p>Dgraph assigns the product and review IDs. The customer has a unique username that we can supply ourselves. That distinction matters when an update mentions a username Dgraph hasn't seen before.</p>
+<p>I used a disposable local instance. Run the first command in one terminal and wait for the server to become healthy before posting the schema from another.</p>
+<pre><code class="language-sh">docker run --rm -p 127.0.0.1:18084:8080 dgraph/standalone:v23.1.0
+</code></pre>
+<pre><code class="language-sh">curl -sS http://127.0.0.1:18084/admin/schema --data-binary @schema.graphql
+</code></pre>
+<p>Send each operation below to <code>http://127.0.0.1:18084/graphql</code>. For example, save the first mutation as <code>operation.graphql</code> and run the following command.</p>
+<pre><code class="language-sh">curl -sS http://127.0.0.1:18084/graphql -H 'Content-Type: application/graphql' --data-binary @operation.graphql
+</code></pre>
+<h2 id="create-one-review-and-find-it-three-ways">Create one review and find it three ways</h2>
+<p>The following operations are from my replay. Start with an empty database and run this mutation once.</p>
+<pre><code class="language-graphql">mutation {
+  addReview(input: [{
+    by: { username: &quot;ada&quot; }
+    about: { name: &quot;Stage Piano&quot; }
+    comment: &quot;The weighted keys feel great&quot;
+    rating: 5
+  }]) {
+    review { id by { username } about { productID } }
+  }
+}
+</code></pre>
+<p>The mutation returned review ID <code>0x3</code> and product ID <code>0x2</code> in my run. Keep your review ID for the update.</p>
+<pre><code class="language-graphql">query {
+  getCustomer(username: &quot;ada&quot;) {
+    reviews { id about { name } }
+  }
+  queryProduct(filter: { name: { allofterms: &quot;piano&quot; } }) {
+    reviews { id by { username } }
+  }
+  queryReview(filter: {
+    comment: { alloftext: &quot;weighted keys&quot; }
+    rating: { ge: 4 }
+  }) {
+    id rating comment
+  }
+}
+</code></pre>
+<p>All three paths returned review <code>0x3</code>. The first uses the unique username. The second finds a product by a term in its name. The third combines a full-text search with a minimum rating. I didn't write a resolver or populate the two inverse lists separately.</p>
+<h2 id="change-the-author-and-check-both-directions">Change the author and check both directions</h2>
+<p>Use the ID from your mutation. Leave Grace out of the database for this first attempt.</p>
+<pre><code class="language-graphql">mutation {
+  updateReview(input: {
+    filter: { id: [&quot;0x3&quot;] }
+    set: { by: { username: &quot;grace&quot; } }
+  }) {
+    review { id by { username } }
+  }
+}
+</code></pre>
+<p>The response showed Grace as the author. I would have missed the problem if I had stopped there. Ask each customer for their reviews in a separate request.</p>
+<pre><code class="language-graphql">query {
+  before: getCustomer(username: &quot;ada&quot;) { reviews { id } }
+  after: getCustomer(username: &quot;grace&quot;) { reviews { id } }
+}
+</code></pre>
+<p>Both customers still listed the same review.</p>
+<pre><code class="language-json">{&quot;data&quot;:{&quot;before&quot;:{&quot;reviews&quot;:[{&quot;id&quot;:&quot;0x3&quot;}]},&quot;after&quot;:{&quot;reviews&quot;:[{&quot;id&quot;:&quot;0x3&quot;}]}}}
+</code></pre>
+<p>Adding <code>by { username }</code> inside both review lists returned <code>grace</code> in both places. There was one review with one forward link. The old customer's inverse list still included it.</p>
+<h2 id="change-just-one-thing">Change just one thing</h2>
+<p>Repeat with a fresh pair of usernames and a new review. This time create the destination customer before updating the review.</p>
+<pre><code class="language-graphql">mutation { addCustomer(input: [{username: &quot;grace2&quot;}]) { numUids } }
+</code></pre>
+<p>For example, use <code>ada2</code> in the original mutation and <code>grace2</code> in the update. Substitute both names in the verification query.</p>
+<table>
+<thead>
+<tr>
+<th>Destination customer</th>
+<th>Old customer's list</th>
+<th>New customer's list</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Created inside the update</td>
+<td>Still contained the review</td>
+<td>Contained the review</td>
+</tr>
+<tr>
+<td>Created before the update</td>
+<td>Empty</td>
+<td>Contained the review</td>
+</tr>
+</tbody>
+</table>
+<p>I repeated each case with three fresh pairs and got the same split every time. This is a result from the replay on v23.1.0. I don't have a result from the original 2020 installation or a root cause. Before relying on inverse updates in another version, I'd keep both cases as regression tests.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

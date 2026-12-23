@@ -54,6 +54,46 @@ My integer key attempt failed with `Expected record-start. Got VALUE_NUMBER_INT`
 
 To replay a host file into a container use `docker exec -i kafka <command> < source.txt`. If the file lives inside the container, use a shell there to perform the redirection.
 
+### Generate a C# record from a registered value schema
+
+In a later PowerShell experiment I wanted the consumer's C# class to come from the same schema the producer registered. I used Apache.Avro 1.10.0 from NuGet and loaded `lib/netstandard2.1/Avro.dll` from the extracted package.
+
+My original script sampled the first four subjects **before** filtering them. That can skip every useful subject. Here is a reconstruction for a local registry containing a few independent Avro records using the default topic-based subject names.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+Add-Type -Path ./lib/netstandard2.1/Avro.dll
+$registry = 'http://127.0.0.1:8081'
+$generator = [Avro.CodeGen]::new()
+$subjects = Invoke-RestMethod "$registry/subjects"
+
+foreach ($name in $subjects) {
+    if ($name -like '_confluent-*' -or $name -notlike '*-value') { continue }
+    $subject = [uri]::EscapeDataString($name)
+    $version = Invoke-RestMethod "$registry/subjects/$subject/versions/latest"
+    if ($version.schemaType -and $version.schemaType -ne 'AVRO') { continue }
+    if ($version.references) { throw "Resolve references for $name first" }
+    Write-Host "$name version $($version.version)"
+    $generator.AddSchema([string]$version.schema)
+}
+
+$generator.NamespaceMapping['Sample'] = 'Example.Events'
+$null = $generator.GenerateCode()
+$generator.WriteTypes((Join-Path $PWD 'generated'))
+```
+
+The original called `/versions/latest/schema`, which returns the schema itself. The version endpoint above wraps the schema in a JSON response. Its `schema` property is already the string that `AddSchema` needs. That also gives me the version number to log.
+
+For a test I used the earlier Demo record with an explicit namespace.
+
+```json
+{"type":"record","name":"Demo","namespace":"Sample","fields":[{"name":"foo","type":"string"}]}
+```
+
+With a mock registry returning `Demo-key`, a system subject and `Demo-value`, only the value schema was fetched. The actual Avro generator wrote `generated/Example/Events/Demo.cs` with a string property named `foo`. The namespace mapping changed the C# namespace. The embedded Avro schema still named the record `Sample.Demo`.
+
+For a repeatable build, pin the version in the URL and keep the schema alongside the generated code. A registry containing references needs a resolution step before generation. The script deliberately stops on those records.
+
 ## Replay a file with Kafka Connect
 
 A source writes to Kafka and a sink reads from it. In standalone mode I used `connect-standalone worker.properties source.properties sink.properties`. The worker needs the FileStream plugin and access to both file paths. In the local worker configuration I used text converters.

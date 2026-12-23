@@ -61,6 +61,35 @@ kafka-console-producer --bootstrap-server localhost:9092 --topic demo2 \
 <p><code>{&quot;foo&quot;:&quot;bar&quot;}</code> fits. <code>{&quot;acme&quot;:42}</code> produced <code>Expected field name not found: foo</code>. Read with <code>kafka-avro-console-consumer</code> using the same registry and <code>--from-beginning</code>.</p>
 <p>My integer key attempt failed with <code>Expected record-start. Got VALUE_NUMBER_INT</code>. The error included the entire line <code>1|{&quot;foo&quot;:&quot;hello&quot;}</code> as the value. Check <code>parse.key</code> and the separator before investigating the integer schema. For an Avro key supply its own <code>key.schema</code> as well. A raw string key and an Avro-encoded string have different wire formats.</p>
 <p>To replay a host file into a container use <code>docker exec -i kafka &lt;command&gt; &lt; source.txt</code>. If the file lives inside the container, use a shell there to perform the redirection.</p>
+<h3 id="generate-a-c-record-from-a-registered-value-schema">Generate a C# record from a registered value schema</h3>
+<p>In a later PowerShell experiment I wanted the consumer's C# class to come from the same schema the producer registered. I used Apache.Avro 1.10.0 from NuGet and loaded <code>lib/netstandard2.1/Avro.dll</code> from the extracted package.</p>
+<p>My original script sampled the first four subjects <strong>before</strong> filtering them. That can skip every useful subject. Here is a reconstruction for a local registry containing a few independent Avro records using the default topic-based subject names.</p>
+<pre><code class="language-powershell">$ErrorActionPreference = 'Stop'
+Add-Type -Path ./lib/netstandard2.1/Avro.dll
+$registry = 'http://127.0.0.1:8081'
+$generator = [Avro.CodeGen]::new()
+$subjects = Invoke-RestMethod &quot;$registry/subjects&quot;
+
+foreach ($name in $subjects) {
+    if ($name -like '_confluent-*' -or $name -notlike '*-value') { continue }
+    $subject = [uri]::EscapeDataString($name)
+    $version = Invoke-RestMethod &quot;$registry/subjects/$subject/versions/latest&quot;
+    if ($version.schemaType -and $version.schemaType -ne 'AVRO') { continue }
+    if ($version.references) { throw &quot;Resolve references for $name first&quot; }
+    Write-Host &quot;$name version $($version.version)&quot;
+    $generator.AddSchema([string]$version.schema)
+}
+
+$generator.NamespaceMapping['Sample'] = 'Example.Events'
+$null = $generator.GenerateCode()
+$generator.WriteTypes((Join-Path $PWD 'generated'))
+</code></pre>
+<p>The original called <code>/versions/latest/schema</code>, which returns the schema itself. The version endpoint above wraps the schema in a JSON response. Its <code>schema</code> property is already the string that <code>AddSchema</code> needs. That also gives me the version number to log.</p>
+<p>For a test I used the earlier Demo record with an explicit namespace.</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;record&quot;,&quot;name&quot;:&quot;Demo&quot;,&quot;namespace&quot;:&quot;Sample&quot;,&quot;fields&quot;:[{&quot;name&quot;:&quot;foo&quot;,&quot;type&quot;:&quot;string&quot;}]}
+</code></pre>
+<p>With a mock registry returning <code>Demo-key</code>, a system subject and <code>Demo-value</code>, only the value schema was fetched. The actual Avro generator wrote <code>generated/Example/Events/Demo.cs</code> with a string property named <code>foo</code>. The namespace mapping changed the C# namespace. The embedded Avro schema still named the record <code>Sample.Demo</code>.</p>
+<p>For a repeatable build, pin the version in the URL and keep the schema alongside the generated code. A registry containing references needs a resolution step before generation. The script deliberately stops on those records.</p>
 <h2 id="replay-a-file-with-kafka-connect">Replay a file with Kafka Connect</h2>
 <p>A source writes to Kafka and a sink reads from it. In standalone mode I used <code>connect-standalone worker.properties source.properties sink.properties</code>. The worker needs the FileStream plugin and access to both file paths. In the local worker configuration I used text converters.</p>
 <pre><code class="language-properties">bootstrap.servers=localhost:9092
@@ -107,6 +136,7 @@ topics=demo-file
 <p>I had tried a similar operation in a custom Apache NiFi processor. It read an identifier with JSONPath, put it in a FlowFile attribute called <code>match</code> and replaced the content with the identifier. For the Kafka demo I only needed the replacement, which took three settings.</p>
 <p>One error I saved was <code>ConnectException: Error while attempting to create/find topic(s) '_confluent-command'</code>. That was a different topic from <code>demo</code>. My single-broker lab used <code>confluent.topic.bootstrap.servers=broker:29092</code> and <code>confluent.topic.replication.factor=1</code>. Check broker reachability, permissions and the requested replication factor for the connector's own topics before changing the input schema. The saved error alone doesn't establish which check failed.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
 </body>
