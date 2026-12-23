@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>We could already ask for just those fields with OData · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/odata-before-graphql/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="we-could-already-ask-for-just-those-fields-with-odata">We could already ask for just those fields with OData</h1>
+<p>When people showed me how a GraphQL client could choose the fields it wanted and follow relationships in one request, the idea felt familiar. I had built a little résumé browser to demonstrate the same trick with OData v4.</p>
+<p>The example I like most is the city dropdown. It needs to say <strong>Kyiv (42)</strong>. How many of those 42 résumés should the browser download to draw the dropdown? Zero.</p>
+<h2 id="ask-for-the-count-and-none-of-the-rows">Ask for the count and none of the rows</h2>
+<p>This is the URL from the old jQuery page.</p>
+<pre><code class="language-http">GET /odata/Cities?$expand=Resume($count=true;$top=0)
+</code></pre>
+<p>The name <code>Resume</code> looks singular because that's what I called the collection property on City. The options inside the parentheses apply to that collection for each city. Setting the outer <code>$top</code> to zero instead would remove the cities themselves.</p>
+<p>Here is an illustrative response with made-up data and the metadata URL omitted.</p>
+<pre><code class="language-json">{
+  &quot;value&quot;: [
+    { &quot;Id&quot;: 7, &quot;Name&quot;: &quot;Kyiv&quot;, &quot;Resume@odata.count&quot;: 42, &quot;Resume&quot;: [] },
+    { &quot;Id&quot;: 9, &quot;Name&quot;: &quot;Lviv&quot;, &quot;Resume@odata.count&quot;: 12, &quot;Resume&quot;: [] }
+  ]
+}
+</code></pre>
+<p>The browser built each label from the annotation. Counting <code>item.Resume.length</code> would have put a zero next to every city.</p>
+<pre><code class="language-js">const label = item.Name + ' (' + item['Resume@odata.count'] + ')';
+</code></pre>
+<p>The comparable GraphQL query could look like this if the API exposes a count field.</p>
+<pre><code class="language-graphql">{
+  cities {
+    id
+    name
+    resumeCount
+  }
+}
+</code></pre>
+<p>This is where the comparison gets interesting. OData defines what counting a related collection means. In GraphQL the schema designer decides whether a count is available and whether it is a field on City, a connection's <code>totalCount</code> or something else.</p>
+<h2 id="pick-a-city-and-change-the-shape-of-the-response">Pick a city and change the shape of the response</h2>
+<p>The page made a second request when I selected a city. Here is the original query shape with a synthetic city ID and the spaces encoded.</p>
+<pre><code class="language-http">GET /odata/Resumes?$filter=CityId%20eq%207&amp;$select=Id,Name,Speciality&amp;$expand=City($select=Name),ResumeEducation($select=Name,Location)
+</code></pre>
+<p>Read it from the outside in.</p>
+<ul>
+<li><code>$filter=CityId eq 7</code> narrows the résumés.</li>
+<li><code>$select=Id,Name,Speciality</code> picks three properties of each résumé.</li>
+<li><code>$expand</code> follows two relationships. Each has its own selection. I wanted the city's name and each school's name and location.</li>
+</ul>
+<p>Here is one possible GraphQL equivalent. The old controller used a page size of ten.</p>
+<pre><code class="language-graphql">{
+  resumes(cityId: 7, first: 10) {
+    id
+    name
+    speciality
+    city { name }
+    resumeEducation { name location }
+  }
+}
+</code></pre>
+<p>Suppose the designer removes the education column. Delete <code>,ResumeEducation($select=Name,Location)</code> from the URL or remove the nested field in GraphQL. Neither change requires a new controller action. That was the point of the demo.</p>
+<h2 id="what-made-this-work-in-asp.net">What made this work in ASP.NET?</h2>
+<p>The project used .NET Framework 4.6.1, Entity Framework and Microsoft.AspNet.OData 6.0.0. Here is the relevant setup, condensed from the original Web API application.</p>
+<pre><code class="language-csharp">var builder = new ODataConventionModelBuilder();
+builder.EntitySet&lt;Resume&gt;(&quot;Resumes&quot;);
+builder.EntitySet&lt;City&gt;(&quot;Cities&quot;);
+
+config.Filter().Expand().Select().OrderBy().MaxTop(null).Count();
+config.MapODataServiceRoute(&quot;ODataRoute&quot;, &quot;odata&quot;, builder.GetEdmModel());
+</code></pre>
+<p>The two collection actions were tiny. Each lived in its own controller with a <code>Storage</code> database context.</p>
+<pre><code class="language-csharp">// CitiesController
+[EnableQuery]
+public IQueryable&lt;City&gt; Get()
+{
+    return db.Cities;
+}
+
+// ResumesController
+[EnableQuery(PageSize = 10, MaxTop = 100)]
+public IQueryable&lt;Resume&gt; Get()
+{
+    return db.Resumes;
+}
+</code></pre>
+<p>The important part was returning a query that Entity Framework could still translate. The OData layer could then add the client's options before execution. Calling <code>ToList()</code> first and wrapping the result in <code>AsQueryable()</code> would move the remaining work into application memory.</p>
+<p>The two limits answer different questions. <code>PageSize</code> limits a response page. <code>MaxTop</code> limits the value the client may request with <code>$top</code>. To keep reading, follow the server's <code>@odata.nextLink</code> when present.</p>
+<h2 id="what-i-would-check-before-using-it-again">What I would check before using it again</h2>
+<p>The original demo exposed database sets directly. In a real résumé search I'd first restrict the rows to those the caller may see and expose only approved fields through the model. That includes the navigation from City to résumés. A count can disclose the existence of records even when no names come back.</p>
+<p>I'd also capture the SQL for the dropdown. An empty array saves response bytes. It says nothing about the cost of calculating 100 city counts.</p>
+<p>I replayed both URLs against a reduced model with Microsoft.OData.Core 7.20.0. The parser put the count and zero limit on the nested expansion and recognized the city equality filter. I didn't rerun the original web app or database. The GraphQL examples are comparisons using an illustrative schema.</p>
+<p>The overlap is quite specific. Both clients can describe a tree of fields. OData also gives the client a standard vocabulary for querying collections. With GraphQL I have to look at the schema to learn which arguments a particular field accepts.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
