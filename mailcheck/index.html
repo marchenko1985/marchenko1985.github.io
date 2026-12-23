@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Did you mean gmail.com? A typo check in plain JavaScript · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/mailcheck/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="did-you-mean-gmail.com-a-typo-check-in-plain-javascript">Did you mean gmail.com? A typo check in plain JavaScript</h1>
+<p>Type <code>Ada+news@gmial.com</code> into an email field and the browser is happy. It looks like an email address. But I would still like the form to ask if I meant <code>gmail.com</code>.</p>
+<p><a href="mailcheck.zip">Download the demo</a>, unzip it and open <code>mailcheck.html</code> in your browser. Change the domain, watch the scores and click the suggestion to accept it. The page works offline too. It never sends the address anywhere.</p>
+<p>I built the first version in 2017 to show how little code this takes. All I needed was a list of common domains and a way to count edits. The numbers below are synthetic.</p>
+<h2 id="count-the-edits-after-the">Count the edits after the @</h2>
+<p>Levenshtein distance counts insertions, deletions and substitutions. Changing <code>gmal.com</code> into <code>gmail.com</code> costs one insertion. Swapping the two letters in <code>gmial.com</code> costs two substitutions under this rule. That's why I allowed two edits.</p>
+<p>The original used a matrix. Each cell held the cheapest way to turn one prefix into another. We only need the previous row and the row we're building.</p>
+<pre><code class="language-js">function distance(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) =&gt; i);
+  for (const x of a) {
+    const next = [row[0] + 1];
+    for (let i = 0; i &lt; b.length; i++) {
+      next.push(Math.min(
+        row[i + 1] + 1,
+        next[i] + 1,
+        row[i] + (x === b[i] ? 0 : 1)
+      ));
+    }
+    row = next;
+  }
+  return row[b.length];
+}
+</code></pre>
+<p>The three choices inside <code>Math.min</code> are deleting the current character, inserting one and matching or replacing one. The first row starts at zero and counts how many insertions it takes to build each prefix from an empty string.</p>
+<h2 id="what-happens-when-two-domains-are-close">What happens when two domains are close?</h2>
+<p>My original page used a frequency table. Every extra edit increased the denominator by one.</p>
+<pre><code class="language-js">const counts = new Map([
+  [&quot;gmail.com&quot;, 900], [&quot;gmx.com&quot;, 60],
+  [&quot;hotmail.com&quot;, 300], [&quot;outlook.com&quot;, 250]
+]);
+
+function rank(domain) {
+  const candidates = [];
+  for (const [name, count] of counts) {
+    if (Math.abs(name.length - domain.length) &gt; 2) continue;
+    const edits = distance(domain, name);
+    if (edits &lt;= 2) {
+      candidates.push({ name, edits, count, score: count / (1 + edits) });
+    }
+  }
+  return candidates.sort((a, b) =&gt; b.score - a.score);
+}
+</code></pre>
+<p>Try <code>rank(&quot;gmal.com&quot;)</code>. Gmail is one edit away and scores 450. GMX is two edits away and scores 20. For <code>gmial.com</code>, Gmail scores 300. The score is just a way to order candidates. It says nothing about the probability that a mailbox exists.</p>
+<p>The length check avoids building rows for impossible matches. My first version used strict inequalities that accidentally discarded domains exactly two characters shorter or longer. Try <code>gma.com</code> to see why that matters. Inserting <code>il</code> gives <code>gmail.com</code> in exactly two edits.</p>
+<h2 id="why-i-would-never-replace-the-address-automatically">Why I would never replace the address automatically</h2>
+<p>In this example even <code>rank(&quot;gmx.com&quot;)</code> puts Gmail first. It gets 300 points while the exact GMX match gets only 60. That's a good reason to check for an exact match <strong>before</strong> ranking.</p>
+<pre><code class="language-js">function suggest(address) {
+  const parts = address.split(&quot;@&quot;);
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  const domain = parts[1].toLowerCase();
+  if (counts.has(domain)) return null;
+  const best = rank(domain)[0];
+  return best ? parts[0] + &quot;@&quot; + best.name : null;
+}
+</code></pre>
+<p>This assumes a simple address from an email input. Leave everything before the <code>@</code> alone, including capitalization and tags like <code>+news</code>. Even a domain missing from the list may be exactly what the person intended. Offer the suggestion and let them keep typing.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
