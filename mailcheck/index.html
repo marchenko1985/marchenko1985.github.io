@@ -37,7 +37,7 @@
 <h2 id="what-happens-when-two-domains-are-close">What happens when two domains are close?</h2>
 <p>My original page used a frequency table. Every extra edit increased the denominator by one.</p>
 <pre><code class="language-js">const counts = new Map([
-  [&quot;gmail.com&quot;, 900], [&quot;gmx.com&quot;, 60],
+  [&quot;gmail.com&quot;, 900], [&quot;gmx.com&quot;, 60], [&quot;ymail.com&quot;, 30],
   [&quot;hotmail.com&quot;, 300], [&quot;outlook.com&quot;, 250]
 ]);
 
@@ -56,7 +56,7 @@ function rank(domain) {
 <p>Try <code>rank(&quot;gmal.com&quot;)</code>. Gmail is one edit away and scores 450. GMX is two edits away and scores 20. For <code>gmial.com</code>, Gmail scores 300. The score is just a way to order candidates. It says nothing about the probability that a mailbox exists.</p>
 <p>The length check avoids building rows for impossible matches. My first version used strict inequalities that accidentally discarded domains exactly two characters shorter or longer. Try <code>gma.com</code> to see why that matters. Inserting <code>il</code> gives <code>gmail.com</code> in exactly two edits.</p>
 <h2 id="why-i-would-never-replace-the-address-automatically">Why I would never replace the address automatically</h2>
-<p>In this example even <code>rank(&quot;gmx.com&quot;)</code> puts Gmail first. It gets 300 points while the exact GMX match gets only 60. That's a good reason to check for an exact match <strong>before</strong> ranking.</p>
+<p>In this example even <code>rank(&quot;ymail.com&quot;)</code> puts Gmail first. It gets 450 points while the exact ymail.com match gets only 30. That's a good reason to check for an exact match <strong>before</strong> ranking.</p>
 <pre><code class="language-js">function suggest(address) {
   const parts = address.split(&quot;@&quot;);
   if (parts.length !== 2 || !parts[0] || !parts[1]) return null;

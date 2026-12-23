@@ -38,7 +38,7 @@ My original page used a frequency table. Every extra edit increased the denomina
 
 ```js
 const counts = new Map([
-  ["gmail.com", 900], ["gmx.com", 60],
+  ["gmail.com", 900], ["gmx.com", 60], ["ymail.com", 30],
   ["hotmail.com", 300], ["outlook.com", 250]
 ]);
 
@@ -61,7 +61,7 @@ The length check avoids building rows for impossible matches. My first version u
 
 ## Why I would never replace the address automatically
 
-In this example even `rank("gmx.com")` puts Gmail first. It gets 300 points while the exact GMX match gets only 60. That's a good reason to check for an exact match **before** ranking.
+In this example even `rank("ymail.com")` puts Gmail first. It gets 450 points while the exact ymail.com match gets only 30. That's a good reason to check for an exact match **before** ranking.
 
 ```js
 function suggest(address) {
