@@ -124,6 +124,43 @@ The companion .NET controller looked up both nodes by application ID and inserte
 
 With one edge per like and the same population, this query counts the foreground column in the table above. To distinguish A from B the way the significance query does, we also need the background population.
 
+## How many votes does one neighbor get?
+
+My C# Cosmos DB sample stopped after constructing a client. A separate Node.js service had the actual Gremlin query. It created user and item vertices and connected each user to the items they liked. That made it possible to start from a person instead of a single item.
+
+Here is a self-contained replay in the Gremlin Console with TinkerGraph 3.7.3. I used synthetic likes, changed the historical `decr` spelling to `desc` and grouped by item ID so the output is easy to read.
+
+```groovy
+graph = TinkerGraph.open()
+g = graph.traversal()
+likes = [mac:['beer','coffee'], michael:['beer','coffee','tea'], maria:['beer','cocoa']]
+items = [:]
+likes.each { name, choices ->
+    def user = graph.addVertex(T.label, 'user', T.id, name)
+    choices.each { item ->
+        if (!items[item]) items[item] = graph.addVertex(T.label, 'item', T.id, item)
+        user.addEdge('likes', items[item])
+    }
+}
+counts = g.V('mac').as('me').
+    out('likes').aggregate('self').
+    in('likes').where(neq('me')).
+    out('likes').where(without('self')).
+    groupCount().by(id()).order(local).by(values, desc).next()
+println counts
+assert counts == [tea:2L, cocoa:1L]
+```
+
+The result surprised me at first. Only Michael liked tea. How did tea get two votes?
+
+1. Starting at Mac, `aggregate('self')` remembers both beer and coffee so neither can appear in the result.
+2. Walking backwards from beer reaches Michael and Maria after excluding Mac. Walking backwards from coffee reaches Michael again.
+3. Walking forwards from those three visits finds tea twice and cocoa once after filtering out Mac's own items.
+
+Try inserting `dedup()` immediately after `where(neq('me'))`. Now each neighbor votes once, giving tea and cocoa one vote each. Deduplicating the final items instead would erase the difference between a job liked by one neighbor and a job liked by fifty.
+
+This explains the difference from the SQL query above. The Gremlin version implicitly weights each neighbor by the number of shared likes. A duplicate edge can inflate that weight, so enforce one like per user and item. I checked the traversal locally. The archive doesn't establish the cost of running it across Cosmos DB partitions.
+
 ## Delegate the calculation
 
 The Ruby experiment used Sinatra, Redis and the Predictor gem. The interesting part of the old API was how little code separated recording an interaction from asking for predictions.
@@ -141,7 +178,7 @@ recommender.predictions_for(user_id, matrix_label: :users, limit: 10)
 
 These calls came from separate handlers after configuring Redis. The event carried no rating. Before comparing it with the hand-written Redis version, I would decide whether a view, a save and an application really deserve equal weight.
 
-Two other attempts left less evidence. A PHP client queried the old Universal Analytics related-products report with `ga:queryProductId`, `ga:relatedProductId` and `ga:correlationScore`, filtered by the source product. That depended on the provider having already collected suitable product data. The Azure graph project got as far as constructing a DocumentClient. I found no recommendation traversal in it.
+A PHP client queried the old Universal Analytics related-products report with `ga:queryProductId`, `ga:relatedProductId` and `ga:correlationScore`, filtered by the source product. That depended on the provider having already collected suitable product data.
 
 A separate [SQL Server experiment with 20 recommendation slots](/sql-recommendation-quotas/) split the list by job category and city. It shows how a user can get recommendations for a combination they never chose.
 

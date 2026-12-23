@@ -119,6 +119,36 @@ ORDER BY people DESC, candidate.id;
 </code></pre>
 <p>The companion .NET controller looked up both nodes by application ID and inserted a scored edge. The query above ignores that score. If a one-star rating is also an edge, it counts as support. For explicit ratings I would filter <strong>both</strong> edges or use the rating differences from the Redis experiment. The <a href="/sql-server-graph-movielens/">MovieLens graph example</a> shows how to retrieve both scores.</p>
 <p>With one edge per like and the same population, this query counts the foreground column in the table above. To distinguish A from B the way the significance query does, we also need the background population.</p>
+<h2 id="how-many-votes-does-one-neighbor-get">How many votes does one neighbor get?</h2>
+<p>My C# Cosmos DB sample stopped after constructing a client. A separate Node.js service had the actual Gremlin query. It created user and item vertices and connected each user to the items they liked. That made it possible to start from a person instead of a single item.</p>
+<p>Here is a self-contained replay in the Gremlin Console with TinkerGraph 3.7.3. I used synthetic likes, changed the historical <code>decr</code> spelling to <code>desc</code> and grouped by item ID so the output is easy to read.</p>
+<pre><code class="language-groovy">graph = TinkerGraph.open()
+g = graph.traversal()
+likes = [mac:['beer','coffee'], michael:['beer','coffee','tea'], maria:['beer','cocoa']]
+items = [:]
+likes.each { name, choices -&gt;
+    def user = graph.addVertex(T.label, 'user', T.id, name)
+    choices.each { item -&gt;
+        if (!items[item]) items[item] = graph.addVertex(T.label, 'item', T.id, item)
+        user.addEdge('likes', items[item])
+    }
+}
+counts = g.V('mac').as('me').
+    out('likes').aggregate('self').
+    in('likes').where(neq('me')).
+    out('likes').where(without('self')).
+    groupCount().by(id()).order(local).by(values, desc).next()
+println counts
+assert counts == [tea:2L, cocoa:1L]
+</code></pre>
+<p>The result surprised me at first. Only Michael liked tea. How did tea get two votes?</p>
+<ol>
+<li>Starting at Mac, <code>aggregate('self')</code> remembers both beer and coffee so neither can appear in the result.</li>
+<li>Walking backwards from beer reaches Michael and Maria after excluding Mac. Walking backwards from coffee reaches Michael again.</li>
+<li>Walking forwards from those three visits finds tea twice and cocoa once after filtering out Mac's own items.</li>
+</ol>
+<p>Try inserting <code>dedup()</code> immediately after <code>where(neq('me'))</code>. Now each neighbor votes once, giving tea and cocoa one vote each. Deduplicating the final items instead would erase the difference between a job liked by one neighbor and a job liked by fifty.</p>
+<p>This explains the difference from the SQL query above. The Gremlin version implicitly weights each neighbor by the number of shared likes. A duplicate edge can inflate that weight, so enforce one like per user and item. I checked the traversal locally. The archive doesn't establish the cost of running it across Cosmos DB partitions.</p>
 <h2 id="delegate-the-calculation">Delegate the calculation</h2>
 <p>The Ruby experiment used Sinatra, Redis and the Predictor gem. The interesting part of the old API was how little code separated recording an interaction from asking for predictions.</p>
 <pre><code class="language-ruby">class CourseRecommender
@@ -131,7 +161,7 @@ recommender.add_to_matrix!(:users, user_id, item_id)
 recommender.predictions_for(user_id, matrix_label: :users, limit: 10)
 </code></pre>
 <p>These calls came from separate handlers after configuring Redis. The event carried no rating. Before comparing it with the hand-written Redis version, I would decide whether a view, a save and an application really deserve equal weight.</p>
-<p>Two other attempts left less evidence. A PHP client queried the old Universal Analytics related-products report with <code>ga:queryProductId</code>, <code>ga:relatedProductId</code> and <code>ga:correlationScore</code>, filtered by the source product. That depended on the provider having already collected suitable product data. The Azure graph project got as far as constructing a DocumentClient. I found no recommendation traversal in it.</p>
+<p>A PHP client queried the old Universal Analytics related-products report with <code>ga:queryProductId</code>, <code>ga:relatedProductId</code> and <code>ga:correlationScore</code>, filtered by the source product. That depended on the provider having already collected suitable product data.</p>
 <p>A separate <a href="/sql-recommendation-quotas/">SQL Server experiment with 20 recommendation slots</a> split the list by job category and city. It shows how a user can get recommendations for a combination they never chose.</p>
 <h2 id="how-i-would-compare-them-now">How I would compare them now</h2>
 <p>Replay visits in time order. At each point, hide the next distinct vacancy the visitor saved or applied for. Build the audience counts using only earlier events, remove expired and already viewed jobs, and ask each method for five suggestions. Include a baseline of five popular eligible vacancies.</p>

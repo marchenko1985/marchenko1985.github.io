@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Copying SQL Server tables with bcp without changing their IDs · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/bcp-table-copy/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="copying-sql-server-tables-with-bcp-without-changing-their-ids">Copying SQL Server tables with bcp without changing their IDs</h1>
+<p>I found two PowerShell scripts from 2015 that copied a database one table at a time. The export enumerated tables in the SQL Server catalog and wrote files such as <code>dbo.Orders.bcp</code>. The import tried both a sequential loop and four parallel workers. A comment asked whether parallel reads would help on a single hard disk. I found no timings.</p>
+<p>The first thing I'd test on a replay is whether customer 42 is still customer 42.</p>
+<h2 id="put-the-identity-flag-on-the-import">Put the identity flag on the import</h2>
+<p>The export had <code>-E</code>. That flag tells bcp to keep identity values <strong>when loading rows</strong>. The import omitted it. If customer IDs have gaps, assigning fresh identities can break references even when every row arrived.</p>
+<p>For a disposable test, create two databases named SourceDemo and TargetDemo. In each, create the same table.</p>
+<pre><code class="language-sql">CREATE TABLE dbo.Customers (
+    CustomerId int IDENTITY(1,1) PRIMARY KEY,
+    Name nvarchar(80) NOT NULL
+);
+</code></pre>
+<p>Run this only in SourceDemo.</p>
+<pre><code class="language-sql">SET IDENTITY_INSERT dbo.Customers ON;
+INSERT dbo.Customers (CustomerId, Name)
+VALUES (1, N'Ada'), (42, N'Grace');
+SET IDENTITY_INSERT dbo.Customers OFF;
+</code></pre>
+<p>Here is the reduced copy for a local SQL Server with integrated authentication and an empty destination.</p>
+<pre><code class="language-powershell">$file = Join-Path $PWD 'dbo.Customers.bcp'
+bcp SourceDemo.dbo.Customers out $file -S localhost -T -n
+if ($LASTEXITCODE -ne 0) { throw 'Customer export failed' }
+
+bcp TargetDemo.dbo.Customers in $file -S localhost -T -n -E -b 10000 -h &quot;TABLOCK,CHECK_CONSTRAINTS&quot;
+if ($LASTEXITCODE -ne 0) { throw 'Customer import failed' }
+</code></pre>
+<p>Native format (<code>-n</code>) assumes compatible columns in the same order. The file contains rows. Create the schema separately. Verify the IDs in TargetDemo before loading any dependent tables.</p>
+<pre><code class="language-sql">SELECT CustomerId, Name FROM dbo.Customers ORDER BY CustomerId;
+</code></pre>
+<p>Expect <code>1, Ada</code> and <code>42, Grace</code>. To expose the mistake, repeat in another freshly created target without <code>-E</code>. Both loads can report two rows even if the second target assigns IDs 1 and 2.</p>
+<h2 id="where-parallelism-fits">Where parallelism fits</h2>
+<p>My old import disabled constraints, triggers and indexes before loading. I wouldn't copy those steps wholesale. Disabling a clustered index can make the table inaccessible. Re-enabling a foreign key without validating existing rows can leave it untrusted.</p>
+<p>For a new copy I'd keep a manifest of source table, destination table, file and expected row count. Splitting filenames on dots only works until a schema or table name contains a dot.</p>
+<ul>
+<li>Export from a consistent source. Separate bcp processes on a changing database can capture orders and customers at different times.</li>
+<li>Load parent tables first. Run independent tables in parallel within a dependency level. Compare one worker with four on the same snapshot and check elapsed time and disk throughput.</li>
+<li>Treat <code>-b 10000</code> as a transaction boundary. Earlier batches can remain committed after a failure. Check the target before retrying, and reconcile missing IDs as well as row counts.</li>
+<li>If a load depends on trigger side effects, decide explicitly whether to use <code>FIRE_TRIGGERS</code>. If constraints were disabled, validate them with <code>WITH CHECK CHECK CONSTRAINT</code> before handing the database back.</li>
+</ul>
+<p>The commands are a reconstruction for a local instance. I haven't rerun the database transfer. The <a href="https://learn.microsoft.com/en-us/sql/tools/bcp-utility">bcp option reference</a> covers identity values, batches and table hints.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
