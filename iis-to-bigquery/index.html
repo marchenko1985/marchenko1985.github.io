@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stream IIS logs from Windows Server to BigQuery · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/iis-to-bigquery/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="stream-iis-logs-from-windows-server-to-bigquery">Stream IIS logs from Windows Server to BigQuery</h1>
+<p>In 2017 we ran IIS on premises. When someone reported intermittent errors, I wanted to ask which server handled the failing requests and whether the same URL worked on the other machines. With <a href="/iis-log-parser/">Log Parser</a> I could query a file. The experiment was to keep the requests from all the servers in one place so the next investigation could start with SQL.</p>
+<h2 id="follow-a-request-through-the-collector">Follow a request through the collector</h2>
+<p>The Logstash configurations and the Python App Engine handlers show the intended path. Logstash parsed a W3C line and posted an event over HTTP. An App Engine handler put the request body into a task queue. A worker decoded the JSON, ordered the values by the BigQuery table schema and attempted a streaming insert.</p>
+<p>There are two details I'd check before trying to run the old code again.</p>
+<ul>
+<li>One Logstash configuration posted to <code>/collect</code>. The Python app registered <code>/bq-streamer</code> for intake and <code>/bq-task</code> for the worker. The saved versions need a route change or a forwarding rule. I couldn't establish which combination ran together.</li>
+<li>The worker logged insert errors returned by BigQuery. A successful HTTP response from the collector only tells us about queueing. Even an empty queue can hide rejected rows if the worker logs an error and returns success.</li>
+</ul>
+<h2 id="make-a-line-you-can-follow-all-the-way-to-sql">Make a line you can follow all the way to SQL</h2>
+<p>Here is a reduced synthetic W3C file. The original Grok pattern expected a particular field order and dropped lines starting with <code>#</code>. Check the header on <strong>each</strong> server before discarding it. Swapping two numeric fields can produce perfectly valid but meaningless numbers.</p>
+<pre><code class="language-text">#Fields: date time s-computername cs-method cs-uri-stem sc-status sc-substatus sc-win32-status time-taken
+2017-06-23 02:48:05 WEB01 GET /jobs/123 500 0 0 842
+2017-06-23 02:48:06 WEB02 GET /jobs/456 200 0 0 51
+</code></pre>
+<p>This Python reconstruction makes the header explicit. Run it with the sample saved as <code>iis.log</code>. It prints only the fields needed for this investigation. The original configurations also processed user agents, query strings and GeoIP data.</p>
+<pre><code class="language-python">import json
+import re
+from datetime import datetime, timezone
+
+fields = None
+with open(&quot;iis.log&quot;, encoding=&quot;utf-8-sig&quot;) as lines:
+    for line in lines:
+        if line.startswith(&quot;#Fields:&quot;):
+            fields = line.split()[1:]
+            continue
+        if line.startswith(&quot;#&quot;) or not line.strip():
+            continue
+        if fields is None:
+            raise ValueError(&quot;Missing W3C header&quot;)
+        row = dict(zip(fields, line.split(), strict=True))  # Python 3.10+
+        dt = datetime.fromisoformat(row[&quot;date&quot;] + &quot;T&quot; + row[&quot;time&quot;])
+        event = {
+            &quot;ts&quot;: int(dt.replace(tzinfo=timezone.utc).timestamp()),
+            &quot;server&quot;: row[&quot;s-computername&quot;],
+            &quot;method&quot;: row[&quot;cs-method&quot;],
+            &quot;mask&quot;: re.sub(r&quot;[0-9]+&quot;, &quot;0&quot;, row[&quot;cs-uri-stem&quot;]),
+        }
+        for key in (&quot;sc-status&quot;, &quot;sc-substatus&quot;, &quot;sc-win32-status&quot;, &quot;time-taken&quot;):
+            event[key.replace(&quot;-&quot;, &quot;_&quot;)] = None if row[key] == &quot;-&quot; else int(row[key])
+        print(json.dumps(event))
+</code></pre>
+<p>The little trick worth keeping from Logstash was to copy the URI stem to <code>mask</code> and replace runs of digits with zero. Both requests now land under <code>/jobs/0</code>. That also merges <code>/v1</code> and <code>/v2</code>, so I'd restrict the replacement to known ID segments if the API is versioned. Masking digits alone doesn't remove personal data from paths.</p>
+<h2 id="did-one-server-account-for-the-errors">Did one server account for the errors?</h2>
+<p>Use integer columns for the epoch seconds, status fields and duration in milliseconds. The remaining columns are strings. For a replay, load the two JSON lines into a scratch table and run this GoogleSQL query.</p>
+<pre><code class="language-sql">SELECT
+  TIMESTAMP_TRUNC(TIMESTAMP_SECONDS(ts), MINUTE) AS minute_utc,
+  server, method, mask,
+  COUNT(*) AS requests,
+  COUNTIF(sc_status BETWEEN 500 AND 599) AS errors,
+  MAX(time_taken) AS max_ms
+FROM `demo.iis.requests`
+WHERE ts &gt;= UNIX_SECONDS(TIMESTAMP '2017-06-23 02:48:00 UTC')
+  AND ts &lt;  UNIX_SECONDS(TIMESTAMP '2017-06-23 02:49:00 UTC')
+GROUP BY minute_utc, server, method, mask
+ORDER BY errors DESC, server
+</code></pre>
+<p>Expect one failure on WEB01 at 842 ms and one success on WEB02 at 51 ms. Both belong to the same minute even if we replay the file years later. That's why Logstash parsed the IIS timestamp as UTC before converting it to seconds. These two rows tell us where to look next. They don't establish that WEB01 was faulty. The requests involved different jobs. Drill into the substatus and Windows status and compare equivalent requests before drawing that conclusion.</p>
+<h2 id="replay-a-file-before-trusting-a-live-feed">Replay a file before trusting a live feed</h2>
+<p>The C# LogParser project was a useful independent check. It read a file into a BlockingCollection, used parallel workers for parsing and local MaxMind country and ASN lookups, then drained a second queue to CSV. It reported total and matched lines. That's a different program from the earlier <a href="/c-logparser/">C# wrapper around LogParser.dll</a>. The <a href="/maxmind-bigquery/">BigQuery range joins</a> offer another place to do enrichment.</p>
+<p>For a replay I'd count data lines separately from headers, then reconcile parsed, rejected and stored rows. Deliberately send a malformed line and simulate a retry after a successful insert. Preserve a stable event identity across retries, for example the source server, rotated file identity and byte offset. A new UUID on every attempt can't identify a replay. Keep permanent schema errors for inspection and retry transient failures. The archive didn't establish lossless delivery or a measured throughput.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
