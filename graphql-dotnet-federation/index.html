@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Teaching our GraphQL.NET services to speak Apollo Federation · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/graphql-dotnet-federation/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="teaching-our-graphql.net-services-to-speak-apollo-federation">Teaching our GraphQL.NET services to speak Apollo Federation</h1>
+<p>When we started using GraphQL, we already wanted separate services. That left an awkward question. If one service knows which articles a user saved and another owns the articles, who joins the two?</p>
+<p>I wanted the frontend to send one query.</p>
+<pre><code class="language-graphql">{
+  savedArticles {
+    id
+    title
+  }
+}
+</code></pre>
+<p>The saved-items service could return article IDs. It had no reason to keep a copy of every title. Apollo's gateway could do the join if both services agreed on what identified an article and how to look it up.</p>
+<p>In 2020 I couldn't find a ready-made way to express that agreement in our C# graph types. This was the part I enjoyed most. I got to open up GraphQL.NET, work out how it represented a schema internally and extend the library in the same style as its own field builders.</p>
+<h2 id="what-the-gateway-needed">What the gateway needed</h2>
+<p>Here is a small reconstruction using the Federation 1 conventions of the time. The articles service owns the entity.</p>
+<pre><code class="language-graphql">type Article @key(fields: &quot;id&quot;) {
+  id: ID!
+  title: String!
+}
+</code></pre>
+<p>The saved-items service knows just enough to point at it.</p>
+<pre><code class="language-graphql">type Query {
+  savedArticles: [Article!]!
+}
+
+extend type Article @key(fields: &quot;id&quot;) {
+  id: ID! @external
+}
+</code></pre>
+<p>The gateway needs two different things from a service. At composition time it can ask for the schema text with <code>{ _service { sdl } }</code>. At request time it can send a list of references to <code>_entities</code>. Printing a perfect schema proves nothing about whether the second call works.</p>
+<h2 id="use-the-schema-printer-as-a-test">Use the schema printer as a test</h2>
+<p>The NuGet version of the demo targeted .NET Core 3.1, with <code>GraphQL</code> version <code>3.0.0-preview-1354</code>. That preview already had a federation schema builder for the schema definition language (SDL) and a printer. This gave me a reference implementation for the C# API I wanted.</p>
+<p>The original printer experiment used a local User and an Article extension. It even declared the title as external to check that a C# property called Name printed as title. This was a printer test, separate from the two-service example above.</p>
+<pre><code class="language-csharp">var fromText = GraphQL.Utilities.Federation.FederatedSchema.For(@&quot;
+    type Query { article: Article }
+    type User @key(fields: &quot;&quot;id&quot;&quot;) { id: ID! }
+    extend type Article @key(fields: &quot;&quot;id&quot;&quot;) {
+        id: ID! @external
+        title: String! @external
+    }
+&quot;);
+
+var fromCode = new Schema();
+var expected = new FederatedSchemaPrinter(fromText).PrintFederatedSchema();
+var actual = new FederatedSchemaPrinter(fromCode).PrintFederatedSchema();
+Console.WriteLine(Cleanup(expected) == Cleanup(actual));
+</code></pre>
+<p>The old <code>Cleanup</code> removed scalar declaration lines and collapsed repeated newlines. It made a quick comparison easier but also hid missing scalars. Today I'd compare the parsed definitions and test the scalars separately. The archive contains the comparison code without its console output.</p>
+<h2 id="where-did-the-directives-go">Where did the directives go?</h2>
+<p>I could construct a field called <code>id</code> with the right type and still lose the fact that it belonged to another service. The first prototype attached syntax tree nodes directly to metadata. The next one hid that behind a base class and extension methods.</p>
+<pre><code class="language-csharp">public class UserType : FederatedObjectGraphType&lt;User&gt;
+{
+    public UserType()
+    {
+        Key(&quot;id&quot;);
+        Field(x =&gt; x.Id, type: typeof(NonNullGraphType&lt;IdGraphType&gt;));
+    }
+}
+
+public class ArticleType : FederatedObjectGraphType&lt;Article&gt;
+{
+    public ArticleType()
+    {
+        ExtendByKey(&quot;id&quot;);
+        Field(x =&gt; x.Id, type: typeof(NonNullGraphType&lt;IdGraphType&gt;))
+            .External();
+        Field(x =&gt; x.Name).Name(&quot;title&quot;).External();
+    }
+}
+</code></pre>
+<p>The useful debugging trick was to build the text version first and inspect <code>fromText.FindType(&quot;Article&quot;).Metadata</code>. What did the parser leave there that my manually constructed type lacked?</p>
+<p>The prototype used <code>__AST_MetaField__</code> for the definition and <code>__EXTENSION_AST_MetaField__</code> for a list of extension nodes. Those strings were internal conventions of that preview. The following methods are shortened from the experiment.</p>
+<pre><code class="language-csharp">public void Key(string fields) =&gt; this.BuildAstMeta(&quot;key&quot;, fields);
+
+public void ExtendByKey(string fields)
+{
+    this.BuildExtensionAstMeta(&quot;key&quot;, fields);
+    this.BuildAstMeta(&quot;key&quot;, fields);
+}
+</code></pre>
+<p>The helper built a directive node with a name and, for a key, a string argument called <code>fields</code>. It appended that node to the definition's directives and stored the definition on the metadata provider. For <code>External()</code> the provider was the builder's <code>FieldType</code> and the directive had no arguments. Returning the same builder let me keep chaining calls. The same mechanism supported <a href="/apollo-provides/">requires and provides</a>.</p>
+<p>One detail I'd change is that the extension helper replaced the list with a new one each time. A second key could wipe out the first extension entry. A two-key type is a better regression test than another single-key type.</p>
+<h2 id="follow-one-reference-through-the-gateway">Follow one reference through the gateway</h2>
+<p>For the opening query the gateway can first ask the saved-items service for <code>__typename</code> and <code>id</code>. With those values it can send the following operation to the articles service.</p>
+<pre><code class="language-graphql">query Titles($refs: [_Any!]!) {
+  _entities(representations: $refs) {
+    ... on Article { id title }
+  }
+}
+</code></pre>
+<pre><code class="language-json">{
+  &quot;refs&quot;: [
+    { &quot;__typename&quot;: &quot;Article&quot;, &quot;id&quot;: &quot;7&quot; },
+    { &quot;__typename&quot;: &quot;Article&quot;, &quot;id&quot;: &quot;404&quot; },
+    { &quot;__typename&quot;: &quot;Article&quot;, &quot;id&quot;: &quot;7&quot; }
+  ]
+}
+</code></pre>
+<p>My C# extension stored a reference resolver on the type under <code>__FedResolver__</code>. The query field looked up that type for each representation. Here is the core of the loop, omitting the surrounding field registration.</p>
+<pre><code class="language-csharp">var results = new List&lt;object&gt;();
+foreach (var reference in representations)
+{
+    var name = reference[&quot;__typename&quot;].ToString();
+    var type = context.Schema.FindType(name);
+    var resolver = type?.GetMetadata&lt;IFederatedResolver&gt;(&quot;__FedResolver__&quot;);
+    if (resolver == null)
+    {
+        results.Add(reference);
+        continue;
+    }
+    results.Add(await resolver.Resolve(new FederatedResolveContext {
+        Arguments = reference,
+        ParentFieldContext = (ResolveFieldContext)context
+    }).ConfigureAwait(false));
+}
+return results;
+</code></pre>
+<p>That fallback passed the reference through. A service that only contributes fields might already have everything it needs in the reference. An unknown type or a missing owner lookup deserves explicit handling. Passing the reference through cannot fetch a title.</p>
+<p>The saved code had a TODO for DataLoader. Awaiting each lookup inside the loop can turn one gateway request into a series of database round trips. Fetch the distinct IDs once, then reconstruct the output in request order. Here is a small executable test for the part that's easy to get wrong.</p>
+<pre><code class="language-js">const assert = require(&quot;node:assert/strict&quot;);
+
+async function resolveArticles(refs, fetchByIds) {
+  const ids = [...new Set(refs.map(ref =&gt; ref.id))];
+  const rows = await fetchByIds(ids);
+  const byId = new Map(rows.map(row =&gt; [row.id, row]));
+  return refs.map(ref =&gt; byId.get(ref.id) ?? null);
+}
+
+const article = { __typename: &quot;Article&quot;, id: &quot;7&quot;, title: &quot;First steps&quot; };
+const refs = [&quot;7&quot;, &quot;404&quot;, &quot;7&quot;].map(id =&gt; ({ __typename: &quot;Article&quot;, id }));
+resolveArticles(refs, async ids =&gt; {
+  assert.deepEqual(ids, [&quot;7&quot;, &quot;404&quot;]);
+  return [article];
+}).then(rows =&gt; assert.deepEqual(rows, [article, null, article]));
+</code></pre>
+<p>The null belongs in the middle of the <code>_entities</code> response. Dropping it assigns the last result to the wrong position. This test stops at the entity lookup. A missing article can still cause a non-null error in the original client query.</p>
+<h2 id="the-companion-typescript-experiment">The companion TypeScript experiment</h2>
+<p>I also tried working on the parsed GraphQL document directly. The <code>ensureFederated</code> visitor collected names of types carrying <code>@key</code>, including extensions, and added missing definitions such as <code>_Any</code>, <code>_FieldSet</code>, <code>_Service</code> and the <code>_Entity</code> union. It skipped creating the union when there were no keyed types. The tests also checked descriptions of generated definitions.</p>
+<p>Here is a reduced version of the discovery step using the JavaScript <code>graphql</code> package. Collect the names before adding the union so a type and its extension can't contribute the same name twice.</p>
+<pre><code class="language-js">const { parse, visit } = require(&quot;graphql&quot;);
+
+function entityNames(sdl) {
+  const names = new Set();
+  function collect(node) {
+    if (node.directives?.some(d =&gt; d.name.value === &quot;key&quot;)) {
+      names.add(node.name.value);
+    }
+  }
+  visit(parse(sdl), {
+    ObjectTypeDefinition: collect,
+    ObjectTypeExtension: collect
+  });
+  return [...names];
+}
+</code></pre>
+<p>I would run the transformation twice and check that the second pass adds nothing. Then test the running service separately. The C# console program queried <code>_service</code> on the text-built schema. Its code-built example used an ordinary Query class, and the sample union only listed Article. I didn't find an end-to-end run showing the gateway resolving both services.</p>
+<p>That's the distinction I'd keep if I built this again. The printer tells me whether another service can discover the key. A request containing a duplicate and a missing ID tells me whether it can actually use it.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
