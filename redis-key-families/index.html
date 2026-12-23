@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Which family of Redis keys is using the memory? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/redis-key-families/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="which-family-of-redis-keys-is-using-the-memory">Which family of Redis keys is using the memory?</h1>
+<p>A list of the ten largest keys can miss the expensive part of a cache. A million small session entries might outweigh every large object on the list. I want to group keys by what creates them and check how many have no expiry.</p>
+<p>An old Ruby tool I saved, <code>redis-audit</code>, sampled keys with <code>RANDOMKEY</code>, removed digits from names and looked for common prefixes. It read the serialized length from <code>DEBUG OBJECT</code>. That measures a different thing from the RAM allocated to a key. For a fresh check I'd use <code>MEMORY USAGE</code> and make the grouping rules explicit.</p>
+<h2 id="sample-without-printing-key-names">Sample without printing key names</h2>
+<p>This Python example uses redis-py and a standalone Redis instance on localhost. Change the two patterns to match the application's naming conventions. Unrecognized keys stay in one anonymous bucket.</p>
+<pre><code class="language-python">import re
+from collections import Counter
+from redis import Redis
+
+db = Redis(host=&quot;127.0.0.1&quot;, port=6379)
+patterns = {
+    &quot;session&quot;: rb&quot;session:[^:]+&quot;,
+    &quot;cart items&quot;: rb&quot;cart:[0-9]+:items&quot;,
+}
+counts, sizes, persistent = Counter(), Counter(), Counter()
+seen = set()
+
+for _ in range(1000):
+    key = db.randomkey()
+    if key is None:
+        break
+    if key in seen:
+        continue
+    seen.add(key)
+    pipe = db.pipeline(transaction=False)
+    pipe.memory_usage(key)
+    pipe.ttl(key)
+    size, ttl = pipe.execute()
+    if size is None or ttl == -2:
+        continue
+    family = next((name for name, pattern in patterns.items()
+                   if re.fullmatch(pattern, key)), &quot;other&quot;)
+    counts[family] += 1
+    sizes[family] += size
+    persistent[family] += int(ttl == -1)
+
+print(&quot;family | keys | sampled bytes | mean bytes | no expiry&quot;)
+for name, total in sizes.most_common():
+    print(name, counts[name], total, total // counts[name],
+          persistent[name], sep=&quot; | &quot;)
+</code></pre>
+<h2 id="read-the-sample">Read the sample</h2>
+<p>For a quick check, create two sessions in an empty test database, one with an expiry and one without, and a cart.</p>
+<pre><code class="language-redis">SET session:abc active EX 600
+SET session:def active
+SADD cart:42:items book pencil
+</code></pre>
+<p>Once all three keys have been drawn, the session row should show two keys and one without expiry. The cart has two members but contributes one key. Check the intended lifetime before treating a missing expiry as a bug.</p>
+<p>A thousand draws can repeat keys. The totals describe distinct keys observed in this run. A rare giant key may never appear, and Redis itself samples nested data structures when estimating their size. I would repeat the sample, investigate families that consistently dominate and use a paced <code>SCAN</code> for a closer count. On a busy server, budget for the round trips and changing data. Neither approach gives a point-in-time snapshot.</p>
+<p>In my Redis 6.2.14 test the two sessions together used 144 bytes, while the one cart used 288 bytes. That reversal is why I keep counts and bytes side by side. Expect different numbers with different Redis versions and encodings.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

@@ -44,3 +44,45 @@ Even a successful label change would leave two problems. A Service selecting bot
 One Sentinel with quorum one was enough to explore the protocol. Losing that instance also loses automatic failover. For a real deployment I would start with three Sentinels across independent failure domains, quorum two, and test failure of an entire node. Sentinel needs a majority to authorize failover. Redis replication is asynchronous, so an acknowledged write can still be lost.
 
 The archive shows the discovery commands and the unfinished routing experiment. For a separate migration where I recorded the actual primary change, see [moving a Redis node](/migrate-redis-node/).
+
+## Let HAProxy check the Redis role
+
+A later workshop tried another way to give clients one address. Sentinel still handles promotion. HAProxy asks each Redis server which role it currently reports and routes new connections to a server that answers `role:master`. A replica answers `PING` too, so a successful ping alone is insufficient.
+
+Here is a stripped-down version for two unauthenticated Redis processes on the same test machine. Bind the proxy to loopback as well.
+
+```haproxy
+defaults
+    mode tcp
+    timeout connect 1s
+    timeout client 30s
+    timeout server 30s
+    timeout check 1s
+
+listen redis-writes
+    bind 127.0.0.1:16379
+    option tcp-check
+    tcp-check connect
+    tcp-check send PING\r\n
+    tcp-check expect string +PONG
+    tcp-check send INFO\ replication\r\n
+    tcp-check expect string role:master
+    server a 127.0.0.1:16380 check inter 1s rise 2 fall 2
+    server b 127.0.0.1:16381 check inter 1s rise 2 fall 2
+```
+
+Start A as primary and B as its replica. Validate the file with `haproxy -c -f redis.cfg`, then run `haproxy -db -f redis.cfg`. After the checks pass, compare the server's run ID through the proxy and directly.
+
+```sh
+for port in 16379 16380 16381; do
+  echo "$port"
+  redis-cli -p "$port" INFO server | grep '^run_id:'
+  redis-cli -p "$port" INFO replication | grep '^role:'
+done
+```
+
+Repeat after a controlled role change. The proxy's run ID should follow the new primary. Open a fresh connection each time. The checks need time to converge and can't transfer an existing connection.
+
+The workshop authenticated before sending PING. A protected deployment also needs an authorized health-check identity and appropriate transport security. The role check only reports each server's local view. If two isolated nodes both claim to be primary, both can pass. This check cannot enforce a single writer during a partition.
+
+In a local replay with HAProxy 3.0.11 and Redis 6.2.14, I manually swapped the roles. The log briefly showed **two active servers**. B passed its checks before A timed out waiting for `role:master`. Four seconds after each setup, five fresh connections reached the expected primary and accepted writes. This tested routing after convergence. It didn't measure Sentinel election time or guarantee uninterrupted writes.
