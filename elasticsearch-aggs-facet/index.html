@@ -52,6 +52,33 @@
 }
 </code></pre>
 <p>Read <code>aggregations.selected_colors.buckets.purple.doc_count</code>. With the sample cars, red and green each have one match and purple has an explicit zero. A missing key in a top-ten list would never tell me that.</p>
+<h2 id="what-if-the-user-selects-two-facets">What if the user selects two facets?</h2>
+<p>My vacancy search demo matched a phrase in the job title, company or synonyms. It put both city and schedule in <code>post_filter</code>. That kept all the choices visible, but it also meant neither selection affected either count.</p>
+<p>Take three matching vacancies. Kyiv has one full-time and one part-time job. Lviv has one full-time job. Select Kyiv and part-time. The one hit is correct, yet the city buckets still say Kyiv 2 and Lviv 1. Clicking Lviv instead would leave no hits.</p>
+<p>If a count should predict what happens when I switch one selection, each aggregation needs the <strong>other</strong> selection. Here is a revised query using synthetic keyword fields and a simplified title search.</p>
+<pre><code class="language-http">POST jobs/_search
+{
+  &quot;query&quot;: { &quot;match_phrase&quot;: { &quot;title&quot;: &quot;engineer&quot; } },
+  &quot;post_filter&quot;: {
+    &quot;bool&quot;: { &quot;filter&quot;: [
+      { &quot;term&quot;: { &quot;city&quot;: &quot;Kyiv&quot; } },
+      { &quot;term&quot;: { &quot;schedule&quot;: &quot;part-time&quot; } }
+    ] }
+  },
+  &quot;aggs&quot;: {
+    &quot;cities&quot;: {
+      &quot;filter&quot;: { &quot;term&quot;: { &quot;schedule&quot;: &quot;part-time&quot; } },
+      &quot;aggs&quot;: { &quot;choices&quot;: { &quot;terms&quot;: { &quot;field&quot;: &quot;city&quot; } } }
+    },
+    &quot;schedules&quot;: {
+      &quot;filter&quot;: { &quot;term&quot;: { &quot;city&quot;: &quot;Kyiv&quot; } },
+      &quot;aggs&quot;: { &quot;choices&quot;: { &quot;terms&quot;: { &quot;field&quot;: &quot;schedule&quot; } } }
+    }
+  }
+}
+</code></pre>
+<p>Now the city list contains only Kyiv with one match. The schedule list shows one full-time and one part-time job. Use the fixed buckets above if the UI needs to show Lviv with a disabled zero.</p>
+<p>The demo also allowed multiple IDs per facet. A single <code>terms</code> clause accepted any selected city, while two clauses together required a matching city <strong>and</strong> schedule. The counts above describe replacing a selection. Adding another choice to an existing selection is a different question.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>

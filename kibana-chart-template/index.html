@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Generate a Kibana line chart for each metric from one example · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/kibana-chart-template/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="generate-a-kibana-line-chart-for-each-metric-from-one-example">Generate a Kibana line chart for each metric from one example</h1>
+<p>I wanted the same graph for a long list of metrics. Each chart showed the average over time, split into five lines by <code>host.keyword</code>. Only the title and the field being averaged changed.</p>
+<p>In 2017 my script read the index pattern, parsed <code>_source.fields</code> as JSON, excluded some metadata fields by name and generated a visualization for every remaining field. A safer starting point is an explicit list of numeric fields where an average makes sense. Averaging a cumulative request counter, for example, won't give requests per second.</p>
+<h2 id="keep-one-example-as-the-template">Keep one example as the template</h2>
+<p>The awkward detail in the old export was that <code>visState</code> was a JSON <strong>string</strong> inside another JSON object. The search source was another string under <code>kibanaSavedObjectMeta.searchSourceJSON</code>. Replacing every occurrence of a field name in the exported text could change a filter as well as the plotted metric.</p>
+<p>Here is a reconstruction for the old <code>_source</code> format. Start with one exported line chart. Keep its data source, filters and time buckets intact.</p>
+<pre><code class="language-js">function chartFor(template, field, id) {
+  const chart = structuredClone(template);
+  const source = chart._source;
+  const state = JSON.parse(source.visState);
+  const metrics = state.aggs.filter(a =&gt; a.schema === &quot;metric&quot;);
+  if (metrics.length !== 1 || metrics[0].type !== &quot;avg&quot;) {
+    throw new Error(&quot;Expected one average metric&quot;);
+  }
+
+  chart._id = id;
+  source.title = field;
+  state.title = field;
+  metrics[0].params.field = field;
+  source.visState = JSON.stringify(state);
+  return chart;
+}
+</code></pre>
+<p>For example, in Node.js with the exported object loaded as <code>template</code>, generate the array like this.</p>
+<pre><code class="language-js">const fields = [&quot;cpu.percent&quot;, &quot;memory.percent&quot;];
+const charts = fields.map(field =&gt; chartFor(template, field, &quot;avg-&quot; + field));
+console.log(JSON.stringify(charts, null, 2));
+</code></pre>
+<h2 id="check-which-hosts-appear">Check which hosts appear</h2>
+<p>In the original chart, aggregation 1 was the average, aggregation 2 grouped hosts by terms ordered by aggregation 1 descending, and aggregation 3 was an automatic date histogram on <code>@timestamp</code>. The host split came before the time buckets. Each chart could therefore show a different set of five hosts. To compare CPU and memory for the same machines, pick the hosts once and use that list in both charts.</p>
+<p>The original generator minted random IDs on every run. The example uses stable IDs so I can compare successive outputs. For a newer Kibana installation, export a fresh example and check its references and import format first. A modern Lens visualization may have no <code>visState</code> at all.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
