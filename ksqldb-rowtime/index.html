@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Two Kafka records have the same timestamp. Did we get the same event twice? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/ksqldb-rowtime/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="two-kafka-records-have-the-same-timestamp.did-we-get-the-same-event-twice">Two Kafka records have the same timestamp. Did we get the same event twice?</h1>
+<p>When we started introducing Kafka in 2020, I wanted to see what I could learn about a topic just by querying it. I found two small ksqlDB experiments in my notes. The first counted updates from riders. The second looked for records that landed in the same millisecond.</p>
+<h2 id="watch-a-count-change">Watch a count change</h2>
+<p>Here is a reduced version of the rider demo. Use a fresh topic in a scratch environment. Run the stream definition once, then leave the query running in one ksqlDB session.</p>
+<pre><code class="language-sql">CREATE STREAM rider_locations (
+    profile_id VARCHAR,
+    latitude DOUBLE,
+    longitude DOUBLE
+) WITH (KAFKA_TOPIC='rider_demo', VALUE_FORMAT='JSON', PARTITIONS=1);
+
+SET 'auto.offset.reset' = 'earliest';
+
+SELECT profile_id, COUNT(*) AS updates
+FROM rider_locations
+GROUP BY profile_id
+EMIT CHANGES;
+</code></pre>
+<p>In a second session, send two updates for the same rider.</p>
+<pre><code class="language-sql">INSERT INTO rider_locations VALUES ('r1', 37.39, -122.06);
+INSERT INTO rider_locations VALUES ('r1', 37.40, -122.08);
+</code></pre>
+<p>The count for <code>r1</code> reaches two. The query keeps running. Depending on buffering, you might see the intermediate count of one or just the latest count. I used <code>earliest</code> so a new query could read retained records produced before I opened the console.</p>
+<h2 id="change-the-grouping-key">Change the grouping key</h2>
+<p>In the October experiment I had an existing Avro topic. Here is the same query with an example topic name. It assumes ksqlDB can retrieve the value schema from Schema Registry.</p>
+<pre><code class="language-sql">CREATE STREAM events WITH (KAFKA_TOPIC='demo_events', VALUE_FORMAT='AVRO');
+
+SELECT ROWTIME, COUNT(*) AS records_at_ms
+FROM events
+GROUP BY ROWTIME
+HAVING COUNT(*) &gt; 1
+EMIT CHANGES;
+</code></pre>
+<p>The timestamp in my follow-up query was <code>1602579932163</code>. The original query selected <code>*</code>. On ksqlDB versions that expose <code>ROWPARTITION</code> and <code>ROWOFFSET</code>, I would request them explicitly alongside the event ID. Assume the example schema has a field called <code>event_id</code>.</p>
+<pre><code class="language-sql">SELECT ROWTIME, ROWPARTITION, ROWOFFSET, event_id
+FROM events
+WHERE ROWTIME = 1602579932163
+EMIT CHANGES;
+</code></pre>
+<p>Here is an invented result to show what I would look for. The original notes didn't include the returned rows.</p>
+<table>
+<thead>
+<tr>
+<th>ROWTIME</th>
+<th style="text-align: right;">Partition</th>
+<th style="text-align: right;">Offset</th>
+<th>Event ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1602579932163</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">41</td>
+<td>A</td>
+</tr>
+<tr>
+<td>1602579932163</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">41</td>
+<td>B</td>
+</tr>
+<tr>
+<td>1602579932163</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">42</td>
+<td>A</td>
+</tr>
+</tbody>
+</table>
+<p>All three records share a millisecond. Even the first two offsets match, because offsets are local to a partition. Within this topic, the partition and offset identify three distinct records. Only the first and third are candidates for a repeated business event, assuming the producer preserves the event ID across retries.</p>
+<p>In this stream definition <code>ROWTIME</code> defaults to the Kafka record timestamp. Its meaning depends on the topic timestamp policy. A stream can also be configured to take its timestamp from a payload field. Check that before interpreting the time as the moment something happened.</p>
+<p>I would run the unwindowed count on a short test topic. On a busy stream it can accumulate a key for every distinct millisecond. For duplicate detection I would instead group by a stable event ID, choose a time window based on the retry policy and decide how to handle late arrivals.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

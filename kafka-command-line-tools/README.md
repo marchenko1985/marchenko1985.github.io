@@ -90,3 +90,33 @@ Append a newline-terminated record and watch the sink. Offsets survive restarts 
 I installed the [Datagen plugin](https://github.com/confluentinc/kafka-connect-datagen) separately in the Connect 5.3.2 image. Its Avro field definitions accepted generator settings in `arg.properties`. I selected a field with `schema.keyfield` and used `AvroConverter` with the registry. With default topic naming the subjects were `AvroDatagen-key` and `AvroDatagen-value`. The message `Stopping connector: generated the configured 1000 number of messages` meant the configured limit had been reached.
 
 For Confluent Cloud I supplied broker configuration to each client and separate Schema Registry settings to the Avro tools. The worker’s producer and consumer also needed the correct client settings. Keep credentials in private configuration files. My standalone worker stored offsets locally. Distributed workers instead share a group ID and Kafka topics for configurations, offsets and status. Keep the Connect REST endpoint private. I avoided exposing port 8083 when running more than one local worker.
+
+## Send just one field to an HTTP endpoint
+
+In May 2020, while we were introducing Kafka, I tried sending records to a test HTTP server without writing a consumer. The smallest Avro schema I used was a record called `demo` with one integer field, `id`. Even with one field, `{"id":42}` and `42` are different inputs to a sink.
+
+Here is a condensed configuration combining two variants of that experiment. It assumes a Kafka Connect worker with Confluent's HTTP Sink plugin and Avro converter installed. The hostnames must resolve from the worker.
+
+```json
+{
+  "name": "send-demo-id",
+  "config": {
+    "connector.class": "io.confluent.connect.http.HttpSinkConnector",
+    "topics": "demo",
+    "http.api.url": "http://echo:8080/events",
+    "value.converter": "io.confluent.connect.avro.AvroConverter",
+    "value.converter.schema.registry.url": "http://schema-registry:8081",
+    "transforms": "ExtractField",
+    "transforms.ExtractField.type": "org.apache.kafka.connect.transforms.ExtractField$Value",
+    "transforms.ExtractField.field": "id"
+  }
+}
+```
+
+The converter decodes the Avro bytes into a Connect record. The transform picks out the field before the sink formats the HTTP request. In a replay with Kafka Connect 3.9.1 I passed a Connect struct containing `id=42` and a key of `order` through the transform. The output value was an `INT32` equal to 42 and the key stayed `order`.
+
+That checks what the sink receives. To check the actual HTTP body, send one record to an echo server and inspect the body and headers. Then repeat without the three transform settings. A JSON-looking string is still a string, so a string converter alone won't give this transform a field to extract.
+
+I had tried a similar operation in a custom Apache NiFi processor. It read an identifier with JSONPath, put it in a FlowFile attribute called `match` and replaced the content with the identifier. For the Kafka demo I only needed the replacement, which took three settings.
+
+One error I saved was `ConnectException: Error while attempting to create/find topic(s) '_confluent-command'`. That was a different topic from `demo`. My single-broker lab used `confluent.topic.bootstrap.servers=broker:29092` and `confluent.topic.replication.factor=1`. Check broker reachability, permissions and the requested replication factor for the connector's own topics before changing the input schema. The saved error alone doesn't establish which check failed.
