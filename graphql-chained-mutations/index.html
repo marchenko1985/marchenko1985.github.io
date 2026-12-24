@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chaining two GraphQL mutations when the second needs the first result · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/graphql-chained-mutations/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="chaining-two-graphql-mutations-when-the-second-needs-the-first-result">Chaining two GraphQL mutations when the second needs the first result</h1>
+<p>I wanted to create an account and publish its first article in one GraphQL call. The accounts service generated the ID that the articles service required.</p>
+<p>GraphQL executes top-level mutation fields in order. That sounds promising until you try to fill in <code>accountId</code>. Variables come from the caller, and an alias only names a field in the response. Neither lets the second field read the result of the first.</p>
+<p>In October 2020 I added a third service called <code>chain</code> to an Apollo Federation demo. The client could then send this single operation.</p>
+<pre><code class="language-graphql">mutation {
+  addAccountAndArticle(
+    name: &quot;Ada&quot;
+    username: &quot;ada&quot;
+    title: &quot;First post&quot;
+    body: &quot;Hello&quot;
+  )
+}
+</code></pre>
+<h2 id="call-the-gateway-from-a-resolver">Call the gateway from a resolver</h2>
+<p>Apollo Gateway on port 4000 routed the outer mutation to <code>chain</code> on 4003. Its resolver called the same gateway twice. The gateway routed <code>addAccount</code> to port 4001 and <code>addArticle</code> to 4002. Each inner operation selected a different field, so neither called the outer resolver again.</p>
+<p>The original resolver hardcoded &quot;hello&quot; and &quot;world&quot; in both inner calls and returned a Boolean. This reconstruction passes the caller's values through and checks each response. It assumes a server runtime with <code>fetch</code>.</p>
+<pre><code class="language-js">async function call(query, variables) {
+  const res = await fetch(&quot;http://localhost:4000/graphql&quot;, {
+    method: &quot;POST&quot;,
+    headers: { &quot;Content-Type&quot;: &quot;application/json&quot; },
+    body: JSON.stringify({ query, variables })
+  });
+  if (!res.ok) throw new Error(&quot;Gateway HTTP &quot; + res.status);
+  const { data, errors } = await res.json();
+  if (errors?.length) throw new Error(errors[0].message);
+  return data;
+}
+
+async function addAccountAndArticle(_, { name, username, title, body }) {
+  const { addAccount } = await call(`
+    mutation Create($name: String!, $username: String!) {
+      addAccount(name: $name, username: $username) { id }
+    }`, { name, username });
+
+  if (addAccount?.id == null) throw new Error(&quot;Missing account ID&quot;);
+
+  const { addArticle } = await call(`
+    mutation Publish($accountId: ID!, $title: String!, $body: String!) {
+      addArticle(accountId: $accountId, title: $title, body: $body) { id }
+    }`, { accountId: addAccount.id, title, body });
+
+  if (addArticle?.id == null) throw new Error(&quot;Missing article ID&quot;);
+  return true;
+}
+</code></pre>
+<p>Register that function under <code>Mutation.addAccountAndArticle</code> in the third service, with four required string arguments and a Boolean result. The important line is <code>accountId: addAccount.id</code>. Ordinary JavaScript carries the value between operations. Federation makes all three mutations available at one endpoint.</p>
+<h2 id="what-happens-if-the-second-call-fails">What happens if the second call fails?</h2>
+<p>Try stopping the articles service after the gateway has loaded the schema. The account can still be created. Retrying the entire mutation could create a second account or hit a duplicate username. A timeout is trickier still because the article might already exist.</p>
+<p>The demo had no recovery mechanism. For a real workflow I'd give the request a stable operation ID, persist the account ID against it and make both writes idempotent. A retry could then resume at the article step even if the client never received the first response.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
