@@ -60,6 +60,25 @@
 </code></pre>
 <p>Check the pagination contract first. The first ten jobs <strong>per city</strong> and the first ten jobs across all cities give different screens. With only the single-city endpoint, bounded concurrency can reduce waiting time while keeping the request count unchanged.</p>
 <p>To test this, request cities 7 and 9 twice using two aliases for the same field. Let 7 have two jobs and 9 have none. Log the keys at dispatch and count outgoing requests separately. With a shared request cache and one dispatch, expect two distinct keys, two searches in the old implementation, and one in the bulk version. Both aliases should return the same two jobs for 7 and an empty list for 9.</p>
+<h2 id="one-query-can-still-return-the-wrong-children">One query can still return the wrong children</h2>
+<p>The same GraphQL.NET project had a useful counterexample in its résumé repository. The experimental method called <code>XXX</code> filtered by city and then built this lookup.</p>
+<pre><code class="language-csharp">var rows = _myCtx.Resumes
+    .Where(r =&gt; ids.Contains(r.CityId))
+    .OrderBy(r =&gt; r.Id);
+return Task.FromResult(rows.ToLookup(r =&gt; r.Id));
+</code></pre>
+<p>Suppose city 7 has résumés 42 and 51, and city 9 has résumé 7. Ask for cities 7 and 9 together. All three records pass the filter. Looking up key 7 now returns résumé 7 from <strong>city 9</strong>. Looking up key 9 returns nothing. A test that only counts database calls would miss both mistakes.</p>
+<p>The repository also contained the fix in <code>GetByCityId</code>. Here's the shortened version.</p>
+<pre><code class="language-csharp">public async Task&lt;ILookup&lt;int, Resume&gt;&gt; GetByCityId(IEnumerable&lt;int&gt; ids)
+{
+    var rows = await _myCtx.Resumes
+        .Where(r =&gt; ids.Contains(r.CityId))
+        .OrderBy(r =&gt; r.Id)
+        .ToListAsync();
+    return rows.ToLookup(r =&gt; (int)r.CityId);
+}
+</code></pre>
+<p>The experimental list resolver still referenced <code>XXX</code>. For a city's résumés, register <code>GetByCityId</code> with a collection loader and pass the parent city ID to <code>LoadAsync</code>. For a single résumé by its own ID, the project's separate dictionary loader keyed by résumé ID makes sense. Test both with deliberately overlapping IDs and check which parent receives each row.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
