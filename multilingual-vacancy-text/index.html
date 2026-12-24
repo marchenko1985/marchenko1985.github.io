@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Preprocessing vacancy descriptions in Ukrainian, Russian and English · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/multilingual-vacancy-text/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="preprocessing-vacancy-descriptions-in-ukrainian-russian-and-english">Preprocessing vacancy descriptions in Ukrainian, Russian and English</h1>
+<p>Would you count “Python developer” and “Python developers” as the same thing? For a category like software development, probably. For a comparison of two edits, I might want to see exactly which word changed. And if a recruiter changes “experience required” to “no experience required”, dropping a single common word can hide the whole edit.</p>
+<p>I found a Flask experiment that kept enough information to make those decisions later. I no longer remember which problem came first. The working part of the design took one HTML document at a time. The route named <code>/sim,</code> still returned <code>HELLO</code>. There was no completed similarity score or evaluation.</p>
+<h2 id="what-came-back-from-a-post">What came back from a POST</h2>
+<p>The root endpoint read the request body as UTF-8 HTML. It returned the original HTML, extracted text, detected language, tokens, a two-sentence summary and matches from a synonym dictionary. Each token had its own record, in reading order.</p>
+<p>Here's a shortened, illustrative record for one occurrence of “developers” in a document that uses the plural twice.</p>
+<pre><code class="language-json">{&quot;word&quot;:&quot;Developers&quot;,&quot;lower&quot;:&quot;developers&quot;,&quot;freq&quot;:2,&quot;norm&quot;:&quot;developer&quot;,&quot;pos&quot;:&quot;NNS&quot;,&quot;punct&quot;:false,&quot;stop&quot;:false}
+</code></pre>
+<p>The distinction between <code>freq</code> and <code>norm</code> matters. If “developer” also appears once, the document contains three mentions of the lemma. Summing the stored frequencies for all three records gives five. Count each record once instead.</p>
+<h2 id="two-language-decisions">Two language decisions</h2>
+<p>First I counted how many <strong>distinct</strong> words in the document occurred in each language's stopword list. I used NLTK for English and Russian and a separate list for Ukrainian. Repeating “the” ten times still gave English one vote. A title like “Senior Python Developer” can give every language zero votes. The original code picked a maximum anyway. Today I'd report a tie as unknown.</p>
+<p>Then I looked at the letters of each word. A Ukrainian vacancy might mention Python and SQL in English. Ukrainian and Russian share many letters, so the original code had a special case for ambiguous Cyrillic words.</p>
+<pre><code class="language-python">def word_lang(word, text_language):
+    word_language = language_by_alphabets(word)
+    if text_language == 'ukrainian' and word_language == 'russian':
+        word_language = 'ukrainian'
+    return word_language
+
+def gnf(word, text_language, normalizers):
+    word_language = word_lang(word, text_language)
+    if word_language == 'english':
+        return normalizers['english'].lemmatize(word)
+    else:
+        return normalizers[word_language].parse(word)[0].normal_form
+</code></pre>
+<p>These are the original helpers. The last line used the first analysis from a Russian or Ukrainian <code>pymorphy2</code> dictionary. The English path called the lemmatizer without passing a part of speech. Tagging each word separately also lost the context that distinguishes “we test” from “a test”. I'd keep the original spelling next to every guess.</p>
+<h2 id="try-two-different-views-of-the-same-records">Try two different views of the same records</h2>
+<p>This reconstruction starts after tokenization and lemmatization. It uses synthetic records and runs with plain Python.</p>
+<pre><code class="language-python">from collections import Counter
+
+def features(rows):
+    counts = Counter()
+    pairs = []
+    previous = None
+    for row in rows:
+        if row[&quot;punct&quot;]:
+            previous = None
+            continue
+        term = row[&quot;norm&quot;]
+        if not row[&quot;stop&quot;]:
+            counts[term] += 1
+        if previous is not None:
+            pairs.append((previous, term))
+        previous = term
+    return counts, pairs
+
+rows = [
+    {&quot;norm&quot;: word, &quot;stop&quot;: word == &quot;no&quot;, &quot;punct&quot;: word == &quot;.&quot;}
+    for word in [&quot;developer&quot;, &quot;.&quot;, &quot;no&quot;, &quot;experience&quot;, &quot;require&quot;, &quot;.&quot;]
+]
+counts, pairs = features(rows)
+assert counts == {&quot;developer&quot;: 1, &quot;experience&quot;: 1, &quot;require&quot;: 1}
+assert pairs == [(&quot;no&quot;, &quot;experience&quot;), (&quot;experience&quot;, &quot;require&quot;)]
+</code></pre>
+<p>Delete “no” and the counts stay identical. The pairs lose one entry. Resetting at punctuation also prevents an invented “developer no” pair across sentences. For real vacancies I'd first protect names like C++, C# and .NET from the original <code>wordpunct_tokenize</code> split.</p>
+<p>I could train a category classifier on previously labeled vacancies or a <a href="/naive-bayes/">naïve Bayes spam filter</a> on moderation decisions. For <a href="/sravnenie-dvuh-tekstov-na-unikalnost/">text overlap</a> I'd compare sets of pairs. For <a href="/recommendation-experiments/">recommendations</a> I'd try shared skills as a first guess for a new vacancy before anyone has viewed it. Each use needs its own test data.</p>
+<h2 id="two-things-id-fix-before-reusing-the-summary">Two things I'd fix before reusing the summary</h2>
+<p>The summarizer asserted that it had at least two sentences. A one-line vacancy could therefore fail the entire request. I'd cap the requested count at the number of available sentences and return an empty summary for empty input.</p>
+<p>It also built a frequency table from lowercase spellings, checked whether the lemma was in the table, then added the frequency of the spelling. If the only occurrence was “developers”, looking up “developer” could skip it entirely. I'd build and score against the same lemma counts, keeping the original sentences for display.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
