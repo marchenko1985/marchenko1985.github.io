@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Query monthly Google Sheets columns through GraphQL · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/graphcel/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="query-monthly-google-sheets-columns-through-graphql">Query monthly Google Sheets columns through GraphQL</h1>
+<p>Adding March to a spreadsheet should take one new column. What would it take for a GraphQL client to ask for March without anyone changing the schema?</p>
+<p>I found a small Python prototype called Graphcel in a 2019 backup. I don't know the exact month I wrote it. The useful part was how it handled a sheet laid out like this synthetic example.</p>
+<table>
+<thead>
+<tr>
+<th>provider</th>
+<th>category</th>
+<th>service</th>
+<th style="text-align: right;">2019-01</th>
+<th style="text-align: right;">2019-02</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>North</td>
+<td>Storage</td>
+<td>Backup</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">18</td>
+</tr>
+<tr>
+<td>West</td>
+<td>Compute</td>
+<td>Build</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table>
+<h2 id="turn-each-monthly-cell-into-a-record">Turn each monthly cell into a record</h2>
+<p>The original Flask app used pygsheets to read the worksheet. Three rows of introductory material came before the header. Here is the relevant part with the worksheet passed in.</p>
+<pre><code class="language-python">import pandas as pd
+
+def read_sheet(worksheet):
+    df = worksheet.get_as_df(has_header=False)
+    df = df.iloc[3:]
+    df.columns = df.iloc[0]
+    df = df.iloc[1:]
+    return pd.melt(df, id_vars=[&quot;provider&quot;, &quot;category&quot;, &quot;service&quot;],
+                   var_name=&quot;month&quot;, value_name=&quot;total&quot;)
+</code></pre>
+<p>The three identifiers stay together. Pandas copies them once per month, moving the column heading into <code>month</code> and the cell into <code>total</code>. Two rows become four. Adding March gives six records with exactly the same fields.</p>
+<p>There’s a catch. A new column called “Notes” would also become a month. I'd explicitly select month columns and keep zero distinct from a blank cell.</p>
+<h2 id="query-the-result-locally">Query the result locally</h2>
+<p>The archived Graphene resolvers listed distinct categories, services and months. Each read the sheet again. The prototype declared a providers field without a resolver and stopped short of returning monthly totals.</p>
+<p>This reconstruction completes that last step. Install <code>pandas</code> and <code>graphene</code> with pip. The example uses the table above and needs no Google account.</p>
+<pre><code class="language-python">import graphene as g
+import pandas as pd
+
+def monthly_rows(frame):
+    months = frame.filter(regex=r&quot;^[0-9]{4}-(0[1-9]|1[0-2])$&quot;).columns
+    rows = frame.melt(id_vars=[&quot;provider&quot;, &quot;category&quot;, &quot;service&quot;],
+                      value_vars=list(months),
+                      var_name=&quot;month&quot;, value_name=&quot;total&quot;)
+    rows[&quot;total&quot;] = pd.to_numeric(rows[&quot;total&quot;], errors=&quot;raise&quot;)
+    return rows.dropna(subset=[&quot;total&quot;])
+
+class Entry(g.ObjectType):
+    provider = g.String()
+    category = g.String()
+    service = g.String()
+    month = g.String()
+    total = g.Float()
+
+class Query(g.ObjectType):
+    entries = g.List(Entry, month=g.String(required=True))
+
+    def resolve_entries(root, info, month):
+        rows = info.context[&quot;rows&quot;]
+        return rows.loc[rows[&quot;month&quot;] == month].to_dict(&quot;records&quot;)
+
+sheet = pd.DataFrame({
+    &quot;provider&quot;: [&quot;North&quot;, &quot;West&quot;],
+    &quot;category&quot;: [&quot;Storage&quot;, &quot;Compute&quot;],
+    &quot;service&quot;: [&quot;Backup&quot;, &quot;Build&quot;],
+    &quot;2019-01&quot;: [12, 7],
+    &quot;2019-02&quot;: [18, 0],
+})
+schema = g.Schema(query=Query)
+result = schema.execute(
+    '{ entries(month: &quot;2019-02&quot;) { service total } }',
+    context_value={&quot;rows&quot;: monthly_rows(sheet)},
+)
+if result.errors:
+    raise RuntimeError(result.errors)
+print(result.data)
+</code></pre>
+<pre><code class="language-json">{&quot;entries&quot;:[{&quot;service&quot;:&quot;Backup&quot;,&quot;total&quot;:18.0},{&quot;service&quot;:&quot;Build&quot;,&quot;total&quot;:0.0}]}
+</code></pre>
+<p>To use the original sheet layout, pass the frame just after <code>df = df.iloc[1:]</code> to <code>monthly_rows</code> and skip the original melt. Use plain text month headers in <code>YYYY-MM</code> format and numeric cells. Build the context once per request so two fields in the same query see the same sheet revision.</p>
+<p>The filter still runs in Python. Asking for one month reads the entire worksheet. For a small shared table that's a reasonable trade. If reads become expensive, cache the reshaped table and decide how long readers can wait to see an edit.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
