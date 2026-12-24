@@ -26,6 +26,34 @@ $payload = @{
 </code></pre>
 <p>Inspect the payload before sending a PUT to <code>$uri</code> with JSON content type. This replaces the entire body. For a small change, edit <code>$page.body.storage.value</code> while preserving the rest. On a conflict fetch the latest page and reapply the edit. In Python I used <code>json.dumps</code> for the same nested object.</p>
 <p><code>Content body cannot be converted to new editor format</code> is a separate failure. Check the <a href="https://confluence.atlassian.com/doc/confluence-storage-format-790796544.html">storage format</a>, escaping and supported markup before retrying.</p>
+<h2 id="generate-a-data-dictionary-from-sql-server">Generate a data dictionary from SQL Server</h2>
+<p>An older PowerShell script used the same update sequence once per database table. It collected column descriptions, foreign keys and team ownership from SQL Server. That let a developer document a column in the database and have the description appear on the next documentation run.</p>
+<p>Here is a smaller reconstruction for one table. The left join keeps columns that nobody has documented yet. A table description has minor ID zero, while a column description uses its column ID.</p>
+<pre><code class="language-sql">SELECT c.name AS column_name, t.name AS type_name,
+       CAST(ep.value AS nvarchar(4000)) AS description
+FROM sys.columns AS c
+JOIN sys.types AS t ON t.user_type_id = c.user_type_id
+LEFT JOIN sys.extended_properties AS ep
+  ON ep.class = 1 AND ep.major_id = c.object_id
+ AND ep.minor_id = c.column_id AND ep.name = N'MS_Description'
+WHERE c.object_id = OBJECT_ID(N'dbo.Orders', N'U')
+ORDER BY c.column_id;
+</code></pre>
+<p>Given the result in <code>$columns</code>, build the storage fragment before sending anything. A description containing <code>A &amp; B</code> or <code>amount &lt; 0</code> must survive the XML parser.</p>
+<pre><code class="language-powershell">if (-not $columns) { throw 'No visible columns. Check the table and permissions.' }
+$rows = foreach ($column in $columns) {
+    $cells = foreach ($field in 'column_name', 'type_name', 'description') {
+        $value = [System.Net.WebUtility]::HtmlEncode([string]$column.$field)
+        &quot;&lt;td&gt;$value&lt;/td&gt;&quot;
+    }
+    &quot;&lt;tr&gt;$($cells -join '')&lt;/tr&gt;&quot;
+}
+$fragment = &quot;&lt;table&gt;&lt;tbody&gt;$($rows -join '')&lt;/tbody&gt;&lt;/table&gt;&quot;
+</code></pre>
+<p>The script looked up the page by space, parent and title. For a generated child page the Confluence query language expression looks like this.</p>
+<pre><code class="language-text">type = page AND space = DOCS AND parent = 12345 AND title = &quot;dbo.Orders&quot;
+</code></pre>
+<p>URL-encode the expression as the <code>cql</code> parameter of <code>GET /wiki/rest/api/content/search</code>. On a successful search with no matches, create the page under that parent. With one match, fetch its current version and use <code>$fragment</code> as the storage value above. Stop on ambiguous results. I'd put handwritten explanations on the parent so regenerating the table can never erase them.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
