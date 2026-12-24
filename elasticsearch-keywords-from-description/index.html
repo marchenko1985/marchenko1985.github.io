@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Find known keywords in a vacancy by indexing the dictionary in Elasticsearch · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/elasticsearch-keywords-from-description/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="find-known-keywords-in-a-vacancy-by-indexing-the-dictionary-in-elasticsearch">Find known keywords in a vacancy by indexing the dictionary in Elasticsearch</h1>
+<p>We had a list of keywords and a vacancy description. Our database code walked through the list and checked the same description again for every keyword. That took too long and consumed too many resources.</p>
+<p>We turned the search around. Each keyword became a document in Elasticsearch. The entire vacancy description became the query. The hits were the keywords we wanted to extract.</p>
+<p>I remember getting the answer quickly in a single search request. I don't have comparable timings or a record of how many matches we missed. The latter turned out to be an interesting question when I reopened the experiment.</p>
+<h2 id="why-a-phrase-has-to-stay-together">Why a phrase has to stay together</h2>
+<p>Suppose the dictionary contains “Machine Learning”, “SQL”, “SQL Server Reporting Services” and “Learning Management”. Here is the vacancy.</p>
+<blockquote>
+<p>We need Machine Learning and SQL Server Reporting Services</p>
+</blockquote>
+<p>At index time the keyword tokenizer keeps “Machine Learning” as <strong>one term</strong>, spaces included. At search time a shingle filter turns adjacent words into candidate phrases. The query produces <code>machine learning</code> and <code>learning and</code>. It never produces <code>learning management</code>, so that entry doesn't match just because the vacancy mentioned learning.</p>
+<p>The work of generating candidates depends on the description length and the maximum phrase length. Elasticsearch can look up those terms in its inverted index. We no longer had to rescan the description for every dictionary entry.</p>
+<h2 id="what-the-old-configuration-actually-did">What the old configuration actually did</h2>
+<p>The saved mapping defined a filter called <code>myshingle</code> but the analyzer referenced the built-in <code>shingle</code>. Its defaults emit individual words and adjacent pairs. The custom definition also set the minimum shingle size to 1. To include individual words, use <code>output_unigrams</code> and start shingles at 2.</p>
+<p>I counted the titles in the archived bulk file by splitting on whitespace. These counts describe the dictionary, not the frequency of those phrases in vacancies.</p>
+<table>
+<thead>
+<tr>
+<th>Words in a title</th>
+<th style="text-align: right;">Entries</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One</td>
+<td style="text-align: right;">8,446</td>
+</tr>
+<tr>
+<td>Two</td>
+<td style="text-align: right;">9,017</td>
+</tr>
+<tr>
+<td>Three</td>
+<td style="text-align: right;">5,699</td>
+</tr>
+<tr>
+<td>Four</td>
+<td style="text-align: right;">2,276</td>
+</tr>
+<tr>
+<td>Five or more</td>
+<td style="text-align: right;">1,538</td>
+</tr>
+</tbody>
+</table>
+<p>That leaves 9,513 titles beyond the default two-word limit. I checked the example sentence with Lucene 9.12.1's whitespace tokenizer, lowercase filter and shingle filter. The default produced 17 tokens. Raising the maximum to four produced 30, including <code>sql server reporting services</code>. Even four leaves 1,538 longer titles outside the window.</p>
+<h2 id="rebuild-the-experiment">Rebuild the experiment</h2>
+<p>Here is a reconstruction for Elasticsearch Dev Tools using synthetic data and a mapping without the old document type. The important detail is that the search analyzer actually names the custom filter.</p>
+<pre><code class="language-http">PUT vacancy-keywords-demo
+{
+  &quot;settings&quot;: {
+    &quot;analysis&quot;: {
+      &quot;filter&quot;: {
+        &quot;phrases&quot;: {
+          &quot;type&quot;: &quot;shingle&quot;,
+          &quot;min_shingle_size&quot;: 2,
+          &quot;max_shingle_size&quot;: 4,
+          &quot;output_unigrams&quot;: true
+        }
+      },
+      &quot;analyzer&quot;: {
+        &quot;whole_title&quot;: {
+          &quot;type&quot;: &quot;custom&quot;,
+          &quot;tokenizer&quot;: &quot;keyword&quot;,
+          &quot;filter&quot;: [&quot;asciifolding&quot;, &quot;lowercase&quot;]
+        },
+        &quot;description&quot;: {
+          &quot;type&quot;: &quot;custom&quot;,
+          &quot;tokenizer&quot;: &quot;whitespace&quot;,
+          &quot;filter&quot;: [&quot;asciifolding&quot;, &quot;lowercase&quot;, &quot;phrases&quot;]
+        }
+      }
+    }
+  },
+  &quot;mappings&quot;: {
+    &quot;properties&quot;: {
+      &quot;title&quot;: {
+        &quot;type&quot;: &quot;text&quot;,
+        &quot;analyzer&quot;: &quot;whole_title&quot;,
+        &quot;search_analyzer&quot;: &quot;description&quot;
+      }
+    }
+  }
+}
+
+POST vacancy-keywords-demo/_bulk?refresh=true
+{&quot;index&quot;:{&quot;_id&quot;:&quot;1&quot;}}
+{&quot;title&quot;:&quot;Machine Learning&quot;}
+{&quot;index&quot;:{&quot;_id&quot;:&quot;2&quot;}}
+{&quot;title&quot;:&quot;SQL&quot;}
+{&quot;index&quot;:{&quot;_id&quot;:&quot;3&quot;}}
+{&quot;title&quot;:&quot;SQL Server Reporting Services&quot;}
+{&quot;index&quot;:{&quot;_id&quot;:&quot;4&quot;}}
+{&quot;title&quot;:&quot;Learning Management&quot;}
+
+POST vacancy-keywords-demo/_search
+{
+  &quot;size&quot;: 10,
+  &quot;_source&quot;: [&quot;title&quot;],
+  &quot;query&quot;: {
+    &quot;match&quot;: {
+      &quot;title&quot;: &quot;We need Machine Learning and SQL Server Reporting Services&quot;
+    }
+  }
+}
+</code></pre>
+<p>Expect IDs 1, 2 and 3 in any order. Both SQL and the longer phrase qualify. If the application wants only the longest match, it has to decide which overlapping hits to keep. For a real dictionary, check the total hit count and page through results if needed. A default page of ten can silently leave keywords out of the application.</p>
+<h2 id="debug-a-missing-keyword">Debug a missing keyword</h2>
+<p>Try this before adjusting the relevance score.</p>
+<pre><code class="language-http">POST vacancy-keywords-demo/_analyze
+{
+  &quot;analyzer&quot;: &quot;description&quot;,
+  &quot;text&quot;: &quot;We need machine learning, C++ and SQL.&quot;
+}
+</code></pre>
+<p>Whitespace tokenization leaves the comma on <code>learning,</code> and the period on <code>sql.</code>. Neither term matches its clean dictionary spelling. Blindly stripping punctuation would damage <code>C++</code>, <code>C#</code> and <code>.NET</code>. I'd normalize whitespace and sentence punctuation on both sides, then test those names explicitly.</p>
+<p>For a new comparison I'd run both implementations on the same vacancies, compare the returned keyword IDs and only then compare latency and CPU time. A shorter phrase window can make a search faster simply by answering less of the question.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
