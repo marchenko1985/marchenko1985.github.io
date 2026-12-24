@@ -12,6 +12,7 @@
   <main>
 <nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="triggering-chatgpt-tasks-from-github-without-merging-a-pull-request">Triggering ChatGPT tasks from GitHub without merging a pull request</h1>
 <p>A GitHub Actions workflow posted a JSON comment on an open pull request. A ChatGPT Business task picked it up, calculated the answer and posted a JSON reply. A second workflow received the reply through <code>issue_comment</code>. That gave us an asynchronous round trip without a local Codex installation, an OpenAI API key or a timer.</p>
+<p>The next day the same kind of trigger produced pictures. An opened PR described an image and ChatGPT committed the PNG to the same branch. The section on drawing below has the details.</p>
 <p>We tested this on December 23, 2026 in a disposable private repository. We wanted an external program to start work on demand using our subscription. We found no documented public endpoint for invoking a saved task by ID. GitHub supplied both the event and a place to read the result. We didn't measure workspace credits or establish what future runs will cost.</p>
 <h2 id="which-event-to-use">Which event to use</h2>
 <table>
@@ -42,6 +43,11 @@
 <td>Code changes</td>
 <td>Use a comment to select a trusted task file at a pinned commit, then open a separate solution PR</td>
 <td>The request can stay open while a person reviews the code.</td>
+</tr>
+<tr>
+<td>Images</td>
+<td>Open a PR that adds a job file. The task commits a PNG to the same branch.</td>
+<td>Took 2 to 5 minutes. Every correction needs a new PR.</td>
 </tr>
 </tbody>
 </table>
@@ -158,6 +164,61 @@ gh pr create --repo &quot;$repo&quot; --base main --head job-008 \
 <h2 id="can-it-actually-write-code">Can it actually write code?</h2>
 <p>A comment selected <code>compact</code> from an allowlist. The task read <code>jobs/compact.md</code> at a fixed commit, implemented a Python function to format sorted integer runs and opened a solution PR in the same repo in 122 seconds. We put a marker only in the specification and checked for it in the PR description. Only <code>ranges.py</code> changed. Four previously failing tests and an independent check of 512 input sets passed.</p>
 <p><strong>Use a dedicated conversation.</strong> While that job ran, a separate Slack discovery question in the same chat asked ChatGPT to send no messages. The task opened the PR but explicitly withheld its JSON completion comment because of that instruction. A caller waiting only for a reply would have timed out. Check for existing work before repeating side effects. Keep executable instructions pinned outside user-controlled input and review generated changes before merging.</p>
+<h2 id="can-it-draw">Can it draw?</h2>
+<p>Yes. On December 24, 2026 we opened eleven PRs in a private repository and ten came back with a real PNG committed to the same branch. The sender only opened a PR. There was no JSON, no Actions workflow and no image API key.</p>
+<p>The trigger was the opening-only variant. In the configuration above change <code>title_match</code> to <code>^Draw:</code>, add <code>&quot;author_login&quot;: &quot;LOGIN&quot;</code>, set <code>enable_comments</code> to <code>false</code> and leave out <code>include_bot_reviews</code>. This is a shortened version of the task prompt.</p>
+<pre><code class="language-text">For each new pull request, independently:
+1. Read the one file it adds in jobs/, for example jobs/001.md. It describes one image.
+2. Generate that image.
+3. Commit the real image file to the same pull request branch as images/&lt;job name&gt;.png.
+   It must be the actual binary PNG, not text, a link or an SVG.
+4. Comment on the pull request: &quot;done&quot; and the file path.
+If any step fails, do not work around it. Comment which step failed and the exact error.
+Do not merge or close the pull request. Do not change any other file.
+</code></pre>
+<p>Each job is a branch with one Markdown file and a PR titled <code>Draw: 002 ...</code>. The file describes the picture and repeats the delivery steps. With this configuration later commits and comments start nothing, so a correction needs a new PR.</p>
+<p><strong>Leave the pixel size open.</strong> The first job asked for 1024 × 1024. The generator returned 1254 × 1254. The task obeyed “do not work around it”, committed nothing and commented:</p>
+<pre><code class="language-text">Step 2 failed: PNG dimension mismatch. Expected 1024 × 1024 pixels as specified in jobs/001.md, but the image generator returned 1254 × 1254 pixels (verified in the PNG IHDR header). No file was committed.
+</code></pre>
+<p>These lines in every later job file prevented a repeat. Be strict about the content of the picture and relaxed about everything else.</p>
+<pre><code class="language-text">Shape: landscape, wider than tall. Any pixel size is fine.
+Do not check, resize or reject the picture because of its size.
+Small differences from the description are fine: deliver the picture and mention them in the comment.
+</code></pre>
+<h3 id="keep-the-same-character-with-reference-images">Keep the same character with reference images</h3>
+<p>The job file can point to pictures that are already in the repository, even on another branch. Name the path, the branch and the commit.</p>
+<pre><code class="language-text">Open the file images/006.png from the branch draw/006 of this repository (commit &lt;SHA&gt;)
+and use the picture itself as the reference image for the generator.
+Do not work only from a text description of it.
+</code></pre>
+<p>A character kept the face, the clothes and even the dotted pattern on a cup. No prompt had mentioned the dots. The most useful reference was a character sheet: front, side and back views plus a few expressions in one picture. We generated the sheet first and used it for every new scene. One job combined three references for four characters and a location. All of them stayed recognizable.</p>
+<h3 id="send-a-sketch-as-svg">Send a sketch as SVG</h3>
+<p>A sender that can only push text can still send a drawing. We wrote a rough SVG, committed it next to the job file and asked the task to render it to PNG in its sandbox before using it as the reference. The result followed the composition, the pose and the left and right sides closely. Say what to take from the sketch and add “do not copy its flat drawing style”.</p>
+<h3 id="how-long-it-took">How long it took</h3>
+<p>Seconds between the commit with the job file and the commit with the PNG. The PR was opened a few seconds after the first one.</p>
+<table>
+<thead>
+<tr>
+<th>Jobs</th>
+<th>Seconds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One at a time, six jobs</td>
+<td>110, 129, 130, 136, 143, 157</td>
+</tr>
+<tr>
+<td>Two PRs opened together</td>
+<td>157 and 280</td>
+</tr>
+<tr>
+<td>Two PRs opened together</td>
+<td>276 and 304</td>
+</tr>
+</tbody>
+</table>
+<p>We judged the pictures by eye and checked that each file was a valid PNG. We didn't look for the workspace limit on images.</p>
 <h2 id="what-remains-open">What remains open</h2>
 <p>The GitHub-triggered run discovered Slack and Atlassian resources. We didn't test reading business records or writing across repositories. Slack discovery exposed <code>slack/message</code> with <code>channel_ids</code> and <code>include_thread_replies: false</code> for top-level messages. We added ChatGPT to a private channel but couldn't register the trigger. A direct app mention via the connector got no observed reply. That separate test says little about delivery to a registered Slack task.</p>
 <p>The callback ended at GitHub Actions. An external HTTP receiver, production permissions and sustained load remain untested. The temporary repository was deleted and the Slack channel archived.</p>

@@ -2,6 +2,8 @@
 
 A GitHub Actions workflow posted a JSON comment on an open pull request. A ChatGPT Business task picked it up, calculated the answer and posted a JSON reply. A second workflow received the reply through `issue_comment`. That gave us an asynchronous round trip without a local Codex installation, an OpenAI API key or a timer.
 
+The next day the same kind of trigger produced pictures. An opened PR described an image and ChatGPT committed the PNG to the same branch. The section on drawing below has the details.
+
 We tested this on December 23, 2026 in a disposable private repository. We wanted an external program to start work on demand using our subscription. We found no documented public endpoint for invoking a saved task by ID. GitHub supplied both the event and a place to read the result. We didn't measure workspace credits or establish what future runs will cost.
 
 ## Which event to use
@@ -12,6 +14,7 @@ We tested this on December 23, 2026 in a disposable private repository. We wante
 | One conversation and status per job | Open a PR with JSON in the description. Reply, verify the result and close without merging. | Requires a branch reference per concurrent job. No new commit per job is necessary. |
 | Work that follows an actual merge | Set `only_on_merge: true` and inspect the merged diff | Good for release summaries. Our first calculation used a committed `request.json` and put the answer on the merged PR in 36 seconds. |
 | Code changes | Use a comment to select a trusted task file at a pinned commit, then open a separate solution PR | The request can stay open while a person reviews the code. |
+| Images | Open a PR that adds a job file. The task commits a PNG to the same branch. | Took 2 to 5 minutes. Every correction needs a new PR. |
 
 Native Codex mentions behaved differently. Posting `@codex review` through the GitHub API as the linked user started a review. The same command from `github-actions[bot]` got an account connection prompt. An ordinary coding request got “Starting coding tasks from PR comments is currently unavailable.” The coding experiment below used a ChatGPT event-triggered task.
 
@@ -136,6 +139,67 @@ An earlier batch ignored a duplicate ID, malformed JSON, two review bot comments
 A comment selected `compact` from an allowlist. The task read `jobs/compact.md` at a fixed commit, implemented a Python function to format sorted integer runs and opened a solution PR in the same repo in 122 seconds. We put a marker only in the specification and checked for it in the PR description. Only `ranges.py` changed. Four previously failing tests and an independent check of 512 input sets passed.
 
 **Use a dedicated conversation.** While that job ran, a separate Slack discovery question in the same chat asked ChatGPT to send no messages. The task opened the PR but explicitly withheld its JSON completion comment because of that instruction. A caller waiting only for a reply would have timed out. Check for existing work before repeating side effects. Keep executable instructions pinned outside user-controlled input and review generated changes before merging.
+
+## Can it draw?
+
+Yes. On December 24, 2026 we opened eleven PRs in a private repository and ten came back with a real PNG committed to the same branch. The sender only opened a PR. There was no JSON, no Actions workflow and no image API key.
+
+The trigger was the opening-only variant. In the configuration above change `title_match` to `^Draw:`, add `"author_login": "LOGIN"`, set `enable_comments` to `false` and leave out `include_bot_reviews`. This is a shortened version of the task prompt.
+
+```text
+For each new pull request, independently:
+1. Read the one file it adds in jobs/, for example jobs/001.md. It describes one image.
+2. Generate that image.
+3. Commit the real image file to the same pull request branch as images/<job name>.png.
+   It must be the actual binary PNG, not text, a link or an SVG.
+4. Comment on the pull request: "done" and the file path.
+If any step fails, do not work around it. Comment which step failed and the exact error.
+Do not merge or close the pull request. Do not change any other file.
+```
+
+Each job is a branch with one Markdown file and a PR titled `Draw: 002 ...`. The file describes the picture and repeats the delivery steps. With this configuration later commits and comments start nothing, so a correction needs a new PR.
+
+**Leave the pixel size open.** The first job asked for 1024 × 1024. The generator returned 1254 × 1254. The task obeyed “do not work around it”, committed nothing and commented:
+
+```text
+Step 2 failed: PNG dimension mismatch. Expected 1024 × 1024 pixels as specified in jobs/001.md, but the image generator returned 1254 × 1254 pixels (verified in the PNG IHDR header). No file was committed.
+```
+
+These lines in every later job file prevented a repeat. Be strict about the content of the picture and relaxed about everything else.
+
+```text
+Shape: landscape, wider than tall. Any pixel size is fine.
+Do not check, resize or reject the picture because of its size.
+Small differences from the description are fine: deliver the picture and mention them in the comment.
+```
+
+### Keep the same character with reference images
+
+The job file can point to pictures that are already in the repository, even on another branch. Name the path, the branch and the commit.
+
+```text
+Open the file images/006.png from the branch draw/006 of this repository (commit <SHA>)
+and use the picture itself as the reference image for the generator.
+Do not work only from a text description of it.
+```
+
+A character kept the face, the clothes and even the dotted pattern on a cup. No prompt had mentioned the dots. The most useful reference was a character sheet: front, side and back views plus a few expressions in one picture. We generated the sheet first and used it for every new scene. One job combined three references for four characters and a location. All of them stayed recognizable.
+
+### Send a sketch as SVG
+
+A sender that can only push text can still send a drawing. We wrote a rough SVG, committed it next to the job file and asked the task to render it to PNG in its sandbox before using it as the reference. The result followed the composition, the pose and the left and right sides closely. Say what to take from the sketch and add “do not copy its flat drawing style”.
+
+### How long it took
+
+Seconds between the commit with the job file and the commit with the PNG. The PR was opened a few seconds after the first one.
+
+| Jobs | Seconds |
+|---|---|
+| One at a time, six jobs | 110, 129, 130, 136, 143, 157 |
+| Two PRs opened together | 157 and 280 |
+| Two PRs opened together | 276 and 304 |
+
+We judged the pictures by eye and checked that each file was a valid PNG. We didn't look for the workspace limit on images.
 
 ## What remains open
 
