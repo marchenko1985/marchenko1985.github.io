@@ -14,7 +14,12 @@
 <p>The mini challenge in October 2020 was to build the smallest Docker image we could. Somebody suggested C. Once the image contained a single executable, I got curious about how much of that executable I could remove by writing the program in assembly.</p>
 <h2 id="start-with-an-empty-filesystem">Start with an empty filesystem</h2>
 <p>Save this as <code>main.c</code>.</p>
-<pre><code class="language-c">$(cat /tmp/minidemo/main.c)
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main (void)
+{
+	printf (&quot;Hello World\n&quot;);
+}
 </code></pre>
 <p>The original build used the GCC image as a workshop and copied just the result into an empty image. Here's the trimmed Dockerfile.</p>
 <pre><code class="language-dockerfile">FROM gcc AS build
@@ -29,7 +34,26 @@ ENTRYPOINT [&quot;/main&quot;]
 <p>The exec form matters because there's no shell to interpret a command. There's no dynamic loader either. Static linking solves that problem by bringing the required library code along inside the executable.</p>
 <h2 id="skip-the-c-runtime">Skip the C runtime</h2>
 <p>All I needed from Linux was a way to write a string to standard output and exit. This was my original <code>hello.s</code> for 32-bit x86 Linux.</p>
-<pre><code class="language-asm">$(cat /tmp/minidemo/hello.s)
+<pre><code class="language-asm">.data
+msg:
+  .ascii &quot;Hello, world!\n&quot;
+  .set len, . - msg
+
+.text
+
+.globl _start
+_start:
+  # write
+  mov $4,   %eax
+  mov $1,   %ebx
+  mov $msg, %ecx
+  mov $len, %edx
+  int $0x80
+
+  # exit
+  mov $1,   %eax
+  xor %ebx, %ebx
+  int $0x80
 </code></pre>
 <p>Execution starts at <code>_start</code>. The first interrupt requests system call 4 (<code>write</code>) with file descriptor 1, the address of the string and its length. The assembler calculates the length by subtracting the address of the first byte from the position just after the string. The second interrupt requests system call 1 (<code>exit</code>) with status zero.</p>
 <p>The assembly Dockerfile used the same two stages.</p>
@@ -46,7 +70,21 @@ ENTRYPOINT [&quot;/hello&quot;]
 <h2 id="the-96-bytes-that-made-it-run-here">The 96 bytes that made it run here</h2>
 <p>When I revisited the challenge, Docker built the image but running it gave me <code>exec /hello: exec format error</code>. The host was x86-64 and couldn't execute this 32-bit binary. A container still relies on the host kernel.</p>
 <p>Here's a new x86-64 Linux version. The system call numbers and argument registers change along with the instruction used to enter the kernel.</p>
-<pre><code class="language-asm">$(cat /tmp/minidemo/hello64.s)
+<pre><code class="language-asm">.section .rodata
+msg: .ascii &quot;Hello, world!\n&quot;
+.set len, . - msg
+.text
+.globl _start
+_start:
+  mov $1, %eax
+  mov $1, %edi
+  lea msg(%rip), %rsi
+  mov $len, %edx
+  syscall
+
+  mov $60, %eax
+  xor %edi, %edi
+  syscall
 </code></pre>
 <p>To try it, save this version as <code>hello.s</code> and replace the two assembly build commands with these.</p>
 <pre><code class="language-dockerfile">RUN as --64 hello.s -o hello.o

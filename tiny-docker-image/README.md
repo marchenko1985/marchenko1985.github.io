@@ -7,7 +7,12 @@ The mini challenge in October 2020 was to build the smallest Docker image we cou
 Save this as `main.c`.
 
 ```c
-$(cat /tmp/minidemo/main.c)
+#include <stdio.h>
+
+int main (void)
+{
+	printf ("Hello World\n");
+}
 ```
 
 The original build used the GCC image as a workshop and copied just the result into an empty image. Here's the trimmed Dockerfile.
@@ -30,7 +35,26 @@ The exec form matters because there's no shell to interpret a command. There's n
 All I needed from Linux was a way to write a string to standard output and exit. This was my original `hello.s` for 32-bit x86 Linux.
 
 ```asm
-$(cat /tmp/minidemo/hello.s)
+.data
+msg:
+  .ascii "Hello, world!\n"
+  .set len, . - msg
+
+.text
+
+.globl _start
+_start:
+  # write
+  mov $4,   %eax
+  mov $1,   %ebx
+  mov $msg, %ecx
+  mov $len, %edx
+  int $0x80
+
+  # exit
+  mov $1,   %eax
+  xor %ebx, %ebx
+  int $0x80
 ```
 
 Execution starts at `_start`. The first interrupt requests system call 4 (`write`) with file descriptor 1, the address of the string and its length. The assembler calculates the length by subtracting the address of the first byte from the position just after the string. The second interrupt requests system call 1 (`exit`) with status zero.
@@ -56,7 +80,21 @@ When I revisited the challenge, Docker built the image but running it gave me `e
 Here's a new x86-64 Linux version. The system call numbers and argument registers change along with the instruction used to enter the kernel.
 
 ```asm
-$(cat /tmp/minidemo/hello64.s)
+.section .rodata
+msg: .ascii "Hello, world!\n"
+.set len, . - msg
+.text
+.globl _start
+_start:
+  mov $1, %eax
+  mov $1, %edi
+  lea msg(%rip), %rsi
+  mov $len, %edx
+  syscall
+
+  mov $60, %eax
+  xor %edi, %edi
+  syscall
 ```
 
 To try it, save this version as `hello.s` and replace the two assembly build commands with these.
