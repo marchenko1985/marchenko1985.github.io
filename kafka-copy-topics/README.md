@@ -14,7 +14,9 @@ $spec.Name = $topic.Topic
 $spec.NumPartitions = $topic.Partitions.Count
 $spec.ReplicationFactor = 3
 
-$destination.CreateTopicsAsync(@($spec)).GetAwaiter().GetResult()
+$specs = [System.Collections.Generic.List[Confluent.Kafka.Admin.TopicSpecification]]::new()
+$specs.Add($spec)
+$destination.CreateTopicsAsync($specs).GetAwaiter().GetResult()
 ```
 
 Three was hardcoded. A single-broker development cluster needs one instead. The code preserved partition counts but didn't reproduce per-topic settings. If the source topic relies on compaction, compare `cleanup.policy` before testing a consumer that rebuilds state.

@@ -20,7 +20,9 @@ $spec.Name = $topic.Topic
 $spec.NumPartitions = $topic.Partitions.Count
 $spec.ReplicationFactor = 3
 
-$destination.CreateTopicsAsync(@($spec)).GetAwaiter().GetResult()
+$specs = [System.Collections.Generic.List[Confluent.Kafka.Admin.TopicSpecification]]::new()
+$specs.Add($spec)
+$destination.CreateTopicsAsync($specs).GetAwaiter().GetResult()
 </code></pre>
 <p>Three was hardcoded. A single-broker development cluster needs one instead. The code preserved partition counts but didn't reproduce per-topic settings. If the source topic relies on compaction, compare <code>cleanup.policy</code> before testing a consumer that rebuilds state.</p>
 <p>The original script offered to delete the destination topics and subjects first. I'd use a disposable destination and an explicit list of topics. The companion comparison script used <code>Compare-Object</code> on names. That's a useful first check, but even two identically named topics can have different partition counts.</p>
