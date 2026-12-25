@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How small can a Docker image get if all it does is say hello? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/tiny-docker-image/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="how-small-can-a-docker-image-get-if-all-it-does-is-say-hello">How small can a Docker image get if all it does is say hello?</h1>
+<p>The mini challenge in October 2020 was to build the smallest Docker image we could. Somebody suggested C. Once the image contained a single executable, I got curious about how much of that executable I could remove by writing the program in assembly.</p>
+<h2 id="start-with-an-empty-filesystem">Start with an empty filesystem</h2>
+<p>Save this as <code>main.c</code>.</p>
+<pre><code class="language-c">$(cat /tmp/minidemo/main.c)
+</code></pre>
+<p>The original build used the GCC image as a workshop and copied just the result into an empty image. Here's the trimmed Dockerfile.</p>
+<pre><code class="language-dockerfile">FROM gcc AS build
+WORKDIR /code
+COPY main.c .
+RUN gcc -o main -static main.c
+
+FROM scratch
+COPY --from=build /code/main /main
+ENTRYPOINT [&quot;/main&quot;]
+</code></pre>
+<p>The exec form matters because there's no shell to interpret a command. There's no dynamic loader either. Static linking solves that problem by bringing the required library code along inside the executable.</p>
+<h2 id="skip-the-c-runtime">Skip the C runtime</h2>
+<p>All I needed from Linux was a way to write a string to standard output and exit. This was my original <code>hello.s</code> for 32-bit x86 Linux.</p>
+<pre><code class="language-asm">$(cat /tmp/minidemo/hello.s)
+</code></pre>
+<p>Execution starts at <code>_start</code>. The first interrupt requests system call 4 (<code>write</code>) with file descriptor 1, the address of the string and its length. The assembler calculates the length by subtracting the address of the first byte from the position just after the string. The second interrupt requests system call 1 (<code>exit</code>) with status zero.</p>
+<p>The assembly Dockerfile used the same two stages.</p>
+<pre><code class="language-dockerfile">FROM gcc AS build
+WORKDIR /code
+COPY hello.s .
+RUN as --32 hello.s -o hello.o
+RUN ld -melf_i386 -s hello.o -o hello
+
+FROM scratch
+COPY --from=build /code/hello /hello
+ENTRYPOINT [&quot;/hello&quot;]
+</code></pre>
+<h2 id="the-96-bytes-that-made-it-run-here">The 96 bytes that made it run here</h2>
+<p>When I revisited the challenge, Docker built the image but running it gave me <code>exec /hello: exec format error</code>. The host was x86-64 and couldn't execute this 32-bit binary. A container still relies on the host kernel.</p>
+<p>Here's a new x86-64 Linux version. The system call numbers and argument registers change along with the instruction used to enter the kernel.</p>
+<pre><code class="language-asm">$(cat /tmp/minidemo/hello64.s)
+</code></pre>
+<p>To try it, save this version as <code>hello.s</code> and replace the two assembly build commands with these.</p>
+<pre><code class="language-dockerfile">RUN as --64 hello.s -o hello.o
+RUN ld -s hello.o -o hello
+</code></pre>
+<p>On an x86-64 Linux Docker host, use the same commands for each Dockerfile.</p>
+<pre><code class="language-sh">docker build -t tiny-hello .
+docker run --rm tiny-hello
+docker image inspect --format '{{.Size}}' tiny-hello
+</code></pre>
+<h2 id="what-took-up-the-space">What took up the space?</h2>
+<p>I rebuilt the binaries locally with GCC 14.2.0 and GNU binutils 2.44 and copied each into its own scratch image. These are measurements from the revisit. The original Dockerfiles used an unpinned GCC image, so the numbers will vary.</p>
+<table>
+<thead>
+<tr>
+<th>Build</th>
+<th style="text-align: right;">Executable bytes</th>
+<th>Docker run</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Static C</td>
+<td style="text-align: right;">758,448</td>
+<td>Hello World</td>
+</tr>
+<tr>
+<td>Original i386 assembly</td>
+<td style="text-align: right;">8,392</td>
+<td>Exec format error</td>
+</tr>
+<tr>
+<td>New x86-64 assembly</td>
+<td style="text-align: right;">8,488</td>
+<td>Hello, world!</td>
+</tr>
+</tbody>
+</table>
+<p>Docker reported the same size as the executable for each of these single-file images. Registry compression and image metadata affect the download size.</p>
+<p>The original comparison gave assembly a head start. The linker flag <code>-s</code> stripped symbols from the assembly executable. Running <code>strip -o stripped main</code> on the C build brought it down to 676,288 bytes. Most of the difference remained.</p>
+<p>The useful trick was going straight to the kernel. C can do that too. And even the assembly executable still has ELF headers and alignment gaps. Run <code>readelf -lW hello</code> and compare the file offsets of the loadable segments to see where the next few kilobytes might be hiding.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/dockerfile.min.js" integrity="sha384-hly+Rz036+A3/domxShxHoja13X3lfx8nyG3V8aMeOe7Efwu6gUaSrDxq9BKwYk4" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
