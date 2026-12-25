@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Can a ksqlDB session window tell us who is online? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/ksql-online-users/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="can-a-ksqldb-session-window-tell-us-who-is-online">Can a ksqlDB session window tell us who is online?</h1>
+<p>I wanted several services to share a cheap answer to “is this user online?” Connection events were already a natural fit for Kafka. Could we maintain one table from those events and let everyone else read it?</p>
+<p>In April 2020 I tried a small Avro topic called <code>demo</code>. Each event carried a username and a platform, for example <code>{&quot;username&quot;:&quot;alex&quot;,&quot;platform&quot;:&quot;desktop&quot;}</code>. Here is the query from the experiment with the output name simplified and the original Avro naming options omitted.</p>
+<pre><code class="language-sql">CREATE STREAM demo (username VARCHAR, platform VARCHAR)
+  WITH (KAFKA_TOPIC='demo', VALUE_FORMAT='Avro');
+
+CREATE TABLE user_online AS
+SELECT username, platform
+FROM demo WINDOW SESSION (30 SECONDS)
+GROUP BY username, platform
+HAVING COUNT(*) = 1;
+</code></pre>
+<h2 id="send-a-second-event">Send a second event</h2>
+<p>This is a walkthrough of the predicate, reconstructed from the query. I didn't find a captured result stream. The exact SQL syntax was experimental and can vary by ksqlDB version.</p>
+<table>
+<thead>
+<tr>
+<th>Event time</th>
+<th>Event</th>
+<th>Effect on the session</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>12:00:00</td>
+<td>Alex connects on desktop</td>
+<td>Count 1 passes</td>
+</tr>
+<tr>
+<td>12:00:10</td>
+<td>Another desktop event</td>
+<td>Count 2 fails</td>
+</tr>
+<tr>
+<td>12:00:15</td>
+<td>Alex connects on mobile</td>
+<td>A separate group passes</td>
+</tr>
+<tr>
+<td>12:01:00</td>
+<td>Another desktop event</td>
+<td>The gap starts a new desktop session</td>
+</tr>
+</tbody>
+</table>
+<p>A count of one identifies a session with one event. It can exclude the user sending the most frequent updates. And if the first event is the only one, thirty seconds of silence won't send a logout event to a downstream consumer. A session gap tells the engine how to group records.</p>
+<h2 id="what-id-try-next">What I'd try next</h2>
+<p>First decide what the connection event means. One connect followed by silence could be an idle browser or a dead connection. No query can distinguish them from that input alone.</p>
+<p>If clients can send a heartbeat every ten seconds, keep the latest observed time per user and platform. Here's a replacement design using a numeric event timestamp in milliseconds and a new input stream.</p>
+<pre><code class="language-sql">CREATE TABLE last_seen AS
+SELECT username, platform, MAX(seen_at_ms) AS last_seen_ms
+FROM heartbeats
+GROUP BY username, platform
+EMIT CHANGES;
+</code></pre>
+<p>Use a trusted server timestamp so a client clock in the future can't keep a user online. Taking the maximum also prevents a delayed older heartbeat from moving the timestamp backwards.</p>
+<p>At read time, treat a platform as online while <code>now_ms &lt; last_seen_ms + 30000</code>. For the whole user, accept any active platform. Test that the status changes at exactly 30 seconds even when no records arrive.</p>
+<p>If other services need an offline <strong>event</strong>, schedule an expiry for each key. When it fires, check that the stored timestamp still matches the one that scheduled it. Otherwise a timer from the first heartbeat can mark a freshly active user offline.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

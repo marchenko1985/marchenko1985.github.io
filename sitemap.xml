@@ -148,7 +148,7 @@
   <url><loc>https://marchenko1985.github.io/dotnet-target-frameworks/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://marchenko1985.github.io/dotnet-api-huge-json/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/dex-between-services/</loc><lastmod>2026-12-20</lastmod></url>
-  <url><loc>https://marchenko1985.github.io/cloudelastic-restore-index-from-prod-to-dev/</loc><lastmod>2026-12-20</lastmod></url>
+  <url><loc>https://marchenko1985.github.io/cloudelastic-restore-index-from-prod-to-dev/</loc><lastmod>2026-12-25</lastmod></url>
   <url><loc>https://marchenko1985.github.io/cleanup-azure-container-registry/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://marchenko1985.github.io/aad-open-extensions/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://marchenko1985.github.io/nginx-mirror/</loc><lastmod>2026-12-22</lastmod></url>
@@ -324,6 +324,8 @@
   <url><loc>https://marchenko1985.github.io/powershell-split-array-into-batches/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/powershell-smtp-queue/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/powershell-search-jira-issues-by-jql-via-api/</loc><lastmod>2026-12-20</lastmod></url>
+  <url><loc>https://marchenko1985.github.io/ksql-online-users/</loc><lastmod>2026-12-25</lastmod></url>
+  <url><loc>https://marchenko1985.github.io/kafka-copy-topics/</loc><lastmod>2026-12-25</lastmod></url>
   <url><loc>https://marchenko1985.github.io/kubernetes-single-node-postgres/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/git-clean/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://marchenko1985.github.io/virtual-machine-files-in-esxi/</loc><lastmod>2026-12-20</lastmod></url>

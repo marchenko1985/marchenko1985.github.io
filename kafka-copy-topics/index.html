@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What did we copy between Kafka environments? · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/kafka-copy-topics/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="what-did-we-copy-between-kafka-environments">What did we copy between Kafka environments?</h1>
+<p>In April 2020 I was exploring how to give a second Kafka environment the same topics and Avro schemas as the first. One possible use was keeping a test environment aligned with production. The name I gave the PowerShell tool, KafkaCopier, makes it easy to overestimate what it did.</p>
+<p>Start with an empty test cluster. After the script finishes, can a producer find its topic and schema? That was the aim. Can a new consumer replay yesterday's events? I found a sample consumer but no loop forwarding records between clusters.</p>
+<h2 id="recreate-the-topic-layout">Recreate the topic layout</h2>
+<p>The script used the Confluent.Kafka .NET admin client from PowerShell. This is the useful part of its per-topic loop, simplified. Assume the source metadata is in <code>$topic</code> and the destination admin client is already connected.</p>
+<pre><code class="language-powershell">$spec = [Confluent.Kafka.Admin.TopicSpecification]::new()
+$spec.Name = $topic.Topic
+$spec.NumPartitions = $topic.Partitions.Count
+$spec.ReplicationFactor = 3
+
+$destination.CreateTopicsAsync(@($spec)).GetAwaiter().GetResult()
+</code></pre>
+<p>Three was hardcoded. A single-broker development cluster needs one instead. The code preserved partition counts but didn't reproduce per-topic settings. If the source topic relies on compaction, compare <code>cleanup.policy</code> before testing a consumer that rebuilds state.</p>
+<p>The original script offered to delete the destination topics and subjects first. I'd use a disposable destination and an explicit list of topics. The companion comparison script used <code>Compare-Object</code> on names. That's a useful first check, but even two identically named topics can have different partition counts.</p>
+<h2 id="what-happens-to-schema-history">What happens to schema history?</h2>
+<p>The copier put the destination Schema Registry into IMPORT mode, fetched the latest version of each subject, removed the subject name from the response body and posted the remaining fields to the corresponding destination subject. It then switched the registry back to READWRITE. Here is the read-only part adapted to inspect a single subject.</p>
+<pre><code class="language-powershell">$subject = [Uri]::EscapeDataString(&quot;demo3-value&quot;)
+$base = &quot;$registry/subjects/$subject/versions&quot;
+Invoke-RestMethod $base -Headers $headers
+$latest = Invoke-RestMethod &quot;$base/latest&quot; -Headers $headers
+$latest | Select-Object id, version, schema
+</code></pre>
+<p>The reproduction notes showed versions <code>[1, 2, 3]</code> for one subject and <code>[1]</code> for another. Fetching only <code>latest</code> sends one schema for each. Even if the destination accepts version 3 with its original ID, that request never sends versions 1 and 2.</p>
+<p>This matters if somebody later copies raw Confluent Avro records. A record carries the writer's schema ID. The subject's version number is a different identifier. An older record may need a schema the destination never received.</p>
+<p>I'd test this with two synthetic records, one written against the oldest schema and one against the newest. Look up each writer ID through <code>GET /schemas/ids/{id}</code> in both registries and compare the schemas, then deserialize both records against the destination. A successful write with the latest schema alone can't answer the replay question.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/powershell.min.js" integrity="sha384-q/8iVbv95DiFN+l7qeoBwJ0Wju7gozJemMfG3DdxiOR8CfA/2dKvKA3W5t4l/n9t" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

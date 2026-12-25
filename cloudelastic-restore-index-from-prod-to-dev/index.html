@@ -31,6 +31,33 @@ GET /restored-example/_count
 </code></pre>
 <p>Run the first request on the source and the others on the destination after registering <code>production</code>. Check version compatibility and use an authorized sanitized snapshot. The zero-replica setting was for a single-node development cluster.</p>
 <p>A new name avoids overwriting a live index. Restoring in place requires a closed destination with the same primary shard count. Compare counts, mappings and representative searches before switching aliases. Check the <a href="https://www.elastic.co/guide/en/elasticsearch/reference/7.17/snapshots-restore-snapshot.html">restore documentation</a> for the original version.</p>
+<h2 id="test-the-backup-on-an-empty-cluster">Test the backup on an empty cluster</h2>
+<p>An earlier S3 experiment from April 2020 used two disposable single-node clusters in succession. It answered a question that's easy to miss when testing a restore on the original machine. Can I find and read the snapshot after losing the local cluster and its repository registration?</p>
+<p>The original test indexed two documents in <code>articles</code>. Here's a reduced replay using the repository name <code>s3</code>. On the source, refresh the index and create a snapshot in an already configured writable repository.</p>
+<pre><code class="language-http">POST /articles/_refresh
+
+PUT /_snapshot/s3/snapshot_1?wait_for_completion=true
+{
+  &quot;indices&quot;: &quot;articles&quot;,
+  &quot;include_global_state&quot;: false
+}
+</code></pre>
+<p>Check for <code>SUCCESS</code> and zero failed shards. On a fresh compatible cluster with an empty data directory, configure its own storage credentials and register the same bucket and base path read-only. Keep the source intact during the test.</p>
+<pre><code class="language-http">GET /_snapshot/s3/snapshot_1
+
+POST /_snapshot/s3/snapshot_1/_restore?wait_for_completion=true
+{
+  &quot;indices&quot;: &quot;articles&quot;,
+  &quot;include_global_state&quot;: false,
+  &quot;include_aliases&quot;: false
+}
+
+GET /articles/_mget
+{
+  &quot;ids&quot;: [&quot;1&quot;, &quot;2&quot;]
+}
+</code></pre>
+<p>If the snapshot is missing, check the repository path and read permissions before debugging index recovery. If it is visible, check the restore response for failed shards and compare both returned documents with the originals. Listing a snapshot only tests the first half of recovery.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/http.min.js" integrity="sha384-X50fiL5mByDvJRwn0hkUXIEttF5t8hlEFSPUMq42KoryxgI4niflBsviuhahhWJf" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
