@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Detecting the first time a heading enters the viewport · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/intersection-observer/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="detecting-the-first-time-a-heading-enters-the-viewport">Detecting the first time a heading enters the viewport</h1>
+<p>On a long page I wanted to log each heading once, even if I scrolled back and forth over it. In October 2020 I tried a scroll listener per heading, a single listener that checked a list of headings, and one IntersectionObserver.</p>
+<p>The first two approaches kept asking the same question on every scroll. Here's the vertical check from the experiment, simplified.</p>
+<pre><code class="language-js">const rect = heading.getBoundingClientRect();
+if (rect.top &gt;= 0 &amp;&amp; rect.bottom &lt;= window.innerHeight) {
+  console.log(heading.textContent);
+  // Remove this heading from subsequent checks.
+}
+</code></pre>
+<p>A single listener still has to measure each remaining heading. And if the first heading is already on screen, a scroll listener alone won't report it until somebody scrolls.</p>
+<h2 id="let-the-browser-tell-us-when-to-stop-watching">Let the browser tell us when to stop watching</h2>
+<p>Run this after the headings exist. This version of the demo uses one observer for every heading and drops each target as soon as it qualifies.</p>
+<pre><code class="language-js">const observer = new IntersectionObserver((entries, observer) =&gt; {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    console.log(entry.target.textContent);
+    observer.unobserve(entry.target);
+  }
+});
+
+for (const heading of document.querySelectorAll(&quot;h3&quot;)) {
+  observer.observe(heading);
+}
+</code></pre>
+<p>The browser sends an initial observation for each target, including those outside the viewport. That's why the check comes before unobserving. Calling <code>disconnect()</code> here would also stop watching headings farther down the page.</p>
+<h2 id="the-two-checks-disagree-at-the-edge">The two checks disagree at the edge</h2>
+<p>Put a two-line heading halfway across the bottom of the viewport and reload. The observer above logs it immediately. The manual check waits for the bottom of the heading to fit.</p>
+<p>For a heading that must fit completely, pass <code>{ threshold: 1 }</code> as the second constructor argument <strong>and</strong> change the guard inside the loop.</p>
+<pre><code class="language-js">if (!entry.isIntersecting || entry.intersectionRatio &lt; 1) continue;
+</code></pre>
+<p>The threshold controls when the browser sends updates. The guard also handles the initial observation of a partially visible heading. This checks both axes and accounts for clipping by ancestors. A heading taller than the viewport can never qualify.</p>
+<p>Either version measures geometry. Counting a heading as read would require a separate decision about how long it stayed on screen.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
