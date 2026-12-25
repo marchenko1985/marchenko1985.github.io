@@ -1,6 +1,6 @@
 # Merge three ordered SQL result streams by résumé ID
 
-After a Spark SQL export I tried a .NET version. The idea was to avoid multiplying education rows by experience rows in a large join. Read the three tables separately in the same key order.
+After [a Spark SQL export](../../../2020/04/spark-resume-joins/README.md) I tried a .NET version. The idea was to avoid multiplying education rows by experience rows in a large join. Read the three tables separately in the same key order.
 
 ```text
 résumé       1 2 3 4 5
