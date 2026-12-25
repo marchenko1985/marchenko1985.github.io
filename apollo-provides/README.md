@@ -116,3 +116,35 @@ The July 2021 demo used Federation 1 and Gateway 0.28.x. In the Federation 2 rec
 If a user renames their account and the review should show the new name immediately, a stale copy is a bug. The gateway trusts the supplied value. It doesn't compare it with Accounts. Test a rename through both query paths, including any permission checks applied by Accounts.
 
 If the product wants the name as it appeared when the review was written, I would expose a separate field such as `usernameAtReviewTime`. That gives the historical value a clear meaning and keeps Account.username consistent.
+
+## Does the route to a phone number matter?
+
+An earlier experiment from October 2020 makes the scope of `@provides` easier to see. Dictionaries defined two ways to identify a phone.
+
+```graphql
+type Phone @key(fields: "id") @key(fields: "number") {
+  id: ID!
+  number: String!
+}
+```
+
+Articles extended Phone using just the number as its key and declared `confirmed: Boolean!`. Accounts already had a copy of the confirmation flag. Here are the relevant parts of its Federation 1 schema.
+
+```graphql
+type Account @key(fields: "id") {
+  id: ID!
+  phone: Phone @provides(fields: "confirmed")
+}
+
+extend type Phone @key(fields: "id") @key(fields: "number") {
+  id: ID! @external
+  number: String! @external
+  confirmed: Boolean! @external
+}
+```
+
+The two keys describe how to identify the same phone. The promise to supply `confirmed` belongs specifically to `Account.phone`. A phone reached through another field gets no such promise from Accounts.
+
+To replay this, give the same test number different confirmation flags in Accounts and Articles. Request `phone { number confirmed }` first through an account and then through an article. Inspect the gateway plan and the values together. Next remove `@provides`, recompose and repeat. Can Articles actually resolve a Phone reference containing only the number? The saved demo included confirmation flags on article data, but I found no recorded query plan proving that standalone lookup worked.
+
+There's a modeling question before optimizing this join. If confirmation means “this account proved control of this number”, two accounts can legitimately disagree. I'd put that flag on the account–phone relationship. A shared Phone keyed by number would lose the identity of the account that did the verification.

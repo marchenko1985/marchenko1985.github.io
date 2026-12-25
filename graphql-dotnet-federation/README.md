@@ -205,3 +205,60 @@ function entityNames(sdl) {
 I would run the transformation twice and check that the second pass adds nothing. Then test the running service separately. The C# console program queried `_service` on the text-built schema. Its code-built example used an ordinary Query class, and the sample union only listed Article. I didn't find an end-to-end run showing the gateway resolving both services.
 
 That's the distinction I'd keep if I built this again. The printer tells me whether another service can discover the key. A request containing a duplicate and a missing ID tells me whether it can actually use it.
+
+## Where should the federation logic live?
+
+Before we settled on federation, we tried several ways to introduce GraphQL across our services. Our October 2020 experiments left me with a useful test for each option. Suppose Accounts already exposes `account(id: ID!)`. What has to change for a gateway to send it an Account reference?
+
+### Inside GraphQL.NET
+
+A separate C# prototype looked up the graph type by the representation's `__typename`, then read an `IFederatedResolver` stored in the type's metadata under `__FedResolver__`. It passed the whole representation to that resolver. It collected one task per input and used `Task.WhenAll` so the results stayed in input order even when the lookups finished out of order.
+
+That code returned the representation itself when it couldn't find the type or resolver. There is a useful case for that fallback. In another demo, two services independently extended `Company`. One contributed badges and the other contributed two group membership flags. A field resolver that only needs a company ID can work with the reference alone. Returning the ID won't magically populate a missing company name, though. I'd test unknown types separately and reject them explicitly.
+
+### Outside the service
+
+We also tried leaving Accounts alone. A Node process introspected its GraphQL endpoint, built an executable schema that forwarded operations to it and added federation support to that schema. Here's the core of the Accounts wrapper using the APIs of the time. The variable `link` points to the original Accounts endpoint.
+
+```js
+const remote = makeRemoteExecutableSchema({
+  schema: await introspectSchema(link),
+  link
+});
+
+const schema = transformSchemaFederation(remote, {
+  Query: { extend: true },
+  Account: {
+    keyFields: ["id"],
+    resolveReference: ({ id }, context, info) => delegateToSchema({
+      schema: info.schema,
+      operation: "query",
+      fieldName: "account",
+      args: { id },
+      context,
+      info
+    })
+  }
+});
+```
+
+The gateway talks to the wrapper. The wrapper translates an entity lookup back into an ordinary query against Accounts. To check the boundary, log the operations at both endpoints. For a reference to Account 42 requesting a username, expect an `_entities` request at the wrapper and a query for `account(id: "42") { username }` at the original service, allowing for aliases and extra fields.
+
+### In GraphQL Mesh configuration
+
+The Mesh experiment put the same schema declarations in YAML. This fragment came from the transforms on the Accounts source.
+
+```yaml
+transforms:
+  - federation:
+      types:
+        - name: Query
+          config:
+            extend: true
+        - name: Account
+          config:
+            keyFields:
+              - id
+```
+
+Compare the two snippets line by line. The YAML tells Mesh which field identifies an Account. Where does it say to call `account(id: ...)`? I couldn't find that mapping in the saved configuration or a trace proving the join worked. That's where I'd resume the experiment. Run the same reference through both adapters and inspect the upstream request before deciding how much code the configuration saves.

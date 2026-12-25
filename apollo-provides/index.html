@@ -114,6 +114,28 @@ node demo.cjs
 <h2 id="what-should-a-rename-do">What should a rename do?</h2>
 <p>If a user renames their account and the review should show the new name immediately, a stale copy is a bug. The gateway trusts the supplied value. It doesn't compare it with Accounts. Test a rename through both query paths, including any permission checks applied by Accounts.</p>
 <p>If the product wants the name as it appeared when the review was written, I would expose a separate field such as <code>usernameAtReviewTime</code>. That gives the historical value a clear meaning and keeps Account.username consistent.</p>
+<h2 id="does-the-route-to-a-phone-number-matter">Does the route to a phone number matter?</h2>
+<p>An earlier experiment from October 2020 makes the scope of <code>@provides</code> easier to see. Dictionaries defined two ways to identify a phone.</p>
+<pre><code class="language-graphql">type Phone @key(fields: &quot;id&quot;) @key(fields: &quot;number&quot;) {
+  id: ID!
+  number: String!
+}
+</code></pre>
+<p>Articles extended Phone using just the number as its key and declared <code>confirmed: Boolean!</code>. Accounts already had a copy of the confirmation flag. Here are the relevant parts of its Federation 1 schema.</p>
+<pre><code class="language-graphql">type Account @key(fields: &quot;id&quot;) {
+  id: ID!
+  phone: Phone @provides(fields: &quot;confirmed&quot;)
+}
+
+extend type Phone @key(fields: &quot;id&quot;) @key(fields: &quot;number&quot;) {
+  id: ID! @external
+  number: String! @external
+  confirmed: Boolean! @external
+}
+</code></pre>
+<p>The two keys describe how to identify the same phone. The promise to supply <code>confirmed</code> belongs specifically to <code>Account.phone</code>. A phone reached through another field gets no such promise from Accounts.</p>
+<p>To replay this, give the same test number different confirmation flags in Accounts and Articles. Request <code>phone { number confirmed }</code> first through an account and then through an article. Inspect the gateway plan and the values together. Next remove <code>@provides</code>, recompose and repeat. Can Articles actually resolve a Phone reference containing only the number? The saved demo included confirmation flags on article data, but I found no recorded query plan proving that standalone lookup worked.</p>
+<p>There's a modeling question before optimizing this join. If confirmation means “this account proved control of this number”, two accounts can legitimately disagree. I'd put that flag on the account–phone relationship. A shared Phone keyed by number would lose the identity of the account that did the verification.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>

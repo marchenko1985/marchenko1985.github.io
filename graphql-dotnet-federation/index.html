@@ -166,6 +166,48 @@ function entityNames(sdl) {
 </code></pre>
 <p>I would run the transformation twice and check that the second pass adds nothing. Then test the running service separately. The C# console program queried <code>_service</code> on the text-built schema. Its code-built example used an ordinary Query class, and the sample union only listed Article. I didn't find an end-to-end run showing the gateway resolving both services.</p>
 <p>That's the distinction I'd keep if I built this again. The printer tells me whether another service can discover the key. A request containing a duplicate and a missing ID tells me whether it can actually use it.</p>
+<h2 id="where-should-the-federation-logic-live">Where should the federation logic live?</h2>
+<p>Before we settled on federation, we tried several ways to introduce GraphQL across our services. Our October 2020 experiments left me with a useful test for each option. Suppose Accounts already exposes <code>account(id: ID!)</code>. What has to change for a gateway to send it an Account reference?</p>
+<h3 id="inside-graphql.net">Inside GraphQL.NET</h3>
+<p>A separate C# prototype looked up the graph type by the representation's <code>__typename</code>, then read an <code>IFederatedResolver</code> stored in the type's metadata under <code>__FedResolver__</code>. It passed the whole representation to that resolver. It collected one task per input and used <code>Task.WhenAll</code> so the results stayed in input order even when the lookups finished out of order.</p>
+<p>That code returned the representation itself when it couldn't find the type or resolver. There is a useful case for that fallback. In another demo, two services independently extended <code>Company</code>. One contributed badges and the other contributed two group membership flags. A field resolver that only needs a company ID can work with the reference alone. Returning the ID won't magically populate a missing company name, though. I'd test unknown types separately and reject them explicitly.</p>
+<h3 id="outside-the-service">Outside the service</h3>
+<p>We also tried leaving Accounts alone. A Node process introspected its GraphQL endpoint, built an executable schema that forwarded operations to it and added federation support to that schema. Here's the core of the Accounts wrapper using the APIs of the time. The variable <code>link</code> points to the original Accounts endpoint.</p>
+<pre><code class="language-js">const remote = makeRemoteExecutableSchema({
+  schema: await introspectSchema(link),
+  link
+});
+
+const schema = transformSchemaFederation(remote, {
+  Query: { extend: true },
+  Account: {
+    keyFields: [&quot;id&quot;],
+    resolveReference: ({ id }, context, info) =&gt; delegateToSchema({
+      schema: info.schema,
+      operation: &quot;query&quot;,
+      fieldName: &quot;account&quot;,
+      args: { id },
+      context,
+      info
+    })
+  }
+});
+</code></pre>
+<p>The gateway talks to the wrapper. The wrapper translates an entity lookup back into an ordinary query against Accounts. To check the boundary, log the operations at both endpoints. For a reference to Account 42 requesting a username, expect an <code>_entities</code> request at the wrapper and a query for <code>account(id: &quot;42&quot;) { username }</code> at the original service, allowing for aliases and extra fields.</p>
+<h3 id="in-graphql-mesh-configuration">In GraphQL Mesh configuration</h3>
+<p>The Mesh experiment put the same schema declarations in YAML. This fragment came from the transforms on the Accounts source.</p>
+<pre><code class="language-yaml">transforms:
+  - federation:
+      types:
+        - name: Query
+          config:
+            extend: true
+        - name: Account
+          config:
+            keyFields:
+              - id
+</code></pre>
+<p>Compare the two snippets line by line. The YAML tells Mesh which field identifies an Account. Where does it say to call <code>account(id: ...)</code>? I couldn't find that mapping in the saved configuration or a trace proving the join worked. That's where I'd resume the experiment. Run the same reference through both adapters and inspect the upstream request before deciding how much code the configuration saves.</p>
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
   </main>
