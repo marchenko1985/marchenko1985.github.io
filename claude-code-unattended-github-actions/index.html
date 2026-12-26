@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Run a long Claude Code task unattended in GitHub Actions · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/claude-code-unattended-github-actions/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="run-a-long-claude-code-task-unattended-in-github-actions">Run a long Claude Code task unattended in GitHub Actions</h1>
+<p><code>&quot;type&quot;:&quot;result&quot;,&quot;subtype&quot;:&quot;success&quot;</code> in the stream of <code>claude -p</code> means that a turn has ended, not that the work is done. With background agents it may come while some of them are still running, and a wrapper which stops there kills them.</p>
+<p>I did run a multi agent code review of a real pull request (9 files, ~600 lines) this way in December 2026: self-hosted runner, Claude Code 2.1.270, Sonnet. It took four attempts:</p>
+<table>
+<thead>
+<tr>
+<th>attempt</th>
+<th>what happened</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>wrapper took first <code>result</code> for the end, 3 of 11 agents were still running, nothing posted</td>
+</tr>
+<tr>
+<td>2</td>
+<td>findings were lost after compaction, all nine reviewers started again, stopped by 45 minutes deadline</td>
+</tr>
+<tr>
+<td>3</td>
+<td>subscription quota, 429 after 16 minutes</td>
+</tr>
+<tr>
+<td>4</td>
+<td>review posted in ~19 minutes, but reviewers were not the ones I asked for</td>
+</tr>
+</tbody>
+</table>
+<h2 id="wait-for-the-agents">Wait for the agents</h2>
+<p>Use <code>--input-format stream-json</code> and keep stdin open. The stream has <code>background_tasks_changed</code> events with a list of agents which are still alive, and when one of them finishes, Claude starts next turn on its own (its <code>result</code> has <code>&quot;origin&quot;: {&quot;kind&quot;: &quot;task-notification&quot;}</code>)</p>
+<p>So there are two different cases after <code>result</code>:</p>
+<ul>
+<li>agents are running - just keep reading</li>
+<li>nobody is running, but there is no review on GitHub - ask to continue</li>
+</ul>
+<pre><code class="language-python">import json, subprocess, sys
+
+def run(args, prompt, is_done, trace_path=&quot;claude.jsonl&quot;, max_nudges=5):
+    p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+
+    def send(text):
+        p.stdin.write(json.dumps({&quot;type&quot;: &quot;user&quot;, &quot;message&quot;: {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: text}}) + &quot;\n&quot;)
+        p.stdin.flush()
+
+    running, nudges = [], 0
+    send(prompt)
+    try:
+        with open(trace_path, &quot;w&quot;) as trace:
+            for line in p.stdout:
+                trace.write(line)
+                event = json.loads(line)
+                if event.get(&quot;subtype&quot;) == &quot;background_tasks_changed&quot;:
+                    running = event[&quot;tasks&quot;]
+                if event.get(&quot;type&quot;) != &quot;result&quot;:
+                    continue
+                if event.get(&quot;is_error&quot;):
+                    raise RuntimeError(event.get(&quot;result&quot;))
+                if running:
+                    continue  # agents still work, CLI starts a new turn when they report back
+                if is_done():
+                    return event
+                nudges += 1
+                if nudges &gt; max_nudges:
+                    raise RuntimeError(&quot;Claude keeps stopping without finishing&quot;)
+                send(&quot;Nothing is posted yet. Continue, do not restart finished work.&quot;)
+        raise RuntimeError(&quot;Claude exited before the work was done&quot;)
+    finally:
+        p.stdin.close()
+        try:
+            p.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            p.kill()
+</code></pre>
+<pre><code class="language-python">run(
+    [&quot;claude&quot;, &quot;-p&quot;, &quot;--model&quot;, &quot;sonnet&quot;, &quot;--verbose&quot;,
+     &quot;--input-format&quot;, &quot;stream-json&quot;, &quot;--output-format&quot;, &quot;stream-json&quot;,
+     &quot;--setting-sources&quot;, &quot;project&quot;,
+     &quot;--strict-mcp-config&quot;, &quot;--mcp-config&quot;, '{&quot;mcpServers&quot;:{}}',
+     &quot;--permission-mode&quot;, &quot;bypassPermissions&quot;],  # 👈 only because runner is disposable
+    &quot;/review auto&quot;,
+    is_done=review_is_posted,  # 👈 ask GitHub, not Claude
+)
+</code></pre>
+<p><code>review_is_posted</code> should look for a review of the pinned commit, by <code>github-actions[bot]</code>, submitted after the start. There is no deadline in the example, set <code>timeout-minutes</code> on the job.</p>
+<blockquote>
+<p>This is a shorter rewrite of what I had. I replayed recorded streams of all four attempts through it: it keeps waiting where the first wrapper gave up, fails on 429 and stops after the posted review. It was not run against live Claude</p>
+</blockquote>
+<h2 id="keep-the-transcript">Keep the transcript</h2>
+<p>Do not pass <code>--no-session-persistence</code> to anything long. Context was compacted seven times in attempt 2. The summary tells Claude to look for details in the session transcript, and there was no such file:</p>
+<pre><code class="language-text">ls: cannot access '.../config/projects/.../1daeeb6e-....jsonl': No such file or directory
+</code></pre>
+<p>So it honestly decided to do everything again. What I changed:</p>
+<ul>
+<li>removed the flag, temporary <code>HOME</code> is still fine, as long as it lives until the end</li>
+<li>asked to write findings and finished stages to a file as it goes, and told where that file is</li>
+<li>uploaded the stream and that file as artifacts with <code>if: always()</code>, otherwise there is nothing to look at after a failure</li>
+</ul>
+<p>Attempt 4 was compacted three times and did not start over.</p>
+<h2 id="load-project-settings">Load project settings</h2>
+<p><code>--setting-sources &quot;&quot;</code> is nice for a clean smoke test, but skills and agents of the repository are not registered, even if you are inside of the checkout. Use <code>--setting-sources project</code></p>
+<p>First event of the stream, <code>&quot;subtype&quot;:&quot;init&quot;</code>, has <code>skills</code> and <code>agents</code> lists, fail right there if yours are missing.</p>
+<p>Being registered does not mean being used. In attempt 4 all named reviewers were in the list, but Claude started all nine without <code>subagent_type</code>, so they were general purpose agents with prompts it made up, and approved the pull request. I noticed only because the script compares <code>subagent_type</code> of started agents with the required ones. That check ran after the review was posted, so better let Claude write a review to a file, and post it from the next step once checks are green.</p>
+<h2 id="github-token">GitHub token</h2>
+<p>Built-in <code>GITHUB_TOKEN</code> with <code>pull-requests: write</code> is enough for comments and reviews, author is <code>github-actions[bot]</code>. What is not obvious:</p>
+<ul>
+<li><p><code>gh pr comment --attach</code> (gh 2.106.0) does not work with it, even with <code>contents: write</code>, while the same command with my own login does. Upload screenshots as artifacts and link to the run</p>
+<pre><code class="language-text">attaching files requires write access to the repository
+</code></pre>
+</li>
+<li><p>to see results of other checks it needs more permissions, I had none and got <code>Resource not accessible by integration</code>. <code>checks: read</code> and <code>statuses: read</code> should help, not tested</p>
+</li>
+<li><p>rerun of a job keeps <code>github.run_id</code>, so put it into a comment as a hidden marker and look for it before posting. It worked for cancel and rerun, but it is not a lock, two parallel jobs may still post twice</p>
+</li>
+</ul>
+<h2 id="shared-checkout">Shared checkout</h2>
+<p>Agents work in the same folder at the same time:</p>
+<ul>
+<li>one of them reverted a file to prove that a test fails without the fix, while others were reading it. Ask for a separate <code>git worktree</code> for such experiments</li>
+<li>tests with one database should go through <code>flock /tmp/db.lock ...</code></li>
+<li>at the end Claude decided to clean up, switched to an old <code>master</code> and ran <code>git clean -fd</code>. Harmless on a disposable runner, but tell it that cleanup is not its job, and do not try this in a folder you care about</li>
+</ul>
+<h2 id="credentials">Credentials</h2>
+<p>Runner does not need Claude login, only url and a key of a proxy, see TeamClaude in <a href="/claude-code-agents-gke-autopilot/#teamclaude">Claude Code agents in GKE Autopilot</a>. If proxy has self-signed certificate, pass it via <code>NODE_EXTRA_CA_CERTS</code>.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+

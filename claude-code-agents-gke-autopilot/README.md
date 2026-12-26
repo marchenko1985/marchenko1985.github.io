@@ -118,6 +118,18 @@ Give every automation its own client key and you will have usage tracking for fr
 
 > Teamclaude exits when it has no accounts, so there is nothing to `exec` into for a login, that's why there is that ugly `while true` loop
 
+Before that I had 1.1.32 on a small VM with two accounts, few things worth knowing:
+
+- `distributeSessions` spreads new conversations between accounts, four parallel ones went two and two. But in both conversations I looked at, first turn went to one account and the rest to another, so prompt cache was lost once. With it turned off all four turns stayed on the same account
+- `switchThreshold` is a hard stop when all accounts are above it. At 0.98 long task died with `429 No account can serve this request`, even though there were few percents left. There is `holdSeconds` to wait for a reset instead, did not try it
+- `systemctl is-active` is not readiness, request right after restart got 502 from nginx in front of it
+- removed client key gets 401 after reload, others keep working. Key with `inference` scope can not read status, gets 403
+- login survives restart and reboot, forced token refresh works. Have not seen it refresh on its own, experiment was too short
+
+The only alternative I tried is [claude-rotate](https://github.com/doxaras/claude-rotate) (commit `ebca191`). It works with the same variables, but has one active account at a time, does not refresh tokens, and any client key can read stats of everyone. Simpler, but for something unattended I would take TeamClaude
+
+> TeamClaude is [meant for one person](https://github.com/KarpelesLab/teamclaude/blob/master/docs/compliance.md) and their own accounts, it is not for sharing a subscription with a team. For a team use API access or a plan made for that
+
 ## Workspace image and adapter
 
 Save as `Dockerfile`:
@@ -225,6 +237,8 @@ curl -s localhost:8080/v1/jobs/job-1f2e3d4c -H "Authorization: Bearer $ROUTER_KE
 ```
 
 Any automation is just a webhook or cron calling this endpoint
+
+If a job starts background agents or runs for long, read [Run a long Claude Code task unattended in GitHub Actions](../claude-code-unattended-github-actions/README.md) first
 
 For something really big, like a test suite, there are indexed jobs, each pod takes its own part:
 

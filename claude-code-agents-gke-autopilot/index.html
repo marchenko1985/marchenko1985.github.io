@@ -116,6 +116,18 @@ ANTHROPIC_CUSTOM_HEADERS=&quot;x-api-key: &lt;client key&gt;&quot;
 <blockquote>
 <p>Teamclaude exits when it has no accounts, so there is nothing to <code>exec</code> into for a login, that's why there is that ugly <code>while true</code> loop</p>
 </blockquote>
+<p>Before that I had 1.1.32 on a small VM with two accounts, few things worth knowing:</p>
+<ul>
+<li><code>distributeSessions</code> spreads new conversations between accounts, four parallel ones went two and two. But in both conversations I looked at, first turn went to one account and the rest to another, so prompt cache was lost once. With it turned off all four turns stayed on the same account</li>
+<li><code>switchThreshold</code> is a hard stop when all accounts are above it. At 0.98 long task died with <code>429 No account can serve this request</code>, even though there were few percents left. There is <code>holdSeconds</code> to wait for a reset instead, did not try it</li>
+<li><code>systemctl is-active</code> is not readiness, request right after restart got 502 from nginx in front of it</li>
+<li>removed client key gets 401 after reload, others keep working. Key with <code>inference</code> scope can not read status, gets 403</li>
+<li>login survives restart and reboot, forced token refresh works. Have not seen it refresh on its own, experiment was too short</li>
+</ul>
+<p>The only alternative I tried is <a href="https://github.com/doxaras/claude-rotate">claude-rotate</a> (commit <code>ebca191</code>). It works with the same variables, but has one active account at a time, does not refresh tokens, and any client key can read stats of everyone. Simpler, but for something unattended I would take TeamClaude</p>
+<blockquote>
+<p>TeamClaude is <a href="https://github.com/KarpelesLab/teamclaude/blob/master/docs/compliance.md">meant for one person</a> and their own accounts, it is not for sharing a subscription with a team. For a team use API access or a plan made for that</p>
+</blockquote>
 <h2 id="workspace-image-and-adapter">Workspace image and adapter</h2>
 <p>Save as <code>Dockerfile</code>:</p>
 <pre><code class="language-dockerfile"># workspace image: Claude Code + git + gh + chat adapter
@@ -200,6 +212,7 @@ curl -s -X POST localhost:8080/v1/jobs -H &quot;Authorization: Bearer $ROUTER_KE
 curl -s localhost:8080/v1/jobs/job-1f2e3d4c -H &quot;Authorization: Bearer $ROUTER_KEY&quot; | jq '{state, result, costUsd, turns}'
 </code></pre>
 <p>Any automation is just a webhook or cron calling this endpoint</p>
+<p>If a job starts background agents or runs for long, read <a href="/claude-code-unattended-github-actions/">Run a long Claude Code task unattended in GitHub Actions</a> first</p>
 <p>For something really big, like a test suite, there are indexed jobs, each pod takes its own part:</p>
 <pre><code class="language-yaml">spec:
   completionMode: Indexed # 👈 pod gets JOB_COMPLETION_INDEX
