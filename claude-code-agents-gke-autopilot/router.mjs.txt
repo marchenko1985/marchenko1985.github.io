@@ -1,0 +1,486 @@
+// Workspace router: Open WebUI's only connection.
+//  GET  /v1/models            -> repo environments (from ENVIRONMENTS json)
+//  POST /v1/chat/completions  -> chat id = workspace: create pod+disk on first message, wake if parked,
+//                                then proxy the request (stream) to the adapter in that pod.
+// Owner = X-OpenWebUI-User-Email, stamped on the workspace; other users get 403. Throwaway PoC.
+import http from "node:http";
+import https from "node:https";
+import fs from "node:fs";
+import crypto from "node:crypto";
+
+const PORT = 8080, NS = process.env.NAMESPACE || "adk-ws";
+const KEY = process.env.ROUTER_KEY || "", ADAPTER_KEY = process.env.ADAPTER_KEY || "";
+// Per-workspace key: the pod only ever sees its own. It authenticates router->adapter calls and the pod's ws-size calls,
+// so a pod can neither resize nor prompt another workspace. Derived, so nothing to store.
+const wsKey = (name) => crypto.createHmac("sha256", ADAPTER_KEY).update(name).digest("hex");
+const IMAGE = process.env.WORKSPACE_IMAGE;
+const PREVIEW_DOMAIN = process.env.PREVIEW_DOMAIN || "";   // e.g. 203.0.113.10.sslip.io
+const previewUrl = (name, env) => PREVIEW_DOMAIN ? `http://${env?.preview?.hostPrefix || ""}${name}.${PREVIEW_DOMAIN}/` : "";
+const ENVS = JSON.parse(process.env.ENVIRONMENTS || "{}");   // {id: {repo, disk, cpu, mem}}
+const SA = "/var/run/secrets/kubernetes.io/serviceaccount";
+const TOKEN = fs.readFileSync(`${SA}/token`, "utf8"), CA = fs.readFileSync(`${SA}/ca.crt`);
+const log = (...a) => console.log(new Date().toISOString(), ...a);
+const SHRINK_AFTER = Number(process.env.SHRINK_AFTER_SEC || 300), PARK_AFTER = Number(process.env.PARK_AFTER_SEC || 1800);
+const ROUTER_URL = process.env.ROUTER_URL || `http://router.${process.env.NAMESPACE || "adk-ws"}.svc.cluster.local:8080`;
+const lastPreview = {};                                 // workspace -> ms of last preview request
+// quantities: cpu in millicores, memory in MiB
+const milli = (q) => String(q).endsWith("m") ? parseFloat(q) : parseFloat(q) * 1000;
+const mib = (q) => { const m = String(q).match(/^([\d.]+)\s*(Ki|Mi|Gi|K|M|G)?$/); if (!m) return NaN; const v = parseFloat(m[1]);
+  return { Ki: v / 1024, Mi: v, Gi: v * 1024, K: v / 1.048576 / 1024, M: v / 1.048576, G: v * 1000 / 1.048576 }[m[2] || "Mi"] ?? v / 1048576; };
+const fmt = (cpuM, memMi, limMi) => ({ cpu: `${Math.ceil(cpuM)}m`, memory: `${Math.ceil(memMi)}Mi`, limit: `${Math.ceil(limMi)}Mi` });
+
+function k8s(method, path, body, ctype = "application/json") {
+  return new Promise((resolve, reject) => {
+    const req = https.request({ host: "kubernetes.default.svc", path, method, ca: CA,
+      headers: { authorization: `Bearer ${TOKEN}`, "content-type": ctype, accept: "application/json" } }, res => {
+      let d = ""; res.on("data", c => d += c);
+      res.on("end", () => { const j = d ? JSON.parse(d) : {}; res.statusCode < 300 || res.statusCode === 409 ? resolve({ code: res.statusCode, body: j }) : res.statusCode === 404 ? resolve({ code: 404 }) : reject(new Error(`${method} ${path} ${res.statusCode} ${j.message || d}`)); });
+    });
+    req.on("error", reject); if (body) req.write(JSON.stringify(body)); req.end();
+  });
+}
+const apps = `/apis/apps/v1/namespaces/${NS}/deployments`, core = `/api/v1/namespaces/${NS}`;
+
+// Written by the first container of every chat pod (HOME is on the PVC, so it persists).
+const GIT_SETUP = `mkdir -p /work/home/.githooks && git config --global credential.helper '!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' && ` +
+  `if [ -n "$ADK_COAUTHOR" ]; then printf '%s\\n' '#!/bin/sh' 'grep -qiF "Co-authored-by: $ADK_COAUTHOR" "$1" || printf "\\\\nCo-authored-by: %s\\\\n" "$ADK_COAUTHOR" >> "$1"' > /work/home/.githooks/prepare-commit-msg && ` +
+  `chmod +x /work/home/.githooks/prepare-commit-msg && git config --global core.hooksPath /work/home/.githooks; fi; `;
+
+function manifests(name, envId, env, owner, chatId, ident) {
+  const labels = { app: "chat-ws", workspace: name, "adk/env": envId, experiment: "adk" };
+  const annotations = { "adk/owner": owner, "adk/chat-id": chatId, "adk/repo": env.repo, "adk/identity": ident.mode };
+  const secret = (n, k) => ({ valueFrom: { secretKeyRef: { name: n, key: k } } });
+  const envVars = [
+    { name: "HOME", value: "/work/home" }, { name: "WORKSPACE_NAME", value: envId },
+    { name: "ANTHROPIC_BASE_URL", value: "http://teamclaude.adk-system.svc.cluster.local:3456" },
+    { name: "ANTHROPIC_API_KEY", ...secret("teamclaude-client", "key") },
+    { name: "ANTHROPIC_CUSTOM_HEADERS", ...secret("teamclaude-client", "header") },
+    { name: "GH_TOKEN", ...secret(ident.secret, "token") }, { name: "ADAPTER_KEY", value: wsKey(name) },
+    { name: "GIT_AUTHOR_NAME", ...secret(ident.secret, "name") }, { name: "GIT_AUTHOR_EMAIL", ...secret(ident.secret, "email") },
+    { name: "GIT_COMMITTER_NAME", ...secret(ident.secret, "name") }, { name: "GIT_COMMITTER_EMAIL", ...secret(ident.secret, "email") },
+    { name: "ADK_COAUTHOR", value: ident.mode === "bot" && owner ? `${owner.split("@")[0]} <${owner}>` : "" },
+    { name: "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", value: "1" },
+    { name: "COREPACK_ENABLE_DOWNLOAD_PROMPT", value: "0" },
+  ];
+  envVars.push({ name: "WORKSPACE_ID", value: name }, { name: "ROUTER_URL", value: ROUTER_URL }, { name: "PREVIEW_DOMAIN", value: PREVIEW_DOMAIN });
+  if (env.small) envVars.push({ name: "PREVIEW_URL", value: previewUrl(name, env) }, { name: "WORKSPACE_NOTES", value: [
+    `You run in a Kubernetes pod that starts small to save money: ${env.small.cpu} CPU, ${env.small.mem} memory (hard limit ${env.small.memLimit}).`,
+    `Resize it yourself, in place and without restart, with: ws-size --cpu <n> --mem <size> [--mem-limit <size>]  (sizes like 512Mi, 6Gi). Plain ws-size shows the current size and use.`,
+    `Do this BEFORE anything heavy (dev server, tests, builds, installs). If a command dies with exit code 137 or "Killed", it ran out of memory: scale up and retry.`,
+    `When you've stopped the heavy processes you may scale back down; the platform also shrinks idle pods between turns and stops the pod after a long idle period (files and this conversation are kept).`,
+    `If ws-size answers "deferred", the current machine is full: tell the user; the workspace moves to a machine with room before your next turn.`,
+    env.preview?.howto ? env.preview.howto.replaceAll("{url}", previewUrl(name, env)) :
+    env.preview ? `This repo's app: start it in the background so it outlives your turn: setsid nohup sh -c '${env.preview.cmd}' > /work/home/app.log 2>&1 &  ` +
+      `It needs about ${env.peak.cpu} CPU and ${env.peak.mem} memory (limit ${env.peak.memLimit}) while running. It listens on port ${env.preview.port}; ` +
+      `the user sees it at ${previewUrl(name, env)} . Check it with curl localhost:${env.preview.port} and give the user that link.` : "",
+  ].join("\n") });
+  else if (env.app) envVars.push({ name: "PREVIEW_URL", value: previewUrl(name) }, { name: "WORKSPACE_NOTES", value:
+    `A dev server for this repo is already running in a sibling container on port ${env.app.port}, with live reload ` +
+    `(command: ${env.app.cmd}; log: /work/home/app.log). The user sees it at ${previewUrl(name, env)} . Do not start another ` +
+    `dev server. After changing the app, check it with curl localhost:${env.app.port} and give the user the preview link.` });
+  const idNote = (ident.mode === "user" ? `Git and GitHub act as the user you're chatting with (${owner}): commits, pushes and pull requests appear as them.`
+    : `Git and GitHub act as the bot account; a hook adds "Co-authored-by" for ${owner || "the user"} to every commit. Start any pull request body with "Requested by ${owner} via adk chat ${name}."`) +
+    ` The git author is set by the environment: never run git config user.* and never pass --author. gh is authenticated. Push work to a new branch (adk/${name}-<topic>) and open a pull request only when the user asks.`;
+  const notes = envVars.find(v => v.name === "WORKSPACE_NOTES");
+  if (notes) notes.value += "\n" + idNote; else envVars.push({ name: "WORKSPACE_NOTES", value: idNote });
+  const mount = [{ name: "work", mountPath: "/work" }];
+  return {
+    pvc: { apiVersion: "v1", kind: "PersistentVolumeClaim", metadata: { name, labels, annotations },
+      spec: { accessModes: ["ReadWriteOnce"], storageClassName: "standard-rwo", resources: { requests: { storage: env.disk || "2Gi" } } } },
+    dep: { apiVersion: "apps/v1", kind: "Deployment", metadata: { name, labels, annotations },
+      spec: { replicas: 1, strategy: { type: "Recreate" }, selector: { matchLabels: { workspace: name } },
+        template: { metadata: { labels }, spec: {
+          securityContext: { fsGroup: 1000, runAsUser: 1000, runAsGroup: 1000 },
+          initContainers: env.setup ? [{ name: "setup", image: env.image || IMAGE, env: envVars, volumeMounts: mount, command: ["bash", "-c", GIT_SETUP + env.setup],
+            resources: { requests: { cpu: "500m", memory: "1536Mi" } } }] : [{ name: "clone", image: IMAGE, env: envVars, volumeMounts: mount,
+            command: ["sh", "-c", GIT_SETUP + `[ -d /work/repo/.git ] || git clone --depth 50 "https://github.com/${env.repo}.git" /work/repo`],
+            resources: { requests: { cpu: "250m", memory: "512Mi" } } }],
+          containers: [{ name: "agent", image: env.image || IMAGE, env: envVars, volumeMounts: mount, ports: [{ containerPort: 8080 }],
+            command: ["node", "/opt/adk-adapter/adapter.mjs"],
+            readinessProbe: { tcpSocket: { port: 8080 }, periodSeconds: 2 },
+            resources: env.small ? { requests: { cpu: env.small.cpu, memory: env.small.mem }, limits: { memory: env.small.memLimit } }
+              : { requests: { cpu: env.cpu || "500m", memory: env.mem || "1Gi" } } },
+          ...(env.app ? [{ name: "app", image: IMAGE, env: envVars, volumeMounts: mount, workingDir: "/work/repo",
+            command: ["sh", "-c", `(${env.app.cmd}) 2>&1 | tee /work/home/app.log`], ports: [{ containerPort: env.app.port }],
+            resources: { requests: { cpu: env.app.cpu || "1", memory: env.app.mem || "2Gi" },
+              ...(env.app.memLimit ? { limits: { memory: env.app.memLimit } } : {}) } }] : [])],
+          volumes: [{ name: "work", persistentVolumeClaim: { claimName: name } }] } } } },
+    svc: { apiVersion: "v1", kind: "Service", metadata: { name, labels },
+      spec: { selector: { workspace: name }, ports: [{ name: "adapter", port: 8080, targetPort: 8080 },
+        ...(env.app || env.preview ? [{ name: "app", port: 80, targetPort: (env.app || env.preview).port }] : []),
+        ...((env.preview?.routes || []).map(r => ({ name: `p${r.port}`, port: r.port, targetPort: r.port })))] } },
+  };
+}
+
+async function ensureWorkspace(chatId, envId, owner, status) {
+  const name = "chat-" + crypto.createHash("sha256").update(chatId).digest("hex").slice(0, 10);
+  let d = await k8s("GET", `${apps}/${name}`);
+  if (d.code === 404) {
+    const env = ENVS[envId]; if (!env) throw Object.assign(new Error(`unknown environment ${envId}`), { http: 400 });
+    status(`⏳ Creating workspace **${name}** for \`${env.repo}\`…`);
+    const ident = await resolveIdentity({ requester: owner });
+    const m = manifests(name, envId, env, owner, chatId, ident);
+    await k8s("POST", `${core}/persistentvolumeclaims`, m.pvc);
+    await k8s("POST", `${core}/services`, m.svc);
+    await k8s("POST", apps, m.dep);
+    log("created", name, envId, owner);
+  } else {
+    const o = d.body.metadata.annotations?.["adk/owner"];
+    if (o && owner && o !== owner) throw Object.assign(new Error("not your workspace"), { http: 403 });
+    let pending = d.body.metadata.annotations?.["adk/pending-size"];
+    if (pending && d.body.spec.replicas) {           // a Deferred resize may have been applied by the kubelet since
+      const pod = await agentPod(name), a = pod?.status.containerStatuses?.find(c => c.name === "agent")?.resources;
+      const p = JSON.parse(pending);
+      if (a && mib(a.requests?.memory) >= mib(p.memory) && milli(a.requests?.cpu) >= milli(p.cpu)) {
+        await k8s("PATCH", `${apps}/${name}`, { metadata: { annotations: { "adk/pending-size": null } } }, "application/merge-patch+json");
+        log("pending size already applied in place", name, pending); pending = null;
+      }
+    }
+    if (pending) {
+      const p = JSON.parse(pending);
+      status(`⏳ Moving workspace **${name}** to a machine with room for ${p.cpu} CPU / ${p.memory}…`);
+      await k8s("PATCH", `${apps}/${name}`, { metadata: { annotations: { "adk/pending-size": null } },
+        spec: { replicas: 1, template: { spec: { containers: [{ name: "agent", resources: { requests: { cpu: p.cpu, memory: p.memory }, limits: { memory: p.limit } } }] } } } },
+        "application/strategic-merge-patch+json");
+      log("applied pending size", name, pending);
+    } else if (!d.body.spec.replicas) {
+      status(`⏳ Waking workspace **${name}**…`);
+      await k8s("PATCH", `${apps}/${name}/scale`, { spec: { replicas: 1 } }, "application/merge-patch+json");
+      log("woke", name);
+    }
+  }
+  const t0 = Date.now();
+  for (;;) {                                       // wait for ready (pod start + clone)
+    d = await k8s("GET", `${apps}/${name}`);
+    const st = d.body.status || {};
+    if ((st.readyReplicas || 0) >= 1 && (st.updatedReplicas || 0) >= 1 && !(st.replicas > 1) && st.observedGeneration >= d.body.metadata.generation) break;
+    if (Date.now() - t0 > 600_000) throw new Error("workspace did not become ready in 10 min");
+    await new Promise(r => setTimeout(r, 2000));
+  }
+  return { name, env: d.body.metadata.labels["adk/env"], waited: Math.round((Date.now() - t0) / 1000) };
+}
+
+const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
+const server = http.createServer(async (req, res) => {
+  if (req.url === "/healthz") return json(res, 200, { ok: true });
+  const isSize = req.url.startsWith("/v1/workspaces/");
+  const sz = req.url.match(/^\/v1\/workspaces\/(chat-[0-9a-f]{10})\/size$/);
+  if (isSize ? !sz || req.headers.authorization !== `Bearer ${wsKey(sz[1])}` : (KEY && req.headers.authorization !== `Bearer ${KEY}`)) return json(res, 401, { error: "unauthorized" });
+  if (sz) return sizeHandler(req, res, sz[1]);
+  if (req.method === "GET" && req.url.startsWith("/v1/models"))
+    return json(res, 200, { object: "list", data: Object.keys(ENVS).map(id => ({ id, object: "model", owned_by: "adk", name: ENVS[id].label || id })) });
+  if (req.url.startsWith("/v1/jobs")) return jobsHandler(req, res);
+  if (!(req.method === "POST" && req.url.startsWith("/v1/chat/completions"))) return json(res, 404, { error: "not found" });
+  let body = ""; for await (const c of req) body += c;
+  const parsed = JSON.parse(body || "{}");
+  const chatId = req.headers["x-openwebui-chat-id"], owner = req.headers["x-openwebui-user-email"] || "";
+  if (!chatId) return json(res, 400, { error: "missing X-OpenWebUI-Chat-Id" });
+  const id = "chatcmpl-" + Date.now(), created = Math.floor(Date.now() / 1000);
+  const chunk = (content, finish = null) => `data: ${JSON.stringify({ id, object: "chat.completion.chunk", created, model: parsed.model, choices: [{ index: 0, delta: content == null ? {} : { content }, finish_reason: finish }] })}\n\n`;
+  const stream = !!parsed.stream;
+  if (stream) res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+  const status = (t) => stream && res.write(chunk(t + "\n\n"));
+  try {
+    const ws = await ensureWorkspace(chatId, parsed.model, owner, status);
+    if (ws.waited > 3) status(`✅ Workspace ready in ${ws.waited}s.` + (ENVS[ws.env]?.app || ENVS[ws.env]?.preview ? ` Preview (once the app is started): ${previewUrl(ws.name, ENVS[ws.env])}` : ""));
+    const up = http.request({ host: `${ws.name}.${NS}.svc.cluster.local`, port: 8080, path: "/v1/chat/completions", method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${wsKey(ws.name)}`,
+        "x-openwebui-chat-id": chatId, "x-openwebui-user-email": owner } }, upRes => {
+      if (!stream) { res.writeHead(upRes.statusCode, { "content-type": "application/json" }); }
+      upRes.pipe(res);
+    });
+    up.on("error", e => { if (stream) { res.write(chunk(`⚠️ ${e.message}`, "stop")); res.end("data: [DONE]\n\n"); } else json(res, 502, { error: e.message }); });
+    up.end(body);
+  } catch (e) {
+    log("error", e.message);
+    if (stream) { res.write(chunk(`⚠️ ${e.message}`, "stop")); res.end("data: [DONE]\n\n"); } else json(res, e.http || 500, { error: e.message });
+  }
+});
+server.requestTimeout = 0; server.headersTimeout = 60_000;
+server.listen(PORT, () => log(`router on :${PORT}, envs: ${Object.keys(ENVS).join(", ")}`));
+
+// ---- Previews: Host "<workspace>.<PREVIEW_DOMAIN>" -> Service <workspace>:80 (the app container). Wakes parked
+// workspaces. No auth, put some sign-in in front; hostnames of chats are unguessable hashes.
+const wsFromHost = (h = "") => { const n = h.split(":")[0].split(".")[0].split("--").pop(); return /^chat-[0-9a-f]{10}$|^ws-\d+$/.test(n) ? n : null; };
+const routeCache = {};                                   // workspace -> env id (for path routes)
+const routeFor = (name, url) => { const env = ENVS[routeCache[name]] || {};
+  return (env.preview?.routes || []).find(r => url.startsWith(r.prefix)) || { port: 80 }; };
+// one upstream request: plain http, or https to a dev server with a self-signed cert (route.tls)
+const upstream = (name, req) => { const r = routeFor(name, req.url);
+  const opts = { host: `${name}.${NS}.svc.cluster.local`, port: r.port, path: req.url, method: req.method, headers: req.headers };
+  return r.tls ? https.request({ ...opts, rejectUnauthorized: false, servername: undefined }) : http.request(opts); };
+const page = (res, code, msg, refresh) => { res.writeHead(code, { "content-type": "text/html; charset=utf-8" });
+  res.end(`<!doctype html>${refresh ? '<meta http-equiv="refresh" content="5">' : ""}<body style="font:16px system-ui;padding:3em">${msg}</body>`); };
+const preview = http.createServer(async (req, res) => {
+  const name = wsFromHost(req.headers.host);
+  if (!name) return page(res, 404, "Unknown preview host.");
+  lastPreview[name] = Date.now();
+  try {
+    const d = await k8s("GET", `${apps}/${name}`);
+    if (d.code === 404) return page(res, 404, `No workspace ${name}.`);
+    routeCache[name] = d.body.metadata.labels["adk/env"];
+    if (!d.body.spec.replicas) { await k8s("PATCH", `${apps}/${name}/scale`, { spec: { replicas: 1 } }, "application/merge-patch+json"); log("woke (preview)", name); }
+    if (!(d.body.status?.readyReplicas >= 1)) return page(res, 503, `⏳ Starting workspace <b>${name}</b>… this page refreshes itself.`, true);
+  } catch (e) { return page(res, 500, e.message); }
+  const up = upstream(name, req);
+  up.on("response", upRes => { res.writeHead(upRes.statusCode, upRes.headers); upRes.pipe(res); });
+  up.on("error", () => page(res, 503, `⏳ The app in <b>${name}</b> isn't answering yet (dev server starting?). Refreshing…`, true));
+  req.pipe(up);
+});
+preview.on("upgrade", (req, sock, head) => {            // websockets (dev server live reload)
+  const name = wsFromHost(req.headers.host); if (!name) return sock.destroy();
+  const up = upstream(name, req);
+  up.on("upgrade", (upRes, upSock, upHead) => {
+    sock.write(`HTTP/1.1 101 Switching Protocols\r\n` + Object.entries(upRes.headers).map(([k, v]) => `${k}: ${v}`).join("\r\n") + "\r\n\r\n");
+    if (upHead?.length) sock.write(upHead); if (head?.length) upSock.write(head);
+    upSock.pipe(sock).pipe(upSock); upSock.on("error", () => sock.destroy()); sock.on("error", () => upSock.destroy());
+  });
+  up.on("error", () => sock.destroy()); up.end();
+});
+preview.requestTimeout = 0;
+preview.listen(8081, () => log(`previews on :8081 for *.${PREVIEW_DOMAIN}`));
+
+// ---- in-place sizing (agent-driven) + housekeeping loop (shrink idle, park idle)
+async function agentPod(name) {
+  const l = await k8s("GET", `${core}/pods?labelSelector=${encodeURIComponent("workspace=" + name)}`);
+  return (l.body.items || []).find(p => p.status.phase === "Running" && !p.metadata.deletionTimestamp);
+}
+const current = (pod) => { const c = pod.status.containerStatuses?.find(c => c.name === "agent")?.resources || pod.spec.containers.find(c => c.name === "agent").resources;
+  return { cpu: c.requests?.cpu, memory: c.requests?.memory, limit: c.limits?.memory }; };
+
+async function resize(name, cpuM, memMi, limMi, why, retried = false) {
+  const pod = await agentPod(name); if (!pod) return { status: "error", message: "no running pod" };
+  const i = pod.spec.containers.findIndex(c => c.name === "agent"), to = fmt(cpuM, memMi, limMi), from = current(pod);
+  const growing = mib(to.memory) > mib(from.memory) || milli(to.cpu) > milli(from.cpu);
+  const defer = async (msg) => {                       // only upsizes are carried over to the next turn
+    if (growing && why === "agent") await k8s("PATCH", `${apps}/${name}`, { metadata: { annotations: { "adk/pending-size": JSON.stringify(to) } } }, "application/merge-patch+json");
+    log("resize deferred", name, why, JSON.stringify(from), "->", JSON.stringify(to), String(msg).slice(0, 160));
+    return { status: "deferred", from, to, message: growing ? "this machine has no room yet; Kubernetes applies it when room frees up, otherwise the workspace moves to a machine with room before the next turn" : String(msg) };
+  };
+  try {
+    await k8s("PATCH", `${core}/pods/${pod.metadata.name}/resize`, [
+      { op: "replace", path: `/spec/containers/${i}/resources/requests/cpu`, value: to.cpu },
+      { op: "replace", path: `/spec/containers/${i}/resources/requests/memory`, value: to.memory },
+      { op: "add", path: `/spec/containers/${i}/resources/limits/memory`, value: to.limit } ], "application/json-patch+json");
+  } catch (e) { if (/enough allocatable|Forbidden/.test(e.message)) return defer(e.message); throw e; }
+  const t0 = Date.now();
+  for (;;) {
+    const p = await k8s("GET", `${core}/pods/${pod.metadata.name}`);
+    const a = p.body.status.containerStatuses?.find(c => c.name === "agent")?.resources;
+    const cond = (p.body.status.conditions || []).find(c => /Resize/.test(c.type));
+    if (a && mib(a.requests?.memory) === Math.ceil(memMi) && milli(a.requests?.cpu) === Math.ceil(cpuM) && mib(a.limits?.memory) === Math.ceil(limMi)) {
+      log("resized", name, why, JSON.stringify(from), "->", JSON.stringify(to), `${Date.now() - t0}ms`);
+      return { status: "ok", from, to, ms: Date.now() - t0 };
+    }
+    const usage = cond?.message?.match(/below current usage \((\d+)\)/);
+    if (usage && !retried) {                           // limit can't go below usage (incl. page cache): keep limit above it
+      const newLim = Math.ceil(Number(usage[1]) / 1048576 * 1.2);
+      log("limit below usage, retrying", name, `limit ${Math.ceil(limMi)}Mi -> ${newLim}Mi`);
+      return resize(name, cpuM, memMi, Math.max(limMi, newLim), why, true);
+    }
+    if (cond && /Infeasible|Deferred|Error/.test(cond.reason || "") || Date.now() - t0 > 30_000) return defer(`${cond?.reason}: ${cond?.message}`);
+    await new Promise(r => setTimeout(r, 500));
+  }
+}
+
+async function sizeHandler(req, res, name) {
+  try {
+    const d = await k8s("GET", `${apps}/${name}`); if (d.code === 404) return json(res, 404, { error: "no such workspace" });
+    const env = ENVS[d.body.metadata.labels["adk/env"]] || {};
+    if (req.method === "GET") { const pod = await agentPod(name);
+      return json(res, 200, { current: pod ? current(pod) : null, pending: d.body.metadata.annotations?.["adk/pending-size"] || null, small: env.small, peak: env.peak, max: env.max }); }
+    let b = ""; for await (const c of req) b += c; b = JSON.parse(b || "{}");
+    const max = env.max || { cpu: "4", mem: "16Gi" };
+    let memMi = Math.min(mib(b.mem || env.small?.mem || "1Gi"), mib(max.mem));
+    let cpuM = Math.min(milli(b.cpu || env.small?.cpu || "250m"), milli(max.cpu));
+    cpuM = Math.max(cpuM, Math.ceil(memMi / 6.5 / 1024 * 1000 / 10) * 10);    // Autopilot: <= 6.5 GiB per vCPU
+    memMi = Math.max(memMi, cpuM / 1000 * 1024);                               // Autopilot: >= 1 GiB per vCPU
+    const limMi = Math.max(memMi, Math.min(mib(b.memLimit || b.mem || "0") || memMi, mib(max.mem) * 1.25));
+    if (isNaN(memMi) || isNaN(cpuM)) return json(res, 400, { error: "bad size" });
+    return json(res, 200, await resize(name, cpuM, memMi, limMi, "agent"));
+  } catch (e) { log("size error", e.message); return json(res, 500, { error: e.message }); }
+}
+
+function adapter(name, method, path) {
+  return new Promise((resolve) => {
+    const r = http.request({ host: `${name}.${NS}.svc.cluster.local`, port: 8080, path, method, timeout: 5000,
+      headers: { authorization: `Bearer ${wsKey(name)}` } }, res => { let d = ""; res.on("data", c => d += c);
+        res.on("end", () => { try { resolve({ code: res.statusCode, body: JSON.parse(d) }); } catch { resolve({ code: res.statusCode }); } }); });
+    r.on("error", () => resolve({ code: 0 })); r.on("timeout", () => { r.destroy(); resolve({ code: 0 }); }); r.end();
+  });
+}
+
+async function housekeeping() {
+  const l = await k8s("GET", `${apps}?labelSelector=${encodeURIComponent("app=chat-ws")}`);
+  for (const d of l.body.items || []) {
+    const name = d.metadata.name, env = ENVS[d.metadata.labels["adk/env"]] || {};
+    if (!d.spec.replicas || !(d.status.readyReplicas >= 1) || d.metadata.annotations?.["adk/keep-alive"] === "true") continue;
+    const s = await adapter(name, "GET", "/status"); if (s.code !== 200) continue;
+    const idle = Math.min(s.body.idleSec, lastPreview[name] ? (Date.now() - lastPreview[name]) / 1000 : Infinity);
+    if (s.body.turnRunning) continue;
+    if (idle >= PARK_AFTER) {
+      await k8s("PATCH", `${apps}/${name}/scale`, { spec: { replicas: 0 } }, "application/merge-patch+json");
+      log("parked", name, `idle ${Math.round(idle)}s`); continue;
+    }
+    if (idle < SHRINK_AFTER || !env.small) continue;
+    const pod = await agentPod(name); if (!pod) continue;
+    const cur = current(pod), anonMi = s.body.anonBytes / 1048576;
+    if (mib(cur.memory) <= mib(env.small.mem) && milli(cur.cpu) <= milli(env.small.cpu)) continue;
+    if (anonMi > mib(env.small.mem) * 0.8) { log("shrink skipped", name, `in use ${Math.round(anonMi)}Mi`); continue; }
+    const h = await adapter(name, "POST", "/hold"); if (h.code !== 200) continue;     // a turn started meanwhile
+    try { await resize(name, milli(env.small.cpu), mib(env.small.mem), mib(env.small.memLimit), `idle ${Math.round(idle)}s`); }
+    finally { await adapter(name, "POST", "/release"); }
+  }
+}
+setInterval(() => housekeeping().catch(e => log("housekeeping error", e.message)), 60_000);
+log(`housekeeping: shrink after ${SHRINK_AFTER}s idle, park after ${PARK_AFTER}s idle`);
+
+// ---------------------------------------------------------------------------------------------------------------
+// Unattended jobs: prompt + environment (image) + optional repo -> a Kubernetes Job, no disk.
+//  POST /v1/jobs        {prompt, env?, repo?, ref?, requester?, callback?, timeoutSec?, cpu?, mem?, label?} -> {id}
+//  GET  /v1/jobs        -> recent jobs;   GET /v1/jobs/<id> -> status (+ result once finished)
+//  callback: when the job ends, the router POSTs the same JSON as GET /v1/jobs/<id> to that URL, once.
+const batch = `/apis/batch/v1/namespaces/${NS}/jobs`;
+const JOB_DEFAULT = { cpu: "1", mem: "2Gi", timeoutSec: 3600 };
+const RUN = `set -o pipefail; mkdir -p /work/home /work/out; cd /work
+t0=$(date +%s); echo "[job] start"
+# token from the environment on demand (blobless clones fetch file contents lazily), never written to .git/config
+git config --global credential.helper '!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
+# bot mode: every commit credits the requester (a hook, so it doesn't depend on the agent remembering)
+if [ -n "$ADK_COAUTHOR" ]; then
+  mkdir -p /work/home/.githooks
+  printf '%s\n' '#!/bin/sh' 'grep -qiF "Co-authored-by: $ADK_COAUTHOR" "$1" || printf "\\nCo-authored-by: %s\\n" "$ADK_COAUTHOR" >> "$1"' > /work/home/.githooks/prepare-commit-msg
+  chmod +x /work/home/.githooks/prepare-commit-msg; git config --global core.hooksPath /work/home/.githooks
+fi
+echo "[job] identity: $ADK_IDENTITY ($GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL>)\${ADK_COAUTHOR:+, co-author $ADK_COAUTHOR}"
+if [ -n "$REPO" ]; then
+  git clone -q --filter=blob:none "https://github.com/$REPO.git" repo || { echo "[job] clone failed"; exit 3; }
+  cd repo
+  [ -n "$REF" ] && { git checkout -q "$REF" || { echo "[job] checkout $REF failed"; exit 3; }; }
+  echo "[job] cloned $REPO\${REF:+@$REF} in $(( $(date +%s)-t0 ))s"
+fi
+claude -p "$PROMPT" --append-system-prompt "$ADK_NOTES" --output-format json --permission-mode bypassPermissions > /work/out/result.json 2> /work/out/stderr.log; rc=$?
+echo "[job] claude exit $rc after $(( $(date +%s)-t0 ))s"; tail -5 /work/out/stderr.log
+echo ADK_RESULT_BEGIN; cat /work/out/result.json; echo; echo ADK_RESULT_END; exit $rc`;
+
+function k8sText(path) {
+  return new Promise((resolve, reject) => {
+    https.get({ host: "kubernetes.default.svc", path, ca: CA, headers: { authorization: `Bearer ${TOKEN}` } }, r => {
+      let d = ""; r.on("data", c => d += c); r.on("end", () => r.statusCode < 300 ? resolve(d) : reject(new Error(`${path} ${r.statusCode}`)));
+    }).on("error", reject);
+  });
+}
+
+// identity: per-user GitHub token in Secret gh-id-<sha256(email)[:10]> (stand-in for a vault), bot in gh-id-bot.
+const idSecret = (email) => "gh-id-" + crypto.createHash("sha256").update(String(email).toLowerCase()).digest("hex").slice(0, 10);
+async function resolveIdentity(spec) {
+  const want = spec.as || "auto", email = spec.requester || "";
+  if (want !== "bot" && email) {
+    const s = await k8s("GET", `${core}/secrets/${idSecret(email)}`);
+    if (s.code === 200) return { mode: "user", secret: idSecret(email) };
+    if (want === "user") throw Object.assign(new Error(`no GitHub account connected for ${email}`), { http: 400 });
+  }
+  return { mode: "bot", secret: "gh-id-bot" };
+}
+function identityNotes(id, ident, spec) {
+  const who = ident.mode === "user" ? `the requester (${spec.requester}) — commits, pushes and pull requests appear as them`
+    : `the bot account; a hook adds "Co-authored-by" for the requester to every commit`;
+  return [`You run unattended as ${who}. The git author is fixed by the environment: never run git config user.* and never pass --author.`,
+    `If the task asks for a change: commit on a new branch named adk/${id}, push it, and open a pull request with gh (gh is authenticated).`,
+    ident.mode === "bot" && spec.requester ? `Start the pull request body with "Requested by ${spec.requesterName || spec.requester} <${spec.requester}> via adk job ${id}."` : `Mention "adk job ${id}" in the pull request body.`,
+    `Reply with the pull request URL if you opened one.`].join(" ");
+}
+
+function jobManifest(id, spec, ident) {
+  const env = spec.env ? ENVS[spec.env] || {} : {};
+  const repo = spec.repo ?? env.repo ?? "";
+  const secret = (n, k) => ({ valueFrom: { secretKeyRef: { name: n, key: k } } });
+  return { apiVersion: "batch/v1", kind: "Job",
+    metadata: { name: id, labels: { app: "adk-job", experiment: "adk", "adk/env": spec.env || "none" },
+      annotations: { "adk/identity": ident.mode, "adk/requester": spec.requester || "", "adk/repo": repo, "adk/ref": spec.ref || "", "adk/label": spec.label || "",
+        "adk/callback": spec.callback || "", "adk/prompt": String(spec.prompt).slice(0, 2000) } },
+    spec: { backoffLimit: 0, ttlSecondsAfterFinished: 86400, activeDeadlineSeconds: spec.timeoutSec || JOB_DEFAULT.timeoutSec,
+      template: { metadata: { labels: { app: "adk-job", job: id, experiment: "adk" } },
+        spec: { restartPolicy: "Never", securityContext: { runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000 },
+          containers: [{ name: "run", image: env.image || IMAGE, command: ["bash", "-c", RUN],
+            env: [ { name: "HOME", value: "/work/home" }, { name: "PROMPT", value: String(spec.prompt) },
+              { name: "REPO", value: repo }, { name: "REF", value: spec.ref || "" },
+              { name: "ANTHROPIC_BASE_URL", value: "http://teamclaude.adk-system.svc.cluster.local:3456" },
+              { name: "ANTHROPIC_API_KEY", ...secret("teamclaude-client", "key") },
+              { name: "ANTHROPIC_CUSTOM_HEADERS", ...secret("teamclaude-client", "header") },
+              { name: "GH_TOKEN", ...secret(ident.secret, "token") },
+              { name: "GIT_AUTHOR_NAME", ...secret(ident.secret, "name") }, { name: "GIT_AUTHOR_EMAIL", ...secret(ident.secret, "email") },
+              { name: "GIT_COMMITTER_NAME", ...secret(ident.secret, "name") }, { name: "GIT_COMMITTER_EMAIL", ...secret(ident.secret, "email") },
+              { name: "ADK_IDENTITY", value: ident.mode },
+              { name: "ADK_COAUTHOR", value: ident.mode === "bot" && spec.requester ? `${spec.requesterName || spec.requester.split("@")[0]} <${spec.requester}>` : "" },
+              { name: "ADK_NOTES", value: identityNotes(id, ident, spec) },
+              { name: "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", value: "1" }, { name: "DISABLE_AUTOUPDATER", value: "1" } ],
+            resources: { requests: { cpu: spec.cpu || JOB_DEFAULT.cpu, memory: spec.mem || JOB_DEFAULT.mem, "ephemeral-storage": "10Gi" },
+                         limits: { memory: spec.mem || JOB_DEFAULT.mem, "ephemeral-storage": "10Gi" } },
+            volumeMounts: [{ name: "work", mountPath: "/work" }] }],
+          volumes: [{ name: "work", emptyDir: {} }] } } } };
+}
+
+async function jobView(job) {
+  const id = job.metadata.name, a = job.metadata.annotations || {}, st = job.status || {};
+  const state = st.succeeded ? "succeeded" : st.failed ? "failed" : st.active ? "running" : "pending";
+  const v = { id, state, identity: a["adk/identity"], env: job.metadata.labels?.["adk/env"], repo: a["adk/repo"], ref: a["adk/ref"], requester: a["adk/requester"],
+    label: a["adk/label"], created: job.metadata.creationTimestamp, started: st.startTime, finished: st.completionTime || null,
+    reason: st.conditions?.find(c => c.type === "Failed")?.reason };
+  if (state === "succeeded" || state === "failed") {
+    const pods = (await k8s("GET", `${core}/pods?labelSelector=job%3D${id}`)).body.items || [];
+    if (pods[0]) try {
+      const logs = await k8sText(`${core}/pods/${pods[0].metadata.name}/log?container=run`);
+      const m = logs.match(/ADK_RESULT_BEGIN\n([\s\S]*?)\nADK_RESULT_END/);
+      v.log = logs.split("ADK_RESULT_BEGIN")[0].split("\n").filter(l => l.startsWith("[job]") || /rror/.test(l)).slice(-10);
+      if (m) try { const r = JSON.parse(m[1]); v.result = r.result; v.costUsd = r.total_cost_usd; v.turns = r.num_turns;
+        v.durationMs = r.duration_ms; v.sessionId = r.session_id; v.isError = r.is_error; } catch { v.rawResult = m[1].slice(0, 4000); }
+    } catch (e) { v.logError = e.message; }
+  }
+  return v;
+}
+
+async function jobsHandler(req, res) {
+  let body = ""; for await (const c of req) body += c;
+  const m = req.url.match(/^\/v1\/jobs\/(job-[0-9a-f]{8})$/);
+  try {
+    if (req.method === "POST" && req.url === "/v1/jobs") {
+      const spec = JSON.parse(body || "{}");
+      if (!spec.prompt) return json(res, 400, { error: "prompt is required" });
+      if (spec.env && !ENVS[spec.env]) return json(res, 400, { error: `unknown env ${spec.env}`, envs: Object.keys(ENVS) });
+      const id = "job-" + crypto.randomBytes(4).toString("hex");
+      const ident = await resolveIdentity(spec);
+      await k8s("POST", batch, jobManifest(id, spec, ident));
+      log("job created", id, spec.env || "-", spec.repo || ENVS[spec.env]?.repo || "-", "by", spec.requester || "-");
+      return json(res, 201, { id, state: "pending", identity: ident.mode, status: `${ROUTER_URL}/v1/jobs/${id}` });
+    }
+    if (req.method === "GET" && req.url === "/v1/jobs") {
+      const items = (await k8s("GET", `${batch}?labelSelector=app%3Dadk-job`)).body.items || [];
+      return json(res, 200, items.map(j => ({ id: j.metadata.name, state: j.status?.succeeded ? "succeeded" : j.status?.failed ? "failed" : j.status?.active ? "running" : "pending",
+        label: j.metadata.annotations?.["adk/label"], created: j.metadata.creationTimestamp })));
+    }
+    if (req.method === "GET" && m) {
+      const j = await k8s("GET", `${batch}/${m[1]}`);
+      return j.code === 404 ? json(res, 404, { error: "no such job" }) : json(res, 200, await jobView(j.body));
+    }
+    return json(res, 404, { error: "not found" });
+  } catch (e) { log("jobs error", e.message); return json(res, e.http || 500, { error: e.message }); }
+}
+
+// deliver callbacks once per finished job; the annotation adk/notified records it
+async function jobCallbacks() {
+  const items = (await k8s("GET", `${batch}?labelSelector=app%3Dadk-job`)).body.items || [];
+  for (const j of items) {
+    const a = j.metadata.annotations || {};
+    if (!a["adk/callback"] || a["adk/notified"] || !(j.status?.succeeded || j.status?.failed)) continue;
+    const view = await jobView(j), data = JSON.stringify(view), u = new URL(a["adk/callback"]);
+    const code = await new Promise(resolve => {
+      const r = (u.protocol === "https:" ? https : http).request(u, { method: "POST", headers: { "content-type": "application/json" }, timeout: 15000 },
+        rs => { rs.resume(); resolve(rs.statusCode); });
+      r.on("error", () => resolve(0)); r.on("timeout", () => r.destroy()); r.end(data);
+    });
+    await k8s("PATCH", `${batch}/${j.metadata.name}`, { metadata: { annotations: { "adk/notified": `${code} ${new Date().toISOString()}` } } }, "application/merge-patch+json");
+    log("job callback", j.metadata.name, view.state, "->", a["adk/callback"], code);
+  }
+}
+setInterval(() => jobCallbacks().catch(e => log("callback error", e.message)), 15_000);

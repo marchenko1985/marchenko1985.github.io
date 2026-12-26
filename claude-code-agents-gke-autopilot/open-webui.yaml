@@ -1,0 +1,43 @@
+# Open WebUI, the router is its only connection
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: open-webui-data, namespace: adk-system, labels: {experiment: adk}}
+spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 5Gi}}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: open-webui, namespace: adk-system, labels: {app: open-webui, experiment: adk}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: open-webui}}
+  template:
+    metadata: {labels: {app: open-webui, experiment: adk}}
+    spec:
+      containers:
+      - name: open-webui
+        image: ghcr.io/open-webui/open-webui:v0.13.4
+        ports: [{containerPort: 8080}]
+        env:
+        - {name: OPENAI_API_BASE_URLS, value: "http://router.adk-ws.svc.cluster.local:8080/v1"}
+        - {name: OPENAI_API_KEYS, valueFrom: {secretKeyRef: {name: open-webui, key: router-key}}}
+        - {name: WEBUI_SECRET_KEY, valueFrom: {secretKeyRef: {name: open-webui, key: secret}}}
+        - {name: ENABLE_OLLAMA_API, value: "false"}
+        - {name: ENABLE_FORWARD_USER_INFO_HEADERS, value: "true"}   # sends X-OpenWebUI-Chat-Id
+        # every "task" call would otherwise start an agent run in the workspace:
+        - {name: ENABLE_TITLE_GENERATION, value: "false"}
+        - {name: ENABLE_TAGS_GENERATION, value: "false"}
+        - {name: ENABLE_FOLLOW_UP_GENERATION, value: "false"}
+        - {name: ENABLE_AUTOCOMPLETE_GENERATION, value: "false"}
+        - {name: ENABLE_SEARCH_QUERY_GENERATION, value: "false"}
+        - {name: ENABLE_RETRIEVAL_QUERY_GENERATION, value: "false"}
+        - {name: AIOHTTP_CLIENT_TIMEOUT, value: "1800"}
+        readinessProbe: {httpGet: {path: /health, port: 8080}, periodSeconds: 5, failureThreshold: 60}
+        resources: {requests: {cpu: 500m, memory: 2Gi}}
+        volumeMounts: [{name: data, mountPath: /app/backend/data}]
+      volumes: [{name: data, persistentVolumeClaim: {claimName: open-webui-data}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: open-webui, namespace: adk-system, labels: {experiment: adk}}
+spec: {selector: {app: open-webui}, ports: [{port: 80, targetPort: 8080}]}

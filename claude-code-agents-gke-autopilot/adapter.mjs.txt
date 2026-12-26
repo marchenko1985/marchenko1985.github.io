@@ -1,0 +1,92 @@
+// Minimal OpenAI-compatible adapter: /v1/chat/completions -> Claude Agent SDK in this workspace.
+// One Open WebUI chat (X-OpenWebUI-Chat-Id) = one Claude session, resumed on every message.
+// Mapping is stored on the workspace volume, so it survives park/resume.
+import http from "node:http";
+import fs from "node:fs";
+import { query } from "@anthropic-ai/claude-agent-sdk";
+
+const PORT = Number(process.env.PORT || 8080);
+const KEY = process.env.ADAPTER_KEY || "";
+const WS = process.env.WORKSPACE_NAME || "workspace";
+const CWD = process.env.WORKSPACE_CWD || "/work/repo";
+const MODEL = process.env.CLAUDE_MODEL || "sonnet";
+const MAP = `${process.env.HOME}/.adk-chat-sessions.json`;
+const load = () => { try { return JSON.parse(fs.readFileSync(MAP, "utf8")); } catch { return {}; } };
+const save = (m) => fs.writeFileSync(MAP, JSON.stringify(m, null, 2));
+const text = (c) => typeof c === "string" ? c : (c || []).filter(p => p.type === "text").map(p => p.text).join("\n");
+// ---- state: is a turn running, last activity, hold (router resizing between turns)
+let turnRunning = false, lastActivity = Date.now(), hold = null;
+const holdUntilReleased = async () => { while (hold && Date.now() < hold) await new Promise(r => setTimeout(r, 200)); hold = null; };
+const cg = (f) => { try { return fs.readFileSync(`/sys/fs/cgroup/${f}`, "utf8").trim(); } catch { return null; } };
+const short = (s, n = 160) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n) + "…" : s; };
+
+function toolLine(b) {
+  const i = b.input || {};
+  const arg = i.command ?? i.file_path ?? i.pattern ?? i.path ?? i.url ?? i.description ?? "";
+  return `\n\n> 🔧 **${b.name}** ${arg ? "`" + short(arg) + "`" : ""}\n\n`;
+}
+
+async function* run(chatKey, messages) {
+  const map = load();
+  const resume = map[chatKey];
+  const users = messages.filter(m => m.role === "user");
+  let prompt = text(users.at(-1)?.content);
+  if (!resume && messages.length > 1) {   // unknown chat with history (e.g. mapping lost): replay it as context
+    prompt = messages.map(m => `${m.role.toUpperCase()}: ${text(m.content)}`).join("\n\n");
+  }
+  const q = query({ prompt, options: {
+    cwd: fs.existsSync(CWD) ? CWD : process.env.HOME, resume, model: MODEL,
+    permissionMode: "bypassPermissions",                    // sandboxed workspace pod
+    systemPrompt: { type: "preset", preset: "claude_code", ...(process.env.WORKSPACE_NOTES ? { append: process.env.WORKSPACE_NOTES } : {}) }, settingSources: ["project"],
+  }});
+  for await (const msg of q) {
+    lastActivity = Date.now();
+    if (msg.type === "system" && msg.subtype === "init" && chatKey) { map[chatKey] = msg.session_id; save(map); }
+    if (msg.type === "assistant") for (const b of msg.message.content) {
+      if (b.type === "text" && b.text) yield b.text;
+      if (b.type === "tool_use") yield toolLine(b);
+    }
+    if (msg.type === "result" && msg.is_error) yield `\n\n⚠️ ${msg.subtype}: ${short(msg.result, 400)}`;
+  }
+}
+
+const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
+
+http.createServer(async (req, res) => {
+  if (KEY && req.headers.authorization !== `Bearer ${KEY}`) return json(res, 401, { error: "unauthorized" });
+  if (req.method === "GET" && req.url === "/status")
+    return json(res, 200, { turnRunning, idleSec: Math.round((Date.now() - lastActivity) / 1000), held: !!hold,
+      memBytes: Number(cg("memory.current")), memPeakBytes: Number(cg("memory.peak")),
+      anonBytes: Number((cg("memory.stat") || "").match(/^anon (\d+)/m)?.[1] || 0) });
+  if (req.method === "POST" && req.url === "/hold") {          // atomic: only granted between turns
+    if (turnRunning) return json(res, 409, { error: "turn running" });
+    hold = Date.now() + 60_000; return json(res, 200, { held: true });
+  }
+  if (req.method === "POST" && req.url === "/release") { hold = null; return json(res, 200, { held: false }); }
+  if (req.method === "GET" && req.url.startsWith("/v1/models"))
+    return json(res, 200, { object: "list", data: [{ id: WS, object: "model", owned_by: "adk" }] });
+  if (!(req.method === "POST" && req.url.startsWith("/v1/chat/completions"))) return json(res, 404, { error: "not found" });
+  let body = ""; for await (const c of req) body += c;
+  const { messages = [], stream } = JSON.parse(body || "{}");
+  const chatKey = req.headers["x-openwebui-chat-id"] || "";
+  await holdUntilReleased();
+  turnRunning = true; lastActivity = Date.now();
+  console.log(new Date().toISOString(), "chat", chatKey || "(none)", "user", req.headers["x-openwebui-user-email"] || "-", "stream", !!stream);
+  const id = "chatcmpl-" + Date.now(), created = Math.floor(Date.now() / 1000);
+  const chunk = (delta, finish = null) => `data: ${JSON.stringify({ id, object: "chat.completion.chunk", created, model: WS, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+  try {
+    if (stream) {
+      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+      res.write(chunk({ role: "assistant" }));
+      for await (const t of run(chatKey, messages)) res.write(chunk({ content: t }));
+      res.write(chunk({}, "stop")); res.end("data: [DONE]\n\n");
+    } else {
+      let out = ""; for await (const t of run(chatKey, messages)) out += t;
+      json(res, 200, { id, object: "chat.completion", created, model: WS, choices: [{ index: 0, message: { role: "assistant", content: out }, finish_reason: "stop" }] });
+    }
+  } catch (e) {
+    console.error(e);
+    if (res.headersSent) { res.write(chunk({ content: `\n\n⚠️ adapter error: ${e.message}` }, "stop")); res.end("data: [DONE]\n\n"); }
+    else json(res, 500, { error: String(e) });
+  } finally { turnRunning = false; lastActivity = Date.now(); }
+}).listen(PORT, () => console.log(`adk adapter for ${WS} on :${PORT}, cwd ${CWD}`));

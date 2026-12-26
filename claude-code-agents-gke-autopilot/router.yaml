@@ -1,0 +1,72 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: router, namespace: adk-ws, labels: {experiment: adk}}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: router, namespace: adk-ws, labels: {experiment: adk}}
+rules:
+- {apiGroups: [""], resources: [persistentvolumeclaims, services], verbs: [get, list, create]}
+- {apiGroups: [""], resources: [pods], verbs: [get, list]}
+- {apiGroups: [""], resources: [pods/resize], verbs: [patch]}
+- {apiGroups: [apps], resources: [deployments], verbs: [get, list, create, patch]}
+- {apiGroups: [apps], resources: [deployments/scale], verbs: [get, patch, update]}
+- {apiGroups: [batch], resources: [jobs], verbs: [get, list, create, patch]}
+- {apiGroups: [""], resources: [pods/log], verbs: [get]}
+- {apiGroups: [""], resources: [secrets], verbs: [get]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: router, namespace: adk-ws, labels: {experiment: adk}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: router}
+subjects: [{kind: ServiceAccount, name: router, namespace: adk-ws}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: router, namespace: adk-ws, labels: {app: router, experiment: adk}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: router}}
+  template:
+    metadata: {labels: {app: router, experiment: adk}}
+    spec:
+      serviceAccountName: router
+      containers:
+      - name: router
+        image: europe-west4-docker.pkg.dev/my-project/adk-images/router:v1
+        ports: [{containerPort: 8080}, {containerPort: 8081}]
+        env:
+        - {name: PREVIEW_DOMAIN, value: 203.0.113.10.sslip.io}  # 👈 external ip of the preview load balancer
+        - {name: SHRINK_AFTER_SEC, value: "300"}
+        - {name: PARK_AFTER_SEC, value: "1800"}
+        - {name: WORKSPACE_IMAGE, value: europe-west4-docker.pkg.dev/my-project/adk-images/workspace:v1}
+        - {name: ROUTER_KEY, valueFrom: {secretKeyRef: {name: router, key: key}}}
+        - {name: ADAPTER_KEY, valueFrom: {secretKeyRef: {name: chat-adapter, key: key}}}
+        - name: ENVIRONMENTS
+          value: |
+            {"website": {"repo": "my-org/website", "label": "website (Angular)", "disk": "5Gi",
+                         "small": {"cpu": "250m", "mem": "1Gi", "memLimit": "1536Mi"},
+                         "peak":  {"cpu": "1", "mem": "6Gi", "memLimit": "8Gi"},
+                         "max":   {"cpu": "4", "mem": "12Gi"},
+                         "preview": {"port": 4200, "cmd": "corepack pnpm install --frozen-lockfile && exec corepack pnpm start --host 0.0.0.0 --port 4200 --allowed-hosts=true"}},
+             "web":     {"repo": "my-org/web", "label": "web (Rails)", "disk": "20Gi",
+                         "image": "europe-west4-docker.pkg.dev/my-project/adk-images/web:v1", "setup": "web-setup.sh",
+                         "small": {"cpu": "250m", "mem": "1Gi", "memLimit": "2Gi"},
+                         "peak":  {"cpu": "2", "mem": "4Gi", "memLimit": "6Gi"},
+                         "max":   {"cpu": "6", "mem": "16Gi"},
+                         "preview": {"port": 3000, "howto": "Rails app, its database is already set up. Size up first (2 CPU / 4Gi, limit 6Gi), start it in the background with setsid nohup bin/rails server -b 0.0.0.0, the user opens {url}"}}}
+        readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 3}
+        resources: {requests: {cpu: 100m, memory: 128Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: router, namespace: adk-ws, labels: {experiment: adk}}
+spec: {selector: {app: router}, ports: [{port: 8080, targetPort: 8080}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: preview, namespace: adk-ws, labels: {experiment: adk}}
+spec:
+  type: LoadBalancer
+  selector: {app: router}
+  ports: [{name: http, port: 80, targetPort: 8081}]

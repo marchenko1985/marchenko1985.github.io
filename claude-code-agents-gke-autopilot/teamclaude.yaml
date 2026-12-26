@@ -1,0 +1,55 @@
+# TeamClaude inference gateway, in-cluster only (no public exposure).
+# Workspace pods use: ANTHROPIC_BASE_URL=http://teamclaude.adk-system.svc.cluster.local:3456
+#                     ANTHROPIC_CUSTOM_HEADERS="x-api-key: <client key>"  (Secret teamclaude-client)
+apiVersion: v1
+kind: Namespace
+metadata: {name: adk-system, labels: {experiment: adk}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: teamclaude-home, namespace: adk-system, labels: {experiment: adk}}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: teamclaude, namespace: adk-system, labels: {app: teamclaude, experiment: adk}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}          # RWO volume: never two pods at once
+  selector: {matchLabels: {app: teamclaude}}
+  template:
+    metadata: {labels: {app: teamclaude, experiment: adk}}
+    spec:
+      securityContext: {fsGroup: 1000}
+      initContainers:
+      - name: seed-config             # first start only; logins later live on the PVC
+        image: busybox:1.37
+        command: [sh, -c, 'mkdir -p /home/node/.config && [ -f /home/node/.config/teamclaude.json ] || cp /seed/teamclaude.json /home/node/.config/ && chown -R 1000:1000 /home/node/.config && chmod 600 /home/node/.config/teamclaude.json']
+        volumeMounts:
+        - {name: home, mountPath: /home/node}
+        - {name: seed, mountPath: /seed}
+      containers:
+      - name: teamclaude
+        image: node:24-slim
+        command: [sh, -c, 'npm install -g --prefix /home/node/.npm-global --ignore-scripts @karpeleslab/teamclaude@1.1.34 && while true; do teamclaude server --headless --activity-log /home/node/.config/activity.log; echo "teamclaude exited ($?); retry in 15s (no accounts? run: teamclaude login --token --name personal)"; sleep 15; done']
+        env:
+        - {name: HOME, value: /home/node}
+        - {name: TEAMCLAUDE_REMOTE, value: "1"}
+        - {name: PATH, value: "/home/node/.npm-global/bin:/usr/local/bin:/usr/bin:/bin"}
+        securityContext: {runAsUser: 1000, runAsGroup: 1000}
+        ports: [{containerPort: 3456}]
+        readinessProbe: {tcpSocket: {port: 3456}, periodSeconds: 5}
+        resources: {requests: {cpu: 250m, memory: 512Mi}}
+        volumeMounts: [{name: home, mountPath: /home/node}]
+      volumes:
+      - {name: home, persistentVolumeClaim: {claimName: teamclaude-home}}
+      - {name: seed, secret: {secretName: teamclaude-seed}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: teamclaude, namespace: adk-system, labels: {experiment: adk}}
+spec:
+  selector: {app: teamclaude}
+  ports: [{port: 3456, targetPort: 3456}]

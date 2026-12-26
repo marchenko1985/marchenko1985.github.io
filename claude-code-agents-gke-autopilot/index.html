@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Claude Code agents in GKE Autopilot · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/claude-code-agents-gke-autopilot/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="claude-code-agents-in-gke-autopilot">Claude Code agents in GKE Autopilot</h1>
+<p>One small Node service on top of GKE Autopilot is enough to let anyone in a team chat with Claude Code running in the cloud next to a repo, see the running app, and to let automations fire a prompt and forget about it. A chat costs about $0.017 per hour while agent is only talking and editing files, and nothing but disk when it sleeps.</p>
+<p>I did run it for a day in December 2026 with a small Angular site and a big Rails app, then tore it down. This note and files next to it should be enough to bring it back.</p>
+<blockquote>
+<p>Files here are cleaned up copies: names are replaced, leftovers removed, two Dockerfiles merged into one. Images build and both servers start and answer locally, but this exact copy was not deployed to a cluster. Project specific setup of the Rails app is described, not included.</p>
+</blockquote>
+<pre><code class="language-text">browser ── Open WebUI ──┐                        ┌── chat pod (Deployment + disk), one per chat
+                        ├── router ── k8s api ───┤
+curl /v1/jobs ──────────┘     │                  └── job pod (Job, no disk), one per prompt
+                              │                             │
+browser ── load balancer ─────┘ previews                    ├── teamclaude ── api.anthropic.com
+                                                            ├── shared postgres, redis, elasticsearch
+                                                            └── github
+</code></pre>
+<ul>
+<li><strong>router</strong> - the only thing written from scratch, pretends to be OpenAI api for Open WebUI, creates pods, proxies chats and previews, puts idle pods to sleep, runs jobs</li>
+<li><strong>adapter</strong> - tiny server inside of a chat pod, turns chat completions into Claude Agent SDK session</li>
+<li><strong>teamclaude</strong> - holds Claude login, so pods have no credentials, just an url and a key</li>
+</ul>
+<p>Why Autopilot: no node pools to care about, you pay for pod requests per second, and pod can be resized in place without restart</p>
+<h2 id="cluster">Cluster</h2>
+<pre><code class="language-bash">export PROJECT=my-project REGION=europe-west4
+export IMAGES=$REGION-docker.pkg.dev/$PROJECT/adk-images
+export KUBECONFIG=$PWD/kubeconfig # 👈 otherwise get-credentials will switch context in your ~/.kube/config
+
+gcloud services enable container.googleapis.com artifactregistry.googleapis.com --project $PROJECT
+gcloud container clusters create-auto adk --region $REGION --project $PROJECT --release-channel regular # ~5 min
+gcloud container clusters get-credentials adk --region $REGION --project $PROJECT
+gcloud artifacts repositories create adk-images --repository-format docker --location $REGION --project $PROJECT
+gcloud auth configure-docker $REGION-docker.pkg.dev
+
+kubectl create ns adk-system # teamclaude, open webui
+kubectl create ns adk-ws     # router, chats, jobs
+</code></pre>
+<blockquote>
+<p>Keep images in registry of the same project, that way GKE streams them: 520MB image was pulled in 1.6s, whereas 1.1GB one from registry of another project took 72s</p>
+</blockquote>
+<h2 id="teamclaude">TeamClaude</h2>
+<p><a href="https://www.npmjs.com/package/@karpeleslab/teamclaude">teamclaude</a> can juggle many accounts, but even with a single one it is worth having, because it deals with login and token refresh, and pods need only env variables</p>
+<pre><code class="language-bash">ADMIN_KEY=tc-$(openssl rand -hex 32)
+CLIENT_KEY=tc-$(openssl rand -hex 32)
+
+cat &gt; teamclaude.json &lt;&lt;JSON
+{
+  &quot;proxy&quot;: {
+    &quot;host&quot;: &quot;0.0.0.0&quot;,
+    &quot;port&quot;: 3456,
+    &quot;trustLoopback&quot;: false,
+    &quot;apiKey&quot;: &quot;$ADMIN_KEY&quot;,
+    &quot;clientKeys&quot;: [{ &quot;name&quot;: &quot;workspaces&quot;, &quot;key&quot;: &quot;$CLIENT_KEY&quot;, &quot;scope&quot;: &quot;inference&quot; }],
+    &quot;sessionDetail&quot;: true
+  },
+  &quot;upstream&quot;: &quot;https://api.anthropic.com&quot;,
+  &quot;switchThreshold&quot;: 0.98,
+  &quot;distributeSessions&quot;: true,
+  &quot;persistSessionAffinity&quot;: true,
+  &quot;defaultClientMode&quot;: &quot;base-url&quot;,
+  &quot;allowExtraUsage&quot;: false,
+  &quot;accounts&quot;: []
+}
+JSON
+
+kubectl -n adk-system create secret generic teamclaude-seed --from-file=teamclaude.json
+kubectl -n adk-ws create secret generic teamclaude-client \
+  --from-literal=key=&quot;$CLIENT_KEY&quot; --from-literal=header=&quot;x-api-key: $CLIENT_KEY&quot;
+
+kubectl apply -f teamclaude.yaml
+
+# once, by hand: open printed url, paste code back
+kubectl -n adk-system exec -it deploy/teamclaude -c teamclaude -- teamclaude login --token --name personal
+</code></pre>
+<p>Manifest is in <a href="teamclaude.yaml">teamclaude.yaml</a>, version 1.1.34 is pinned there.</p>
+<p>From now on any pod with following variables has working <code>claude</code>:</p>
+<pre><code class="language-bash">ANTHROPIC_BASE_URL=http://teamclaude.adk-system.svc.cluster.local:3456
+ANTHROPIC_API_KEY=&lt;client key&gt;
+ANTHROPIC_CUSTOM_HEADERS=&quot;x-api-key: &lt;client key&gt;&quot;
+</code></pre>
+<p>Give every automation its own client key and you will have usage tracking for free</p>
+<blockquote>
+<p>Teamclaude exits when it has no accounts, so there is nothing to <code>exec</code> into for a login, that's why there is that ugly <code>while true</code> loop</p>
+</blockquote>
+<h2 id="workspace-image-and-adapter">Workspace image and adapter</h2>
+<p>Save as <code>Dockerfile</code>:</p>
+<pre><code class="language-dockerfile"># workspace image: Claude Code + git + gh + chat adapter
+FROM node:24-slim
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends git gh ca-certificates curl jq procps \
+ &amp;&amp; rm -rf /var/lib/apt/lists/*
+RUN npm install -g @anthropic-ai/claude-code
+COPY adapter.mjs.txt /opt/adk-adapter/adapter.mjs
+RUN cd /opt/adk-adapter &amp;&amp; npm init -y &gt;/dev/null &amp;&amp; npm install --omit=dev @anthropic-ai/claude-agent-sdk@0.3.332
+COPY ws-size.sh /usr/local/bin/ws-size
+RUN chmod +x /usr/local/bin/ws-size
+# HOME lives on the volume so ~/.claude sessions survive pod deletion
+ENV HOME=/work/home CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 DISABLE_AUTOUPDATER=1
+USER node
+WORKDIR /work
+CMD [&quot;node&quot;, &quot;/opt/adk-adapter/adapter.mjs&quot;]
+</code></pre>
+<p>Claude Code was 2.1.337 at that time.</p>
+<p>Adapter is in <a href="adapter.mjs.txt">adapter.mjs.txt</a>, <code>run</code> is where chat message becomes a <code>query</code> call of the SDK with <code>resume</code>.</p>
+<p>One Open WebUI chat is one Claude session, mapping is stored on disk together with <code>~/.claude</code>, so conversation survives pod restarts</p>
+<p>Agent resizes its own pod with <a href="ws-size.sh">ws-size.sh</a>, like <code>ws-size --cpu 1 --mem 6Gi --mem-limit 8Gi</code></p>
+<h2 id="router">Router</h2>
+<p>Code is in <a href="router.mjs.txt">router.mjs.txt</a>, no dependencies, places to look at:</p>
+<ul>
+<li><code>manifests</code> - everything about chat pod</li>
+<li><code>ensureWorkspace</code> - create, wake up, wait until ready</li>
+<li><code>resize</code> and <code>housekeeping</code> - shrink and sleep</li>
+<li><code>jobManifest</code> and <code>RUN</code> - unattended jobs</li>
+</ul>
+<p>Permissions, environments (repo, image, sizes, how to start an app) and preview load balancer are in <a href="router.yaml">router.yaml</a></p>
+<p>Save as <code>Dockerfile.router</code>:</p>
+<pre><code class="language-dockerfile">FROM node:24-slim
+COPY router.mjs.txt /app/router.mjs
+USER node
+CMD [&quot;node&quot;, &quot;/app/router.mjs&quot;]
+</code></pre>
+<pre><code class="language-bash">docker buildx build --platform linux/amd64 -t $IMAGES/workspace:v1 --push .
+docker buildx build --platform linux/amd64 -t $IMAGES/router:v1 -f Dockerfile.router --push .
+
+ROUTER_KEY=$(openssl rand -hex 24)
+kubectl -n adk-ws create secret generic router --from-literal=key=&quot;$ROUTER_KEY&quot;
+kubectl -n adk-ws create secret generic chat-adapter --from-literal=key=&quot;$(openssl rand -hex 24)&quot;
+kubectl -n adk-system create secret generic open-webui \
+  --from-literal=router-key=&quot;$ROUTER_KEY&quot; --from-literal=secret=&quot;$(openssl rand -hex 32)&quot;
+
+# github identity of a bot, used when there is no secret for a user
+kubectl -n adk-ws create secret generic gh-id-bot \
+  --from-literal=token=&quot;&lt;GITHUB_TOKEN&gt;&quot; --from-literal=name=&quot;My Bot&quot; --from-literal=email=&quot;bot@example.com&quot;
+
+# and of a user, secret name is a hash of email he has in Open WebUI
+kubectl -n adk-ws create secret generic gh-id-$(printf '%s' me@example.com | shasum -a 256 | cut -c1-10) \
+  --from-literal=token=&quot;$(gh auth token)&quot; --from-literal=name=&quot;Me&quot; --from-literal=email=&quot;me@example.com&quot;
+
+kubectl apply -f router.yaml # 👈 put your images there
+kubectl -n adk-ws get svc preview -w # wait for external ip, put it to PREVIEW_DOMAIN and apply once again
+</code></pre>
+<p>Chat UI is in <a href="open-webui.yaml">open-webui.yaml</a>, Open WebUI v0.13.4</p>
+<pre><code class="language-bash">kubectl apply -f open-webui.yaml
+kubectl -n adk-system port-forward svc/open-webui 3000:80
+</code></pre>
+<p>Open http://localhost:3000, first registered user becomes an admin, make models visible to everyone, pick <code>website</code> in place of a model and say hi, in ~30 seconds you are talking to an agent 🎉</p>
+<p>Few things happening inside which are easy to forget:</p>
+<ul>
+<li><strong>previews</strong> - <code>chat-&lt;hash&gt;.203.0.113.10.sslip.io</code> always resolves to <code>203.0.113.10</code>, so no dns is needed, router looks at <code>Host</code> header and proxies to the pod, websockets included, so live reload works. There is no auth at all, only unguessable names, do not forget to put something in front</li>
+<li><strong>sizing</strong> - pod starts with 250m/1Gi, system prompt tells agent to call <code>ws-size</code> before heavy things, and it does so without reminders. After 5 minutes of silence router shrinks pod back, after 30 scales it to zero, next message wakes it up</li>
+<li><strong>keys</strong> - pod knows only its own key, hmac of its name, so agent in one chat can not resize or prompt another one</li>
+<li><strong>git</strong> - author is set via <code>GIT_AUTHOR_*</code> and <code>GIT_COMMITTER_*</code>, they win over anything agent might do with <code>git config</code>, and for a bot there is a hook adding <code>Co-authored-by</code></li>
+</ul>
+<h2 id="fire-and-forget-jobs">Fire and forget jobs</h2>
+<p>Same router, Kubernetes Job without disk which runs <code>claude -p</code></p>
+<pre><code class="language-bash">kubectl -n adk-ws port-forward svc/router 8080:8080
+
+curl -s -X POST localhost:8080/v1/jobs -H &quot;Authorization: Bearer $ROUTER_KEY&quot; -d '{
+  &quot;prompt&quot;: &quot;Review last commit, reply with a list of problems&quot;,
+  &quot;env&quot;: &quot;website&quot;,
+  &quot;ref&quot;: &quot;main&quot;,
+  &quot;requester&quot;: &quot;me@example.com&quot;,
+  &quot;callback&quot;: &quot;https://example.com/hook&quot;
+}'
+# {&quot;id&quot;:&quot;job-1f2e3d4c&quot;,&quot;state&quot;:&quot;pending&quot;,&quot;identity&quot;:&quot;user&quot;,...}
+
+curl -s localhost:8080/v1/jobs/job-1f2e3d4c -H &quot;Authorization: Bearer $ROUTER_KEY&quot; | jq '{state, result, costUsd, turns}'
+</code></pre>
+<p>Any automation is just a webhook or cron calling this endpoint</p>
+<p>For something really big, like a test suite, there are indexed jobs, each pod takes its own part:</p>
+<pre><code class="language-yaml">spec:
+  completionMode: Indexed # 👈 pod gets JOB_COMPLETION_INDEX
+  completions: 12
+  parallelism: 12
+  backoffLimitPerIndex: 0
+</code></pre>
+<p>58k of rspec examples in 12 pods with 4 workers each, 35-55 minutes per pod</p>
+<h2 id="app-with-a-database">App with a database</h2>
+<p>Postgres and friends are shared and always running, every chat gets its own database, copied from a seeded one, takes about a second</p>
+<pre><code class="language-bash">psql &quot;$PGURL/postgres&quot; -v ON_ERROR_STOP=1 \
+  -c &quot;select pg_advisory_lock(4242)&quot; \
+  -c &quot;select pg_terminate_backend(pid) from pg_stat_activity where datname='app_template' and pid&lt;&gt;pg_backend_pid()&quot; \
+  -c &quot;create database \&quot;$DB\&quot; template app_template&quot; \
+  -c &quot;select pg_advisory_unlock(4242)&quot;
+</code></pre>
+<blockquote>
+<p>Template can not have active connections, that's why we are killing them, and lock is there because two chats might start at once</p>
+</blockquote>
+<p>For throwaway data postgres can be started like so:</p>
+<pre><code class="language-yaml">args: [&quot;-c&quot;, &quot;max_connections=1000&quot;, &quot;-c&quot;, &quot;fsync=off&quot;, &quot;-c&quot;, &quot;synchronous_commit=off&quot;, &quot;-c&quot;, &quot;full_page_writes=off&quot;, &quot;-c&quot;, &quot;shared_buffers=512MB&quot;]
+</code></pre>
+<p>Redis is even simpler, start it with <code>--databases 128</code> and pick a number by hash of a chat name (collisions are possible, which is fine for now). For Elasticsearch use index prefix and <code>_reindex</code></p>
+<p>All that lives in <code>web-setup.sh</code> baked into project image (workspace image plus ruby, psql, etc), which router runs as init container, see <code>setup</code> in <code>ENVIRONMENTS</code>. It runs on each wake up, so must be idempotent: clone if there is no repo, create database if there is none, install dependencies, migrate</p>
+<h2 id="numbers">Numbers</h2>
+<p>December 2026, europe-west4, on demand, roughly $0.0445 per vCPU and $0.0049 per GiB an hour, spot is about three times cheaper</p>
+<table>
+<thead>
+<tr>
+<th>what</th>
+<th>cpu / memory</th>
+<th>$ per hour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>chat, talking and editing</td>
+<td>0.25 / 1Gi</td>
+<td>0.017</td>
+</tr>
+<tr>
+<td>rails app running</td>
+<td>1 / 2Gi</td>
+<td>0.055</td>
+</tr>
+<tr>
+<td>angular dev server</td>
+<td>1 / 6Gi</td>
+<td>0.08</td>
+</tr>
+<tr>
+<td>rspec</td>
+<td>2 / 4Gi</td>
+<td>0.11</td>
+</tr>
+<tr>
+<td>test suite pod</td>
+<td>4 / 12Gi</td>
+<td>0.24</td>
+</tr>
+<tr>
+<td>sleeping chat</td>
+<td>disk only</td>
+<td>~$0.11 per GiB a month</td>
+</tr>
+<tr>
+<td>everything always running</td>
+<td></td>
+<td>0.18, ~$130 a month</td>
+</tr>
+</tbody>
+</table>
+<p>Whole day of experiments, including that test suite, was $5.45, estimate was $5-6. Cluster fee is covered by free tier credit for one cluster, Cloud Monitoring was 8% of the bill, keep an eye on it</p>
+<table>
+<thead>
+<tr>
+<th>what</th>
+<th>time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>new chat, small repo</td>
+<td>~30s</td>
+</tr>
+<tr>
+<td>new chat, big rails app</td>
+<td>2m 15s</td>
+</tr>
+<tr>
+<td>wake up, small repo</td>
+<td>24s</td>
+</tr>
+<tr>
+<td>wake up, big rails app</td>
+<td>79s</td>
+</tr>
+<tr>
+<td>resize</td>
+<td>0.5s</td>
+</tr>
+<tr>
+<td>job without repo</td>
+<td>14s</td>
+</tr>
+<tr>
+<td>10 jobs at once</td>
+<td>32s for all</td>
+</tr>
+<tr>
+<td>pod when new machine is needed</td>
+<td>+2 min</td>
+</tr>
+</tbody>
+</table>
+<h2 id="notes">Notes</h2>
+<p>Autopilot:</p>
+<ul>
+<li>raise quotas before anything big: <code>CPUS_ALL_REGIONS</code> (was 32), <code>SSD_TOTAL_GB</code> (500, each node has 100GB boot disk), <code>IN_USE_ADDRESSES</code> (8, each node has public ip). After failed scale up it waits ~30 minutes before next attempt, even if quota is already raised</li>
+<li>never run bare pods, mine was preempted by system pod and nobody recreated it, use Deployment with 0/1 replicas</li>
+<li>billing is by requests, so request is steady usage and limit is a peak. But under memory pressure pod which is most above its request will be evicted</li>
+<li>memory must be between 1 and 6.5 GiB per vCPU, otherwise requests are silently changed</li>
+<li>disks are zonal, sleeping chat wakes up only in the same zone</li>
+<li>no privileged pods, so no docker in docker</li>
+</ul>
+<p>Resize:</p>
+<ul>
+<li>resize is <code>kubectl patch pod $POD --subresource resize --type json -p '[{&quot;op&quot;:&quot;replace&quot;,&quot;path&quot;:&quot;/spec/containers/0/resources/requests/cpu&quot;,&quot;value&quot;:&quot;1&quot;}]'</code>, needs <code>pods/resize</code> permission</li>
+<li><code>Deferred</code> is not an error, node is full at the moment, kubelet will apply it later on its own</li>
+<li>memory limit can not go below current usage, and page cache counts, so after stopping dev server shrink may be refused, router retries with a higher limit</li>
+</ul>
+<p>Claude and git:</p>
+<ul>
+<li>do not install claude code with <code>--ignore-scripts</code>, native binary comes from postinstall</li>
+<li>native binary segfaults under emulation, so do not try to run <code>claude --version</code> while building amd64 image on arm mac</li>
+<li>disable title, tags, follow up and other generations in Open WebUI, each of them is a separate request which starts an agent</li>
+<li><code>git clone --filter=blob:none</code> is fast but git will download files later on demand, so token is needed after clone as well, that's why there is credential helper reading <code>GH_TOKEN</code></li>
+<li>start dev server with <code>setsid nohup ... &amp;</code>, otherwise it dies together with agent turn</li>
+</ul>
+<p>Known problems:</p>
+<ul>
+<li>router deploy cuts replies which are streaming at the moment, agent will finish its work but user won't see it</li>
+<li>during router deploy callback may be sent twice, old and new pods are both alive, needs a lock</li>
+<li><code>kubectl port-forward svc/...</code> sticks to one pod, after deploy you are still talking to the old one</li>
+<li>router trusts email header from Open WebUI, so do not give router key to anyone else</li>
+</ul>
+<h2 id="cleanup">Cleanup</h2>
+<p>Order matters, load balancer and disks are created by cluster and will stay forever if cluster is deleted first</p>
+<pre><code class="language-bash">kubectl -n adk-ws delete svc preview
+kubectl delete ns adk-ws adk-system
+kubectl get pv # 👈 wait until empty
+gcloud container clusters delete adk --region $REGION --project $PROJECT
+gcloud artifacts repositories delete adk-images --location $REGION --project $PROJECT
+
+# should be empty
+gcloud compute disks list --project $PROJECT
+gcloud compute forwarding-rules list --project $PROJECT
+</code></pre>
+<p>And do not forget to revoke teamclaude access in Claude account settings</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/dockerfile.min.js" integrity="sha384-hly+Rz036+A3/domxShxHoja13X3lfx8nyG3V8aMeOe7Efwu6gUaSrDxq9BKwYk4" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+  </main>
+</body>
+</html>
+
