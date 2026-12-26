@@ -16,14 +16,39 @@
 <blockquote>
 <p>Files here are cleaned up copies: names are replaced, leftovers removed, two Dockerfiles merged into one. Images build and both servers start and answer locally, but this exact copy was not deployed to a cluster. Project specific setup of the Rails app is described, not included.</p>
 </blockquote>
-<pre><code class="language-text">browser ── Open WebUI ──┐                        ┌── chat pod (Deployment + disk), one per chat
-                        ├── router ── k8s api ───┤
-curl /v1/jobs ──────────┘     │                  └── job pod (Job, no disk), one per prompt
-                              │                             │
-browser ── load balancer ─────┘ previews                    ├── teamclaude ── api.anthropic.com
-                                                            ├── shared postgres, redis, elasticsearch
-                                                            └── github
-</code></pre>
+<pre class="mermaid">flowchart TD
+  user([Teammate in a browser]) -->|chat| webui[Open WebUI]
+  user -->|preview link| lb[Load balancer]
+  auto([Webhook, cron, curl]) -->|POST /v1/jobs| router
+
+  webui --> router[Router]
+  lb --> router
+
+  subgraph pods[" "]
+    chat["Chat pod&lt;br/>Deployment + disk"]
+    job["Job pod&lt;br/>no disk"]
+  end
+  router -->|one per chat| chat
+  router -->|one per prompt| job
+
+  pods --> tc[TeamClaude]
+  pods --> db[("Postgres, Redis,&lt;br/>Elasticsearch")]
+  pods --> gh[GitHub]
+  tc --> api[Claude API]
+
+  linkStyle default stroke:#8993a5,stroke-width:1.5px
+  classDef people fill:#e8ecf2,stroke:#8993a5,color:#1f2937
+  classDef service fill:#dbeafe,stroke:#5b8fd6,color:#1f2937
+  classDef core fill:#1859a2,stroke:#1859a2,color:#ffffff,font-weight:bold
+  classDef pod fill:#d8f0e0,stroke:#4f9d6d,color:#1f2937
+  classDef outside fill:#fdebd3,stroke:#d49a4a,color:#1f2937
+  style pods fill:#eef7f1,stroke:#4f9d6d,stroke-dasharray:4 3,color:#1f2937
+  class user,auto people
+  class webui,lb,tc,db service
+  class router core
+  class chat,job pod
+  class gh,api outside
+</pre>
 <ul>
 <li><strong>router</strong> - the only thing written from scratch, pretends to be OpenAI api for Open WebUI, creates pods, proxies chats and previews, puts idle pods to sleep, runs jobs</li>
 <li><strong>adapter</strong> - tiny server inside of a chat pod, turns chat completions into Claude Agent SDK session</li>
@@ -337,6 +362,7 @@ gcloud compute forwarding-rules list --project $PROJECT
 </article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/languages/dockerfile.min.js" integrity="sha384-hly+Rz036+A3/domxShxHoja13X3lfx8nyG3V8aMeOe7Efwu6gUaSrDxq9BKwYk4" crossorigin="anonymous"></script>
 <script defer src="/code.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.12.2/dist/mermaid.min.js" integrity="sha384-1ggI9FC3CkghppRD/XCR4aD+jp4DxwXlJIW0wxhyTLNKuiZEW3c4BwcjKXl0iVAJ" crossorigin="anonymous"></script>
   </main>
 </body>
 </html>

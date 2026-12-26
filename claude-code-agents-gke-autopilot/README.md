@@ -6,14 +6,39 @@ I did run it for a day in December 2026 with a small Angular site and a big Rail
 
 > Files here are cleaned up copies: names are replaced, leftovers removed, two Dockerfiles merged into one. Images build and both servers start and answer locally, but this exact copy was not deployed to a cluster. Project specific setup of the Rails app is described, not included.
 
-```text
-browser ── Open WebUI ──┐                        ┌── chat pod (Deployment + disk), one per chat
-                        ├── router ── k8s api ───┤
-curl /v1/jobs ──────────┘     │                  └── job pod (Job, no disk), one per prompt
-                              │                             │
-browser ── load balancer ─────┘ previews                    ├── teamclaude ── api.anthropic.com
-                                                            ├── shared postgres, redis, elasticsearch
-                                                            └── github
+```mermaid
+flowchart TD
+  user([Teammate in a browser]) -->|chat| webui[Open WebUI]
+  user -->|preview link| lb[Load balancer]
+  auto([Webhook, cron, curl]) -->|POST /v1/jobs| router
+
+  webui --> router[Router]
+  lb --> router
+
+  subgraph pods[" "]
+    chat["Chat pod<br/>Deployment + disk"]
+    job["Job pod<br/>no disk"]
+  end
+  router -->|one per chat| chat
+  router -->|one per prompt| job
+
+  pods --> tc[TeamClaude]
+  pods --> db[("Postgres, Redis,<br/>Elasticsearch")]
+  pods --> gh[GitHub]
+  tc --> api[Claude API]
+
+  linkStyle default stroke:#8993a5,stroke-width:1.5px
+  classDef people fill:#e8ecf2,stroke:#8993a5,color:#1f2937
+  classDef service fill:#dbeafe,stroke:#5b8fd6,color:#1f2937
+  classDef core fill:#1859a2,stroke:#1859a2,color:#ffffff,font-weight:bold
+  classDef pod fill:#d8f0e0,stroke:#4f9d6d,color:#1f2937
+  classDef outside fill:#fdebd3,stroke:#d49a4a,color:#1f2937
+  style pods fill:#eef7f1,stroke:#4f9d6d,stroke-dasharray:4 3,color:#1f2937
+  class user,auto people
+  class webui,lb,tc,db service
+  class router core
+  class chat,job pod
+  class gh,api outside
 ```
 
 - **router** - the only thing written from scratch, pretends to be OpenAI api for Open WebUI, creates pods, proxies chats and previews, puts idle pods to sleep, runs jobs
