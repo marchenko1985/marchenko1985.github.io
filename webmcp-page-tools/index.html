@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Let an in-app assistant and outside agents share page tools with WebMCP · Notes</title>
+  <link rel="canonical" href="https://marchenko1985.github.io/webmcp-page-tools/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+<nav><a href="/">← Notes</a><a href="README.md">Markdown</a></nav><article><h1 id="let-an-in-app-assistant-and-outside-agents-share-page-tools-with-webmcp">Let an in-app assistant and outside agents share page tools with WebMCP</h1>
+<p>An assistant built into a web app often knows which page is open but not what is on it. I could ask &quot;show only IT people in Berlin or London, newest first&quot; and get directions to the filter menu. I wanted the list in front of me to change.</p>
+<p>In December 2026 I tried this in a work application. Each page described what it showed and what it could do, once. The app's own assistant used those tools directly. A small adapter also registered them with the browser through <a href="https://webmachinelearning.github.io/webmcp/">WebMCP</a>, a draft API for giving agents tools from a web page. Claude Code and Codex then got the same request on the same page. They filtered and sorted it with no code written for either.</p>
+<p><strong>The part I'd keep is the registry between the page and its callers.</strong> The in-app assistant works without WebMCP, so it needs no browser flag. The draft API can change, or never spread, without touching the pages.</p>
+<pre class="mermaid">flowchart LR
+  Page["Page"] -->|registers tools once| Registry["Page tools registry"]
+  Registry --> App["Assistant inside the app"]
+  Registry -->|adapter| Browser["Browser's WebMCP"]
+  Browser --> Claude["Claude Code"]
+  Browser --> Codex
+  classDef box fill:#dbeafe,stroke:#3b82f6,color:#111827
+  class Page,Registry,App,Browser,Claude,Codex box
+  linkStyle default stroke:#3b82f6,stroke-width:2px
+</pre>
+<p>The original was a proof of concept in a private repository, on the branch <code>webmcp</code> at commit <code>d58f934b490</code>. For this note I rebuilt the browser half as <a href="people.html.txt">one page with invented people</a> and tested it separately.</p>
+<h2 id="when-id-use-it">When I'd use it</h2>
+<p>A normal MCP server and page tools answer different needs.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>MCP server</th>
+<th>Page tools</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Works on</td>
+<td>The product's data, from anywhere</td>
+<td>The page that is open now</td>
+</tr>
+<tr>
+<td>Needs an open page</td>
+<td>No</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>The user watches it happen</td>
+<td>No</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Good for</td>
+<td>Questions across the product</td>
+<td>&quot;This list&quot;, &quot;this task&quot;, &quot;what am I looking at?&quot;</td>
+</tr>
+</tbody>
+</table>
+<p>Page tools run in the user's signed-in session. If a tool calls the same endpoint as the button beside it, the same server-side permission check applies.</p>
+<h2 id="what-the-page-provides">What the page provides</h2>
+<p>A page gives the registry its <strong>state</strong> and its <strong>tools</strong>. State covers the filters and their options, the sort, the total and the rows on screen. In the real app I capped the rows at 50 and removed links, pictures and empty fields. WebMCP has no way to publish state, so outside agents read it through a <code>get_page_state</code> tool.</p>
+<p>A tool is a name, a description, a JSON Schema and a function. This is <code>sort_list</code> from the example, without its argument checks:</p>
+<pre><code class="language-js">registerPageTool({
+  name: &quot;sort_list&quot;,
+  description: &quot;Sorts the list on screen. When the user asks for an order, such as newest first, call this so the page shows it. Do not only reorder names in your reply.&quot;,
+  inputSchema: {
+    type: &quot;object&quot;,
+    required: [&quot;field&quot;, &quot;direction&quot;],
+    properties: {
+      field: { type: &quot;string&quot;, enum: [&quot;name&quot;, &quot;department&quot;, &quot;city&quot;, &quot;hired&quot;] },
+      direction: { type: &quot;string&quot;, enum: [&quot;asc&quot;, &quot;desc&quot;] }
+    }
+  },
+  execute({ field, direction }) {
+    view.sort = { field, direction }
+    render()
+    return pageState()
+  }
+})
+</code></pre>
+<p>Look for shared list code before writing tools page by page. About 50 pages in the app used one list helper, so adding the tools there offered them on all of those pages. I only checked a people list and one report by hand.</p>
+<h2 id="the-adapter">The adapter</h2>
+<p>Only this function touches the browser API. <code>document.modelContext</code> is what Chrome 159 had. <code>window.toolManager</code> is from the draft of 18 December 2026, and I haven't run that branch.</p>
+<pre><code class="language-js">function mirrorToWebMcp({ name, description, inputSchema = { type: &quot;object&quot;, properties: {} }, readOnly = false }) {
+  const controller = new AbortController()
+  const { signal } = controller
+  const annotations = { readOnlyHint: readOnly }
+  const execute = args =&gt; runPageTool(name, args)
+  const register = async () =&gt; {
+    if (window.toolManager) {
+      const naturalLanguageProperties = { description, inputSchema, outputSchema: { type: &quot;object&quot; }, annotations }
+      await window.toolManager.registerTool({ name, naturalLanguageProperties, execute }, { signal })
+    } else {
+      await document.modelContext?.registerTool({ name, description, inputSchema, annotations, execute }, { signal })
+    }
+  }
+  register().catch(error =&gt; { if (!signal.aborted) console.warn(`WebMCP refused ${name}`, error) })
+  return () =&gt; controller.abort()
+}
+</code></pre>
+<p>There is no unregister method. Abort the signal when the page goes away. Older tutorials use <code>navigator.modelContext</code>, which Chrome's release notes list as removed in 152.</p>
+<h2 id="how-the-in-app-assistant-runs-a-tool-in-the-browser">How the in-app assistant runs a tool in the browser</h2>
+<p>The model is called from the server, but the tools live in the browser. The reply has to stop halfway, let the page work and then carry on.</p>
+<pre><code class="language-text">Browser  -&gt; Server    message, page state, tool definitions
+Server   -&gt; Model     the same, as instructions and tools
+Model    -&gt; Server    call page--filter_list
+Server   -&gt; Browser   page_tool_call event, and the stream ends
+Browser               runs filter_list, and the list changes
+Browser  -&gt; Server    page_tool_results, new state and tools
+Server   -&gt; Model     the result
+Model    -&gt; Browser   the rest of the reply, through the server
+</code></pre>
+<p>The assistant could already pause a reply while a person approved a server action. I marked page tools as needing approval, which made the model loop stop. The browser then supplied a result where a person would have supplied a decision. If a chat framework has human approval, look there first.</p>
+<p>These details made it work:</p>
+<ul>
+<li><strong>Prefix page tools</strong> when describing them to the model. I used <code>page--</code>, so a page can't replace a server tool by taking its name.</li>
+<li><strong>Accept a result only for a call the reply is waiting on.</strong> Reject unknown, repeated and already answered IDs.</li>
+<li><strong>Send state and tools with every request</strong>, including the results. The page may have changed or gone. Add the state to that turn only and leave it out of the saved history.</li>
+<li><strong>Run calls one at a time.</strong> Each may change the page the next one works on.</li>
+<li><strong>Put a limit on the rounds.</strong> I stopped after 8.</li>
+<li><strong>Open another page after the reply.</strong> Navigating inside the tool cuts off the stream that is waiting for its result.</li>
+</ul>
+<h2 id="what-i-saw">What I saw</h2>
+<p>In the real app, with invented people and a live model:</p>
+<table>
+<thead>
+<tr>
+<th>Request</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&quot;Show only IT people in Berlin or London, newest hires first&quot;</td>
+<td>The list went from 121 people to 15, sorted by hire date.</td>
+</tr>
+<tr>
+<td>&quot;I ordered the laptops and approved Marta's equipment. Tick those off, and what's due next?&quot;</td>
+<td>Two to-dos were completed.</td>
+</tr>
+<tr>
+<td>&quot;Oops, the laptops aren't ordered yet. Put that one back.&quot;</td>
+<td>The assistant opened the completed list and restored that task.</td>
+</tr>
+<tr>
+<td>&quot;Who has been in Product the longest? Show them at the top.&quot;</td>
+<td>A report filtered, sorted and redrew its charts.</td>
+</tr>
+</tbody>
+</table>
+<p>Claude Code 2.1.270 and Codex CLI 0.179.0 each got to the same 15 people through the browser. Claude Code also completed the two to-dos. I gave both only the tools for finding a tab and for listing and running page tools. They couldn't click, type or run scripts, so the page's tools did the work.</p>
+<p>Two things surprised me:</p>
+<ul>
+<li><strong>The description decides the behaviour.</strong> The model kept sorting people in its reply and leaving the page alone until the <code>sort_list</code> description said that an order belongs on the page.</li>
+<li><strong>A useful error has to be returned.</strong> In the draft, a tool that throws gives the caller a generic exception without its message. Returning <code>{&quot;error&quot;:&quot;Paris is not an option. Options: Berlin, London, Madrid&quot;}</code> gives the model something to correct. The draft doesn't check arguments against <code>inputSchema</code> either, so check them in the tool.</li>
+</ul>
+<h2 id="try-it-with-claude-code">Try it with Claude Code</h2>
+<p>Save <a href="people.html.txt">the example</a> as <code>people.html</code> in an empty folder and serve it.</p>
+<pre><code class="language-bash">python3 -m http.server 8765 --bind 127.0.0.1
+</code></pre>
+<p>Start a separate Chrome with a throwaway profile. The debugging port lets any program on the machine control that browser, so don't use your everyday profile.</p>
+<pre><code class="language-bash">&quot;/Applications/Google Chrome.app/Contents/MacOS/Google Chrome&quot; \
+  --user-data-dir=/tmp/webmcp-chrome \
+  --remote-debugging-port=9344 \
+  --enable-features=WebMCP,WebMCPTesting \
+  http://127.0.0.1:8765/people.html
+</code></pre>
+<p><code>WebMCPTesting</code> alone left <code>document.modelContext</code> missing in Chrome 159. With both features it was there.</p>
+<p>Save this as <code>mcp.json</code>:</p>
+<pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;browser&quot;: {
+      &quot;command&quot;: &quot;npx&quot;,
+      &quot;args&quot;: [
+        &quot;-y&quot;, &quot;chrome-devtools-mcp@1.17.0&quot;,
+        &quot;--browserUrl&quot;, &quot;http://127.0.0.1:9344&quot;,
+        &quot;--categoryExperimentalWebmcp&quot;
+      ]
+    }
+  }
+}
+</code></pre>
+<p>Then ask for the change. Only the four tools needed are approved in advance.</p>
+<pre><code class="language-bash">claude -p &quot;In my open People demo tab, show only IT people in Berlin or London, newest hires first.&quot; \
+  --strict-mcp-config --mcp-config mcp.json --tools &quot;&quot; \
+  --allowedTools mcp__browser__list_pages mcp__browser__select_page \
+  mcp__browser__list_webmcp_tools mcp__browser__execute_webmcp_tool
+</code></pre>
+<p>I ran this from a script with Chrome 159.0.8154.113 in headless mode, Claude Code 2.1.270 and Chrome DevTools MCP 1.17.0. Claude called <code>list_pages</code>, <code>get_page_state</code>, <code>filter_list</code> and <code>sort_list</code>. The page then showed Finn Hale, Ben Okoro and Ada Moss, in that order. Dan Ruiz is in IT too, but in Madrid.</p>
+<h2 id="where-support-stood-on-19-december-2026">Where support stood on 19 December 2026</h2>
+<p>Check this first when coming back. The registration API had moved to <code>window.toolManager</code> in the draft five days earlier.</p>
+<table>
+<thead>
+<tr>
+<th>Who</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chrome and Edge</td>
+<td>Off by default, with origin trials. Chrome's was extended to version 166.</td>
+</tr>
+<tr>
+<td>Chrome DevTools MCP</td>
+<td>Works behind <code>--categoryExperimentalWebmcp</code>.</td>
+</tr>
+<tr>
+<td>ChatGPT desktop's browser, Opera</td>
+<td>Listed as supported. I didn't try them.</td>
+</tr>
+<tr>
+<td>Gemini in Chrome</td>
+<td><a href="https://github.com/webmachinelearning/webmcp/issues/388">Not yet</a>.</td>
+</tr>
+<tr>
+<td>Firefox</td>
+<td><a href="https://github.com/mozilla/standards-positions/issues/1412">Positive position</a>, nothing shipped.</td>
+</tr>
+<tr>
+<td>Safari</td>
+<td><a href="https://github.com/WebKit/standards-positions/issues/670">Opposed</a>.</td>
+</tr>
+</tbody>
+</table>
+<p>The authors keep an <a href="https://github.com/webmachinelearning/webmcp/blob/main/implementation-status.md">implementation status page</a>, and Chrome lists <a href="https://developer.chrome.com/docs/ai/webmcp/updates">API changes by version</a>.</p>
+<h2 id="what-id-settle-before-real-use">What I'd settle before real use</h2>
+<ul>
+<li><strong>Confirmation for writes.</strong> My page tools ran without asking. An outside agent never passes through the app's own approval step, so a confirmation has to live in the tool or on the server. A button on the page is weak proof, since <a href="https://github.com/webmachinelearning/webmcp/issues/288">an agent may click it</a>.</li>
+<li><strong>Where the data goes.</strong> Whatever a tool returns reaches the AI provider behind the agent that called it. For personal data I'd want an administrator to opt in.</li>
+<li><strong>Instructions hidden in page content.</strong> I told the in-app model to treat page state as data. I didn't test that against an attack.</li>
+<li><strong>Tests.</strong> The prototype's page tools had none of their own.</li>
+</ul>
+<p>If I pick this up again, I'd start with the registry and the in-app assistant. That half was useful by itself. I'd recheck the adapter against the current draft before promising anything about outside agents.</p>
+<p>A related experiment goes the other way and <a href="/mcp-apps/">brings a small UI into Claude with MCP Apps</a>.</p>
+</article><script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
+<script defer src="/code.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.12.2/dist/mermaid.min.js" integrity="sha384-1ggI9FC3CkghppRD/XCR4aD+jp4DxwXlJIW0wxhyTLNKuiZEW3c4BwcjKXl0iVAJ" crossorigin="anonymous"></script>
+  </main>
+</body>
+</html>
+

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>People demo</title>
+<style>body { font: 16px system-ui; margin: 2rem } td, th { padding: .3rem 1rem .3rem 0; text-align: left }</style>
+<h1>People</h1>
+<p id="summary"></p>
+<table><thead><tr><th>Name<th>Department<th>City<th>Hired</thead><tbody id="rows"></tbody></table>
+<script type="module">
+// Invented people. A real page would call its own API here.
+const people = [
+  { id: 1, name: "Ada Moss", department: "IT", city: "Berlin", hired: "2023-04-03" },
+  { id: 2, name: "Ben Okoro", department: "IT", city: "London", hired: "2025-09-15" },
+  { id: 3, name: "Cleo Park", department: "Marketing", city: "Berlin", hired: "2024-01-08" },
+  { id: 4, name: "Dan Ruiz", department: "IT", city: "Madrid", hired: "2025-11-24" },
+  { id: 5, name: "Eva Lind", department: "Sales", city: "London", hired: "2022-06-20" },
+  { id: 6, name: "Finn Hale", department: "IT", city: "Berlin", hired: "2026-02-02" }
+]
+const options = field => [...new Set(people.map(p => p[field]))].sort()
+const view = { filters: {}, sort: { field: "name", direction: "asc" } }
+
+const visible = () => people
+  .filter(p => Object.entries(view.filters).every(([field, values]) => values.includes(p[field])))
+  .sort((a, b) => a[view.sort.field].localeCompare(b[view.sort.field]) * (view.sort.direction === "asc" ? 1 : -1))
+
+function render() {
+  const list = visible()
+  document.querySelector("#summary").textContent = `${list.length} people, sorted by ${view.sort.field} ${view.sort.direction}`
+  document.querySelector("#rows").replaceChildren(...list.map(p => {
+    const row = document.createElement("tr")
+    for (const field of ["name", "department", "city", "hired"]) row.insertCell().textContent = p[field]
+    return row
+  }))
+}
+
+// 1. The registry. Pages and assistants meet here. It knows nothing about the browser's draft API.
+const tools = new Map()
+
+function registerPageTool(tool) {
+  tools.set(tool.name, tool)
+  const stopMirroring = mirrorToWebMcp(tool)
+  return () => {
+    stopMirroring()
+    if (tools.get(tool.name) === tool) tools.delete(tool.name)
+  }
+}
+
+// An assistant built into the page calls this. A failure is an answer the model can act on, so it never throws.
+async function runPageTool(name, args) {
+  const tool = tools.get(name)
+  if (!tool) return { error: `This page no longer has the tool ${name}.` }
+  try { return await tool.execute(args) }
+  catch (error) { return { error: error.message } }
+}
+
+// 2. The adapter. The only code that touches WebMCP, so an API change stops here.
+function mirrorToWebMcp({ name, description, inputSchema = { type: "object", properties: {} }, readOnly = false }) {
+  const controller = new AbortController()
+  const { signal } = controller
+  const annotations = { readOnlyHint: readOnly }
+  const execute = args => runPageTool(name, args)
+  const register = async () => {
+    if (window.toolManager) { // The draft of 18 December 2026. Not tested here.
+      const naturalLanguageProperties = { description, inputSchema, outputSchema: { type: "object" }, annotations }
+      await window.toolManager.registerTool({ name, naturalLanguageProperties, execute }, { signal })
+    } else { // Chrome 159
+      await document.modelContext?.registerTool({ name, description, inputSchema, annotations, execute }, { signal })
+    }
+  }
+  register().catch(error => { if (!signal.aborted) console.warn(`WebMCP refused ${name}`, error) })
+  return () => controller.abort()
+}
+
+// 3. The page describes itself once.
+const pageState = () => ({
+  page: "People",
+  filters: view.filters,
+  filter_options: { department: options("department"), city: options("city") },
+  sort: view.sort,
+  total: visible().length,
+  rows: visible()
+})
+
+registerPageTool({
+  name: "get_page_state",
+  description: "Returns what this page shows now: filters and their options, sort, and the rows on screen. Call it before another tool here.",
+  readOnly: true,
+  execute: pageState
+})
+
+registerPageTool({
+  name: "filter_list",
+  description: "Filters the list on screen. Replaces every current filter. Values in one field match any of them. An empty array clears the filters.",
+  inputSchema: {
+    type: "object",
+    required: ["filters"],
+    properties: {
+      filters: {
+        type: "array",
+        items: {
+          type: "object",
+          required: ["field", "values"],
+          properties: {
+            field: { type: "string", enum: ["department", "city"] },
+            values: { type: "array", items: { type: "string" } }
+          }
+        }
+      }
+    }
+  },
+  execute({ filters }) {
+    const next = {}
+    for (const { field, values } of filters) {
+      if (!["department", "city"].includes(field)) throw new Error(`${field} is not a filter. Filters: department, city`)
+      const unknown = values.filter(value => !options(field).includes(value))
+      if (unknown.length) throw new Error(`${unknown.join(", ")} is not an option. Options: ${options(field).join(", ")}`)
+      next[field] = values
+    }
+    view.filters = next
+    render()
+    return pageState()
+  }
+})
+
+registerPageTool({
+  name: "sort_list",
+  description: "Sorts the list on screen. When the user asks for an order, such as newest first, call this so the page shows it. Do not only reorder names in your reply.",
+  inputSchema: {
+    type: "object",
+    required: ["field", "direction"],
+    properties: {
+      field: { type: "string", enum: ["name", "department", "city", "hired"] },
+      direction: { type: "string", enum: ["asc", "desc"] }
+    }
+  },
+  execute({ field, direction }) {
+    if (!["name", "department", "city", "hired"].includes(field)) throw new Error("Sort by name, department, city or hired")
+    if (!["asc", "desc"].includes(direction)) throw new Error("direction is asc or desc")
+    view.sort = { field, direction }
+    render()
+    return pageState()
+  }
+})
+
+render()
+</script>
+</html>
