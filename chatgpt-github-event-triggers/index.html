@@ -47,7 +47,7 @@
 <tr>
 <td>Images</td>
 <td>Open a PR that adds a job file. The task commits a PNG to the same branch.</td>
-<td>Took 2 to 5 minutes. Every correction needs a new PR.</td>
+<td>Took 2 to 6 minutes. Every correction needs a new PR.</td>
 </tr>
 </tbody>
 </table>
@@ -165,7 +165,7 @@ gh pr create --repo &quot;$repo&quot; --base main --head job-008 \
 <p>A comment selected <code>compact</code> from an allowlist. The task read <code>jobs/compact.md</code> at a fixed commit, implemented a Python function to format sorted integer runs and opened a solution PR in the same repo in 122 seconds. We put a marker only in the specification and checked for it in the PR description. Only <code>ranges.py</code> changed. Four previously failing tests and an independent check of 512 input sets passed.</p>
 <p><strong>Use a dedicated conversation.</strong> While that job ran, a separate Slack discovery question in the same chat asked ChatGPT to send no messages. The task opened the PR but explicitly withheld its JSON completion comment because of that instruction. A caller waiting only for a reply would have timed out. Check for existing work before repeating side effects. Keep executable instructions pinned outside user-controlled input and review generated changes before merging.</p>
 <h2 id="can-it-draw">Can it draw?</h2>
-<p>Yes. On December 24, 2026 we opened eleven PRs in a private repository and ten came back with a real PNG committed to the same branch. The sender only opened a PR. There was no JSON, no Actions workflow and no image API key.</p>
+<p>Yes. On December 24, 2026 we opened eleven PRs in a private repository and ten came back with a real PNG committed to the same branch. The sender only opened a PR. There was no JSON, no Actions workflow and no image API key. Two days later we tested poses, styles and another way to send a reference.</p>
 <p>The trigger was the opening-only variant. In the configuration above change <code>title_match</code> to <code>^Draw:</code>, add <code>&quot;author_login&quot;: &quot;LOGIN&quot;</code>, set <code>enable_comments</code> to <code>false</code> and leave out <code>include_bot_reviews</code>. This is a shortened version of the task prompt.</p>
 <pre><code class="language-text">For each new pull request, independently:
 1. Read the one file it adds in jobs/, for example jobs/001.md. It describes one image.
@@ -177,6 +177,9 @@ If any step fails, do not work around it. Comment which step failed and the exac
 Do not merge or close the pull request. Do not change any other file.
 </code></pre>
 <p>Each job is a branch with one Markdown file and a PR titled <code>Draw: 002 ...</code>. The file describes the picture and repeats the delivery steps. With this configuration later commits and comments start nothing, so a correction needs a new PR.</p>
+<p><strong>Create every job branch from the default branch.</strong> We once started a job from the branch of a finished one to reuse its files. The diff then contained two job files and the task stopped:</p>
+<pre><code class="language-text">Step 1 failed: Expected exactly one newly added file under jobs/ in the PR diff, found 2 (jobs/014.md, jobs/015.md).
+</code></pre>
 <p><strong>Leave the pixel size open.</strong> The first job asked for 1024 × 1024. The generator returned 1254 × 1254. The task obeyed “do not work around it”, committed nothing and commented:</p>
 <pre><code class="language-text">Step 2 failed: PNG dimension mismatch. Expected 1024 × 1024 pixels as specified in jobs/001.md, but the image generator returned 1254 × 1254 pixels (verified in the PNG IHDR header). No file was committed.
 </code></pre>
@@ -185,6 +188,7 @@ Do not merge or close the pull request. Do not change any other file.
 Do not check, resize or reject the picture because of its size.
 Small differences from the description are fine: deliver the picture and mention them in the comment.
 </code></pre>
+<p>A failure comment doesn't always mean that the picture is missing. One job reported <code>Step 3 failed: PR head verification failed after update.</code> and the finished PNG was already on the branch. Look at the branch before sending the job again.</p>
 <h3 id="keep-the-same-character-with-reference-images">Keep the same character with reference images</h3>
 <p>The job file can point to pictures that are already in the repository, even on another branch. Name the path, the branch and the commit.</p>
 <pre><code class="language-text">Open the file images/006.png from the branch draw/006 of this repository (commit &lt;SHA&gt;)
@@ -194,6 +198,43 @@ Do not work only from a text description of it.
 <p>A character kept the face, the clothes and even the dotted pattern on a cup. No prompt had mentioned the dots. The most useful reference was a character sheet: front, side and back views plus a few expressions in one picture. We generated the sheet first and used it for every new scene. One job combined three references for four characters and a location. All of them stayed recognizable.</p>
 <h3 id="send-a-sketch-as-svg">Send a sketch as SVG</h3>
 <p>A sender that can only push text can still send a drawing. We wrote a rough SVG, committed it next to the job file and asked the task to render it to PNG in its sandbox before using it as the reference. The result followed the composition, the pose and the left and right sides closely. Say what to take from the sketch and add “do not copy its flat drawing style”.</p>
+<p>The same path works for a drawing on paper. We photographed a pen sketch, traced it into a 2.7 KB SVG and asked for watercolor on top of the lines. The poses and faces survived. Round horns turned into polygons because the trace used straight segments. Use curves for round parts.</p>
+<h3 id="send-a-small-picture-as-base64">Send a small picture as base64</h3>
+<p>A real raster image fits through a text-only sender too, if it can be small. We scaled a 509 × 512 render of a mannequin down to 193 × 400, saved it as WEBP with quality 5 and got 1788 bytes. The base64 text was 2.4 KB. We committed it as <code>sketches/018.webp.b64</code> and put the decoding step into the job file.</p>
+<pre><code class="language-text">sketches/018.webp.b64 on this branch is a WEBP picture stored as base64 text. Decode it first:
+base64 -d sketches/018.webp.b64 &gt; pose.webp
+The decoded file has 1788 bytes, sha256 &lt;HASH&gt;. Do not commit the decoded file.
+Give that picture to the image generator as the reference image.
+</code></pre>
+<p>A model that types the text can drop a character. Compare the Git blob SHA of the committed file with one computed locally before opening the PR.</p>
+<p><strong>Scaling down destroys small details.</strong> A pose, a silhouette or a layout survives. A portrait of 280 × 325 pixels in 4102 bytes was still enough to recognize a drawn character, but a tiny earring changed its shape. Use the original file for a texture or a finished painting. Commit the original binary with Git when the sender can do that, then reference it by path and commit as above. We didn't look for the largest base64 file that works.</p>
+<p>The task only commented <code>done</code>. The pose in the result matched the mannequin closely, which suggests that the decoded picture reached the generator.</p>
+<h3 id="give-a-character-a-pose">Give a character a pose</h3>
+<p>Use one reference for the pose and another for the character. A mannequin made of ovals and lines was enough, both hand drawn and exported from a pose editor. One test showed the figure from behind with one arm partly hidden. The arms, the legs, the direction of the head and even an accidental lean came through. In one of the two results from behind the step was a little narrower than in the reference.</p>
+<pre><code class="language-text">This picture is a test of the pose, so the pose is the most important part. Follow the mannequin closely:
+- the arm on the left side of the picture is bent, elbow far out, hand on the hip
+- the leg on the left side of the picture is stretched far out to the side
+Take only the pose from the mannequin. Everything else about her comes from the character sheet.
+</code></pre>
+<p>Describe the pose in words as well and say which side of the picture you mean. “Left arm” is ambiguous when the figure faces the viewer.</p>
+<p>A finished picture can carry the pose to other styles. One job asked for a sheet with four panels of the same character in the same pose as anime, an ink comic with one color, stop-motion clay and 16-bit pixel art. All four were clearly different and the character stayed recognizable. The faces in the anime and clay panels stayed close to the original 3D look.</p>
+<h3 id="combine-a-pose-with-a-portrait">Combine a pose with a portrait</h3>
+<p>A character sheet isn't required. We sent a mannequin for the pose and one small front portrait for the person. The job file deliberately didn't describe the person.</p>
+<pre><code class="language-text">The person is not described in words on purpose. Look at the portrait.
+Take only the pose from reference 1 and only the person from reference 2.
+</code></pre>
+<p>The hair, the side braid, the glowing eyes and even the shadow across the face came back in the new pose. The pupils became thinner and a small sword earring turned into something closer to a cross. In a later picture with a larger face the sword was correct again.</p>
+<p>Give every reference one job. A picture with three references took the person from the first, the clothes from the second and the pose of a rider on a horse from the third. We repeated it with another clothes reference. Both outfits were copied, down to a white drawstring. The mechanical horse was only described in words, so each run invented a different one.</p>
+<p><strong>Details can come from the wrong reference.</strong> We borrowed the light and the painting style from a second picture. The light worked, but the earrings changed to the ones in that picture. List the small details that must stay at the end of the job file.</p>
+<h3 id="change-one-thing-in-a-finished-picture">Change one thing in a finished picture</h3>
+<p>Use the finished picture as the reference and ask for a single change.</p>
+<pre><code class="language-text">Change only the clothes. The pose, the face, the hands, the background and the framing stay as they are.
+</code></pre>
+<p>This worked twice. The rest of the picture looked the same when we compared the two versions.</p>
+<h3 id="redraw-a-close-up">Redraw a close-up</h3>
+<p>Draw the full picture first. Then use it as the reference and ask for the same picture with the camera closer. We planted two markers in advance: tiny heart-shaped pupils and upside-down cross earrings. Both survived and became sharper than in an enlarged crop. The hair color shifted a little and painted nails appeared without a request.</p>
+<h3 id="put-a-character-into-a-photo">Put a character into a photo</h3>
+<p>A photo can supply the camera and the pose. We used a driver leaning out of a car window, converted the photo to grayscale, blurred the face and scaled it down to 340 × 227 pixels. The job said to take nothing else from it. The result kept the angle of the car, the hand on the wheel and the outstretched arm. The person came from the portrait, this time with a new angry expression.</p>
 <h3 id="how-long-it-took">How long it took</h3>
 <p>Seconds between the commit with the job file and the commit with the PNG. The PR was opened a few seconds after the first one.</p>
 <table>
@@ -205,8 +246,8 @@ Do not work only from a text description of it.
 </thead>
 <tbody>
 <tr>
-<td>One at a time, six jobs</td>
-<td>110, 129, 130, 136, 143, 157</td>
+<td>One at a time, eight jobs</td>
+<td>110, 129, 130, 136, 139, 143, 157, 159</td>
 </tr>
 <tr>
 <td>Two PRs opened together</td>
@@ -214,7 +255,15 @@ Do not work only from a text description of it.
 </tr>
 <tr>
 <td>Two PRs opened together</td>
+<td>161 and 297</td>
+</tr>
+<tr>
+<td>Two PRs opened together</td>
 <td>276 and 304</td>
+</tr>
+<tr>
+<td>Three PRs opened within four minutes</td>
+<td>300, 320, 329</td>
 </tr>
 </tbody>
 </table>
